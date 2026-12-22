@@ -125,6 +125,11 @@ def valid_wired(req):
     return "static", str(iface), gateway
 
 
+# For lsblk -J. NAME has to be in the list: without it lsblk gives a flat list, no disks with children.
+LSBLK = ("lsblk", "-J", "-b", "--tree", "-o",
+         "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,RM,RO,HOTPLUG,FSTYPE,LABEL,PARTLABEL,PARTUUID,MOUNTPOINTS")
+
+
 def parent_disk(node, tree):
     """The whole disk that holds node (lsblk -J tree)."""
     def holds(dev):

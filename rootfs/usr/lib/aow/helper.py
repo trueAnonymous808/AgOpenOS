@@ -26,7 +26,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, JOBS, RUN, SETTINGS, SHARE, SYSRUN,
-                    ZONEINFO, clean_settings, is_live, load_settings, parent_disk, read_json,
+                    LSBLK, ZONEINFO, clean_settings, is_live, load_settings, parent_disk, read_json,
                     write_json)
 
 ESP = "/run/aow/esp"
@@ -56,9 +56,7 @@ def quiet(*cmd, **kw):
 
 
 def lsblk():
-    return json.loads(run("lsblk", "-J", "-b", "-o",
-                          "PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,RM,RO,HOTPLUG,FSTYPE,LABEL,PARTLABEL,"
-                          "PARTUUID,MOUNTPOINTS"))["blockdevices"]
+    return json.loads(run(*LSBLK))["blockdevices"]
 
 
 def walk(devs):
@@ -478,7 +476,9 @@ def job_install(req, report):
     if disk["size"] != req.get("size") or (disk["serial"] or "") != (req.get("serial") or ""):
         raise BadRequest("disk-gone")
     medium = open(f"{RUN}/medium-device").read().strip()
-    if parent_disk(medium, tree) == path:
+    stick = next((d for d in tree if d["path"] == parent_disk(medium, tree)), None)
+    # Not knowing which disk is the stick is as good a reason to stop as knowing it is this one.
+    if not stick or stick["type"] != "disk" or stick["path"] == path:
         raise BadRequest("disk-is-stick")
     if any(m for d in walk([disk]) for m in d["mountpoints"] or [] if m):
         raise BadRequest("disk-in-use")
@@ -510,6 +510,7 @@ def job_install(req, report):
             break
         time.sleep(0.5)
     else:
+        print(f"partitions on {path}: {sorted(map(str, parts))}", file=sys.stderr)
         raise BadRequest("not-agopenos" if mode == "repair" else "write-error")
 
     dev = {n: p["path"] for n, p in parts.items()}

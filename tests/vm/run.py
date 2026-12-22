@@ -70,7 +70,7 @@ class VM:
                 "-chardev", f"socket,id=s,path={self.serial_path},server=on,wait=off,logfile={out}/{name}.serial.log",
                 "-serial", "chardev:s", "-qmp", f"unix:{self.qmp_path},server=on,wait=off"]
         if stick:
-            args += ["-drive", f"if=none,id=stick,format=raw,file={stick},readonly=on",
+            args += ["-drive", f"if=none,id=stick,format=raw,file={stick},snapshot=on",
                      "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
         for p in (self.serial_path, self.qmp_path):
             with contextlib.suppress(FileNotFoundError):
@@ -221,6 +221,12 @@ def install(out, stick, ports, secure, by_touch=False):
     check("stick: offers the empty disk and not itself", [d["serial"] for d in disks] == ["AOWTEST"], disks)
     refused = vm.job("install", {"mode": "install", "disk": disks[0]["disk"], "size": 1, "serial": "AOWTEST"})
     check("installer: refuses a disk that is not the confirmed one", refused.get("error") == "disk-gone", refused)
+    # The stick is writable here, as in real life; snapshot=on keeps the image file itself unchanged.
+    usb = next(d for d in json.loads(vm.out_of("lsblk -J -b -o NAME,PATH,SIZE,SERIAL,TRAN"))["blockdevices"]
+               if d["tran"] == "usb")
+    refused = vm.job("install", {"mode": "install", "disk": usb["path"], "size": usb["size"],
+                                 "serial": usb["serial"] or ""})
+    check("installer: refuses to erase the stick it runs from", refused.get("error") == "disk-is-stick", refused)
     begun = time.time()
     if by_touch:
         vm.press(640, 246)

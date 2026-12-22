@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (BadRequest, DOWNLOAD, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
-                    is_live, load_settings, parent_disk, read_json, valid_wired, write_json)
+                    LSBLK, is_live, load_settings, parent_disk, read_json, valid_wired, write_json)
 
 PORT = int(os.environ.get("AOW_PORT", "5180"))
 APP_PORT = 5174
@@ -326,8 +326,7 @@ def job_state(name):
 def disks(_):
     if not is_live():
         raise BadRequest("bad-request")
-    tree = json.loads(cmd("lsblk", "-J", "-b", "-o", "PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,RM,RO,HOTPLUG,FSTYPE,"
-                          "LABEL,PARTLABEL,MOUNTPOINTS"))["blockdevices"]
+    tree = json.loads(cmd(*LSBLK))["blockdevices"]
     try:
         stick = parent_disk(open(f"{RUN}/medium-device").read().strip(), tree)
     except OSError:
