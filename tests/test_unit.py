@@ -2,7 +2,6 @@
 import hashlib
 import http.client
 import importlib
-import io
 import json
 import os
 import pathlib
@@ -71,12 +70,20 @@ class Versions(unittest.TestCase):
             self.assertIsNone(common.version_key(bad))
 
     def check(self, system, app, tag="v26.12.23"):
-        rel = {"tag_name": tag, "assets": [{"name": f"a{e}", "size": 1, "browser_download_url":
-               f"https://github.com/x/y/releases/download/{tag}/a{e}"} for e in (".aowup", ".aowapp", ".img.gz")]}
+        def answer(url, *_):
+            r = mock.MagicMock()
+            r.__enter__.return_value = r
+            r.geturl.return_value = url.replace("/latest", f"/tag/{tag}" if tag else "")
+            r.headers = {"Content-Length": "5"}
+            return r
         common.write_json(f"{common.SHARE}/version.json", {"version": system, "program": "1", "repo": "x/y"})
         common.write_json(f"{TMP}/run/app.json", {"version": app, "program": "2"})
-        with mock.patch.object(server.Download, "open", lambda *_: io.BytesIO(json.dumps(rel).encode())):
+        with mock.patch.object(server.Download, "open", side_effect=answer):
             return sorted(server.Download().check({})["found"])
+
+    def test_no_release_yet(self):
+        with self.assertRaises(common.BadRequest):
+            self.check("26.12.22", "26.12.22", tag="")
 
     def test_offers_only_what_is_newer(self):
         self.assertEqual(self.check("26.12.22", "26.12.22"), ["app", "system"])

@@ -394,27 +394,36 @@ class Download:
         repo = version.get("repo")
         if not repo:
             raise BadRequest("no-update-source")
+        # Not over api.github.com: that answers 60 questions an hour per address, and on mobile
+        # internet many people share one.
+        site = f"https://github.com/{repo}/releases"
         try:
-            with self.open(f"https://api.github.com/repos/{repo}/releases/latest") as r:
-                rel = json.loads(r.read(4_000_000))
-        except urllib.error.HTTPError as e:
-            raise BadRequest("no-update" if e.code == 404 else "no-internet") from None
-        except (OSError, ValueError):
-            raise BadRequest("no-internet") from None
-        # The system and the program are updated apart, so each is compared by itself.
-        have = {"system": version.get("version", ""), "app": running_program()["version"]}
-        newest = version_key(rel.get("tag_name", ""))
-        self.found = {}
-        for a in rel.get("assets", []):
-            kind = {".aowup": "system", ".aowapp": "app"}.get(os.path.splitext(a["name"])[1])
-            old = version_key(have.get(kind))
-            if not kind or not newest or (old and newest <= old):
-                continue
-            if a["browser_download_url"].startswith(f"https://github.com/{repo}/releases/download/"):
-                self.found[kind] = {"url": a["browser_download_url"], "size": a["size"], "name": a["name"]}
-        return {"release": rel.get("tag_name", ""), "current": version.get("version", ""),
-                "newer": bool(self.found),
-                "found": {k: {"size": v["size"], "name": v["name"]} for k, v in self.found.items()}}
+            with self.open(f"{site}/latest") as r:
+                tag = r.geturl().rpartition("/tag/")[2] if "/tag/" in r.geturl() else ""
+            newest = version_key(tag)
+            if not newest:
+                raise BadRequest("no-update")
+            # The system and the program are updated apart, so each is compared by itself.
+            have = {"system": version.get("version", ""), "app": running_program()["version"]}
+            found = {}
+            for kind, name in (("system", "agopenos-{}.aowup"), ("app", "agopenos-program-{}.aowapp")):
+                old = version_key(have[kind])
+                if old and newest <= old:
+                    continue
+                name = name.format(tag.removeprefix("v"))
+                url = f"{site}/download/{tag}/{name}"
+                try:
+                    with self.open(url) as r:       # only the headers are read
+                        found[kind] = {"url": url, "size": int(r.headers["Content-Length"]), "name": name}
+                except urllib.error.HTTPError as e:
+                    if e.code != 404:
+                        raise
+        except (OSError, ValueError, TypeError) as e:
+            print("update check:", e, file=sys.stderr)
+            raise BadRequest("no-update" if getattr(e, "code", 0) == 404 else "no-internet") from None
+        self.found = found
+        return {"release": tag, "current": version.get("version", ""), "newer": bool(found),
+                "found": {k: {"size": v["size"], "name": v["name"]} for k, v in found.items()}}
 
     def start(self, req):
         item = self.found.get(req.get("kind"))

@@ -619,6 +619,8 @@ def download(vm):
     vm.sh("sed -i 's/\"version\": *\"[^\"]*\"/\"version\":\"1.0.0\"/' /usr/share/aow/version.json /run/aow/app.json")
     r = vm.api("update/check", {})
     if not check("download: the newest release is found", r.get("newer") and {"app", "system"} == set(r["found"]), r):
+        print(vm.out_of("journalctl -b -o cat --no-pager -u aow-system | tail -n5; ip route; cat /etc/resolv.conf; "
+                        "getent hosts github.com; curl -sSIL -m 20 https://github.com/ 2>&1 | head -n3; true", 60))
         return
     vm.api("update/download", {"kind": "app"})
     s = wait("the download", 300, lambda: (s := vm.api("update"))["state"] != "running" and s)
