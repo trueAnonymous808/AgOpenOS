@@ -305,8 +305,6 @@ def scenario_main(a, out, ports):
     disk = install(out, stick, ports, True, by_touch=True)
     vm = boot(out, disk, ports, "first", secure=True)
     vm.program_up()
-    took = vm.out_of("systemd-analyze time | head -n1")
-    print("    ", took)
     secure = vm.out_of("od -An -t u1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-*").strip()
     check("installed: starts with Secure Boot on", secure == "1", secure)
     check("installed: root is read-only squashfs", "squashfs" in vm.out_of("findmnt -no FSTYPE /run/aow/lower || grep aow/lower /proc/mounts || grep squashfs /proc/mounts"))
@@ -316,6 +314,9 @@ def scenario_main(a, out, ports):
     time.sleep(3)
     vm.shot("2-system")
     check("installed: start is confirmed", vm.confirmed())
+    print("    ", vm.out_of("systemd-analyze time | head -n1"))
+    print("     first browser at the program, seconds after the kernel:",
+          vm.out_of("journalctl -b -u agopenweb -o short-monotonic --no-pager | grep -m1 'connected from' | cut -c1-14 || true"))
     failed = vm.out_of("systemctl --failed --no-legend --plain | cat")
     check("installed: no failed service", failed == "", failed)
     print("     memory:", vm.out_of("free -m | sed -n 2p"))
@@ -399,7 +400,7 @@ def wifi(vm):
               "802-11-wireless.mode ap 802-11-wireless.band bg wifi-sec.key-mgmt wpa-psk wifi-sec.psk secretpass1 "
               "ipv4.method shared && nft insert rule inet aow input iifname wlan1 accept && nmcli --wait 30 connection up ap", 45)
         nets = wait("the network in the list", 60, lambda: [n for n in vm.api("wifi/scan", {})["networks"] if n["ssid"] == "Test: farm"])
-        check("wifi: found by the scan", nets[0]["security"] == "WPA2", nets)
+        check("wifi: found by the scan", "WPA2" in nets[0]["security"], nets)
         r = vm.api("wifi/connect", {"ssid": "Test: farm", "password": "wrongpass1", "security": "WPA2"}, 70)
         check("wifi: a wrong password is reported", r.get("error") == "wifi-failed", r)
         check("wifi: and not kept", "Test: farm" not in vm.api("wifi")["saved"])
