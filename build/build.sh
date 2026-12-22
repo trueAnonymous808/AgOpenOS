@@ -127,7 +127,7 @@ mkdir -p "$R/var/log/journal" "$R/etc/NetworkManager/system-connections"
 echo "==> Compressed system"
 # Left out rather than removed: kernels (they are on the start partition), caches, logs, host keys.
 mksquashfs "$R" "$P/rootfs.squashfs" -comp zstd -Xcompression-level 19 -b 256K -noappend -quiet -no-progress \
-	-all-time "$SOURCE_DATE_EPOCH" -mkfs-time "$SOURCE_DATE_EPOCH" -wildcards \
+	-wildcards \
 	-e 'boot/*' 'vmlinuz*' 'initrd.img*' 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*' \
 	'var/lib/apt/lists/*' 'var/cache/apt/*' 'var/log/*.log' 'var/log/apt' 'etc/ssh/ssh_host_*' \
 	'etc/resolv.conf' 'var/lib/dbus/machine-id'
