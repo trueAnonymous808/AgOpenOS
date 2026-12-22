@@ -1,0 +1,42 @@
+# From AgOpenWeb's deploy/linux/agopenweb.service; the program directory is chosen at start so a
+# program update on /data can fall back to the one in the image.
+[Unit]
+Description=AgOpenWeb guidance host
+After=aow-boot.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStartPre=+/usr/bin/python3 /usr/lib/aow/helper.py app-select
+ExecStart=/usr/lib/aow/run-app
+User=agopenweb
+Group=agopenweb
+UMask=0022
+Environment=AGOPENWEB_DATA=/data/agopenweb
+Environment=HOME=/data/agopenweb
+Environment=DOTNET_EnableDiagnostics=0
+Restart=always
+RestartSec=2
+WatchdogSec=30
+TimeoutStartSec=90
+TimeoutStopSec=15
+SyslogIdentifier=agopenweb
+# Guidance goes before the picture when the processor is busy.
+CPUWeight=400
+OOMScoreAdjust=-500
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/data/agopenweb
+InaccessiblePaths=-/data/nm -/data/ssh -/data/system -/data/kiosk
+ProtectHome=true
+PrivateTmp=true
+ProtectProc=invisible
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_CAN AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,31 @@
+[Unit]
+Description=AgOpenOS system page and its local API
+After=aow-boot.service dbus.service
+Wants=NetworkManager.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/lib/aow/server.py
+User=aowsys
+Group=aowsys
+SupplementaryGroups=aowui systemd-journal
+RuntimeDirectory=aow-system
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=1
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/data/system/download
+InaccessiblePaths=-/data/nm -/data/ssh -/data/kiosk -/data/agopenweb
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

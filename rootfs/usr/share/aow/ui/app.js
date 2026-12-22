@@ -1,0 +1,425 @@
+'use strict';
+/* The page around the guidance program: the strip, the System tab, the installer. */
+const TOKEN = new URLSearchParams(location.search).get('k') || '';
+const PROGRAM = 'http://localhost:5174/';
+const $ = id => document.getElementById(id);
+let state = null, lang = 'en', pane = '', trying = false, frame = null, frameApp = '';
+
+function t(key, values) {
+  let s = (STR[lang] && STR[lang][key]) || STR.en[key] || key;
+  for (const k in values) s = s.replace('{' + k + '}', values[k]);
+  return s;
+}
+const errText = e => t('err-' + (STR.en['err-' + e] ? e : 'internal'));
+
+/* h('div.row', {onclick}, child, 'text'): text always goes in as text, never as markup. */
+function h(tag, attrs, ...kids) {
+  const [name, ...classes] = tag.split('.');
+  const el = document.createElement(name);
+  if (classes.length) el.className = classes.join(' ');
+  if (name === 'button') el.type = 'button';
+  for (const k in attrs || {}) {
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), attrs[k]);
+    else if (k in el) el[k] = attrs[k];
+    else el.setAttribute(k, attrs[k]);
+  }
+  el.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
+  return el;
+}
+
+async function api(path, body) {
+  let r;
+  try {
+    r = await fetch('/api/' + path, body === undefined ? { headers: { 'X-AOW-Token': TOKEN } }
+      : { method: 'POST', headers: { 'X-AOW-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch { throw 'offline'; }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw data.error || 'internal';
+  return data;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* Start a job of the root helper and follow it to its end. */
+async function job(name, args, progress) {
+  await api('job/' + name, args || {});
+  for (;;) {
+    await sleep(700);
+    let s;
+    try { s = await api('job/' + name); } catch (e) { if (e === 'offline') continue; throw e; }
+    if (s.state === 'done') return s.result || {};
+    if (s.state === 'failed') throw s.error || 'internal';
+    if (progress) progress(s.step, s.progress || 0);
+  }
+}
+
+/* ---- dialogs */
+function dialog(...content) { $('dialog').replaceChildren(...content); $('cover').hidden = false; }
+function closeDialog() { $('cover').hidden = true; $('dialog').replaceChildren(); osk.close(); }
+function message(text, bad) {
+  dialog(h('div.note' + (bad ? '.bad' : '.good'), null, text), h('div.btns', null, h('button.btn.main', { onclick: closeDialog }, t('ok'))));
+}
+function confirmDialog(title, text, label, danger, then) {
+  dialog(h('h1', null, title), h('p', null, text), h('div.btns', null,
+    h('button.btn', { onclick: closeDialog }, t('cancel')),
+    h('button.btn.' + (danger ? 'danger' : 'main'), { onclick: () => { closeDialog(); then(); } }, label)));
+}
+function working(text) {
+  const bar = h('i'), label = h('p', null, text || t('working'));
+  dialog(label, h('div.bar', null, bar));
+  return (step, f) => { bar.style.width = Math.round(f * 100) + '%'; if (step) label.textContent = step; };
+}
+/* Run something with a working box; its text result, if any, is shown at the end. */
+async function busy(text, fn) {
+  const bar = working(text);
+  try { const done = await fn(bar); if (done) message(done); else closeDialog(); }
+  catch (e) { message(errText(e), true); }
+}
+
+/* ---- on-screen keyboard: there is no other one on this machine */
+const osk = (() => {
+  const box = $('osk');
+  const ROWS = { abc: ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'], sym: ['1234567890', '!@#$%^&*()', '-_=+[]{}\\|', ';:\'",.<>/?`~'], num: ['123', '456', '789', '.0'] };
+  let field = null, shift = false, sym = false;
+  function type(c) {
+    const a = field.selectionStart, b = field.selectionEnd;
+    if (c === null) field.setRangeText('', a === b ? Math.max(0, a - 1) : a, b, 'end');
+    else field.setRangeText(c, a, b, 'end');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    if (shift) { shift = false; draw(); }
+  }
+  const key = (label, act, cls) => h('button' + (cls || ''), { onpointerdown: e => { e.preventDefault(); act(); } }, label);
+  function draw() {
+    const num = field.dataset.kind === 'num';
+    const rows = ROWS[num ? 'num' : sym ? 'sym' : 'abc'].map(r => h('div', null, [...r].map(c => {
+      const k = shift ? c.toUpperCase() : c; return key(k, () => type(k));
+    })));
+    const back = key('⌫', () => type(null), '.wide'), ok = key(t('ok'), () => { const f = field; close(); f.dispatchEvent(new Event('enter')); }, '.wide.ok');
+    if (num) rows[3].append(key('⌫', () => type(null))), rows.push(h('div', null, ok));
+    else {
+      if (!sym) rows[3].prepend(key('⇧', () => { shift = !shift; draw(); }, '.wide' + (shift ? '.on' : '')));
+      rows[3].append(back);
+      rows.push(h('div', null, key(sym ? 'abc' : '#+=', () => { sym = !sym; shift = false; draw(); }, '.wide'), key(' ', () => type(' '), '.space'), key('-', () => type('-')), key('.', () => type('.')), ok));
+    }
+    box.replaceChildren(...rows);
+  }
+  function close() { box.hidden = true; if (field) { const f = field; field = null; f.blur(); } }
+  document.addEventListener('focusin', e => {
+    if (!e.target.matches('input[type=text],input[type=password]')) return;
+    field = e.target; shift = sym = false; draw(); box.hidden = false;
+    $('pane').style.paddingBottom = box.offsetHeight + 40 + 'px';
+    field.scrollIntoView({ block: 'center' });
+  });
+  document.addEventListener('focusout', () => setTimeout(() => {
+    if (!document.activeElement || !document.activeElement.matches('input[type=text],input[type=password]')) { box.hidden = true; field = null; $('pane').style.paddingBottom = ''; }
+  }, 50));
+  return { close };
+})();
+
+/* ---- the strip and the program's frame */
+function show(what) {
+  const sys = what === 'system';
+  $('system').hidden = !sys;
+  $('tab-system').classList.toggle('on', sys); $('tab-program').classList.toggle('on', !sys);
+  if (sys) openPane(pane || 'wifi'); else { osk.close(); pane = pane.split('!')[0]; if (frame) frame.focus(); }
+}
+function strip() {
+  const s = state, w = s.wifi;
+  const wifi = $('st-wifi'); wifi.className = 'st' + (w ? ' good s' + (w.signal > 65 ? 3 : w.signal > 35 ? 2 : 1) : '');
+  $('st-wired').className = 'st' + (s.wired ? ' good' : '');
+  const b = $('st-battery'); b.hidden = !s.battery;
+  if (s.battery) { b.textContent = (s.battery.charging ? '⚡' : '') + s.battery.percent + '%'; b.classList.toggle('low', s.battery.percent < 20 && !s.battery.charging); }
+  $('st-warn').hidden = !(s.dataFailed || s.live);
+  $('st-warn').classList.toggle('bad', s.dataFailed);
+}
+function clock() {
+  if (!state) return;
+  // The browser keeps the zone it was started with; the setting may be newer.
+  try { $('st-clock').textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: state.settings.timezone }); } catch { /* unknown zone */ }
+}
+function program() {
+  const wait = $('waiting');
+  if (!state.app) {
+    $('waiting-text').textContent = t(frame ? 'restarting' : 'starting');
+    wait.hidden = false;
+    return;
+  }
+  // A new start of the program may be a new version: load its page again.
+  if (!frame || (state.appId && frameApp && state.appId !== frameApp)) {
+    if (frame) frame.remove();
+    frame = h('iframe', { allow: 'autoplay' });
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
+    frame.src = PROGRAM;
+    $('program').append(frame);
+    if (!$('system').hidden) return;
+    frame.focus();
+  }
+  if (state.appId) frameApp = state.appId;
+  wait.hidden = true;
+}
+function language(l) {
+  lang = STR[l] ? l : 'en';
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+}
+async function poll() {
+  for (;;) {
+    try {
+      const s = await api('state'), first = !state;
+      state = s;
+      if (first || s.settings.language !== lang) language(s.settings.language);
+      if (s.live && !trying) { if (first) installer(); }
+      else { $('strip').hidden = false; strip(); program(); if (first) keepQuestion(); }
+      clock();
+    } catch { /* the service starts again by itself */ }
+    await sleep(3000);
+  }
+}
+$('tab-program').addEventListener('pointerdown', () => show('program'));
+$('tab-system').addEventListener('pointerdown', () => show('system'));
+$('st-wifi').addEventListener('click', () => { pane = 'wifi'; show('system'); });
+$('st-wired').addEventListener('click', () => { pane = 'wired'; show('system'); });
+$('st-warn').addEventListener('click', () => {
+  if (state.dataFailed) return message(t('warn-data'), true);
+  dialog(h('p', null, t('warn-live')), h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('close')),
+    h('button.btn.main', { onclick: () => { closeDialog(); trying = false; installer(); } }, t('install-now'))));
+});
+
+/* ---- System tab */
+const PANES = { wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, usb: usbPane, update: updatePane, service: servicePane, power: powerPane };
+async function openPane(name) {
+  pane = name; osk.close();
+  $('menu').replaceChildren(...Object.keys(PANES).map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k))));
+  const box = h('div'); $('pane').replaceChildren(h('h1', null, t('m-' + name)), box); $('pane').scrollTop = 0;
+  try { await PANES[name](box); } catch (e) { box.replaceChildren(h('div.note.bad', null, errText(e))); }
+}
+const here = box => box.isConnected && !$('system').hidden;
+const field = (label, hint, control) => h('div.field', null, h('div.lab', null, label, hint ? h('small', null, hint) : ''), control);
+const seg = (items, value, act) => {
+  const el = h('div.seg', null, items.map(([v, label]) => h('button' + (v === value ? '.on' : ''), { onclick: e => {
+    for (const b of el.children) b.classList.toggle('on', b === e.currentTarget); act(v); } }, label)));
+  return el;
+};
+const toggle = (on, act) => {
+  const el = h('button.switch' + (on ? '.on' : ''), { role: 'switch', onclick: () => act(el.classList.toggle('on'), el) });
+  return el;
+};
+async function save(change) {
+  try { await job('settings', change); Object.assign(state.settings, change); return true; }
+  catch (e) { message(errText(e), true); return false; }
+}
+
+async function wifiPane(box) {
+  const list = h('div'), again = h('button.btn', { onclick: () => fill(true) }, t('wifi-scan'));
+  const radio = toggle(true, async on => { try { await api('wifi/radio', { on }); await sleep(1500); fill(on); } catch (e) { message(errText(e), true); } });
+  box.append(field(t('wifi-on'), '', radio), h('div.btns', null, again, h('button.btn', { onclick: () => ask({ ssid: '', security: 'WPA2', hidden: true }) }, t('wifi-other'))), list,
+    field(t('share'), t('share-hint'), toggle(state.settings.share, share => save({ share }))));
+  function ask(net) {
+    const name = h('input', { type: 'text', maxLength: 32, autocomplete: 'off' }), pw = h('input', { type: 'password', maxLength: 64, autocomplete: 'off' });
+    const go = async () => {
+      const ssid = net.ssid || name.value, password = pw.value;
+      if (!ssid) return;
+      await busy(t('wifi-connecting'), async () => { await api('wifi/connect', { ssid, password, security: net.security, hidden: !!net.hidden }); });
+      if (here(box)) fill(false);
+    };
+    pw.addEventListener('enter', go);
+    dialog(h('h1', null, net.ssid || t('wifi-other')), ...(net.ssid ? [] : [h('p', null, t('wifi-name')), name]), h('p', null, t('wifi-password')), pw,
+      field(t('wifi-show'), '', toggle(false, on => { pw.type = on ? 'text' : 'password'; })),
+      h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('cancel')), h('button.btn.main', { onclick: go }, t('wifi-connect'))));
+    (net.ssid ? pw : name).focus();
+  }
+  const connect = net => {
+    if (net.active) return;
+    if (net.security && !net.saved) return ask(net);
+    busy(t('wifi-connecting'), async () => { await api('wifi/connect', { ssid: net.ssid, security: net.security, ...(net.saved ? {} : { password: '' }) }); })
+      .then(() => here(box) && fill(false));
+  };
+  const forget = ssid => confirmDialog(ssid, t('wifi-forget-q'), t('wifi-forget'), true, async () => { try { await api('wifi/forget', { ssid }); } catch (e) { return message(errText(e), true); } fill(false); });
+  async function fill(scan) {
+    if (scan) { again.disabled = true; again.textContent = t('wifi-scanning'); }
+    try {
+      const w = await (scan ? api('wifi/scan', {}) : api('wifi'));
+      radio.classList.toggle('on', w.radio);
+      const seen = new Set(w.networks.map(n => n.ssid));
+      const rows = w.networks.map(n => h('div.row' + (n.active ? '.on' : ''), null,
+        h('div.name', { onclick: () => connect(n) }, n.ssid, h('small', null, [n.active ? t('wifi-connected') : n.saved ? t('wifi-saved') : '', n.security || t('wifi-open'), n.band + ' GHz', n.signal + ' %'].filter(Boolean).join(' · '))),
+        n.saved ? h('button.btn', { onclick: () => forget(n.ssid) }, t('wifi-forget')) : h('button.btn', { onclick: () => connect(n) }, t('wifi-connect'))));
+      for (const s of w.saved) if (!seen.has(s)) rows.push(h('div.row', null, h('div.name', null, s, h('small', null, t('wifi-saved'))), h('button.btn', { onclick: () => forget(s) }, t('wifi-forget'))));
+      list.replaceChildren(...(w.adapter ? rows.length ? rows : [h('p.hint', null, t('wifi-none'))] : [h('div.note', null, t('wifi-no-adapter'))]));
+    } catch (e) { list.replaceChildren(h('div.note.bad', null, errText(e))); }
+    again.disabled = false; again.textContent = t('wifi-scan');
+  }
+  await fill(false); if (here(box)) fill(true);
+}
+
+async function wiredPane(box) {
+  const w = await api('wired');
+  let mode = w.mode;
+  const text = (v, hold) => h('input', { type: 'text', value: v, placeholder: hold || '', 'data-kind': 'num', autocomplete: 'off' });
+  const addr = text(w.address || '192.168.5.10'), prefix = text(String(w.prefix || 24)), gw = text(w.gateway);
+  const fixed = h('div', null, field(t('wired-address'), '', addr), field(t('wired-prefix'), t('wired-prefix-hint'), prefix), field(t('wired-gateway'), t('wired-gateway-hint'), gw), h('p.hint', null, t('wired-hint')));
+  fixed.hidden = mode !== 'static';
+  const cards = c => c.length ? c.map(x => h('div.row' + (x.state === 'connected' ? '.on' : ''), null, h('div.name', null, x.name + (x.address ? '  ' + x.address : ''),
+    h('small', null, t(x.state === 'connected' ? 'wired-up' : 'wired-down') + (x.internet ? ' · ' + t('wired-internet') : ''))))) : [h('div.note', null, t('wired-no-card'))];
+  const list = h('div', null, cards(w.cards));
+  box.append(h('p.hint', null, t('wired-intro')), field(t('wired-mode'), '', seg([['static', t('wired-static')], ['auto', t('wired-auto')]], mode, v => { mode = v; fixed.hidden = v !== 'static'; })), fixed,
+    h('div.btns', null, h('button.btn.main', { onclick: () => busy('', async () => {
+      const n = await api('wired', { mode, address: addr.value.trim(), prefix: prefix.value.trim(), gateway: gw.value.trim() });
+      list.replaceChildren(...cards(n.cards)); return t('saved');
+    }) }, t('wired-save'))), h('h2', null, t('wired-cards')), list);
+}
+
+/* Turning or scaling the picture can make the page unusable: it asks after the restart of the
+   screen and goes back by itself. */
+function keepQuestion() {
+  let old; try { old = JSON.parse(localStorage.getItem('aow-screen')); } catch { return; }
+  if (!old) return;
+  let left = 20, timer = 0;
+  const count = h('p', null), done = back => { clearInterval(timer); localStorage.removeItem('aow-screen'); closeDialog(); if (back) save(old); };
+  const tick = () => { count.textContent = t('keep-hint') + left; if (left-- <= 0) done(true); };
+  dialog(h('h1', null, t('keep-q')), count, h('div.btns', null, h('button.btn', { onclick: () => done(true) }, t('back')), h('button.btn.main', { onclick: () => done(false) }, t('keep'))));
+  tick(); timer = setInterval(tick, 1000);
+}
+async function screenPane(box) {
+  const s = state.settings;
+  const range = (key, min) => { let wait = 0; return h('input', { type: 'range', min, max: 100, step: 5, value: s[key], onchange: e => { clearTimeout(wait); const v = +e.target.value; wait = setTimeout(() => save({ [key]: v }), 100); } }); };
+  const redraw = (key, v) => { if (v === s[key]) return; localStorage.setItem('aow-screen', JSON.stringify({ rotate: s.rotate, scale: s.scale })); save({ [key]: v }).then(ok => { if (!ok) localStorage.removeItem('aow-screen'); }); };
+  box.append(state.backlight ? field(t('brightness'), '', range('brightness', 5)) : h('p.hint', null, t('brightness-none')), field(t('volume'), '', range('volume', 0)),
+    h('p.hint', null, t('screen-restart')),
+    field(t('scale'), '', seg([['auto', t('scale-auto')], ['1', '100%'], ['1.25', '125%'], ['1.5', '150%'], ['2', '200%']], s.scale, v => redraw('scale', v))),
+    field(t('rotate'), '', seg([[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']], s.rotate, v => redraw('rotate', v))));
+}
+
+const COUNTRIES = 'AR AT AU BA BE BG BR CA CH CL CZ DE DK EE ES FI FR GB GR HR HU IE IN IT JP KZ LT LU LV MD ME MK MX NL NO NZ PL PT RO RS RU SE SI SK TR UA US UY ZA'.split(' ');
+async function regionPane(box) {
+  const s = state.settings, zones = (await api('timezones')).zones;
+  const pick = (options, value, act) => h('select', { onchange: e => act(e.target.value) }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
+  let names; try { names = new Intl.DisplayNames([lang], { type: 'region' }); } catch { names = { of: c => c }; }
+  if (!zones.includes(s.timezone)) zones.push(s.timezone);
+  const [area, city] = [z => z.split('/')[0], z => z.split('/').slice(1).join('/')];
+  const areas = [...new Set(zones.map(area))].sort(), cityBox = h('span');
+  const cities = a => cityBox.replaceChildren(pick(zones.filter(z => area(z) === a).map(z => [z, city(z).replace(/_/g, ' ')]), s.timezone, z => save({ timezone: z }).then(clock)));
+  cities(area(s.timezone));
+  box.append(field(t('language'), t('language-hint'), seg(Object.entries(LANGS), lang, async l => { if (await save({ language: l })) { language(l); openPane('region'); } })),
+    field(t('timezone'), t('time-hint'), h('span', null, pick(areas.map(a => [a, a]), area(s.timezone), a => { cities(a); const f = zones.find(z => area(z) === a); save({ timezone: f }).then(clock); }), ' ', cityBox)),
+    field(t('country'), t('country-hint'), pick([['', '-'], ...COUNTRIES.map(c => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], lang))], s.country, c => save({ country: c }))));
+}
+
+async function usbPane(box) {
+  const out = what => busy('', async bar => t('usb-out-done', await job('usb-export', { what }, (_, f) => bar('', f))));
+  const back = what => busy('', async bar => t('usb-in-done', await job('usb-import', { what }, (_, f) => bar('', f))));
+  box.append(h('p.hint', null, t('usb-intro')),
+    h('h2', null, t('usb-out')), h('div.btns', null, h('button.btn.main', { onclick: () => out('fields') }, t('usb-fields')), h('button.btn', { onclick: () => out('full') }, t('usb-full'))), h('p.hint', null, t('usb-full-hint')),
+    h('h2', null, t('usb-in')), h('div.btns', null, h('button.btn.main', { onclick: () => back('fields') }, t('usb-in-fields')),
+      h('button.btn', { onclick: () => confirmDialog(t('usb-in-full'), t('usb-full-q'), t('usb-in-full'), true, () => back('full')) }, t('usb-in-full'))), h('p.hint', null, t('usb-in-hint')));
+}
+
+async function updatePane(box) {
+  const v = state.version, found = h('div');
+  const install = source => async bar => {
+    const r = await job('update', { source }, (_, f) => bar(t('up-copy'), f));
+    if (!r.restart) return t('up-app-done', r);
+    dialog(h('p', null, t('up-restart', r)), h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('close')), h('button.btn.main', { onclick: () => power('restart') }, t('pw-restart'))));
+    throw 'shown';
+  };
+  const start = fn => { const bar = working(t('working')); fn(bar).then(m => message(m), e => { if (e !== 'shown') message(errText(e), true); }); };
+  const download = kind => start(async bar => {
+    await api('update/download', { kind });
+    for (;;) {
+      await sleep(800); const s = await api('update');
+      if (s.state === 'failed') throw s.error;
+      if (s.state === 'done') break;
+      bar(t('up-download'), s.progress || 0);
+    }
+    return install('download')(bar);
+  });
+  const back = what => confirmDialog(t('up-back'), t('up-back-q'), t('up-back'), true, () => start(async () => {
+    const r = await job('rollback', { what });
+    if (r.restart) { await api('power', { what: 'restart' }); }
+    return t('done');
+  }));
+  const mb = n => Math.round(n / 1e6);
+  box.append(field(t('up-now'), '', h('span', null, 'AgOpenOS ' + (v.version || '?'))), field(t('up-program'), '', h('span', null, (v.program || '?').split('+')[0])), h('p.hint', null, t('up-hint')),
+    h('div.btns', null, h('button.btn.main', { onclick: () => busy('', async () => {
+      const r = await api('update/check', {});
+      found.replaceChildren(...(r.newer && Object.keys(r.found).length ? [h('h2', null, t('up-found', r)), h('div.btns', null,
+        r.found.app ? h('button.btn.main', { onclick: () => download('app') }, t('up-app', { mb: mb(r.found.app.size) })) : '',
+        r.found.system ? h('button.btn', { onclick: () => download('system') }, t('up-system', { mb: mb(r.found.system.size) })) : '')] : [h('div.note.good', null, t('up-newest'))]));
+    }) }, t('up-check')), h('button.btn', { onclick: () => start(install('usb')) }, t('up-usb'))), found,
+    h('h2', null, t('up-back')), h('div.btns', null, h('button.btn', { onclick: () => back('app') }, t('up-back-app')), h('button.btn', { onclick: () => back('system') }, t('up-back-system'))));
+}
+
+async function servicePane(box) {
+  const text = h('pre'), access = h('div');
+  const load = async unit => { try { text.textContent = (await api('logs?unit=' + unit)).text; text.scrollTop = text.scrollHeight; } catch (e) { text.textContent = errText(e); } };
+  function drawAccess(login) {
+    access.replaceChildren(...(state.service || login ? [h('div.note', null, t('sv-active'))] : []), ...(login ? [h('p', null, t('sv-login')), h('p.big', null, login.user + '  ' + login.password)] : []),
+      h('div.btns', null, state.service || login ? h('button.btn', { onclick: () => busy('', async () => { await job('service-off'); state.service = false; drawAccess(); }) }, t('sv-off'))
+        : h('button.btn', { onclick: () => busy('', async () => { const r = await job('service-on'); state.service = true; drawAccess(r); }) }, t('sv-on'))));
+  }
+  drawAccess();
+  box.append(h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('sv-logs')),
+    seg(['program', 'system', 'network', 'screen', 'kernel'].map(k => [k, t('sv-' + k)]), 'program', load), text,
+    h('div.btns', null, h('button.btn', { onclick: () => busy('', async () => t('usb-logs-done', await job('usb-logs'))) }, t('sv-save-logs'))));
+  await load('program');
+}
+
+async function power(what) { working(''); try { await api('power', { what }); } catch (e) { message(errText(e), true); } }
+async function powerPane(box) {
+  const b = (key, danger, act) => h('button.btn.' + (danger ? 'danger' : 'main'), { onclick: () => confirmDialog(t(key), t('pw-q'), t(key), danger, act) }, t(key));
+  box.append(h('div.btns', null, b('pw-app', false, async () => { try { await api('restart-app', {}); show('program'); } catch (e) { message(errText(e), true); } }),
+    b('pw-restart', false, () => power('restart')), b('pw-off', true, () => power('off'))), h('p.hint', null, t('pw-hint')));
+}
+
+/* ---- installer */
+function installer() {
+  const root = $('install'); root.hidden = false; $('strip').hidden = true; $('system').hidden = true;
+  const page = (...c) => { root.replaceChildren(h('div', null, ...c)); root.scrollTop = 0; };
+  const gb = n => Math.round(n / 1e9) + ' GB';
+  const name = d => (d.model || d.disk) + ' · ' + gb(d.size);
+  const about = d => [d.windows ? t('in-windows') : d.agopenos ? t('in-agopenos') : d.parts ? t('in-parts', { n: d.parts }) : t('in-empty'), d.usb ? t('in-usb') : '', d.small ? t('in-small') : '', d.disk].filter(Boolean).join(' · ');
+  const choice = (label, hint, act, cls) => h('button.row' + (cls || ''), { onclick: act }, h('div.name', null, label, h('small', null, hint)));
+
+  async function home() {
+    let disks = []; try { disks = (await api('disks')).disks; } catch { /* shown on the next page */ }
+    page(h('h1', null, t('in-title')), h('div.btns', null, seg(Object.entries(LANGS), lang, async l => { language(l); state.settings.language = l; home(); job('settings', { language: l, ...zoneGuess() }).catch(() => {}); })),
+      h('h2', null, t('in-what')), choice(t('in-install'), t('in-install-hint'), () => choose('install')),
+      disks.some(d => d.agopenos) ? choice(t('in-repair'), t('in-repair-hint'), () => choose('repair')) : null,
+      choice(t('in-try'), t('in-try-hint'), () => { trying = true; root.hidden = true; $('strip').hidden = false; strip(); program(); }));
+  }
+  const zoneGuess = () => lang === 'hu' ? { timezone: 'Europe/Budapest', country: 'HU' } : {};
+  async function choose(mode) {
+    page(h('div.spin'));
+    let disks; try { disks = (await api('disks')).disks; } catch (e) { return failed(e); }
+    if (mode === 'repair') disks = disks.filter(d => d.agopenos);
+    page(h('h1', null, t(mode === 'repair' ? 'in-disk-repair' : 'in-disk')),
+      disks.some(d => !d.small) ? null : h('div.note', null, t('in-no-disk')),
+      disks.map(d => { const r = choice(name(d), about(d), () => sure(mode, d)); r.disabled = d.small; return r; }),
+      h('div.btns', null, h('button.btn', { onclick: home }, t('back')), h('button.btn', { onclick: () => choose(mode) }, t('wifi-scan'))));
+  }
+  function sure(mode, d) {
+    const erase = mode === 'install';
+    const btn = h('button.btn.hold.' + (erase ? 'danger' : 'main'), null, h('i'), h('span', null, t(erase ? 'in-hold' : 'in-hold-repair')));
+    let timer = 0;
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); btn.classList.add('go'); timer = setTimeout(() => go(mode, d), 3000); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, () => { btn.classList.remove('go'); clearTimeout(timer); });
+    page(h('h1', null, erase ? t('in-sure') : t('in-repair')), h('div.row.pick', null, h('div.name', null, name(d), h('small', null, about(d)))),
+      h('div.note' + (erase ? '.bad' : ''), null, t(erase ? 'in-sure-text' : 'in-sure-repair')), h('div.btns', null, h('button.btn', { onclick: () => choose(mode) }, t('back')), btn));
+  }
+  async function go(mode, d) {
+    const label = h('p', null, t('in-prepare')), bar = h('i');
+    page(h('h1', null, name(d)), label, h('div.bar', null, bar), h('div.note', null, t('in-wait')));
+    try {
+      await job('install', { mode, disk: d.disk, size: d.size, serial: d.serial }, (step, f) => { label.textContent = t('in-' + step); bar.style.width = f * 100 + '%'; });
+      page(h('h1', null, t('in-ready')), h('div.note.good', null, t('in-ready-text')), h('div.btns', null, h('button.btn.main', { onclick: () => power('restart') }, t('in-restart'))));
+    } catch (e) { failed(e); }
+  }
+  function failed(e) {
+    page(h('h1', null, t('in-failed')), h('div.note.bad', null, errText(e)), h('div.btns', null, h('button.btn', { onclick: home }, t('back')),
+      h('button.btn', { onclick: () => busy('', async () => t('usb-logs-done', await job('usb-logs'))) }, t('sv-save-logs'))));
+  }
+  home();
+}
+
+document.addEventListener('contextmenu', e => e.preventDefault());
+setInterval(clock, 5000);
+poll();

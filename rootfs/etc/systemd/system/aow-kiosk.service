@@ -1,0 +1,28 @@
+[Unit]
+Description=AgOpenOS screen (cage + Chromium)
+After=aow-system.service systemd-user-sessions.service systemd-logind.service plymouth-start.service
+Wants=aow-system.service
+Conflicts=getty@tty1.service
+StartLimitIntervalSec=0
+
+[Service]
+User=kiosk
+PAMName=aow-kiosk
+SupplementaryGroups=aowui video input render audio
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+SyslogIdentifier=aow-kiosk
+ExecStartPre=-+/usr/bin/plymouth quit --retain-splash
+ExecStart=/usr/lib/aow/kiosk
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=graphical.target

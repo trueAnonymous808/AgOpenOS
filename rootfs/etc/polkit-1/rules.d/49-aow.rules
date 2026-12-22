@@ -1,0 +1,25 @@
+// What the System page's service (aowsys) may do without being root.
+polkit.addRule(function (action, subject) {
+  if (subject.user != "aowsys") return polkit.Result.NOT_HANDLED;
+
+  var plain = [
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.enable-disable-wifi",
+    "org.freedesktop.NetworkManager.wifi.scan",
+    "org.freedesktop.NetworkManager.settings.modify.system",
+    "org.freedesktop.login1.power-off",
+    "org.freedesktop.login1.power-off-multiple-sessions",
+    "org.freedesktop.login1.reboot",
+    "org.freedesktop.login1.reboot-multiple-sessions"
+  ];
+  if (plain.indexOf(action.id) >= 0) return polkit.Result.YES;
+
+  if (action.id == "org.freedesktop.systemd1.manage-units") {
+    var unit = action.lookup("unit"), verb = action.lookup("verb");
+    if (unit == "agopenweb.service" && verb == "restart") return polkit.Result.YES;
+    if (verb == "start" &&
+        /^aow-do@(settings|usb-export|usb-import|usb-logs|update|rollback|install|service-on|service-off)\.service$/.test(unit))
+      return polkit.Result.YES;
+  }
+  return polkit.Result.NO;
+});

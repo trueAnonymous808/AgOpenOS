@@ -1,0 +1,34 @@
+#!/bin/sh
+# Inside cage: turn the screen if set, work out the scale, start Chromium.
+get() { sed -n "s/^$1=//p" /run/aow/display.env 2>/dev/null; }
+out=$(wlr-randr | sed -n '1s/ .*//p')
+rot=$(get ROTATE); scale=$(get SCALE)
+case "$rot" in 90|180|270) wlr-randr --output "$out" --transform "$rot" ;; esac
+
+# The program is laid out for 1280 x 800: scale so the screen is at least that, in quarters.
+if [ -z "$scale" ] || [ "$scale" = auto ]; then
+	mode=$(wlr-randr | sed -n 's/^ *\([0-9]*x[0-9]*\) px.*current.*/\1/p' | head -n1)
+	w=${mode%x*}; h=${mode#*x}
+	case "$rot" in 90|270) t=$w; w=$h; h=$t ;; esac
+	scale=$(awk -v w="${w:-1280}" -v h="${h:-800}" 'BEGIN {
+		s = w / 1280; if (h / 800 < s) s = h / 800
+		s = int(s * 4) / 4; if (s < 1) s = 1; if (s > 3) s = 3; print s }')
+fi
+echo "output=$out mode=$mode rotate=$rot scale=$scale soft=$AOW_SOFT"
+
+[ -n "$AOW_SOFT" ] && gpu="--disable-gpu-compositing --use-angle=swiftshader --enable-unsafe-swiftshader" ||
+	gpu="--ignore-gpu-blocklist --enable-gpu-rasterization"
+until token=$(cat /run/aow/ui-token 2>/dev/null) && [ -n "$token" ]; do sleep 0.2; done
+until curl -fs -o /dev/null http://127.0.0.1:5180/health; do sleep 0.2; done
+
+# shellcheck disable=SC2086
+exec /usr/bin/chromium --ozone-platform=wayland --kiosk --no-first-run --no-default-browser-check \
+	--noerrdialogs --disable-session-crashed-bubble --hide-crash-restore-bubble --disable-infobars \
+	--password-store=basic --autoplay-policy=no-user-gesture-required --touch-events=enabled \
+	--disable-pinch --overscroll-history-navigation=0 --disable-background-networking \
+	--disable-component-update --disable-breakpad --disable-renderer-backgrounding \
+	--disable-background-timer-throttling --disable-backgrounding-occluded-windows \
+	--force-device-scale-factor="$scale" $gpu \
+	--user-data-dir=/data/kiosk/profile --disk-cache-dir="$XDG_RUNTIME_DIR/chromium-cache" \
+	--disable-features=Translate,TouchpadOverscrollHistoryNavigation,MediaRouter \
+	"http://localhost:5180/?k=$token"

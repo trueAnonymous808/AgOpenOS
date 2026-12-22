@@ -1,0 +1,103 @@
+# AgOpenOS root: read-only squashfs + RAM overlay + persistent /data. Selected by boot=aow.
+#   aow.live=<fs label>        started from the stick
+#   aow.root=<PARTUUID>        slot with the raw squashfs
+#   aow.data=<PARTUUID>        data partition
+
+aow_arg() {
+	for a in $(cat /proc/cmdline); do
+		case "$a" in "$1"=*) echo "${a#*=}"; return 0;; esac
+	done
+	return 1
+}
+
+aow_wait() { # path, seconds
+	n=0
+	while [ ! -b "$1" ]; do
+		n=$((n + 1)); [ "$n" -gt "$(($2 * 5))" ] && return 1
+		sleep 0.2
+	done
+}
+
+aow_find_stick() { # label
+	n=0
+	while [ "$n" -lt 150 ]; do
+		for dev in $(blkid -t LABEL="$1" -o device 2>/dev/null); do
+			if mount -t vfat -o ro "$dev" /run/aow/medium 2>/dev/null; then
+				if [ -f /run/aow/medium/agopenos/rootfs.squashfs ]; then
+					echo "$dev" >/run/aow/medium-device
+					return 0
+				fi
+				umount /run/aow/medium
+			fi
+		done
+		n=$((n + 1)); sleep 0.2
+	done
+	return 1
+}
+
+aow_mount_data() { # device
+	fsck_rc=0
+	# Replay the journal and repair what is safe; only then everything (-y).
+	e2fsck -p "$1" >/run/aow/fsck.log 2>&1 || fsck_rc=$?
+	if [ "$fsck_rc" -ge 4 ]; then
+		fsck_rc=0
+		e2fsck -fy "$1" >>/run/aow/fsck.log 2>&1 || fsck_rc=$?
+	fi
+	echo "$fsck_rc" >/run/aow/fsck.rc
+	mount -t ext4 -o rw,noatime,nosuid,nodev,commit=5,errors=remount-ro "$1" /run/aow/data
+}
+
+mount_top() { :; }
+mount_premount() { :; }
+mount_bottom() { :; }
+
+mountroot() {
+	mkdir -p /run/aow/medium /run/aow/data /run/aow/lower /run/aow/ram
+	modprobe -q squashfs; modprobe -q overlay; modprobe -q loop; modprobe -q vfat; modprobe -q ext4
+	wait_for_udev 10
+
+	if live=$(aow_arg aow.live); then
+		aow_find_stick "$live" || panic "AgOpenOS: the USB stick was not found. Try another USB port."
+		mount -t squashfs -o ro,loop /run/aow/medium/agopenos/rootfs.squashfs /run/aow/lower ||
+			panic "AgOpenOS: the system on the stick is damaged. Write the stick again."
+	else
+		root=/dev/disk/by-partuuid/$(aow_arg aow.root)
+		aow_wait "$root" 30 || panic "AgOpenOS: the system disk was not found."
+		mount -t squashfs -o ro "$root" /run/aow/lower ||
+			panic "AgOpenOS: the system is damaged. Start from the USB stick and choose Repair."
+	fi
+
+	mount -t tmpfs -o size=50%,mode=0755 aow-ram /run/aow/ram
+	mkdir -p /run/aow/ram/upper /run/aow/ram/work
+	mount -t overlay -o lowerdir=/run/aow/lower,upperdir=/run/aow/ram/upper,workdir=/run/aow/ram/work \
+		aow-root "$rootmnt" || panic "AgOpenOS: overlay failed."
+
+	if [ -z "$live" ]; then
+		data=/dev/disk/by-partuuid/$(aow_arg aow.data)
+		if ! { aow_wait "$data" 10 && aow_mount_data "$data"; }; then
+			# Start anyway, from RAM, and let the page say so loudly.
+			: >/run/aow/data-failed
+			mount -t tmpfs -o mode=0755,nosuid,nodev aow-data /run/aow/data
+		fi
+	else
+		: >/run/aow/live
+		mount -t tmpfs -o mode=0755,nosuid,nodev aow-data /run/aow/data
+	fi
+	mkdir -p "$rootmnt/data"
+	mount -o move /run/aow/data "$rootmnt/data"
+
+	# The machine id must stand before systemd starts: the journal is kept under it.
+	mkdir -p "$rootmnt/data/system"
+	id="$rootmnt/data/system/machine-id"
+	if [ "$(wc -c <"$id" 2>/dev/null)" != 33 ]; then
+		tr -d - </proc/sys/kernel/random/uuid >"$id"
+	fi
+	cat "$id" >"$rootmnt/etc/machine-id"
+
+	for pair in log/journal:var/log/journal nm:etc/NetworkManager/system-connections \
+		state/timesync:var/lib/systemd/timesync state/rfkill:var/lib/systemd/rfkill; do
+		mkdir -p "$rootmnt/data/${pair%%:*}" "$rootmnt/${pair#*:}"
+		mount -o bind "$rootmnt/data/${pair%%:*}" "$rootmnt/${pair#*:}"
+	done
+	chmod 0700 "$rootmnt/data/nm"
+}

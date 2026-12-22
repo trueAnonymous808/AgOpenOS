@@ -1,0 +1,132 @@
+"""Paths, settings and small tools shared by the page's service and the root helper."""
+import ipaddress
+import json
+import os
+import re
+
+RUN = os.environ.get("AOW_RUN", "/run/aow")
+SYSRUN = os.environ.get("AOW_SYSRUN", "/run/aow-system")
+DATA = os.environ.get("AOW_DATA", "/data")
+SHARE = os.environ.get("AOW_SHARE", "/usr/share/aow")
+SETTINGS = f"{DATA}/system/settings.json"
+APP_DATA = f"{DATA}/agopenweb/AgOpenWeb"
+DOWNLOAD = f"{DATA}/system/download"
+
+DEFAULTS = {
+    "language": "en",
+    "timezone": "Etc/UTC",
+    "country": "",          # WiFi region, ISO 3166 two letters; empty = the world-wide set
+    "brightness": 100,
+    "volume": 70,
+    "rotate": 0,
+    "scale": "auto",
+    "share": False,         # other devices on WiFi may reach the program and be modules
+}
+SCALES = ("auto", "1", "1.25", "1.5", "1.75", "2", "2.5", "3")
+
+# Every privileged job, and whether it may run on the installer stick / on an installed system.
+JOBS = {
+    "settings": ("live", "disk"),
+    "usb-export": ("disk",),
+    "usb-import": ("disk",),
+    "usb-logs": ("live", "disk"),
+    "update": ("disk",),
+    "rollback": ("disk",),
+    "install": ("live",),
+    "service-on": ("live", "disk"),
+    "service-off": ("live", "disk"),
+}
+
+
+class BadRequest(Exception):
+    """A request that is refused; the text is a key the page translates."""
+
+
+def is_live():
+    return os.path.exists(f"{RUN}/live")
+
+
+def read_json(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, value, mode=0o644):
+    """Replace a file in one step, so a power cut leaves the old or the new one, never half."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(value, f, indent=1)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def clean_settings(raw, base=None):
+    """Settings with every value checked. A bad value keeps the one in base."""
+    out = dict(base or DEFAULTS)
+    raw = raw if isinstance(raw, dict) else {}
+
+    def take(key, ok):
+        if key in raw and ok(raw[key]):
+            out[key] = raw[key]
+
+    def whole(low, high):
+        return lambda v: type(v) is int and low <= v <= high
+
+    take("language", lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{2}(-[A-Za-z]{2,4})?", v))
+    take("timezone", valid_timezone)
+    take("country", lambda v: isinstance(v, str) and re.fullmatch(r"([A-Z]{2})?", v))
+    take("brightness", whole(5, 100))
+    take("volume", whole(0, 100))
+    take("rotate", lambda v: type(v) is int and v in (0, 90, 180, 270))
+    take("scale", lambda v: v in SCALES)
+    take("share", lambda v: type(v) is bool)
+    return out
+
+
+def load_settings():
+    return clean_settings(read_json(SETTINGS))
+
+
+ZONEINFO = "/usr/share/zoneinfo"
+
+
+def valid_timezone(name):
+    return (isinstance(name, str)
+            and re.fullmatch(r"[A-Za-z_]+(/[A-Za-z0-9_+-]+){1,2}", name) is not None
+            and os.path.isfile(f"{ZONEINFO}/{name}"))
+
+
+def valid_wired(req):
+    """Check a wired set-up request; returns (mode, 'addr/prefix', gateway)."""
+    mode = req.get("mode")
+    if mode == "auto":
+        return "auto", None, None
+    if mode != "static":
+        raise BadRequest("bad-address")
+    try:
+        iface = ipaddress.IPv4Interface(f"{req.get('address', '')}/{int(req.get('prefix', 24))}")
+        net = iface.network
+        if not 8 <= net.prefixlen <= 30 or iface.is_loopback or iface.is_multicast \
+                or iface.ip in (net.network_address, net.broadcast_address):
+            raise ValueError
+        gateway = str(req.get("gateway") or "")
+        if gateway:
+            gw = ipaddress.IPv4Address(gateway)
+            if gw not in net or gw == iface.ip:
+                raise ValueError
+            gateway = str(gw)
+    except (ValueError, TypeError):
+        raise BadRequest("bad-address") from None
+    return "static", str(iface), gateway
+
+
+def parent_disk(node, tree):
+    """The whole disk that holds node (lsblk -J tree)."""
+    def holds(dev):
+        return dev["path"] == node or any(holds(c) for c in dev.get("children", []))
+    return next((d["path"] for d in tree if holds(d)), None)

@@ -1,0 +1,183 @@
+#!/bin/bash
+# Build AgOpenOS: the USB stick image and the update files. Runs as root on Debian 13, usually in
+# a container (build/in-docker.sh, or the GitHub workflow).
+#
+#   build/build.sh --app DIR [--version V] [--repo OWNER/NAME] [--key FILE] [--snapshot STAMP]
+#
+#   --app       published AgOpenWeb.Desktop (linux-x64, self-contained)
+#   --version   default: YY.M.D-dev
+#   --repo      GitHub repository whose releases the terminal looks at for updates
+#   --key       Ed25519 private key that signs updates; default keys/update.key, made when missing
+#   --snapshot  build from snapshot.debian.org at this time (20261222T000000Z): the same packages
+#               every time
+#
+# Result in out/: agopenos-V.img.gz, agopenos-V.aowup, agopenos-program-V.aowapp, SHA256SUMS
+set -euo pipefail
+cd "$(dirname "$0")/.."
+TOP=$PWD OUT=$TOP/out APP='' VERSION=$(date -u +%y.%-m.%-d)-dev REPO='' KEY=$TOP/keys/update.key SNAP=''
+while [ $# -gt 0 ]; do
+	case $1 in
+		--app) APP=$(realpath "$2");; --version) VERSION=${2#v};; --repo) REPO=$2;;
+		--key) KEY=$(realpath "$2");; --snapshot) SNAP=$2;;
+		*) sed -n '2,16p' "$0"; exit 2;;
+	esac; shift 2
+done
+[ "$(id -u)" = 0 ] || { echo "run as root (in a container)" >&2; exit 1; }
+[ -f "$APP/AgOpenWeb.Desktop" ] || { echo "--app: no AgOpenWeb.Desktop in '$APP'" >&2; exit 1; }
+[[ $VERSION =~ ^[A-Za-z0-9._+-]{1,60}$ ]] || { echo "bad version" >&2; exit 1; }
+
+# Always a new, empty directory: nothing that was there before is ever removed.
+WORK=$(mktemp -d "${TMPDIR:-/var/tmp}/agopenos-XXXXXX")
+R=$WORK/root P=$WORK/payload
+mkdir -p "$P" "$OUT"
+export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$TOP" log -1 --format=%ct 2>/dev/null || date +%s)}
+
+if [ ! -f "$KEY" ]; then
+	echo "==> No signing key: making keys/update.key. Keep it: installed terminals accept updates signed with it only."
+	(umask 077; openssl genpkey -algorithm ed25519 -out "$KEY")
+fi
+
+echo "==> Debian packages"
+mirror=https://deb.debian.org/debian security=https://security.debian.org/debian-security opt=''
+[ -n "$SNAP" ] && { mirror=https://snapshot.debian.org/archive/debian/$SNAP
+	security=https://snapshot.debian.org/archive/debian-security/$SNAP opt='[check-valid-until=no] '; }
+comp="main contrib non-free-firmware"
+cat >"$WORK/sources.list" <<S
+deb $opt$mirror trixie $comp
+deb $opt$mirror trixie-updates $comp
+deb $opt$security trixie-security $comp
+S
+packages=$(sed 's/#.*//' build/packages.list | xargs | tr ' ' ,)
+mmdebstrap --mode=root --variant=minbase --architectures=amd64 \
+	--aptopt='Acquire::Retries "5"' --aptopt='APT::Install-Recommends "false"' \
+	--dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/locale/*' \
+	--dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
+	--include="$packages" trixie "$R" "$WORK/sources.list"
+
+echo "==> AgOpenOS files"
+cp -a --no-preserve=ownership rootfs/. "$R/"
+find "$R/usr/share/aow" "$R/usr/lib/aow" "$R/etc/systemd/system" "$R/etc/polkit-1/rules.d" -type f -exec chmod 0644 {} +
+find "$R/usr/share/aow" "$R/usr/lib/aow" -type d -exec chmod 0755 {} +
+chmod 0755 "$R"/usr/lib/aow/{run-app,kiosk,browser} "$R/etc/initramfs-tools/hooks/aow"
+chmod 0440 "$R/etc/sudoers.d/aow-service"
+mkdir -p "$R/opt/agopenweb" "$R/data"
+cp -r "$APP/." "$R/opt/agopenweb/"
+chmod -R a+rX,go-w "$R/opt/agopenweb"; chmod 0755 "$R/opt/agopenweb/AgOpenWeb.Desktop"
+openssl pkey -in "$KEY" -pubout -out "$R/usr/share/aow/update.pub"
+app_version=$(strings -el "$APP/AgOpenWeb.Desktop.dll" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+.*\+[0-9a-f]{7,40}$' | head -n1 || true)
+printf '{"version":"%s","program":"%s","repo":"%s","built":%s}\n' \
+	"$VERSION" "${app_version:-unknown}" "$REPO" "$SOURCE_DATE_EPOCH" >"$R/usr/share/aow/version.json"
+touch -d "@$SOURCE_DATE_EPOCH" "$R/usr/share/aow/version.json"
+
+echo "==> System set-up"
+in_root() { chroot "$R" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C.UTF-8 "$@"; }
+mount -t proc proc "$R/proc"; trap 'umount "$R/proc" 2>/dev/null || true' EXIT
+in_root sh -eux <<'S'
+# Fixed ids: the files on /data keep their owner across updates.
+groupadd -g 903 aowui
+for u in agopenweb:900 kiosk:901 aowsys:902; do
+	groupadd -g "${u#*:}" "${u%:*}"
+	useradd -u "${u#*:}" -g "${u#*:}" -M -d "/data/${u%:*}" -s /usr/sbin/nologin "${u%:*}"
+done
+usermod -aG dialout agopenweb
+usermod -aG aowui,video,input,render,audio kiosk
+usermod -aG aowui,systemd-journal aowsys
+useradd -u 1000 -m -s /bin/bash -G sudo,systemd-journal service
+usermod -p '!' service
+usermod -p '!' root
+echo agopen >/etc/hostname
+printf '127.0.0.1 localhost\n127.0.1.1 agopen\n::1 localhost\n' >/etc/hosts
+echo 'LANG=C.UTF-8' >/etc/default/locale
+: >/etc/fstab
+systemctl set-default graphical.target
+systemctl enable aow-boot agopenweb aow-system aow-kiosk aow-health NetworkManager systemd-timesyncd
+systemctl disable ssh.service nftables.service || true
+systemctl mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer \
+	e2scrub_all.timer e2scrub_reap.service fstrim.timer systemd-networkd-wait-online.service \
+	NetworkManager-wait-online.service sleep.target suspend.target hibernate.target hybrid-sleep.target
+mkdir -p /etc/initramfs-tools/conf.d
+printf 'MODULES=most\nBUSYBOX=y\nCOMPRESS=zstd\nCOMPRESSLEVEL=10\nRESUME=none\n' >/etc/initramfs-tools/conf.d/aow
+plymouth-set-default-theme bgrt
+update-initramfs -u -k all
+S
+
+echo "==> Checks"
+in_root visudo -cq
+in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import common, helper, server, dbus'
+in_root systemd-analyze verify --man=no aow-boot.service agopenweb.service aow-system.service \
+	aow-kiosk.service aow-health.service aow-do@settings.service
+missing=$(in_root sh -c 'find /opt/agopenweb -maxdepth 1 -name "*.so" -exec ldd {} + 2>/dev/null | grep "not found"' | sort -u || true)
+[ -z "$missing" ] || printf 'note, libraries the program does not find:\n%s\n' "$missing"
+in_root dpkg-query -W >"$OUT/packages-$VERSION.txt"
+umount "$R/proc"; trap - EXIT
+
+echo "==> Boot files"
+efi=$R/usr/share/aow/efi; mkdir -p "$efi"
+cp /usr/lib/shim/shimx64.efi.signed "$efi/shimx64.efi"
+cp /usr/lib/shim/mmx64.efi.signed "$efi/mmx64.efi"
+cp /usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed "$efi/grubx64.efi"
+# Older Atom tablets: a 64-bit processor behind 32-bit firmware. Not signed.
+grub-mkimage -O i386-efi -p /EFI/debian -o "$efi/bootia32.efi" part_gpt part_msdos fat normal linux \
+	loadenv test echo search search_label configfile efifwsetup efi_gop efi_uga all_video boot sleep minicmd
+cp "$R"/boot/vmlinuz-* "$P/vmlinuz"
+cp "$R"/boot/initrd.img-* "$P/initrd.img"
+: >"$R/etc/machine-id"
+mkdir -p "$R/var/log/journal" "$R/etc/NetworkManager/system-connections"
+
+echo "==> Compressed system"
+# Left out rather than removed: kernels (they are on the start partition), caches, logs, host keys.
+mksquashfs "$R" "$P/rootfs.squashfs" -comp zstd -Xcompression-level 19 -b 256K -noappend -quiet -no-progress \
+	-all-time "$SOURCE_DATE_EPOCH" -mkfs-time "$SOURCE_DATE_EPOCH" -wildcards \
+	-e 'boot/*' 'vmlinuz*' 'initrd.img*' 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*' \
+	'var/lib/apt/lists/*' 'var/cache/apt/*' 'var/log/*.log' 'var/log/apt' 'etc/ssh/ssh_host_*' \
+	'etc/resolv.conf' 'var/lib/dbus/machine-id'
+size=$(stat -c %s "$P/rootfs.squashfs")
+[ "$size" -lt $((3072 * 1024 * 1024)) ] || { echo "rootfs too large for its slot: $size" >&2; exit 1; }
+
+sign() { # directory, type, version, file...
+	python3 - "$@" <<'S'
+import hashlib, json, os, sys
+d, kind, version, *names = sys.argv[1:]
+files = []
+for n in names:
+    with open(f"{d}/{n}", "rb") as f:
+        files.append({"name": n, "size": os.path.getsize(f"{d}/{n}"), "sha256": hashlib.file_digest(f, "sha256").hexdigest()})
+with open(f"{d}/manifest.json", "w") as f:
+    json.dump({"type": kind, "version": version, "files": files}, f, indent=1)
+S
+	openssl pkeyutl -sign -inkey "$KEY" -rawin -in "$1/manifest.json" -out "$1/manifest.sig"
+}
+pack() { # directory, output, file...
+	tar -C "$1" --format=gnu --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" -cf "$2" manifest.json manifest.sig "${@:3}"
+}
+
+echo "==> Update files"
+sign "$P" system "$VERSION" vmlinuz initrd.img rootfs.squashfs
+pack "$P" "$OUT/agopenos-$VERSION.aowup" vmlinuz initrd.img rootfs.squashfs
+mkdir -p "$WORK/app"
+tar -C "$APP" --owner=0 --group=0 --sort=name --mtime="@$SOURCE_DATE_EPOCH" -cf - . | gzip -n >"$WORK/app/app.tar.gz"
+sign "$WORK/app" app "$VERSION" app.tar.gz
+pack "$WORK/app" "$OUT/agopenos-program-$VERSION.aowapp" app.tar.gz
+
+echo "==> Stick image"
+mib=$(($(du -sm "$P" | cut -f1) + 100))
+stick=$WORK/stick.img fat=$WORK/fat.img
+truncate -s ${mib}M "$fat"
+mkfs.vfat -F 32 -n AGOPENOS "$fat" >/dev/null
+mmd -i "$fat" ::/EFI ::/EFI/BOOT ::/EFI/debian ::/agopenos
+mcopy -i "$fat" "$efi/shimx64.efi" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -i "$fat" "$efi/grubx64.efi" ::/EFI/BOOT/grubx64.efi
+mcopy -i "$fat" "$efi/mmx64.efi" ::/EFI/BOOT/mmx64.efi
+mcopy -i "$fat" "$efi/bootia32.efi" ::/EFI/BOOT/BOOTIA32.EFI
+mcopy -i "$fat" build/grub-stick.cfg ::/EFI/debian/grub.cfg
+mcopy -i "$fat" "$P"/* ::/agopenos/
+truncate -s $((mib + 2))M "$stick"
+sfdisk -q "$stick" <<S
+label: gpt
+start=1MiB, size=${mib}MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=AGOPENOS
+S
+dd if="$fat" of="$stick" bs=1M seek=1 conv=notrunc status=none
+gzip -6 -n -c "$stick" >"$OUT/agopenos-$VERSION.img.gz"
+(cd "$OUT" && sha256sum "agopenos-$VERSION.img.gz" "agopenos-$VERSION.aowup" "agopenos-program-$VERSION.aowapp" >SHA256SUMS)
+ls -lh "$OUT"
+echo "Scratch files are left in $WORK"

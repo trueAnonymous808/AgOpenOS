@@ -1,0 +1,11 @@
+# One privileged job. polkit (49-aow.rules) lets the page's service start these and nothing else;
+# helper.py refuses a name that is not on its own list.
+[Unit]
+Description=AgOpenOS job: %i
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/aow/helper.py job %i
+TimeoutStartSec=45min
+PrivateTmp=true

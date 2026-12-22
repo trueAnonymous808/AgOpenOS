@@ -1,0 +1,112 @@
+# AgOpenOS – útmutató
+
+A tabletből vagy kis PC-ből egy terminál lesz: bekapcsolod, és egyből a sorvezető jön fel.
+
+> **Első alkalommal:** próbáld ki pendrive-ról („Csak kipróbálom"), és álló traktorral nézd végig a
+> modulokat. Az automata kormányzást először nyílt, üres területen, lassan próbáld. Kézi leállító
+> (kormánykapcsoló, vészleállító) mindig legyen.
+
+## Mire van szükség?
+
+- Tablet, laptop vagy mini PC: 64 bites Intel vagy AMD, legalább 4 GB memória és 16 GB tárhely
+- 4 GB-os vagy nagyobb pendrive (minden törlődik róla)
+- Hálózati aljzat a moduloknak, vagy USB-s hálózati adapter
+
+**A gép lemezéről minden törlődik, a Windows is.** Ami kell róla, azt előbb mentsd le. A Windowsos
+AgOpenGPS `Fields` mappáját másold pendrive-ra, később be tudod tölteni.
+
+## 1. A pendrive megírása (Windowson)
+
+1. Töltsd le az `agopenos-….img.gz` fájlt a kiadások (Releases) oldaláról.
+2. Töltsd le a **balenaEtcher** programot (etcher.balena.io).
+3. Etcher: *Flash from file* → a letöltött fájl, *Select target* → a pendrive, *Flash!*
+4. Ha a Windows a végén formázni akarja a pendrive-ot, nyomj **Mégsét**.
+
+Rufusszal is megy: válaszd ki a fájlt, és nyomj START-ot.
+
+## 2. Indítás pendrive-ról
+
+1. Dugd be a pendrive-ot a kikapcsolt gépbe.
+2. Kapcsold be, és közben nyomkodd a boot menü gombját. Ez legtöbbször **F12, F9, F11, F7 vagy Esc**.
+   Tableten sokszor a **Hangerő le + bekapcsoló**.
+3. Válaszd a pendrive-ot („USB", „UEFI: …").
+
+Windowsból is lehet: tartsd nyomva a **Shiftet**, és kattints az Újraindításra, majd *Eszköz
+használata* → USB.
+
+## 3. Telepítés
+
+1. Válassz nyelvet.
+2. **Csak kipróbálom**: a gépen semmi nem változik. Itt nézd meg, megy-e az érintés, a WiFi és a hang.
+   Ha minden jó, a bal oldali sáv **!** gombjával jutsz vissza a telepítőhöz.
+3. **Telepítés erre a gépre** → válaszd ki a lemezt. Nézd meg a nevét és a méretét!
+4. Tartsd nyomva 3 másodpercig a piros gombot. Pár perc, és kész.
+5. Húzd ki a pendrive-ot, és nyomd meg az **Újraindítás** gombot.
+
+## 4. Első indulás
+
+Bal oldalt két fül van: **Vezetés** (a program) és **Rendszer** (a gép beállításai).
+
+1. **Rendszer → WiFi**: válaszd ki a hálózatot, írd be a jelszót. A telefon megosztott internete is jó.
+2. **Rendszer → Kábeles hálózat**: a gép címe alapból `192.168.5.10`. Az AgOpenGPS modulokhoz ez így
+   jó. A WiFi közben is megy, a kettő nem zavarja egymást.
+3. **Rendszer → Nyelv és idő**: időzóna, WiFi régió.
+4. **Rendszer → Pendrive**: a régi tábláid betöltése.
+5. **Vezetés**: jármű, munkagép, NTRIP beállítása. A bal felső „Modulok" lámpa zöld, ha mindegyik modul él.
+
+## Mindennapi használat
+
+- Kikapcsolás: **Rendszer → Újraindítás, kikapcsolás**, vagy a bekapcsoló gomb röviden.
+- Ha elveszik az áram, a rendszer nem sérül meg. Az utolsó pár másodperc munka hiányozhat.
+- Ha a program lefagy vagy leáll, magától újraindul. Ilyenkor az automata kormányzás kikapcsol.
+- Mentsd a táblákat időnként pendrive-ra (**Rendszer → Pendrive**).
+
+## Frissítés
+
+**Rendszer → Frissítés**. Interneten vagy pendrive-ról. Pendrive-ról: másold rá az `.aowup` (egész
+rendszer) vagy `.aowapp` (csak a sorvezető) fájlt, vagy írd meg újra a telepítő pendrive-ot.
+
+Az előző verzió a gépen marad. Ha az új nem indul el, a gép magától visszaáll. Munka előtt ne
+frissíts, inkább este az udvaron.
+
+## Ha baj van
+
+| Mi történik? | Mit tegyél? |
+|---|---|
+| Nem indul a pendrive-ról | Másik USB-aljzat. A BIOS-ban legyen engedve az USB indítás, és UEFI mód legyen (ne Legacy/CSM). |
+| „Secure Boot" hiba | Frissítsd a BIOS-t. Ha nem segít, kapcsold ki a Secure Bootot a BIOS-ban. |
+| A telepítő nem látja a lemezt | A BIOS-ban a tároló módja legyen AHCI, ne RAID / Intel RST. |
+| Fekete a kép | Indításkor a menüben válaszd a *safe graphics* sort. A menü három sikertelen indulás után magától megjelenik. |
+| Nincs WiFi | Lehet, hogy a chipet nem ismeri a Linux. Egy USB-s WiFi adapter (Intel, MediaTek vagy Atheros chip) megoldja. |
+| A „Modulok" lámpa nem zöld | Kábel, a modulok tápja, és a gép címe (`192.168.5.10`, más modul ne legyen ugyanezen). |
+| Kicsi vagy nagy minden | **Rendszer → Képernyő és hang → Minden mérete** |
+| El sem indul | Telepítő pendrive → **Javítás**. A táblák és a beállítások megmaradnak. |
+| Segítséget kérsz | **Rendszer → Szerviz → Naplók mentése pendrive-ra**, és küldd el a fájlt. A naplóban hálózatnevek is vannak. |
+
+## Tanácsok
+
+**Milyen gépet vegyek?**
+
+- A legjobb: használt ipari tablet vagy vezetőfülkébe való PC, amin van hálózati aljzat, például
+  Panasonic Toughpad FZ-G1 vagy Getac F110. Fényes kijelző, bírja a rázást és a port. A program
+  képernyője is ekkora (10 colos, fekvő) kijelzőre készült.
+- Olcsó megoldás: mini PC (Intel N100 vagy hasonló) és egy érintős monitor.
+- Olcsó tabletnél az a fontos, hogy legyen benne legalább 4 GB memória és elég fényes legyen. A 2 GB-os
+  és a nagyon régi Atom gépek épphogy csak mennek.
+- **Nem jó:** androidos tablet, iPad, Raspberry Pi és más ARM-os gép, Surface Pro X. Ezekre az
+  AgOpenWeb saját Androidos vagy ARM-os változata való.
+- Adj neki rendes 12 V-os tápot, ami az indítózást is kibírja. Akkumulátoros tablet a legbiztosabb.
+- A modulokat **kábelen** kösd be. A WiFi legyen az interneté.
+
+**Windows mellé vagy helyette?** Helyette. Egy lemezen a kettő együtt nincs támogatva, és könnyen
+elronthatja mindkettőt. Ha a Windowst meg akarod tartani: cserélj benne lemezt (SSD-t), tedd el a
+régit, és az újra telepíts. Így bármikor vissza tudsz állni.
+
+**Mit nem tud?**
+
+- Ez az AgOpenWeb program, nem a windowsos AgOpenGPS. A te windowsos változatod extrái (MPC, LQR és
+  hibrid kormányzás, automata hangolás, állapotbecslő, TDCP) **ebben nincsenek benne**. Ha ezek kellenek,
+  maradj a windowsosnál, amíg át nem kerülnek.
+- Modulokat firmware-rel feltölteni erről nem lehet, ahhoz Windowsos gép kell.
+- Aki kézbe veszi a gépet, az pendrive-ról elindíthatja, és hozzáfér az adatokhoz.
+- Igazi gépen és traktoron még nem volt kipróbálva. A részletek: [TESTING.md](TESTING.md).

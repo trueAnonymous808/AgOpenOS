@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="referrer" content="no-referrer">
+<title>AgOpenOS</title>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<nav id="strip" hidden>
+  <button type="button" id="tab-program" class="tab on"><svg viewBox="0 0 24 24"><path d="M12 2 4 21l8-4 8 4z"/></svg><span data-t="tab-program"></span></button>
+  <button type="button" id="tab-system" class="tab"><svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h9M17 18h3"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg><span data-t="tab-system"></span></button>
+  <div class="grow"></div>
+  <button type="button" id="st-warn" class="st bad" hidden>!</button>
+  <button type="button" id="st-wifi" class="st"><svg viewBox="0 0 24 24"><path class="b3" d="M2 9a15 15 0 0 1 20 0"/><path class="b2" d="M5.5 12.5a10 10 0 0 1 13 0"/><path class="b1" d="M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1"/></svg></button>
+  <button type="button" id="st-wired" class="st"><svg viewBox="0 0 24 24"><path d="M5 4h14v12h-3v4H8v-4H5zM9 4v4M12 4v4M15 4v4"/></svg></button>
+  <div id="st-battery" class="st" hidden></div>
+  <div id="st-clock" class="st"></div>
+</nav>
+<main>
+  <div id="program"><div id="waiting"><div class="spin"></div><p id="waiting-text"></p></div></div>
+  <section id="system" hidden><div id="menu"></div><div id="pane"></div></section>
+  <section id="install" hidden></section>
+</main>
+<div id="cover" hidden><div id="dialog"></div></div>
+<div id="osk" hidden></div>
+<script src="/ui/i18n.js"></script>
+<script src="/ui/app.js"></script>
+</body>
+</html>

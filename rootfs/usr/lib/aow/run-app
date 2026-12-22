@@ -1,0 +1,6 @@
+#!/bin/sh
+# Start the program from the directory helper.py app-select chose.
+dir=$(cat /run/aow/app-dir 2>/dev/null)
+[ -x "$dir/AgOpenWeb.Desktop" ] || dir=/opt/agopenweb
+cd "$dir" || exit 1
+exec "$dir/AgOpenWeb.Desktop" --headless

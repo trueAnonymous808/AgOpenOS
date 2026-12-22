@@ -1,0 +1,12 @@
+[Unit]
+Description=AgOpenOS: confirm a good start
+After=aow-kiosk.service agopenweb.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/lib/aow/helper.py health
+TimeoutStartSec=10min
+
+[Install]
+WantedBy=graphical.target

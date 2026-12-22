@@ -1,0 +1,55 @@
+# AgOpenOS design
+
+A dedicated terminal image: the machine starts straight into AgOpenWeb, and everything about the
+machine itself (WiFi, cable network, screen, sound, updates, USB) is on a separate System tab.
+
+## Decisions
+
+| Question | Choice | Why | Considered instead |
+|---|---|---|---|
+| Base | Debian 13 (trixie), amd64 | Signed shim, GRUB and kernel, so Secure Boot works without own keys. Chromium is a normal package. Long support and wide firmware. | Ubuntu: Chromium only as a snap. Yocto/Buildroot: own drivers and own signing. |
+| Image | `mmdebstrap` and one script, a compressed read-only root (squashfs) | One root file serves the stick, the installed system and the updates. | live-build with debian-installer: many screens, not touch friendly, a writable system. mkosi with systemd-boot: needs own Secure Boot keys on every tablet. |
+| Kiosk | `cage` and Chromium on Wayland | Smallest stack with working touch and GPU; the client needs WebGL and WebAssembly. | WebKitGTK (`--launcher`): slower WebGL, and the host would die with its window. |
+| Program | AgOpenWeb's own headless host and web client, unmodified | "Sync fork" keeps working. | Patching a System panel into the client: a conflict at every sync, and no System tab when the program is down. |
+| System tab | A page around the program: a narrow strip with *Guidance* and *System* | Works while the program is stopped or broken, which is when WiFi and updates are needed most. | An add-on card: switched off upstream for now. |
+
+## Disk
+
+| Partition | Size | Content |
+|---|---|---|
+| ESP | 512 MiB | shim, GRUB, kernels of both slots, `grubenv` |
+| AOW-A, AOW-B | 3 GiB each | the system, read-only squashfs |
+| AOW-DATA | rest, ext4 | fields, settings, WiFi profiles, logs, program updates |
+
+The root is a read-only squashfs with a RAM overlay, so the system files can not be damaged by a
+power cut. Only `/data` is written. It is journaled and is checked in the initramfs at every start.
+
+## Start
+
+`shim -> GRUB -> kernel -> boot=aow (initramfs) -> systemd -> agopenweb + aow-system -> aow-kiosk`
+
+GRUB reads `aow_slot`. After a system update the new slot is on trial: when it does not report a
+good start (`aow-health`), the next start goes back to the old slot by itself. After three starts
+in a row without a good one, the start menu is shown.
+
+## Privileges
+
+- `aow-system` (user `aowsys`, no root) serves the page and the API on `127.0.0.1:5180` only. Each
+  request needs a random token made at every start, a local `Host`, and no foreign `Origin`.
+- It talks to NetworkManager through a polkit rule. Everything that needs root is one of a fixed
+  list of jobs (`aow-do@<job>.service`); polkit lets `aowsys` start those units and no others. The
+  job validates its request again.
+- Updates carry an Ed25519 signature; the public key is in the image. An unsigned file is refused.
+- The firewall accepts module traffic on the cable. On WiFi nothing is accepted until "Other
+  devices on WiFi" is switched on.
+- The service login is locked. The Service page gives a random password that is valid until the
+  next restart, and starts SSH for that time.
+
+Someone who can hold the machine can start it from another stick. That is accepted, as it is on any
+PC without a BIOS password and disk encryption.
+
+## Update files
+
+A system update (`.aowup`) or program update (`.aowapp`) is a tar: `manifest.json`, `manifest.sig`,
+then the files the manifest lists with their SHA-256. The installer stick holds the same files
+unpacked, so a stick is also an update and a repair medium.

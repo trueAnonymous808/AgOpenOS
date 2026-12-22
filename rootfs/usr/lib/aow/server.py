@@ -1,0 +1,568 @@
+#!/usr/bin/env python3
+"""The System page and its API, on this machine only (127.0.0.1:5180), without root.
+
+Who may call it: only the page this machine's own screen shows. Every API request carries the
+token made at this start (common.RUN/ui-token), a local Host (DNS rebinding) and no foreign
+Origin. The token is in the page's address, which only the kiosk browser is started with.
+"""
+import glob
+import hmac
+import json
+import os
+import re
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import (BadRequest, DOWNLOAD, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
+                    is_live, load_settings, parent_disk, read_json, valid_wired, write_json)
+
+PORT = int(os.environ.get("AOW_PORT", "5180"))
+APP_PORT = 5174
+HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
+ORIGINS = {f"http://{h}" for h in HOSTS}
+MIN_DISK = 14 * 1000 ** 3
+MAX_UPDATE = 3 * 1000 ** 3
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml"}
+LOGS = {"program": ["-u", "agopenweb"], "screen": ["-u", "aow-kiosk"],
+        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-health", "-u", "aow-do@*"],
+        "network": ["-u", "NetworkManager", "-u", "wpa_supplicant"], "kernel": ["-k"]}
+
+
+def token():
+    with open(f"{RUN}/ui-token", encoding="ascii") as f:
+        return f.read().strip()
+
+
+def cmd(*args, timeout=20):
+    r = subprocess.run(args, text=True, capture_output=True, timeout=timeout,
+                       env={**os.environ, "LC_ALL": "C.UTF-8"})
+    if r.returncode:
+        raise OSError(r.stderr.strip() or f"{args[0]} failed")
+    return r.stdout
+
+
+# ---------------------------------------------------------------- NetworkManager
+
+def terse(text):
+    """Rows of `nmcli -t`: fields split at ':', with '\\:' and '\\\\' inside a field."""
+    for line in text.splitlines():
+        row, field, it = [], "", iter(line)
+        for c in it:
+            if c == "\\":
+                field += next(it, "")
+            elif c == ":":
+                row.append(field)
+                field = ""
+            else:
+                field += c
+        yield row + [field]
+
+
+def devices():
+    out = {}
+    for dev, kind, state, con in terse(cmd("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device")):
+        if kind in ("wifi", "ethernet"):
+            out[dev] = {"type": kind, "state": state.split(" ")[0], "connection": con}
+    return out
+
+
+def address(dev):
+    try:
+        for row in terse(cmd("nmcli", "-t", "-f", "IP4.ADDRESS", "device", "show", dev)):
+            if len(row) > 1 and row[1]:
+                return row[1]
+    except OSError:
+        pass
+    return ""
+
+
+def saved_wifi():
+    out = {}
+    for name, uuid, kind in terse(cmd("nmcli", "-t", "-f", "NAME,UUID,TYPE", "connection")):
+        if kind == "802-11-wireless":
+            out[name] = uuid
+    return out
+
+
+def wifi_list():
+    saved, nets = saved_wifi(), {}
+    rows = cmd("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,FREQ", "device", "wifi", "list", "--rescan", "no")
+    for use, ssid, signal, security, freq in terse(rows):
+        if not ssid:
+            continue
+        net = {"ssid": ssid, "signal": int(signal or 0), "active": use == "*",
+               "security": "" if security in ("", "--") else security, "saved": ssid in saved,
+               "band": "5" if freq.startswith(("5", "6")) else "2.4"}
+        old = nets.get(ssid)
+        if not old or (net["active"], net["signal"]) > (old["active"], old["signal"]):
+            nets[ssid] = net
+    return {"radio": cmd("nmcli", "radio", "wifi").strip() == "enabled",
+            "adapter": any(d["type"] == "wifi" for d in devices().values()),
+            "networks": sorted(nets.values(), key=lambda n: (not n["active"], -n["signal"])),
+            "saved": sorted(saved)}
+
+
+def text(value, low, high):
+    if not isinstance(value, str) or not low <= len(value.encode()) <= high or re.search(r"[\x00-\x1f\x7f]", value):
+        raise BadRequest("bad-request")
+    return value
+
+
+def wifi_connect(req):
+    ssid = text(req.get("ssid"), 1, 32)
+    password = req.get("password")
+    security = str(req.get("security") or "")
+    if "802.1X" in security:
+        raise BadRequest("wifi-enterprise")
+    saved = saved_wifi()
+    if ssid in saved and password is None:
+        try:
+            cmd("nmcli", "--wait", "40", "connection", "up", "uuid", saved[ssid], timeout=50)
+        except (OSError, subprocess.TimeoutExpired):
+            raise BadRequest("wifi-failed") from None
+        return {}
+    if security or password:
+        if not isinstance(password, str) or not re.fullmatch(r"[ -~]{8,63}|[0-9A-Fa-f]{64}", password):
+            raise BadRequest("wifi-password-length")
+
+    # Over D-Bus, not on a command line, where every user of the system could read the password.
+    import dbus
+    dev = next((d for d, v in devices().items() if v["type"] == "wifi"), None)
+    if not dev:
+        raise BadRequest("wifi-no-adapter")
+    bus = dbus.SystemBus(private=True)
+    try:
+        nm = "org.freedesktop.NetworkManager"
+        root = dbus.Interface(bus.get_object(nm, "/org/freedesktop/NetworkManager"), nm)
+        con = {
+            "connection": {"id": ssid, "type": "802-11-wireless", "autoconnect": dbus.Boolean(True)},
+            "802-11-wireless": {"ssid": dbus.ByteArray(ssid.encode()), "mode": "infrastructure",
+                                "hidden": dbus.Boolean(bool(req.get("hidden")))},
+            "ipv4": {"method": "auto"}, "ipv6": {"method": "auto"},
+        }
+        if password:
+            only3 = "WPA3" in security and "WPA2" not in security and "WPA1" not in security
+            con["802-11-wireless-security"] = {"key-mgmt": "sae" if only3 else "wpa-psk", "psk": password}
+        con = dbus.Dictionary({k: dbus.Dictionary(v, signature="sv") for k, v in con.items()}, signature="sa{sv}")
+        profile, active = root.AddAndActivateConnection(con, root.GetDeviceByIpIface(dev), dbus.ObjectPath("/"))
+        ok = False
+        for _ in range(80):
+            time.sleep(0.5)
+            try:
+                props = dbus.Interface(bus.get_object(nm, active), "org.freedesktop.DBus.Properties")
+                state = int(props.Get(f"{nm}.Connection.Active", "State"))
+            except dbus.DBusException:
+                break
+            if state == 2:
+                ok = True
+                break
+            if state == 4:
+                break
+        if not ok:
+            dbus.Interface(bus.get_object(nm, profile), f"{nm}.Settings.Connection").Delete()
+            raise BadRequest("wifi-failed")
+    except dbus.DBusException as e:
+        print("wifi:", e.get_dbus_name(), file=sys.stderr)
+        raise BadRequest("wifi-failed") from None
+    finally:
+        bus.close()
+    if ssid in saved:
+        cmd("nmcli", "connection", "delete", "uuid", saved[ssid])
+    return {}
+
+
+def wifi_forget(req):
+    uuid = saved_wifi().get(text(req.get("ssid"), 1, 32))
+    if uuid:
+        cmd("nmcli", "connection", "delete", "uuid", uuid)
+    return {}
+
+
+def wifi_radio(req):
+    cmd("nmcli", "radio", "wifi", "on" if req.get("on") is True else "off")
+    return {}
+
+
+def wired_get():
+    rows = dict((r[0], r[1]) for r in terse(cmd(
+        "nmcli", "-t", "-f", "ipv4.method,ipv4.addresses,ipv4.gateway", "connection", "show", "modules")) if len(r) > 1)
+    addr, _, prefix = rows.get("ipv4.addresses", "").partition("/")
+    cards = [{"name": d, "state": v["state"], "address": address(d), "internet": v["connection"] == "usb-internet"}
+             for d, v in devices().items() if v["type"] == "ethernet"]
+    return {"mode": "static" if rows.get("ipv4.method") == "manual" else "auto", "address": addr,
+            "prefix": int(prefix or 24), "gateway": rows.get("ipv4.gateway", "").replace("--", ""), "cards": cards}
+
+
+def wired_set(req):
+    mode, addr, gateway = valid_wired(req)
+    if mode == "auto":
+        cmd("nmcli", "connection", "modify", "modules", "ipv4.method", "auto", "ipv4.addresses", "",
+            "ipv4.gateway", "", "ipv4.dns", "", "ipv4.never-default", "no", "ipv4.route-metric", "700")
+    else:
+        # A gateway makes the cable a second way to the internet; WiFi (metric 600) stays first.
+        cmd("nmcli", "connection", "modify", "modules", "ipv4.method", "manual", "ipv4.addresses", addr,
+            "ipv4.gateway", gateway, "ipv4.dns", gateway, "ipv4.never-default", "no" if gateway else "yes",
+            "ipv4.route-metric", "700")
+    try:
+        cmd("nmcli", "--wait", "15", "connection", "up", "modules")
+    except (OSError, subprocess.TimeoutExpired):
+        pass        # no cable plugged in: the profile is saved and used when there is one
+    return wired_get()
+
+
+# ---------------------------------------------------------------- state
+
+class State(threading.Thread):
+    """What the strip shows, gathered in one place so an old Atom isn't kept busy by polling."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.value = {"wifi": None, "wired": False, "battery": None, "app": False, "appId": ""}
+
+    def run(self):
+        n = 0
+        while True:
+            try:
+                self.refresh(n)
+            except Exception as e:      # a tool that fails must not stop the strip for good
+                print("state:", e, file=sys.stderr)
+            n += 1
+            time.sleep(3)
+
+    def refresh(self, n):
+        new = dict(self.value)
+        try:
+            with socket.create_connection(("127.0.0.1", APP_PORT), timeout=1):
+                new["app"] = True
+        except OSError:
+            new["app"] = False
+        new["battery"] = battery()
+        if n % 3 == 0:
+            new["appId"] = cmd("systemctl", "show", "-P", "InvocationID", "agopenweb.service").strip()
+            devs = devices()
+            new["wired"] = any(d["type"] == "ethernet" and d["state"] == "connected" for d in devs.values())
+            new["wifi"] = None
+            if any(d["type"] == "wifi" and d["state"] == "connected" for d in devs.values()):
+                for use, ssid, signal in terse(cmd("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL", "device", "wifi",
+                                                   "list", "--rescan", "no")):
+                    if use == "*":
+                        new["wifi"] = {"ssid": ssid, "signal": int(signal or 0)}
+        self.value = new
+
+
+def battery():
+    for d in sorted(glob.glob("/sys/class/power_supply/*")):
+        try:
+            if open(f"{d}/type").read().strip() == "Battery" and not os.path.exists(f"{d}/scope"):
+                return {"percent": int(open(f"{d}/capacity").read()),
+                        "charging": open(f"{d}/status").read().strip() in ("Charging", "Full", "Not charging")}
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+STATE = State()
+
+
+def api_state(_):
+    with open(f"{SYSRUN}/page-alive", "w"):
+        pass
+    return {**STATE.value, "live": is_live(), "dataFailed": os.path.exists(f"{RUN}/data-failed"),
+            "settings": load_settings(), "version": read_json(f"{SHARE}/version.json", {}),
+            "backlight": bool(glob.glob("/sys/class/backlight/*")),
+            "service": os.path.exists(f"{RUN}/service"), "time": int(time.time())}
+
+
+# ---------------------------------------------------------------- jobs
+
+JOB_LOCK = threading.Lock()
+JOB_IDS = {}
+
+
+def start_job(name, args):
+    """Hand one job to the root helper, and never two at a time."""
+    if name not in JOBS or ("live" if is_live() else "disk") not in JOBS[name]:
+        raise BadRequest("bad-request")
+    with JOB_LOCK:
+        for other in JOBS:
+            if cmd("systemctl", "show", "-P", "ActiveState", f"aow-do@{other}.service").strip() == "activating":
+                raise BadRequest("busy")
+        job_id = secrets.token_hex(8)
+        os.makedirs(f"{SYSRUN}/req", mode=0o700, exist_ok=True)
+        write_json(f"{SYSRUN}/req/{name}.json", {"id": job_id, "args": args}, 0o600)
+        JOB_IDS[name] = job_id
+        cmd("systemctl", "start", "--no-block", f"aow-do@{name}.service")
+    return {"id": job_id}
+
+
+def job_state(name):
+    if name not in JOBS:
+        raise BadRequest("bad-request")
+    res = read_json(f"{RUN}/result/{name}.json", {})
+    if res.get("id") != JOB_IDS.get(name):
+        res = {"state": "running", "step": "prepare", "progress": 0}
+    if res["state"] == "running" and JOB_IDS.get(name):
+        # The unit died without a last word (killed, out of memory).
+        active = cmd("systemctl", "show", "-P", "ActiveState", f"aow-do@{name}.service").strip()
+        if active in ("failed", "inactive"):
+            again = read_json(f"{RUN}/result/{name}.json", {})
+            res = again if again.get("id") == JOB_IDS[name] and again.get("state") != "running" \
+                else {"state": "failed", "error": "internal"}
+    return res
+
+
+# ---------------------------------------------------------------- disks, logs, updates
+
+def disks(_):
+    if not is_live():
+        raise BadRequest("bad-request")
+    tree = json.loads(cmd("lsblk", "-J", "-b", "-o", "PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,RM,RO,HOTPLUG,FSTYPE,"
+                          "LABEL,PARTLABEL,MOUNTPOINTS"))["blockdevices"]
+    try:
+        stick = parent_disk(open(f"{RUN}/medium-device").read().strip(), tree)
+    except OSError:
+        stick = None
+    out = []
+    for d in tree:
+        if d["type"] != "disk" or d["path"] == stick or d["ro"] or re.match(r"/dev/(zram|mmcblk\d+(boot|rpmb))", d["path"]):
+            continue
+        parts = d.get("children", [])
+        labels = {p.get("partlabel") for p in parts}
+        out.append({"disk": d["path"], "size": d["size"], "serial": d["serial"] or "",
+                    "model": (d["model"] or "").strip(), "usb": d["tran"] == "usb" or bool(d["hotplug"]),
+                    "small": d["size"] < MIN_DISK, "parts": len(parts),
+                    "windows": any(p.get("fstype") in ("ntfs", "BitLocker") for p in parts),
+                    "agopenos": {"AOW-ESP", "AOW-A", "AOW-B", "AOW-DATA"} <= labels})
+    return {"disks": sorted(out, key=lambda d: (d["small"], d["usb"], -d["size"]))}
+
+
+def logs(query):
+    unit = LOGS.get(query.get("unit", ["program"])[0])
+    if not unit:
+        raise BadRequest("bad-request")
+    return {"text": cmd("journalctl", "--no-pager", "-b", "-n", "300", "-o", "short", *unit)}
+
+
+def timezones(_):
+    out = []
+    with open(f"{ZONEINFO}/tzdata.zi" if not os.path.exists(f"{ZONEINFO}/zone1970.tab")
+              else f"{ZONEINFO}/zone1970.tab", encoding="utf-8") as f:
+        for line in f:
+            if not line.startswith("#") and line.count("\t") >= 2:
+                out.append(line.split("\t")[2].strip())
+    # zone1970 merges countries whose clocks agree since 1970; people look for their own capital.
+    with open(f"{ZONEINFO}/zone.tab", encoding="utf-8") as f:
+        out += [ln.split("\t")[2].strip() for ln in f if not ln.startswith("#")]
+    return {"zones": sorted(set(out)) + ["Etc/UTC"]}
+
+
+class Download:
+    """Look for, and fetch, a newer version. The root helper checks the signature later."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.found = {}
+        self.state = {"state": "idle"}
+
+    @staticmethod
+    def open(url, timeout=30):
+        return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "AgOpenOS-updater"}),
+                                      timeout=timeout)
+
+    def check(self, _):
+        version = read_json(f"{SHARE}/version.json", {})
+        repo = version.get("repo")
+        if not repo:
+            raise BadRequest("no-update-source")
+        try:
+            with self.open(f"https://api.github.com/repos/{repo}/releases/latest") as r:
+                rel = json.loads(r.read(4_000_000))
+        except urllib.error.HTTPError as e:
+            raise BadRequest("no-update" if e.code == 404 else "no-internet") from None
+        except (OSError, ValueError):
+            raise BadRequest("no-internet") from None
+        self.found = {}
+        for a in rel.get("assets", []):
+            kind = {".aowup": "system", ".aowapp": "app"}.get(os.path.splitext(a["name"])[1])
+            if kind and a["browser_download_url"].startswith(f"https://github.com/{repo}/releases/download/"):
+                self.found[kind] = {"url": a["browser_download_url"], "size": a["size"], "name": a["name"]}
+        return {"release": rel.get("tag_name", ""), "current": version.get("version", ""),
+                "newer": rel.get("tag_name", "").lstrip("v") != version.get("version", ""),
+                "found": {k: {"size": v["size"], "name": v["name"]} for k, v in self.found.items()}}
+
+    def start(self, req):
+        item = self.found.get(req.get("kind"))
+        if not item or item["size"] > MAX_UPDATE:
+            raise BadRequest("no-update")
+        with self.lock:
+            if self.state["state"] == "running":
+                raise BadRequest("busy")
+            self.state = {"state": "running", "progress": 0}
+        threading.Thread(target=self.fetch, args=(item,), daemon=True).start()
+        return {}
+
+    def fetch(self, item):
+        path = f"{DOWNLOAD}/update.bin"
+        try:
+            free = os.statvfs(DOWNLOAD)
+            if free.f_bavail * free.f_frsize < item["size"] + 200_000_000:
+                self.state = {"state": "failed", "error": "disk-full"}
+                return
+            done = 0
+            with self.open(item["url"], 60) as r, open(path, "wb") as f:
+                while chunk := r.read(1 << 20):
+                    done += len(chunk)
+                    if done > item["size"]:
+                        raise OSError("longer than announced")
+                    f.write(chunk)
+                    self.state = {"state": "running", "progress": done / item["size"]}
+                f.flush()
+                os.fsync(f.fileno())
+            if done != item["size"]:
+                raise OSError("cut short")
+            self.state = {"state": "done"}
+        except OSError as e:
+            print("download:", e, file=sys.stderr)
+            self.state = {"state": "failed", "error": "no-internet"}
+
+
+DL = Download()
+
+
+def power(req):
+    what = {"off": "poweroff", "restart": "reboot"}.get(req.get("what"))
+    if not what:
+        raise BadRequest("bad-request")
+    cmd("systemctl", "--no-block", what)
+    return {}
+
+
+def restart_app(_):
+    cmd("systemctl", "restart", "--no-block", "agopenweb.service")
+    return {}
+
+
+def settings_set(req):
+    # Checked here for an early answer; the helper checks it again.
+    good = clean_settings(req, load_settings())
+    return start_job("settings", {k: good[k] for k in req if k in good})
+
+
+def scan(_):
+    try:
+        cmd("nmcli", "device", "wifi", "rescan")
+        time.sleep(4)
+    except OSError:
+        pass        # "scanning not allowed immediately following previous scan"
+    return wifi_list()
+
+
+GET = {"/api/state": api_state, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(),
+       "/api/disks": disks, "/api/logs": logs, "/api/timezones": timezones,
+       "/api/update": lambda q: DL.state}
+POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
+        "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
+        "/api/power": power, "/api/restart-app": restart_app, "/api/update/check": DL.check,
+        "/api/update/download": DL.start}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version, sys_version = "aow", ""
+    timeout = 60
+
+    def log_message(self, fmt, *args):
+        pass        # the page's address holds the token: never into the journal
+
+    def reply(self, status, body, kind="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; frame-src http://localhost:5174; "
+                         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def allowed(self, given):
+        return (self.headers.get("Host") in HOSTS
+                and self.headers.get("Origin", f"http://{self.headers.get('Host')}") in ORIGINS
+                and hmac.compare_digest((given or "").encode(), token().encode()))
+
+    def answer(self, call):
+        try:
+            self.reply(200, call())
+        except BadRequest as e:
+            self.reply(400, {"error": str(e)})
+        except Exception as e:
+            print(f"{self.path.split('?')[0]}: {type(e).__name__}: {e}", file=sys.stderr)
+            self.reply(500, {"error": "internal"})
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        query = parse_qs(url.query)
+        if url.path == "/health":
+            return self.reply(200, {})
+        if url.path == "/":
+            if not self.allowed(query.get("k", [""])[0]):
+                return self.reply(403, {"error": "forbidden"})
+            return self.file("index.html")
+        if m := re.fullmatch(r"/ui/([a-z0-9-]+\.(?:js|css|json|svg))", url.path):
+            return self.file(m.group(1))
+        if not self.allowed(self.headers.get("X-AOW-Token")):
+            return self.reply(403, {"error": "forbidden"})
+        if url.path in GET:
+            return self.answer(lambda: GET[url.path](query))
+        if m := re.fullmatch(r"/api/job/([a-z-]+)", url.path):
+            return self.answer(lambda: job_state(m.group(1)))
+        self.reply(404, {"error": "bad-request"})
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        if not self.allowed(self.headers.get("X-AOW-Token")) or not 0 <= length <= 16384:
+            self.close_connection = True
+            return self.reply(403, {"error": "forbidden"})
+        try:
+            req = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(req, dict):
+                raise ValueError
+        except ValueError:
+            return self.reply(400, {"error": "bad-request"})
+        if path in POST:
+            return self.answer(lambda: POST[path](req))
+        if m := re.fullmatch(r"/api/job/([a-z-]+)", path):
+            return self.answer(lambda: start_job(m.group(1), req))
+        self.reply(404, {"error": "bad-request"})
+
+    def file(self, name):
+        try:
+            with open(f"{SHARE}/ui/{name}", "rb") as f:
+                self.reply(200, f.read(), TYPES[os.path.splitext(name)[1]])
+        except OSError:
+            self.reply(404, {"error": "bad-request"})
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+
+if __name__ == "__main__":
+    STATE.start()
+    Server(("127.0.0.1", PORT), Handler).serve_forever()

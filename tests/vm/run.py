@@ -1,0 +1,573 @@
+#!/usr/bin/env python3
+"""Boots the built stick in QEMU, installs it to an empty virtual disk and tries the result.
+
+  tests/vm/run.py --scenario main|update|repair --image out/agopenos-V.img.gz --key keys/update.key --out DIR
+
+The image is the one that ships. Only its kernel command line gets a shell on the serial port
+(systemd.debug_shell), through which the checks look inside. Needs qemu-system-x86, ovmf, mtools,
+openssl. Everything happens on files in --out; no real disk is touched.
+"""
+import argparse
+import contextlib
+import gzip
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.error
+import urllib.request
+
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append((name, bool(ok), str(detail)[:300]))
+    print(f"[{'ok' if ok else 'FAIL'}] {name} {detail if not ok else ''}", flush=True)
+    return ok
+
+
+def wait(what, seconds, fn, every=2.0):
+    end = time.time() + seconds
+    while time.time() < end:
+        with contextlib.suppress(OSError, RuntimeError, ValueError, KeyError):
+            if value := fn():
+                return value
+        time.sleep(every)
+    raise TimeoutError(what)
+
+
+class VM:
+    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072):
+        self.out, self.name, self.ports = out, name, ports
+        self.serial_path, self.qmp_path = f"{out}/{name}.ser", f"{out}/{name}.qmp"
+        code = "/usr/share/OVMF/OVMF_CODE_4M.ms.fd" if secure else "/usr/share/OVMF/OVMF_CODE_4M.fd"
+        vars_ = f"{out}/vars.fd"
+        if not os.path.exists(vars_):
+            shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.ms.fd" if secure else "/usr/share/OVMF/OVMF_VARS_4M.fd", vars_)
+        accel = ["-enable-kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else ["-cpu", "max"]
+        web, udp, ctl, ssh = ports
+        args = ["qemu-system-x86_64", "-name", name, "-machine", "q35,smm=on" if secure else "q35", *accel,
+                "-smp", "2", "-m", str(memory), "-display", "none", "-no-user-config",
+                "-global", "driver=cfi.pflash01,property=secure,value=" + ("on" if secure else "off"),
+                "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={code}",
+                "-drive", f"if=pflash,format=raw,unit=1,file={vars_}",
+                "-device", "virtio-vga,xres=1280,yres=800", "-device", "qemu-xhci,id=xhci",
+                "-device", "usb-tablet,bus=xhci.0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=a",
+                "-audiodev", "none,id=a", "-device", "virtio-rng-pci",
+                "-drive", f"if=none,id=disk,format=raw,file={disk},cache=writeback,discard=unmap",
+                "-device", "nvme,drive=disk,serial=AOWTEST,bootindex=2",
+                "-netdev", f"user,id=n,net=192.168.5.0/24,host=192.168.5.2,dhcpstart=192.168.5.10,"
+                           f"hostfwd=tcp:127.0.0.1:{web}-192.168.5.10:5174,hostfwd=tcp:127.0.0.1:{ctl}-192.168.5.10:5180,"
+                           f"hostfwd=tcp:127.0.0.1:{ssh}-192.168.5.10:22,hostfwd=udp:127.0.0.1:{udp}-192.168.5.10:9999",
+                "-device", "e1000e,netdev=n,id=net0", "-object", f"filter-dump,id=d,netdev=n,file={out}/{name}.pcap",
+                "-chardev", f"socket,id=s,path={self.serial_path},server=on,wait=off,logfile={out}/{name}.serial.log",
+                "-serial", "chardev:s", "-qmp", f"unix:{self.qmp_path},server=on,wait=off"]
+        if stick:
+            args += ["-drive", f"if=none,id=stick,format=raw,file={stick},readonly=on",
+                     "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
+        for p in (self.serial_path, self.qmp_path):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(p)
+        self.started = time.time()
+        self.proc = subprocess.Popen(args, stdout=open(f"{out}/{name}.qemu.log", "w"), stderr=subprocess.STDOUT)
+        self.qmp_sock = self._connect(self.qmp_path)
+        self.qmp_file = self.qmp_sock.makefile("rw")
+        self.qmp_file.readline()
+        self.qmp("qmp_capabilities")
+        self.ser = self._connect(self.serial_path)
+        self.n = 0
+
+    def _connect(self, path):
+        for _ in range(100):
+            if self.proc.poll() is not None:
+                raise RuntimeError("qemu ended: " + open(f"{self.out}/{self.name}.qemu.log").read())
+            s = socket.socket(socket.AF_UNIX)
+            try:
+                s.connect(path)
+                return s
+            except OSError:
+                s.close()
+                time.sleep(0.1)
+        raise RuntimeError(f"no {path}")
+
+    def qmp(self, cmd, **args):
+        self.qmp_file.write(json.dumps({"execute": cmd, "arguments": args}) + "\n")
+        self.qmp_file.flush()
+        while True:
+            r = json.loads(self.qmp_file.readline())
+            if "error" in r:
+                raise RuntimeError(r["error"])
+            if "return" in r:
+                return r["return"]
+
+    def shot(self, name):
+        with contextlib.suppress(RuntimeError):
+            self.qmp("screendump", filename=f"{self.out}/{self.name}-{name}.png", format="png")
+
+    def press(self, x, y, seconds=0.1):
+        pos = [{"type": "abs", "data": {"axis": a, "value": int(v * 32767 / m)}} for a, v, m in (("x", x, 1280), ("y", y, 800))]
+        btn = lambda down: [{"type": "btn", "data": {"down": down, "button": "left"}}]     # noqa: E731
+        self.qmp("input-send-event", events=pos)
+        time.sleep(0.2)
+        self.qmp("input-send-event", events=btn(True))
+        time.sleep(seconds)
+        self.qmp("input-send-event", events=btn(False))
+
+    def sh(self, cmd, timeout=30):
+        """Run a command in the guest's debug shell; returns its output, raises when it fails."""
+        self.n += 1
+        mark = f"M{self.n}K"
+        self.ser.settimeout(0.05)
+        with contextlib.suppress(OSError):
+            while self.ser.recv(65536):
+                pass
+        # The marker is split in the command, so the echo of the command is never taken for it.
+        self.ser.sendall(f"\x15{{ {cmd}\n}} 2>&1; echo \"{mark[:1]}\"\"{mark[1:]}:$?:\"\n".encode())
+        buf, end = "", time.time() + timeout
+        self.ser.settimeout(1)
+        while time.time() < end:
+            with contextlib.suppress(socket.timeout):
+                buf += self.ser.recv(65536).decode(errors="replace")
+            if m := re.search(rf"{mark}:(\d+):", buf):
+                text = re.sub(r"\x1b\[[?0-9;]*[a-zA-Z]", "", buf[:m.start()]).replace("\r", "")
+                if m.group(1) != "0":
+                    raise RuntimeError(f"{cmd!r} -> {m.group(1)}: {text[-600:]}")
+                return text
+        raise TimeoutError(f"{cmd!r}: {buf[-600:]}")
+
+    def ready(self, seconds=150):
+        wait("a shell in the guest", seconds, lambda: "uid=0" in self.sh("id", 3))
+        self.sh("stty -echo cols 4000; bind 'set enable-bracketed-paste off'; PS1=; PS2=; systemctl --version >/dev/null")
+
+    def out_of(self, cmd, timeout=30):
+        return self.sh(cmd, timeout).strip()
+
+    def api(self, path, body=None, timeout=60, token="$(cat /run/aow/ui-token)"):
+        data = f"-H 'Content-Type: application/json' -d '{json.dumps(body)}'" if body is not None else ""
+        text = self.out_of(f'curl -s -m {timeout} -H "X-AOW-Token: {token}" {data} http://localhost:5180/api/{path}; echo',
+                           timeout + 5)
+        return json.loads(text[text.index("{"):text.rindex("}") + 1])
+
+    def job(self, name, args=None, timeout=300):
+        r = self.api(f"job/{name}", args or {})
+        if "error" in r:
+            return {"state": "failed", **r}
+        return wait(f"job {name}", timeout, lambda: (s := self.api(f"job/{name}")).get("state") != "running" and s, 1)
+
+    def program_up(self, seconds=120):
+        return wait("the guidance program", seconds, lambda: self.api("state").get("app"), 1)
+
+    def confirmed(self, seconds=150):
+        return wait("a confirmed start", seconds,
+                    lambda: self.out_of("systemctl show -P ActiveState aow-health") == "active", 2)
+
+    def kill(self):
+        """Pull the plug."""
+        self.proc.kill()
+        self.proc.wait()
+
+    def off(self):
+        self.sh("systemctl poweroff --no-block")
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            self.proc.wait(60)
+            return True
+        self.kill()
+        return False
+
+    def plug(self, path, name):
+        self.qmp("blockdev-add", **{"node-name": name, "driver": "raw", "file": {"driver": "file", "filename": path}})
+        self.qmp("device_add", driver="usb-storage", bus="xhci.0", drive=name, id=name, removable=True)
+        time.sleep(4)
+
+    def unplug(self, name):
+        self.qmp("device_del", id=name)
+        time.sleep(3)
+        with contextlib.suppress(RuntimeError):
+            self.qmp("blockdev-del", **{"node-name": name})
+
+
+SHELL = " systemd.debug_shell=/dev/ttyS0"
+
+
+def prepare_stick(image, out):
+    stick = f"{out}/stick.img"
+    with gzip.open(image) as src, open(stick, "wb") as dst:
+        shutil.copyfileobj(src, dst, 4 << 20)
+    where = f"{stick}@@1M"
+    cfg = subprocess.run(["mtype", "-i", where, "::/EFI/debian/grub.cfg"], check=True, capture_output=True, text=True).stdout
+    pathlib.Path(f"{out}/grub.cfg").write_text(re.sub(r"(aow\.live=\S+)", r"\1" + SHELL, cfg))
+    subprocess.run(["mcopy", "-o", "-i", where, f"{out}/grub.cfg", "::/EFI/debian/grub.cfg"], check=True)
+    return stick
+
+
+def install(out, stick, ports, secure, by_touch=False):
+    disk = f"{out}/disk.img"
+    with open(disk, "wb") as f:
+        f.truncate(16 * 1000 ** 3)
+    vm = VM(out, "stick", disk, ports, stick=stick, secure=secure)
+    vm.ready(240)
+    wait("the installer page", 120, lambda: "alive" in vm.sh("test -e /run/aow-system/page-alive && echo alive"))
+    time.sleep(3)
+    vm.shot("1-installer")
+    check("stick: starts to the installer", vm.api("state")["live"])
+    disks = vm.api("disks")["disks"]
+    check("stick: offers the empty disk and not itself", [d["serial"] for d in disks] == ["AOWTEST"], disks)
+    refused = vm.job("install", {"mode": "install", "disk": disks[0]["disk"], "size": 1, "serial": "AOWTEST"})
+    check("installer: refuses a disk that is not the confirmed one", refused.get("error") == "disk-gone", refused)
+    begun = time.time()
+    if by_touch:
+        vm.press(640, 246)
+        time.sleep(2)
+        vm.shot("2-disks")
+        vm.press(640, 124)
+        time.sleep(1.5)
+        vm.shot("3-confirm")
+        vm.press(516, 266, 1)
+        time.sleep(1)
+        state = json.loads(vm.out_of("cat /run/aow/result/install.json"))
+        check("installer: a short press does not erase", state["state"] == "failed", state)
+        vm.press(516, 266, 4)
+        time.sleep(5)
+        vm.shot("4-copying")
+        res = wait("the installation", 600, lambda: (s := json.loads(vm.out_of("cat /run/aow/result/install.json")))["state"]
+                   != "running" and s)
+        time.sleep(2)
+        vm.shot("5-ready")
+    else:
+        res = vm.job("install", {"mode": "install", "disk": disks[0]["disk"], "size": disks[0]["size"], "serial": "AOWTEST"}, 600)
+    if not check("installer: installs", res["state"] == "done", res):
+        print(vm.out_of("journalctl -b --no-pager -u 'aow-do@*' | tail -40"))
+        raise RuntimeError("installation failed")
+    print(f"     installed in {time.time() - begun:.0f} s")
+    vm.sh(f"mkdir -p /mnt && mount /dev/nvme0n1p1 /mnt && sed -i 's|aow.data=[^ ]*|&{SHELL}|' "
+          "/mnt/EFI/debian/grub.cfg && umount /mnt")
+    vm.off()
+    return disk
+
+
+def boot(out, disk, ports, name, secure=False, **kw):
+    vm = VM(out, name, disk, ports, secure=secure, **kw)
+    vm.ready()
+    return vm
+
+
+def fetch(port, path="/"):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=4) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except OSError:
+        return 0
+
+
+def scenario_main(a, out, ports):
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, True, by_touch=True)
+    vm = boot(out, disk, ports, "first", secure=True)
+    vm.program_up()
+    took = vm.out_of("systemd-analyze time | head -n1")
+    print("    ", took)
+    secure = vm.out_of("od -An -t u1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-*").strip()
+    check("installed: starts with Secure Boot on", secure == "1", secure)
+    check("installed: root is read-only squashfs", "squashfs" in vm.out_of("findmnt -no FSTYPE /run/aow/lower || grep aow/lower /proc/mounts || grep squashfs /proc/mounts"))
+    time.sleep(8)
+    vm.shot("1-guidance")
+    vm.press(28, 170)
+    time.sleep(3)
+    vm.shot("2-system")
+    check("installed: start is confirmed", vm.confirmed())
+    failed = vm.out_of("systemctl --failed --no-legend --plain | cat")
+    check("installed: no failed service", failed == "", failed)
+    print("     memory:", vm.out_of("free -m | sed -n 2p"))
+
+    # Who can reach what over the cable
+    check("network: the program answers on the cable", fetch(ports[0]) == 200)
+    check("network: the System service does not answer on the cable", fetch(ports[2], "/health") == 0)
+    check("network: SSH is off", fetch(ports[3]) == 0)
+    check("api: refuses without the token", vm.api("state", token="wrong").get("error") == "forbidden")
+    who = vm.out_of("ps -o user= -C AgOpenWeb.Desktop; ps -eo user,args | grep server.py | grep -v grep | cut -d' ' -f1")
+    check("services run without root", "root" not in who, who)
+    denied = vm.out_of("runuser -u aowsys -- systemctl --no-ask-password restart ssh.service 2>&1; "
+                       "runuser -u aowsys -- systemctl --no-ask-password start aow-do@boot.service 2>&1; true")
+    check("privileges: aowsys can not start other units", denied.lower().count("denied") + denied.count("authentication") >= 2, denied)
+
+    # Module traffic
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    before = int(vm.out_of("awk '/^Udp:/{n++; if(n==2) print $2}' /proc/net/snmp"))
+    for _ in range(50):
+        udp.sendto(bytes([0x80, 0x81, 0x7E, 0xFD, 8] + [0] * 8 + [0x83]), ("127.0.0.1", ports[1]))
+        time.sleep(0.01)
+    after = int(vm.out_of("awk '/^Udp:/{n++; if(n==2) print $2}' /proc/net/snmp"))
+    check("modules: UDP 9999 reaches the program", after - before >= 45, after - before)
+    pcap = open(f"{out}/first.pcap", "rb").read()
+    check("modules: the program sends to 192.168.5.255:8888",
+          bytes([192, 168, 5, 10, 192, 168, 5, 255]) + b"" in pcap and b"\x22\xb8" in pcap)
+
+    # Crashes
+    old = vm.out_of("pidof AgOpenWeb.Desktop")
+    vm.sh("kill -SEGV $(pidof AgOpenWeb.Desktop)")
+    begun = time.time()
+    new = wait("the program again", 40, lambda: (p := vm.out_of("pidof AgOpenWeb.Desktop || true")) and p != old and vm.api("state")["app"] and p, 0.5)
+    check("crash: the program starts again by itself", new, f"{time.time() - begun:.0f} s")
+    vm.sh("pkill -KILL -o chromium; rm -f /run/aow-system/page-alive")
+    check("crash: the screen starts again by itself",
+          wait("the page again", 60, lambda: "y" in vm.out_of("test -e /run/aow-system/page-alive && echo y || true"), 0.5))
+    time.sleep(6)
+    vm.shot("3-after-crashes")
+
+    wifi(vm)
+
+    # Settings that survive, then the plug is pulled in the middle of writing
+    check("settings: saved", vm.job("settings", {"timezone": "Europe/Budapest", "country": "HU", "volume": 40})["state"] == "done")
+    r = vm.api("wired", {"mode": "static", "address": "192.168.5.11", "prefix": 24})
+    check("cable: another address", r.get("address") == "192.168.5.11" and "192.168.5.11" in vm.out_of("ip -4 addr"), r)
+    vm.api("wired", {"mode": "auto"})
+    check("cable: automatic address", wait("dhcp", 30, lambda: "dynamic" in vm.out_of("ip -4 addr show scope global")))
+    vm.api("wired", {"mode": "static", "address": "192.168.5.10", "prefix": 24})
+    svc = vm.job("service-on")
+    check("service: SSH on, with a password", svc["state"] == "done" and wait("ssh", 15, lambda: vm.out_of("ss -ltn | grep -c :22")), svc)
+    check("service: SSH off again", vm.job("service-off")["state"] == "done" and vm.out_of("ss -ltn | grep -c ':22 ' || true") == "0")
+    vm.sh("runuser -u agopenweb -- mkdir -p /data/agopenweb/AgOpenWeb/Fields/Test && "
+          "runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/Fields/Test/note.txt' && sync")
+    for i in range(3):
+        vm.sh("runuser -u agopenweb -- sh -c 'i=0; while :; do i=$((i+1)); head -c 300000 /dev/urandom "
+              ">/data/agopenweb/AgOpenWeb/junk$((i%50)); done' >/dev/null 2>&1 &")
+        time.sleep(6)
+        vm.kill()
+        vm = boot(out, disk, ports, f"cut{i}", secure=True)
+        vm.program_up()
+    s = vm.api("state")
+    check("power cut x3: starts, data and settings are there",
+          "kept" in vm.out_of("cat /data/agopenweb/AgOpenWeb/Fields/Test/note.txt") and not s["dataFailed"]
+          and s["settings"]["timezone"] == "Europe/Budapest", s)
+    print("     fsck:", vm.out_of("cat /run/aow/fsck.log")[-300:])
+    check("log: earlier starts are kept", int(vm.out_of("journalctl --list-boots --no-pager | grep -c .")) >= 4)
+    check("shuts down by itself", vm.off())
+
+
+def wifi(vm):
+    """A made-up radio pair in the kernel: an access point on one, the terminal on the other."""
+    try:
+        vm.sh("modprobe mac80211_hwsim radios=2 && sleep 3 && nmcli device | cat")
+        vm.sh("nmcli connection add type wifi ifname wlan1 con-name ap autoconnect no ssid 'Test: farm' "
+              "802-11-wireless.mode ap 802-11-wireless.band bg wifi-sec.key-mgmt wpa-psk wifi-sec.psk secretpass1 "
+              "ipv4.method shared && nft insert rule inet aow input iifname wlan1 accept && nmcli --wait 30 connection up ap", 45)
+        nets = wait("the network in the list", 60, lambda: [n for n in vm.api("wifi/scan", {})["networks"] if n["ssid"] == "Test: farm"])
+        check("wifi: found by the scan", nets[0]["security"] == "WPA2", nets)
+        r = vm.api("wifi/connect", {"ssid": "Test: farm", "password": "wrongpass1", "security": "WPA2"}, 70)
+        check("wifi: a wrong password is reported", r.get("error") == "wifi-failed", r)
+        check("wifi: and not kept", "Test: farm" not in vm.api("wifi")["saved"])
+        r = vm.api("wifi/connect", {"ssid": "Test: farm", "password": "secretpass1", "security": "WPA2"}, 70)
+        check("wifi: connects", r == {}, r)
+        check("wifi: has an address", wait("an address", 20, lambda: "10.42." in vm.out_of("ip -4 addr show wlan0")))
+        via = vm.out_of("ip route get 1.1.1.1; ip route get 192.168.5.126")
+        check("wifi and cable together: internet on WiFi, modules on the cable",
+              re.search(r"1\.1\.1\.1 .*dev wlan0", via) and re.search(r"5\.126 dev e", via), via)
+        closed = vm.out_of("nft list chain inet aow input")
+        check("wifi: other devices are kept out until allowed", 'iifname "wl*"' not in closed)
+        vm.job("settings", {"share": True})
+        check("wifi: and let in when allowed", 'iifname "wl*" tcp dport 5174' in vm.out_of("nft list chain inet aow input"))
+        vm.job("settings", {"share": False})
+        vm.api("wifi/forget", {"ssid": "Test: farm"})
+        check("wifi: forgotten", "Test: farm" not in vm.api("wifi")["saved"])
+        vm.sh("nmcli connection delete ap | cat; modprobe -r mac80211_hwsim || true")
+    except (TimeoutError, RuntimeError, KeyError) as e:
+        check("wifi: test ran", False, e)
+        print(vm.out_of("nmcli device | cat; journalctl -b --no-pager -u NetworkManager | tail -40"))
+
+
+def make_stick(out, name, mib, files):
+    path = f"{out}/{name}.img"
+    with open(path, "wb") as f:
+        f.truncate(mib << 20)
+    subprocess.run(["mkfs.vfat", "-F", "32", "-n", "DATA", path], check=True, capture_output=True)
+    for f in files:
+        subprocess.run(["mcopy", "-i", path, f, "::/"], check=True)
+    return path
+
+
+def signed(out, name, key, manifest_type, version, files):
+    """An update file with the build's own signature. files: {name: path}"""
+    items = []
+    for n, p in files.items():
+        with open(p, "rb") as f:
+            items.append({"name": n, "size": os.path.getsize(p), "sha256": hashlib.file_digest(f, "sha256").hexdigest()})
+    man, sig = f"{out}/{name}.json", f"{out}/{name}.sig"
+    pathlib.Path(man).write_text(json.dumps({"type": manifest_type, "version": version, "files": items}))
+    subprocess.run(["openssl", "pkeyutl", "-sign", "-inkey", key, "-rawin", "-in", man, "-out", sig], check=True)
+    with tarfile.open(f"{out}/{name}", "w", format=tarfile.GNU_FORMAT) as t:
+        t.add(man, "manifest.json")
+        t.add(sig, "manifest.sig")
+        for n, p in files.items():
+            t.add(p, n)
+    return f"{out}/{name}"
+
+
+def scenario_update(a, out, ports):
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    parts = f"{out}/parts"
+    os.makedirs(parts)
+    subprocess.run(["mcopy", "-i", f"{stick}@@1M", "::/agopenos/vmlinuz", "::/agopenos/initrd.img",
+                    "::/agopenos/rootfs.squashfs", parts], check=True)
+    f = {n: f"{parts}/{n}" for n in ("vmlinuz", "initrd.img", "rootfs.squashfs")}
+    junk = f"{out}/junk"
+    pathlib.Path(junk).write_bytes(os.urandom(5 << 20))
+    big = os.path.getsize(f["rootfs.squashfs"]) // (1 << 20) + 400
+
+    vm = boot(out, disk, ports, "v1")
+    vm.program_up()
+    vm.confirmed()
+    check("update: none on an empty stick machine", vm.job("update", {"source": "usb"}).get("error") == "no-usb")
+
+    # USB copies
+    vm.sh("runuser -u agopenweb -- sh -c 'mkdir -p /data/agopenweb/AgOpenWeb/Fields/Egy && echo 1 >/data/agopenweb/AgOpenWeb/Fields/Egy/a'")
+    data = make_stick(out, "data", 300, [])
+    vm.plug(data, "data")
+    r = vm.job("usb-export", {"what": "full"})
+    check("usb: export", r["state"] == "done" and r["result"]["files"] > 1, r)
+    vm.sh("rm -r /data/agopenweb/AgOpenWeb/Fields/Egy")
+    r = vm.job("usb-import", {"what": "fields"})
+    check("usb: import brings a field back", r["state"] == "done" and r["result"]["added"] == 1
+          and vm.out_of("stat -c %U /data/agopenweb/AgOpenWeb/Fields/Egy/a") == "agopenweb", r)
+    r = vm.job("usb-import", {"what": "full"})
+    check("usb: full restore, field already there is kept", r["state"] == "done" and r["result"]["kept"] >= 1 and vm.program_up(), r)
+    check("usb: logs", vm.job("usb-logs")["state"] == "done")
+    vm.unplug("data")
+
+    # A forged and a damaged file
+    subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", f"{out}/other.key"], check=True, capture_output=True)
+    forged = signed(out, "forged.aowup", f"{out}/other.key", "system", "9", {"vmlinuz": junk})
+    s = make_stick(out, "forged", 100, [forged])
+    vm.plug(s, "forged")
+    r = vm.job("update", {"source": "usb"})
+    check("update: a foreign signature is refused", r.get("error") == "bad-signature", r)
+    vm.unplug("forged")
+
+    # A good one: the same system under another version goes to the other slot
+    good = signed(out, "good.aowup", a.key, "system", "test-2", f)
+    s = make_stick(out, "good", big, [good])
+    os.unlink(good)
+    vm.plug(s, "good")
+    r = vm.job("update", {"source": "usb"}, 600)
+    if not check("update: installs from a stick", r["state"] == "done", r):
+        print(vm.out_of("journalctl -b --no-pager -u 'aow-do@*' | tail -40"))
+    vm.off()
+    vm = boot(out, disk, ports, "v2")
+    vm.program_up()
+    check("update: the new slot runs", vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=B")
+    vm.confirmed()
+    env = "mkdir -p /mnt; mount -o ro /dev/nvme0n1p1 /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
+    check("update: confirmed after a good start", "aow_trial" not in vm.out_of(env), vm.out_of(env))
+
+    # One that is signed but can not start: back by itself, without anybody touching it
+    bad = signed(out, "bad.aowup", a.key, "system", "test-3", {**f, "rootfs.squashfs": junk})
+    s = make_stick(out, "bad", 400, [bad])
+    vm.plug(s, "bad")
+    r = vm.job("update", {"source": "usb"}, 300)
+    check("update: a broken system is written to the other slot", r["state"] == "done", r)
+    vm.unplug("bad")
+    vm.sh("systemctl reboot --no-block")
+    time.sleep(20)
+    vm.ready(240)
+    vm.program_up()
+    check("update: goes back by itself when the new one does not start",
+          vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=B" and "aow_failed=1" in vm.out_of(env), vm.out_of(env))
+    vm.confirmed()
+
+    # The program alone: one that works, then one that does not start
+    app = f"{out}/app.tar.gz"
+    with tarfile.open(a.app) as t:
+        with open(app, "wb") as o:
+            shutil.copyfileobj(t.extractfile("app.tar.gz"), o)
+    p = signed(out, "good.aowapp", a.key, "app", "app-2", {"app.tar.gz": app})
+    s = make_stick(out, "app", 400, [p])
+    vm.plug(s, "app")
+    r = vm.job("update", {"source": "usb"})
+    time.sleep(3)
+    vm.program_up()
+    check("program update: runs", r["state"] == "done" and "/data/apps/app-2" in vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe"), r)
+    wait("confirmation", 90, lambda: "trial" not in vm.out_of("cat /data/apps/state.json"))
+    vm.unplug("app")
+    broken = f"{out}/broken"
+    os.makedirs(broken)
+    pathlib.Path(f"{broken}/AgOpenWeb.Desktop").write_text("#!/bin/sh\nexit 1\n")
+    os.chmod(f"{broken}/AgOpenWeb.Desktop", 0o755)
+    with tarfile.open(f"{out}/broken.tar.gz", "w:gz") as t:
+        t.add(broken, ".")
+    p = signed(out, "broken.aowapp", a.key, "app", "app-3", {"app.tar.gz": f"{out}/broken.tar.gz"})
+    s = make_stick(out, "brk", 100, [p])
+    vm.plug(s, "brk")
+    vm.job("update", {"source": "usb"})
+    wait("the fallback", 60, lambda: "/opt/agopenweb/" in vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe || true"))
+    check("program update: a broken one falls back by itself", vm.program_up())
+    vm.unplug("brk")
+    vm.off()
+
+
+def scenario_repair(a, out, ports):
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    vm = boot(out, disk, ports, "before")
+    vm.program_up()
+    vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && sync")
+    vm.off()
+    with open(disk, "r+b") as f:        # the start partition and both slots are lost
+        for mib in (1, 600, 3700):
+            f.seek(mib << 20)
+            f.write(os.urandom(64 << 20))
+    vm = VM(out, "repair", disk, ports, stick=stick)
+    vm.ready(240)
+    d = wait("the disk", 60, lambda: vm.api("disks")["disks"])[0]
+    check("repair: the disk is recognised", d["agopenos"], d)
+    r = vm.job("install", {"mode": "repair", "disk": d["disk"], "size": d["size"], "serial": d["serial"]}, 600)
+    check("repair: done", r["state"] == "done", r)
+    vm.sh(f"mount /dev/nvme0n1p1 /mnt && sed -i 's|aow.data=[^ ]*|&{SHELL}|' /mnt/EFI/debian/grub.cfg && umount /mnt")
+    vm.off()
+    vm = boot(out, disk, ports, "after", memory=2048)
+    vm.program_up()
+    check("repair: starts, the data is still there", vm.out_of("cat /data/agopenweb/AgOpenWeb/mine") == "kept")
+    check("2 GB of memory is enough to start", vm.confirmed())
+    print("     memory:", vm.out_of("free -m | sed -n 2,3p"))
+    vm.sh("mount /dev/nvme0n1p1 /mnt && sed -i 's/^set default=0/set default=1/' /mnt/EFI/debian/grub.cfg && umount /mnt")
+    vm.off()
+    vm = boot(out, disk, ports, "safe")
+    vm.program_up()
+    check("safe graphics: has a picture", vm.confirmed(240))
+    vm.shot("1-safe")
+    vm.off()
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--scenario", choices=("main", "update", "repair"), required=True)
+    p.add_argument("--image", required=True)
+    p.add_argument("--app")
+    p.add_argument("--key")
+    p.add_argument("--out", required=True)
+    a = p.parse_args()
+    out = os.path.abspath(a.out)
+    os.makedirs(out)
+    base = {"main": 21000, "update": 22000, "repair": 23000}[a.scenario]
+    try:
+        globals()["scenario_" + a.scenario](a, out, (base, base + 1, base + 2, base + 3))
+    except Exception as e:      # noqa: BLE001  the results so far are worth printing
+        check(f"{a.scenario} ran to its end", False, f"{type(e).__name__}: {e}")
+    finally:
+        subprocess.run(["pkill", "-f", f"{out}/disk.img"])
+    bad = [r for r in RESULTS if not r[1]]
+    pathlib.Path(f"{out}/result.md").write_text(f"### {a.scenario}: {len(RESULTS) - len(bad)} of {len(RESULTS)} passed\n\n" + "".join(
+        f"- {'✅' if ok else '❌'} {name}{'' if ok else ' — `' + detail.replace(chr(10), ' ') + '`'}\n" for name, ok, detail in RESULTS))
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

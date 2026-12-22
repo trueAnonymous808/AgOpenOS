@@ -1,0 +1,110 @@
+# AgOpenOS guide
+
+Turns a tablet or small PC into a terminal: switch it on and the guidance program is there.
+
+> **First time:** try it from the stick ("Only try it") and check all modules with the tractor
+> standing still. Try AutoSteer slowly, on open and empty ground. Always have a way to switch the
+> steering off by hand.
+
+## What you need
+
+- A tablet, laptop or mini PC: 64-bit Intel or AMD, at least 4 GB of memory and 16 GB of storage
+- A USB stick of 4 GB or more (everything on it is erased)
+- A network socket for the modules, or a USB network adapter
+
+**Everything on the machine's disk is erased, Windows included.** Save what you need first. Copy the
+`Fields` folder of AgOpenGPS on Windows to a stick; you can load it later.
+
+## 1. Write the stick (on Windows)
+
+1. Download `agopenos-….img.gz` from the Releases page.
+2. Download **balenaEtcher** (etcher.balena.io).
+3. In Etcher: *Flash from file*, *Select target*, *Flash!*
+4. If Windows offers to format the stick at the end, choose **Cancel**.
+
+Rufus works too: choose the file and press START.
+
+## 2. Start from the stick
+
+1. Plug the stick into the machine while it is off.
+2. Switch it on and keep tapping the boot menu key, mostly **F12, F9, F11, F7 or Esc**. On many tablets
+   it is **Volume down + power**.
+3. Choose the stick ("USB", "UEFI: …").
+
+From Windows: hold **Shift**, click Restart, then *Use a device*.
+
+## 3. Install
+
+1. Choose the language.
+2. **Only try it** changes nothing on the machine. Check touch, WiFi and sound here. The **!** in the
+   strip on the left takes you back to the installer.
+3. **Install on this machine**, then choose the disk. Check its name and size.
+4. Hold the red button for 3 seconds. It takes a few minutes.
+5. Pull out the stick and touch **Restart**.
+
+## 4. First start
+
+There are two tabs on the left: **Guidance** (the program) and **System** (the machine).
+
+1. **System > WiFi**: choose the network, type the password. A phone's hotspot works too.
+2. **System > Cable network**: the machine is `192.168.5.10`, which suits AgOpenGPS modules as they
+   come. WiFi works at the same time.
+3. **System > Language and time**: time zone, WiFi region.
+4. **System > USB stick**: load your old fields.
+5. **Guidance**: set up the vehicle, the tool and NTRIP. "Modules" at the top is green when all are alive.
+
+## Every day
+
+- Shut down with **System > Restart, shut down**, or a short press of the power button.
+- A power cut does no harm to the system. The last few seconds of work can be missing.
+- If the program freezes or stops, it starts again by itself. AutoSteer is off after that.
+- Copy your fields to a stick now and then (**System > USB stick**).
+
+## Updates
+
+**System > Updates**, over the internet or from a stick. For a stick, copy the `.aowup` (whole system)
+or `.aowapp` (guidance program only) file to it, or write the installer stick again.
+
+The version before stays on the machine. If the new one does not start, the machine goes back by
+itself. Update in the evening in the yard, not before work.
+
+## When something is wrong
+
+| What happens | What to do |
+|---|---|
+| Does not start from the stick | Another USB socket. In the firmware (BIOS), allow USB boot and use UEFI mode, not Legacy/CSM. |
+| "Secure Boot" error | Update the firmware. If that does not help, switch Secure Boot off there. |
+| The installer does not see the disk | Set the storage mode in the firmware to AHCI, not RAID / Intel RST. |
+| Black screen | Choose *safe graphics* in the start menu. The menu shows by itself after three starts that failed. |
+| No WiFi | Linux may not know the chip. A USB WiFi adapter (Intel, MediaTek or Atheros chip) solves it. |
+| "Modules" is not green | Cable, power of the modules, and the address (`192.168.5.10`, not used by a module). |
+| Everything too small or too big | **System > Screen and sound > Size of everything** |
+| Does not start at all | Installer stick, then **Repair**. Fields and settings stay. |
+| You ask for help | **System > Service > Save logs to USB stick**, and send the file. It holds names of networks. |
+
+## Advice
+
+**Which machine?**
+
+- Best: a used rugged tablet or cab PC with a network socket, such as a Panasonic Toughpad FZ-G1 or a
+  Getac F110. Bright screen, stands vibration and dust. The program is laid out for that size too (10
+  inch, landscape).
+- Low cost: a mini PC (Intel N100 or similar) with a touch monitor.
+- For a cheap tablet, look for 4 GB of memory and a bright screen. Machines with 2 GB and very old Atoms
+  only just manage.
+- **Not suitable:** Android tablets, iPads, Raspberry Pi and other ARM machines, Surface Pro X. AgOpenWeb
+  has its own Android and ARM versions.
+- Give it a proper 12 V supply that rides through engine cranking. A tablet with a battery is safest.
+- Put the modules on the **cable**, and leave WiFi for the internet.
+
+**Next to Windows, or instead of it?** Instead. Both on one disk is not supported and can easily break
+both. To keep Windows, put a new disk (SSD) in, store the old one, and install on the new one. You can
+go back at any time.
+
+**What it can not do**
+
+- This is AgOpenWeb, not AgOpenGPS for Windows. Extras of other AgOpenGPS versions (MPC, LQR and hybrid
+  steering, auto-tuner, state estimator, TDCP) are **not in it**.
+- It does not load firmware into modules. That needs a Windows PC.
+- Someone who holds the machine can start it from a stick and read what is on it.
+- It has not been tried on a real machine or tractor yet: see [TESTING.md](TESTING.md).

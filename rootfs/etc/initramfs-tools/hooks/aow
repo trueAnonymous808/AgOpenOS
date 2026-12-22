@@ -1,0 +1,10 @@
+#!/bin/sh
+# Tools and modules the AgOpenOS boot script needs.
+[ "$1" = prereqs ] && exit 0
+. /usr/share/initramfs-tools/hook-functions
+copy_exec /sbin/e2fsck
+copy_exec /sbin/blkid
+for m in squashfs overlay loop ext4 vfat nls_cp437 nls_ascii nls_iso8859-1 nls_utf8 \
+         usb-storage uas sd_mod sdhci-pci sdhci-acpi mmc_block nvme ahci; do
+  manual_add_modules "$m"
+done

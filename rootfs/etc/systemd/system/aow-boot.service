@@ -1,0 +1,14 @@
+[Unit]
+Description=AgOpenOS: prepare data and apply the settings
+DefaultDependencies=no
+After=systemd-remount-fs.service systemd-udevd.service systemd-tmpfiles-setup.service
+Before=basic.target NetworkManager.service nftables.service
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/lib/aow/helper.py boot
+
+[Install]
+WantedBy=sysinit.target

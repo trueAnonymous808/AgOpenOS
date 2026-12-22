@@ -1,0 +1,119 @@
+name: Build and test
+
+# Every push builds the image and tries it in virtual machines. A tag v* also publishes a release,
+# signed with the UPDATE_KEY secret (tools/make-key.sh); without that secret a tag fails.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      app_ref:
+        description: AgOpenWeb branch, tag or commit
+        default: develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_REPO: ${{ github.repository_owner }}/AgOpenWeb
+  APP_REF: ${{ inputs.app_ref || 'develop' }}
+
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests -v
+      - run: node --check rootfs/usr/share/aow/ui/app.js && node --check rootfs/usr/share/aow/ui/i18n.js
+      - run: shellcheck -S warning build/*.sh tools/*.sh rootfs/usr/lib/aow/run-app rootfs/usr/lib/aow/kiosk rootfs/usr/lib/aow/browser
+
+  image:
+    needs: quick
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: AgOpenWeb source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.APP_REPO }}
+          ref: ${{ env.APP_REF }}
+          path: work/agopenweb
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish AgOpenWeb
+        run: |
+          dotnet publish work/agopenweb/Platforms/AgOpenWeb.Desktop/AgOpenWeb.Desktop.csproj \
+            -c Release -r linux-x64 --self-contained true -p:DesktopOnly=true \
+            -p:PublishTrimmed=false -p:PublishSingleFile=false -o out/app
+      - name: Signing key
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          if [ -n "$UPDATE_KEY" ]; then
+            (umask 077; printf '%s\n' "$UPDATE_KEY" > keys/update.key)
+          elif [ "${{ github.ref_type }}" = tag ]; then
+            echo "::error::A release needs the UPDATE_KEY secret, see tools/make-key.sh"; exit 1
+          fi
+      - name: Build the image
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) v=${GITHUB_REF_NAME#v};; *) v=$(date -u +%y.%-m.%-d)-dev.$GITHUB_RUN_NUMBER;; esac
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          bash build/in-docker.sh --app out/app --version "$v" --repo "$GITHUB_REPOSITORY"
+          sudo chown -R "$USER" out keys
+      - name: Virtual machine tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf mtools dosfstools
+          sudo chmod 666 /dev/kvm
+      - name: Try it in virtual machines
+        run: |
+          mkdir -p out/vm; fail=0; pids=()
+          for s in main update repair; do
+            python3 tests/vm/run.py --scenario $s --image "out/agopenos-$VERSION.img.gz" \
+              --app "out/agopenos-program-$VERSION.aowapp" --key keys/update.key --out out/vm/$s > out/vm/$s.log 2>&1 &
+            pids+=($!)
+          done
+          for p in "${pids[@]}"; do wait "$p" || fail=1; done
+          for s in main update repair; do echo "::group::$s"; cat out/vm/$s.log; echo "::endgroup::"; cat out/vm/$s/result.md >> "$GITHUB_STEP_SUMMARY" || true; done
+          exit $fail
+      - name: Keep the test records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vm-records
+          path: |
+            out/vm/*.log
+            out/vm/*/*.png
+            out/vm/*/*.log
+            out/vm/*/result.md
+      - name: Keep the image
+        uses: actions/upload-artifact@v4
+        with:
+          name: agopenos
+          compression-level: 0
+          retention-days: 14
+          path: |
+            out/agopenos-*
+            out/packages-*
+            out/SHA256SUMS
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: agopenos }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --title "AgOpenOS ${GITHUB_REF_NAME#v}" --generate-notes agopenos-* SHA256SUMS

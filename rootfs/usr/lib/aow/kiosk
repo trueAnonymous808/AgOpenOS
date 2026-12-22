@@ -1,0 +1,19 @@
+#!/bin/sh
+# The screen: cage with one Chromium. Runs as user kiosk on tty1.
+# After repeated quick failures it draws in software: slower, but there is a picture.
+fails=$XDG_RUNTIME_DIR/aow-kiosk-fails
+n=$(cat "$fails" 2>/dev/null || echo 0)
+echo $((n + 1)) >"$fails"
+( sleep 40; echo 0 >"$fails" ) &
+
+export WLR_RENDERER_ALLOW_SOFTWARE=1 XCURSOR_SIZE=32 XDG_SESSION_TYPE=wayland
+if grep -qw aow.safe /proc/cmdline || [ "$n" -ge 3 ]; then
+	echo "software drawing (fails=$n)"
+	export WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 AOW_SOFT=1
+fi
+# A browser profile damaged by a power cut must not keep the screen dark.
+if [ "$n" -ge 5 ]; then
+	echo "resetting the browser profile"
+	rm -rf /data/kiosk/profile
+fi
+exec /usr/bin/cage -d -- /usr/lib/aow/browser

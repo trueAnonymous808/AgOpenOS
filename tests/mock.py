@@ -1,0 +1,101 @@
+"""The real page and server with made-up hardware, to look at the screens on any computer.
+
+  python tests/mock.py [live]     then open the address it prints
+"""
+import os
+import pathlib
+import shutil
+import sys
+import tempfile
+import time
+
+TOP = pathlib.Path(__file__).resolve().parent.parent
+TMP = tempfile.mkdtemp(prefix="aow-mock-")
+for k, d in {"AOW_RUN": "run", "AOW_SYSRUN": "sysrun", "AOW_DATA": "data", "AOW_SHARE": "share"}.items():
+    os.environ[k] = f"{TMP}/{d}"
+    os.makedirs(f"{TMP}/{d}")
+os.makedirs(f"{TMP}/data/system")
+shutil.copytree(TOP / "rootfs/usr/share/aow/ui", f"{TMP}/share/ui")
+sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
+import common  # noqa: E402
+import server  # noqa: E402
+
+pathlib.Path(f"{TMP}/run/ui-token").write_text("mock")
+common.write_json(f"{TMP}/share/version.json", {"version": "26.12.22", "program": "26.8.1+1693f8f5", "repo": "x/y"})
+common.write_json(common.SETTINGS, {"language": os.environ.get("MOCK_LANG", "en"), "volume": 70})
+LIVE = "live" in sys.argv
+if LIVE:
+    pathlib.Path(f"{TMP}/run/live").touch()
+NETS = [["Tanya", 82, "WPA2", "5180 MHz", True], ["Telefon", 55, "WPA2 WPA3", "2437 MHz", False],
+        ["Szomszed", 31, "WPA2", "2412 MHz", False], ["Kavezo", 20, "", "2462 MHz", False]]
+USED = {"ssid": "Tanya"}
+
+
+def devices():
+    return {"wlan0": {"type": "wifi", "state": "connected" if USED["ssid"] else "disconnected", "connection": USED["ssid"]},
+            "enp1s0": {"type": "ethernet", "state": "connected", "connection": "modules"}}
+
+
+def connect(req):
+    time.sleep(1.5)
+    if req.get("password") == "wrongwrong":
+        raise common.BadRequest("wifi-failed")
+    USED["ssid"] = req["ssid"]
+    for n in NETS:
+        n[4] = n[4] or n[0] == req["ssid"]
+    return {}
+
+
+def wifi():
+    return {"radio": True, "adapter": True, "saved": [n[0] for n in NETS if n[4]] + ["Muhely"], "networks": [
+        {"ssid": s, "signal": g, "security": sec, "band": "5" if f[0] == "5" else "2.4", "saved": sv,
+         "active": s == USED["ssid"]} for s, g, sec, f, sv in NETS]}
+
+
+def disk(path, size, model, **kw):
+    return {"disk": path, "size": size, "model": model, "serial": "S1", "usb": False, "small": False, "parts": 0,
+            "windows": False, "agopenos": False, **kw}
+
+
+JOBS = {}
+
+
+def start_job(name, args):
+    JOBS[name] = (time.time(), args)
+    if name == "settings":
+        common.write_json(common.SETTINGS, common.clean_settings(args, common.load_settings()))
+    return {"id": "1"}
+
+
+def job_state(name):
+    begun, _ = JOBS[name]
+    part = (time.time() - begun) / (0.1 if name == "settings" else 5)
+    if part < 1:
+        return {"state": "running", "step": "copy", "progress": part}
+    return {"state": "done", "result": {
+        "usb-export": {"files": 214, "folder": "fields_2026-12-22_19-00-00"}, "usb-import": {"added": 3, "kept": 2},
+        "usb-logs": {"folder": "AgOpenOS/logs.txt"}, "update": {"restart": True, "version": "27.1.5"},
+        "service-on": {"user": "service", "password": "k3fw-9ahm-2xpt"}}.get(name, {})}
+
+
+common.valid_timezone.__globals__["ZONEINFO"] = TMP
+server.timezones = None
+server.GET.update({
+    "/api/wifi": lambda q: wifi(), "/api/timezones": lambda q: {"zones": ["Europe/Berlin", "Europe/Budapest", "America/Chicago", "Etc/UTC"]},
+    "/api/wired": lambda q: {"mode": "static", "address": "192.168.5.10", "prefix": 24, "gateway": "", "cards": [
+        {"name": "enp1s0", "state": "connected", "address": "192.168.5.10/24", "internet": False}]},
+    "/api/logs": lambda q: {"text": "\n".join(f"Dec 22 19:0{i % 10}:00 agopen agopenweb[812]: line {i}" for i in range(80))},
+    "/api/disks": lambda q: {"disks": [disk("/dev/nvme0n1", 256060514304, "Samsung MZVLB256", parts=4, windows=True),
+                                       disk("/dev/sda", 128035676160, "KINGSTON SA400", parts=4, agopenos=True),
+                                       disk("/dev/mmcblk1", 7948206080, "SD card", small=True, usb=True)]}})
+server.POST.update({"/api/wifi/scan": lambda q: (time.sleep(1), wifi())[1], "/api/wifi/connect": connect,
+                    "/api/wired": lambda q: server.GET["/api/wired"](q), "/api/power": lambda q: {},
+                    "/api/restart-app": lambda q: {}, "/api/wifi/forget": lambda q: {}, "/api/wifi/radio": lambda q: {}})
+server.start_job, server.job_state = start_job, job_state
+server.battery = lambda: {"percent": 76, "charging": True}
+server.cmd = lambda *a, **k: "id1"
+server.devices = devices
+server.terse = lambda text: [["*", USED["ssid"], "82"]]
+server.STATE.start()
+print(f"http://localhost:{server.PORT}/?k=mock", flush=True)
+server.Server(("127.0.0.1", server.PORT), server.Handler).serve_forever()
