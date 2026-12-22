@@ -2,13 +2,22 @@ name: Build and test
 
 # Every push builds the image and tries it in virtual machines. A tag v* also publishes a release,
 # signed with the UPDATE_KEY secret (tools/make-key.sh); without that secret a tag fails.
+# Every night it also looks at the AgOpenWeb repository of the same owner. When that has something new
+# (after "Sync fork", for example), it is built, tested and, only when every test passes, published as a
+# release. The terminals find it there. Run it by hand with "release" ticked to do the same at once.
 on:
   push:
     branches: [main]
     tags: ['v*']
   pull_request:
+  schedule:
+    - cron: '23 1 * * *'
   workflow_dispatch:
     inputs:
+      release:
+        description: Publish a release when every test passes
+        type: boolean
+        default: false
       app_ref:
         description: AgOpenWeb branch, tag or commit
         default: develop
@@ -17,15 +26,47 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
   APP_REPO: ${{ github.repository_owner }}/AgOpenWeb
   APP_REF: ${{ inputs.app_ref || 'develop' }}
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      go: ${{ steps.p.outputs.go }}
+      sha: ${{ steps.p.outputs.sha }}
+      version: ${{ steps.p.outputs.version }}
+      publish: ${{ steps.p.outputs.publish }}
+    steps:
+      - id: p
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          AUTO: ${{ github.event_name == 'schedule' || inputs.release }}
+        run: |
+          sha=$(gh api "repos/$APP_REPO/commits/$APP_REF" --jq .sha)
+          go=true publish=false version=$(date -u +%y.%-m.%-d)-dev.$GITHUB_RUN_NUMBER
+          case "$GITHUB_REF" in refs/tags/v*) version=${GITHUB_REF_NAME#v};; esac
+          if [ "$AUTO" = true ]; then
+            # The release notes name the AgOpenWeb commit the last release was made from.
+            last=$(gh release view --json body --jq .body 2>/dev/null || true)
+            if [ "$GITHUB_EVENT_NAME" = schedule ] && [[ $last == *"$sha"* ]]; then
+              echo "Nothing new in $APP_REPO since the last release." | tee -a "$GITHUB_STEP_SUMMARY"
+              go=false
+            else
+              publish=true day=$(date -u +%y.%-m.%-d) n=0 version=$day
+              while gh release view "v$version" >/dev/null 2>&1; do n=$((n + 1)); version=$day.$n; done
+            fi
+          fi
+          printf '%s\n' "go=$go" "sha=$sha" "version=$version" "publish=$publish" | tee -a "$GITHUB_OUTPUT"
+
   quick:
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +75,7 @@ jobs:
       - run: shellcheck -S warning build/*.sh tools/*.sh rootfs/usr/lib/aow/run-app rootfs/usr/lib/aow/kiosk rootfs/usr/lib/aow/browser
 
   image:
-    needs: quick
+    needs: [plan, quick]
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:
@@ -43,7 +84,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.APP_REPO }}
-          ref: ${{ env.APP_REF }}
+          ref: ${{ needs.plan.outputs.sha }}
           path: work/agopenweb
       - uses: actions/setup-dotnet@v4
         with:
@@ -59,12 +100,13 @@ jobs:
         run: |
           if [ -n "$UPDATE_KEY" ]; then
             (umask 077; printf '%s\n' "$UPDATE_KEY" > keys/update.key)
-          elif [ "${{ github.ref_type }}" = tag ]; then
+            echo "DOWNLOAD=--download" >> "$GITHUB_ENV"
+          elif [ "${{ github.ref_type }}" = tag ] || [ "${{ needs.plan.outputs.publish }}" = true ]; then
             echo "::error::A release needs the UPDATE_KEY secret, see tools/make-key.sh"; exit 1
           fi
       - name: Build the image
         run: |
-          case "$GITHUB_REF" in refs/tags/v*) v=${GITHUB_REF_NAME#v};; *) v=$(date -u +%y.%-m.%-d)-dev.$GITHUB_RUN_NUMBER;; esac
+          v=${{ needs.plan.outputs.version }}
           echo "VERSION=$v" >> "$GITHUB_ENV"
           bash build/in-docker.sh --app out/app --version "$v" --repo "$GITHUB_REPOSITORY"
           sudo chown -R "$USER" out keys
@@ -77,7 +119,7 @@ jobs:
           mkdir -p out/vm; fail=0; pids=()
           for s in main update repair; do
             python3 tests/vm/run.py --scenario $s --image "out/agopenos-$VERSION.img.gz" \
-              --app "out/agopenos-program-$VERSION.aowapp" --key keys/update.key --out out/vm/$s > out/vm/$s.log 2>&1 &
+              --app "out/agopenos-program-$VERSION.aowapp" --key keys/update.key $DOWNLOAD --out out/vm/$s > out/vm/$s.log 2>&1 &
             pids+=($!)
           done
           for p in "${pids[@]}"; do wait "$p" || fail=1; done
@@ -105,8 +147,8 @@ jobs:
             out/SHA256SUMS
 
   release:
-    if: github.ref_type == 'tag'
-    needs: image
+    if: github.ref_type == 'tag' || needs.plan.outputs.publish == 'true'
+    needs: [plan, image]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -116,4 +158,19 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --title "AgOpenOS ${GITHUB_REF_NAME#v}" --generate-notes agopenos-* packages-* SHA256SUMS
+          V: ${{ needs.plan.outputs.version }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+        run: |
+          site=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs
+          cat > notes.md <<N
+          **New install:** write \`agopenos-$V.img.gz\` to a USB stick with balenaEtcher and start with "Only try it". Installing erases the whole disk, Windows included.
+          **Installed already:** System > Updates > Look for updates.
+
+          Every test in the virtual machines passed. What they can not show: [TESTING.md]($site/TESTING.md). Guides: [English]($site/GUIDE.en.md) · [Magyar]($site/GUIDE.hu.md)
+
+          Guidance program: https://github.com/$APP_REPO/commit/$SHA
+          N
+          sed -i 's/^          //' notes.md
+          mode=(--draft); [ "$PUBLISH" = true ] && mode=(--latest --target "$GITHUB_SHA")
+          gh release create "v$V" "${mode[@]}" --title "AgOpenOS $V" --notes-file notes.md --generate-notes agopenos-* packages-* SHA256SUMS

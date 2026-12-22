@@ -2,6 +2,7 @@
 import hashlib
 import http.client
 import importlib
+import io
 import json
 import os
 import pathlib
@@ -58,6 +59,30 @@ class Settings(unittest.TestCase):
         tree = [{"path": "/dev/sda", "children": [{"path": "/dev/sda1"}]}, {"path": "/dev/nvme0n1"}]
         self.assertEqual(common.parent_disk("/dev/sda1", tree), "/dev/sda")
         self.assertIsNone(common.parent_disk("/dev/sdz", tree))
+
+
+class Versions(unittest.TestCase):
+    def test_order(self):
+        order = ["26.8.1", "26.12.22-dev.3", "26.12.22", "v26.12.22.1", "26.12.23", "27.1.5"]
+        keys = [common.version_key(v) for v in order]
+        self.assertEqual(keys, sorted(keys))
+        self.assertLess(keys[1], keys[2])
+        for bad in ("", None, "app-2", "26.x"):
+            self.assertIsNone(common.version_key(bad))
+
+    def check(self, system, app, tag="v26.12.23"):
+        rel = {"tag_name": tag, "assets": [{"name": f"a{e}", "size": 1, "browser_download_url":
+               f"https://github.com/x/y/releases/download/{tag}/a{e}"} for e in (".aowup", ".aowapp", ".img.gz")]}
+        common.write_json(f"{common.SHARE}/version.json", {"version": system, "program": "1", "repo": "x/y"})
+        common.write_json(f"{TMP}/run/app.json", {"version": app, "program": "2"})
+        with mock.patch.object(server.Download, "open", lambda *_: io.BytesIO(json.dumps(rel).encode())):
+            return sorted(server.Download().check({})["found"])
+
+    def test_offers_only_what_is_newer(self):
+        self.assertEqual(self.check("26.12.22", "26.12.22"), ["app", "system"])
+        self.assertEqual(self.check("26.12.22", "26.12.23"), ["system"])
+        self.assertEqual(self.check("26.12.23", "26.12.23"), [])
+        self.assertEqual(self.check("26.12.24-dev.1", "26.12.24-dev.1"), [])
 
 
 class Terse(unittest.TestCase):

@@ -23,7 +23,8 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (BadRequest, DOWNLOAD, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
-                    LSBLK, is_live, load_settings, parent_disk, read_json, valid_wired, write_json)
+                    LSBLK, is_live, load_settings, parent_disk, read_json, running_program,
+                    valid_wired, version_key, write_json)
 
 PORT = int(os.environ.get("AOW_PORT", "5180"))
 APP_PORT = 5174
@@ -288,7 +289,7 @@ def api_state(_):
     with open(f"{SYSRUN}/page-alive", "w"):
         pass
     return {**STATE.value, "live": is_live(), "dataFailed": os.path.exists(f"{RUN}/data-failed"),
-            "settings": load_settings(), "version": read_json(f"{SHARE}/version.json", {}),
+            "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
             "backlight": bool(glob.glob("/sys/class/backlight/*")),
             "service": os.path.exists(f"{RUN}/service"), "time": int(time.time())}
 
@@ -400,13 +401,19 @@ class Download:
             raise BadRequest("no-update" if e.code == 404 else "no-internet") from None
         except (OSError, ValueError):
             raise BadRequest("no-internet") from None
+        # The system and the program are updated apart, so each is compared by itself.
+        have = {"system": version.get("version", ""), "app": running_program()["version"]}
+        newest = version_key(rel.get("tag_name", ""))
         self.found = {}
         for a in rel.get("assets", []):
             kind = {".aowup": "system", ".aowapp": "app"}.get(os.path.splitext(a["name"])[1])
-            if kind and a["browser_download_url"].startswith(f"https://github.com/{repo}/releases/download/"):
+            old = version_key(have.get(kind))
+            if not kind or not newest or (old and newest <= old):
+                continue
+            if a["browser_download_url"].startswith(f"https://github.com/{repo}/releases/download/"):
                 self.found[kind] = {"url": a["browser_download_url"], "size": a["size"], "name": a["name"]}
         return {"release": rel.get("tag_name", ""), "current": version.get("version", ""),
-                "newer": rel.get("tag_name", "").lstrip("v") != version.get("version", ""),
+                "newer": bool(self.found),
                 "found": {k: {"size": v["size"], "name": v["name"]} for k, v in self.found.items()}}
 
     def start(self, req):

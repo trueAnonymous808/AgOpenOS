@@ -5,14 +5,17 @@ out=$(wlr-randr | sed -n '1s/ .*//p')
 rot=$(get ROTATE); scale=$(get SCALE)
 case "$rot" in 90|180|270) wlr-randr --output "$out" --transform "$rot" ;; esac
 
-# The program is laid out for 1280 x 800: scale so the screen is at least that, in quarters.
+# The program is laid out for 1280 x 800 (800 x 1280 upright). Whatever the screen reports, scale so
+# that much fits: larger in quarters, on a small screen smaller in twentieths.
 if [ -z "$scale" ] || [ "$scale" = auto ]; then
 	mode=$(wlr-randr | sed -n 's/^ *\([0-9]*x[0-9]*\) px.*current.*/\1/p' | head -n1)
 	w=${mode%x*}; h=${mode#*x}
 	case "$rot" in 90|270) t=$w; w=$h; h=$t ;; esac
 	scale=$(awk -v w="${w:-1280}" -v h="${h:-800}" 'BEGIN {
+		if (h > w) { t = w; w = h; h = t }
 		s = w / 1280; if (h / 800 < s) s = h / 800
-		s = int(s * 4) / 4; if (s < 1) s = 1; if (s > 3) s = 3; print s }')
+		s = s < 1 ? int(s * 20 + 0.001) / 20 : int(s * 4 + 0.001) / 4
+		if (s < 0.5) s = 0.5; if (s > 4) s = 4; print s }')
 fi
 # The compositor enlarges, not Chromium: --force-device-scale-factor on Wayland fills only a part of the
 # screen and puts touches and clicks in another place than the picture.

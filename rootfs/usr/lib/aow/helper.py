@@ -266,6 +266,10 @@ def app_select():
             chosen = f"{APPS}/{name}"
     with open(f"{RUN}/app-dir", "w") as f:
         f.write(chosen)
+    # What the page shows and compares with the newest release.
+    image = read_json(f"{SHARE}/version.json", {})
+    write_json(f"{RUN}/app.json", read_json(f"{chosen}/aow-version.json", None)
+               or {"version": image.get("version", ""), "program": image.get("program", "")})
 
 
 # ---------------------------------------------------------------- start slots
@@ -721,7 +725,11 @@ def job_usb_logs(req, report):
 def job_update(req, report):
     report("prepare", 0)
     if req.get("source") == "download":
-        return apply_update(f"{DOWNLOAD}/update.bin", report)
+        try:
+            return apply_update(f"{DOWNLOAD}/update.bin", report)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(f"{DOWNLOAD}/update.bin")
     with usb_mounted(False) as usb:
         if os.path.isfile(f"{usb}/agopenos/manifest.json"):
             return apply_update(f"{usb}/agopenos", report)
@@ -793,6 +801,8 @@ def update_app(payload, report):
     if not os.path.isfile(f"{new}/app/AgOpenWeb.Desktop"):
         raise BadRequest("bad-update")
     os.chmod(f"{new}/app/AgOpenWeb.Desktop", 0o755)
+    write_json(f"{new}/app/aow-version.json",
+               {"version": version, "program": str(payload.manifest.get("program") or version)})
     run("sync", "-f", new)
     state = read_json(f"{APPS}/state.json", {})
     if state.get("current") != version:

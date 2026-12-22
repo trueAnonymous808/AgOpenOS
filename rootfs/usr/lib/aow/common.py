@@ -130,6 +130,18 @@ LSBLK = ("lsblk", "-J", "-b", "--tree", "-o",
          "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,RM,RO,HOTPLUG,FSTYPE,LABEL,PARTLABEL,PARTUUID,MOUNTPOINTS")
 
 
+def version_key(text):
+    """26.12.22-dev.3 < 26.12.22 < 26.12.23; None for something that is not a version."""
+    m = re.fullmatch(r"v?(\d+(?:\.\d+)*)(-.*)?", text or "")
+    return m and ([int(n) for n in m.group(1).split(".")], not m.group(2))
+
+
+def running_program():
+    """The program copy app-select chose: {"version": the release it came with, "program": its own version}."""
+    image = read_json(f"{SHARE}/version.json", {})
+    return read_json(f"{RUN}/app.json", None) or {k: image.get(k, "") for k in ("version", "program")}
+
+
 def parent_disk(node, tree):
     """The whole disk that holds node (lsblk -J tree)."""
     def holds(dev):

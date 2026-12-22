@@ -135,7 +135,7 @@ size=$(stat -c %s "$P/rootfs.squashfs")
 [ "$size" -lt $((3072 * 1024 * 1024)) ] || { echo "rootfs too large for its slot: $size" >&2; exit 1; }
 
 sign() { # directory, type, version, file...
-	python3 - "$@" <<'S'
+	PROGRAM=${app_version:-unknown} python3 - "$@" <<'S'
 import hashlib, json, os, sys
 d, kind, version, *names = sys.argv[1:]
 files = []
@@ -143,7 +143,7 @@ for n in names:
     with open(f"{d}/{n}", "rb") as f:
         files.append({"name": n, "size": os.path.getsize(f"{d}/{n}"), "sha256": hashlib.file_digest(f, "sha256").hexdigest()})
 with open(f"{d}/manifest.json", "w") as f:
-    json.dump({"type": kind, "version": version, "files": files}, f, indent=1)
+    json.dump({"type": kind, "version": version, "program": os.environ["PROGRAM"], "files": files}, f, indent=1)
 S
 	openssl pkeyutl -sign -inkey "$KEY" -rawin -in "$1/manifest.json" -out "$1/manifest.sig"
 }

@@ -325,6 +325,16 @@ def install(out, stick, ports, secure, by_touch=False, **kw):
     return disk
 
 
+def fills(vm, scale):
+    """The page covers the whole screen, at the scale that suits it."""
+    w, h, pixel = vm.pixels()
+    corners = [pixel(x, y) for x in (6, w - 7) for y in (6, h - 7)]
+    said = vm.out_of("journalctl -b --no-pager -o cat -t aow-kiosk | grep '^output=' | tail -n1")
+    vm.shot(f"{w}x{h}")
+    check(f"screen {vm.screen[0]}x{vm.screen[1]}: found and filled", (w, h) == vm.screen and bytes(3) not in corners
+          and f" scale={scale} " in said, (w, h, [c.hex() for c in corners], said))
+
+
 def boot(out, disk, ports, name, secure=False, **kw):
     vm = VM(out, name, disk, ports, secure=secure, **kw)
     vm.ready()
@@ -353,6 +363,7 @@ def scenario_main(a, out, ports):
     check("installed: root is read-only squashfs", "squashfs" in vm.out_of("findmnt -no FSTYPE /run/aow/lower || grep aow/lower /proc/mounts || grep squashfs /proc/mounts"))
     check("installed: the map is drawn", wait("the map", 60, vm.map_drawn))
     vm.shot("1-guidance")
+    fills(vm, 1.5)
     vm.press(28, 170)
     time.sleep(3)
     vm.shot("2-system")
@@ -506,9 +517,10 @@ def scenario_update(a, out, ports):
     pathlib.Path(junk).write_bytes(os.urandom(5 << 20))
     big = os.path.getsize(f["rootfs.squashfs"]) // (1 << 20) + 400
 
-    vm = boot(out, disk, ports, "v1")
+    vm = boot(out, disk, ports, "v1", screen=(800, 1280))
     vm.program_up()
     vm.confirmed()
+    fills(vm, 1)
     check("update: none on an empty stick machine", vm.job("update", {"source": "usb"}).get("error") == "no-usb")
 
     # USB copies
@@ -544,11 +556,12 @@ def scenario_update(a, out, ports):
     if not check("update: installs from a stick", r["state"] == "done", r):
         print(vm.out_of("journalctl -b --no-pager -u 'aow-do@*' | tail -40"))
     vm.off()
-    vm = boot(out, disk, ports, "v2")
+    vm = boot(out, disk, ports, "v2", screen=(1366, 768))
     vm.program_up()
     check("update: the new slot runs", vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=B")
     vm.confirmed()
     env = "mkdir -p /mnt; mount -o ro /dev/nvme0n1p1 /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
+    fills(vm, 0.95)
     check("update: confirmed after a good start", "aow_trial" not in vm.out_of(env), vm.out_of(env))
 
     # One that is signed but can not start: back by itself, without anybody touching it
@@ -578,8 +591,12 @@ def scenario_update(a, out, ports):
     time.sleep(3)
     vm.program_up()
     check("program update: runs", r["state"] == "done" and "/data/apps/app-2" in vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe"), r)
+    shown = vm.api("state")["version"]["program"]
+    check("program update: its version is shown", shown == "app-2", shown)
     wait("confirmation", 90, lambda: "trial" not in vm.out_of("cat /data/apps/state.json"))
     vm.unplug("app")
+    if a.download:
+        download(vm)
     broken = f"{out}/broken"
     os.makedirs(broken)
     pathlib.Path(f"{broken}/AgOpenWeb.Desktop").write_text("#!/bin/sh\nexit 1\n")
@@ -590,17 +607,40 @@ def scenario_update(a, out, ports):
     s = make_stick(out, "brk", 100, [p])
     vm.plug(s, "brk")
     vm.job("update", {"source": "usb"})
-    wait("the fallback", 60, lambda: "/opt/agopenweb/" in vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe || true"))
+    wait("the fallback", 60, lambda: "app-3" not in vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe || true"))
     check("program update: a broken one falls back by itself", vm.program_up())
     vm.unplug("brk")
     vm.off()
 
 
+def download(vm):
+    """The program from the newest release on GitHub, the way the page does it."""
+    vm.sh("ip route add default via 192.168.5.2; echo nameserver 192.168.5.3 >/etc/resolv.conf")
+    vm.sh("sed -i 's/\"version\": *\"[^\"]*\"/\"version\":\"1.0.0\"/' /usr/share/aow/version.json /run/aow/app.json")
+    r = vm.api("update/check", {})
+    if not check("download: the newest release is found", r.get("newer") and {"app", "system"} == set(r["found"]), r):
+        return
+    vm.api("update/download", {"kind": "app"})
+    s = wait("the download", 300, lambda: (s := vm.api("update"))["state"] != "running" and s)
+    check("download: fetched", s["state"] == "done", s)
+    r = vm.job("update", {"source": "download"})
+    time.sleep(3)
+    vm.program_up()
+    tag = vm.api("update/check", {})
+    check("download: installed and running", r["state"] == "done" and f"/data/apps/{tag['release'].lstrip('v')}/" in
+          vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe"), r)
+    check("download: the program is not offered again", list(tag["found"]) == ["system"], tag)
+    check("download: nothing is left behind", "gone" in vm.out_of("test -e /data/system/download/update.bin || echo gone"))
+    wait("confirmation", 90, lambda: "trial" not in vm.out_of("cat /data/apps/state.json"))
+
+
 def scenario_repair(a, out, ports):
     stick = prepare_stick(a.image, out)
     disk = install(out, stick, ports, False)
-    vm = boot(out, disk, ports, "before")
+    vm = boot(out, disk, ports, "before", screen=(1024, 600))
     vm.program_up()
+    vm.confirmed()
+    fills(vm, 0.75)
     vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && sync")
     vm.off()
     with open(disk, "r+b") as f:        # the start partition and both slots are lost
@@ -615,10 +655,11 @@ def scenario_repair(a, out, ports):
     check("repair: done", r["state"] == "done", r)
     vm.sh(f"mount /dev/nvme0n1p1 /mnt && sed -i 's|aow.data=[^ ]*|&{SHELL}|' /mnt/EFI/debian/grub.cfg && umount /mnt")
     vm.off()
-    vm = boot(out, disk, ports, "after", memory=2048)
+    vm = boot(out, disk, ports, "after", memory=2048, screen=(2880, 1920))
     vm.program_up()
     check("repair: starts, the data is still there", vm.out_of("cat /data/agopenweb/AgOpenWeb/mine") == "kept")
     check("2 GB of memory is enough to start", vm.confirmed())
+    fills(vm, 2.25)
     print("     memory:", vm.out_of("free -m | sed -n 2,3p"))
     vm.sh("mount /dev/nvme0n1p1 /mnt && sed -i 's/^set default=0/set default=1/' /mnt/EFI/debian/grub.cfg && umount /mnt")
     vm.off()
@@ -636,6 +677,7 @@ def main():
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
+    p.add_argument("--download", action="store_true", help="also update from the newest release; needs the release key")
     p.add_argument("--out", required=True)
     a = p.parse_args()
     out = os.path.abspath(a.out)
