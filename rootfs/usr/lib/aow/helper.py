@@ -293,7 +293,9 @@ def mounted(dev, where, *opts):
         yield where
     finally:
         quiet("sync", "-f", where)
-        run("umount", where)
+        # Lazily when something still holds it, so the real error is the one that is reported.
+        if not quiet("umount", where):
+            quiet("umount", "-l", where)
 
 
 def grubenv_read(path):
@@ -364,9 +366,22 @@ class Payload:
             raw, sig = (self._small(open(f"{path}/{n}", "rb")) for n in ("manifest.json", "manifest.sig"))
         else:
             self.tar = tarfile.open(path, "r|")
-            raw, sig = self._next("manifest.json"), self._next("manifest.sig")
-        self._verify(raw, sig)
-        self.manifest = json.loads(raw)
+            try:
+                raw, sig = self._next("manifest.json"), self._next("manifest.sig")
+            except BaseException:
+                self.close()
+                raise
+        try:
+            self._verify(raw, sig)
+            self.manifest = json.loads(raw)
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        """An open file would keep the stick from being unmounted."""
+        if self.tar:
+            self.tar.close()
 
     @staticmethod
     def _small(f):
@@ -719,6 +734,7 @@ def job_update(req, report):
 def apply_update(path, report):
     if not os.path.isdir(path) and (os.path.islink(path) or not os.path.isfile(path)):
         raise BadRequest("no-update")
+    payload = None
     try:
         payload = Payload(path)
         kind = payload.manifest["type"]
@@ -728,6 +744,9 @@ def apply_update(path, report):
             return update_app(payload, report)
     except tarfile.TarError:
         pass
+    finally:
+        if payload:
+            payload.close()
     raise BadRequest("bad-update")
 
 

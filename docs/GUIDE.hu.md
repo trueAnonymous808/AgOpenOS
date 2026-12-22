@@ -77,6 +77,7 @@ frissíts, inkább este az udvaron.
 | „Secure Boot" hiba | Frissítsd a BIOS-t. Ha nem segít, kapcsold ki a Secure Bootot a BIOS-ban. |
 | A telepítő nem látja a lemezt | A BIOS-ban a tároló módja legyen AHCI, ne RAID / Intel RST. |
 | Fekete a kép | Indításkor a menüben válaszd a *safe graphics* sort. A menü három sikertelen indulás után magától megjelenik. |
+| Fehér vagy üres a térkép | Szintén a *safe graphics*. Lassabb, de rajzol. |
 | Nincs WiFi | Lehet, hogy a chipet nem ismeri a Linux. Egy USB-s WiFi adapter (Intel, MediaTek vagy Atheros chip) megoldja. |
 | A „Modulok" lámpa nem zöld | Kábel, a modulok tápja, és a gép címe (`192.168.5.10`, más modul ne legyen ugyanezen). |
 | Kicsi vagy nagy minden | **Rendszer → Képernyő és hang → Minden mérete** |

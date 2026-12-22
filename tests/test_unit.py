@@ -64,6 +64,9 @@ class Terse(unittest.TestCase):
     def test_escapes(self):
         self.assertEqual(list(server.terse("*:My\\:Net\\\\x:70:WPA2\n")), [["*", "My:Net\\x", "70", "WPA2"]])
 
+    def test_two_adapters(self):
+        self.assertEqual(list(server.terse("a:1\n\nb:2\n")), [["a", "1"], ["b", "2"]])
+
 
 class Api(unittest.TestCase):
     @classmethod

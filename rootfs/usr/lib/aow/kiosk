@@ -7,8 +7,14 @@ echo $((n + 1)) >"$fails"
 ( sleep 40; echo 0 >"$fails" ) &
 
 export WLR_RENDERER_ALLOW_SOFTWARE=1 XCURSOR_SIZE=32 XDG_SESSION_TYPE=wayland
-if grep -qw aow.safe /proc/cmdline || [ "$n" -ge 3 ]; then
-	echo "software drawing (fails=$n)"
+# Without a real 3D chip (virtual machines, server graphics) Chromium can not draw the map on the
+# "GPU"; its own software drawing can.
+gpu=
+for d in /sys/class/drm/card*/device/driver; do
+	case "$(basename "$(readlink -f "$d")")" in i915|xe|amdgpu|radeon|nouveau) gpu=1 ;; esac
+done
+if [ -z "$gpu" ] || grep -qw aow.safe /proc/cmdline || [ "$n" -ge 3 ]; then
+	echo "software drawing (gpu=${gpu:-none} fails=$n)"
 	export WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 AOW_SOFT=1
 fi
 # A browser profile damaged by a power cut must not keep the screen dark.

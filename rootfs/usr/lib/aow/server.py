@@ -55,7 +55,7 @@ def cmd(*args, timeout=20):
 
 def terse(text):
     """Rows of `nmcli -t`: fields split at ':', with '\\:' and '\\\\' inside a field."""
-    for line in text.splitlines():
+    for line in filter(None, text.splitlines()):       # with two WiFi adapters: an empty line between them
         row, field, it = [], "", iter(line)
         for c in it:
             if c == "\\":
@@ -118,6 +118,18 @@ def text(value, low, high):
     return value
 
 
+def wifi_adapter(ssid):
+    """With two adapters: one that is free, and of those the one that hears the network best."""
+    adapters = {d: v["state"] != "connected" for d, v in devices().items() if v["type"] == "wifi"}
+    if not adapters:
+        raise BadRequest("wifi-no-adapter")
+    heard = dict.fromkeys(adapters, -1)
+    for dev, name, signal in terse(cmd("nmcli", "-t", "-f", "DEVICE,SSID,SIGNAL", "device", "wifi", "list", "--rescan", "no")):
+        if name == ssid and dev in heard:
+            heard[dev] = max(heard[dev], int(signal or 0))
+    return max(adapters, key=lambda d: (adapters[d], heard[d]))
+
+
 def wifi_connect(req):
     ssid = text(req.get("ssid"), 1, 32)
     password = req.get("password")
@@ -137,9 +149,7 @@ def wifi_connect(req):
 
     # Over D-Bus, not on a command line, where every user of the system could read the password.
     import dbus
-    dev = next((d for d, v in devices().items() if v["type"] == "wifi"), None)
-    if not dev:
-        raise BadRequest("wifi-no-adapter")
+    dev = wifi_adapter(ssid)
     bus = dbus.SystemBus(private=True)
     try:
         nm = "org.freedesktop.NetworkManager"

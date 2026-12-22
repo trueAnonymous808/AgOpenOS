@@ -76,6 +76,7 @@ itself. Update in the evening in the yard, not before work.
 | "Secure Boot" error | Update the firmware. If that does not help, switch Secure Boot off there. |
 | The installer does not see the disk | Set the storage mode in the firmware to AHCI, not RAID / Intel RST. |
 | Black screen | Choose *safe graphics* in the start menu. The menu shows by itself after three starts that failed. |
+| The map stays white or empty | The same *safe graphics*. Slower, but it draws. |
 | No WiFi | Linux may not know the chip. A USB WiFi adapter (Intel, MediaTek or Atheros chip) solves it. |
 | "Modules" is not green | Cable, power of the modules, and the address (`192.168.5.10`, not used by a module). |
 | Everything too small or too big | **System > Screen and sound > Size of everything** |

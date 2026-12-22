@@ -114,6 +114,16 @@ class VM:
         with contextlib.suppress(RuntimeError):
             self.qmp("screendump", filename=f"{self.out}/{self.name}-{name}.png", format="png")
 
+    def map_drawn(self):
+        """The middle of the screen has a picture, not one plain colour."""
+        path = f"{self.out}/map.ppm"
+        self.qmp("screendump", filename=path)
+        raw = pathlib.Path(path).read_bytes()
+        os.unlink(path)
+        head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", raw)
+        w, px = int(head.group(1)), raw[head.end():]
+        return len({px[(y * w + x) * 3:][:3] for y in range(150, 480, 7) for x in range(300, 1000, 7)}) > 20
+
     def press(self, x, y, seconds=0.1):
         pos = [{"type": "abs", "data": {"axis": a, "value": int(v * 32767 / m)}} for a, v, m in (("x", x, 1280), ("y", y, 800))]
         btn = lambda down: [{"type": "btn", "data": {"down": down, "button": "left"}}]     # noqa: E731
@@ -300,7 +310,7 @@ def scenario_main(a, out, ports):
     secure = vm.out_of("od -An -t u1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-*").strip()
     check("installed: starts with Secure Boot on", secure == "1", secure)
     check("installed: root is read-only squashfs", "squashfs" in vm.out_of("findmnt -no FSTYPE /run/aow/lower || grep aow/lower /proc/mounts || grep squashfs /proc/mounts"))
-    time.sleep(8)
+    check("installed: the map is drawn", wait("the map", 60, vm.map_drawn))
     vm.shot("1-guidance")
     vm.press(28, 170)
     time.sleep(3)
@@ -349,6 +359,7 @@ def scenario_main(a, out, ports):
           wait("the page again", 60, lambda: "y" in vm.out_of("test -e /run/aow-system/page-alive && echo y || true"), 0.5))
     time.sleep(6)
     vm.shot("3-after-crashes")
+    check("crash: the map is drawn again", vm.map_drawn())
 
     wifi(vm)
 
@@ -408,6 +419,7 @@ def wifi(vm):
         vm.sh("nmcli connection delete ap | cat; modprobe -r mac80211_hwsim || true")
     except (TimeoutError, RuntimeError, KeyError) as e:
         check("wifi: test ran", False, e)
+        vm.journal(200)
         print(vm.out_of("nmcli device | cat; journalctl -b --no-pager -u NetworkManager | tail -40"))
 
 
@@ -570,6 +582,7 @@ def scenario_repair(a, out, ports):
     vm.program_up()
     check("safe graphics: has a picture", vm.confirmed(240))
     vm.shot("1-safe")
+    check("safe graphics: the map is drawn", vm.map_drawn())
     vm.off()
 
 
