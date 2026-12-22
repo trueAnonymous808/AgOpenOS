@@ -46,7 +46,8 @@ def wait(what, seconds, fn, every=2.0):
 class VM:
     last = None
 
-    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072):
+    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800)):
+        self.screen = screen
         self.out, self.name, self.ports = out, name, ports
         self.serial_path, self.qmp_path = f"{out}/{name}.ser", f"{out}/{name}.qmp"
         code = "/usr/share/OVMF/OVMF_CODE_4M.ms.fd" if secure else "/usr/share/OVMF/OVMF_CODE_4M.fd"
@@ -60,7 +61,7 @@ class VM:
                 "-global", "driver=cfi.pflash01,property=secure,value=" + ("on" if secure else "off"),
                 "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={code}",
                 "-drive", f"if=pflash,format=raw,unit=1,file={vars_}",
-                "-device", "virtio-vga,xres=1280,yres=800", "-device", "qemu-xhci,id=xhci",
+                "-device", f"virtio-vga,xres={screen[0]},yres={screen[1]}", "-device", "virtio-multitouch-pci", "-device", "qemu-xhci,id=xhci",
                 "-device", "usb-tablet,bus=xhci.0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=a",
                 "-audiodev", "none,id=a", "-device", "virtio-rng-pci",
                 "-drive", f"if=none,id=disk,format=raw,file={disk},cache=writeback,discard=unmap",
@@ -116,16 +117,38 @@ class VM:
 
     def map_drawn(self):
         """The middle of the screen has a picture, not one plain colour."""
-        path = f"{self.out}/map.ppm"
+        w, h, pixel = self.pixels()
+        return len({pixel(x, y) for y in range(h // 5, h * 3 // 5, 7) for x in range(w // 4, w * 3 // 4, 7)}) > 20
+
+    def at(self, x, y):
+        """A place on the page (always 1280 wide) as a device position."""
+        return (("x", int(x * 32767 / 1280)), ("y", int(y * 32767 * self.screen[0] / 1280 / self.screen[1])))
+
+    def touch(self, x, y):
+        """A finger on the touch screen."""
+        def mtt(kind, number=1, axis="x", value=0):
+            return {"type": "mtt", "data": {"type": kind, "slot": 0, "tracking-id": number, "axis": axis, "value": value}}
+        self.qmp("input-send-event", events=[mtt("begin")] + [mtt("data", 1, a, v) for a, v in self.at(x, y)])
+        time.sleep(0.1)
+        self.qmp("input-send-event", events=[mtt("end", -1)])
+
+    def keys(self, *names):
+        for k in names:
+            self.qmp("send-key", keys=[{"type": "qcode", "data": k}])
+            time.sleep(0.3)
+
+    def pixels(self):
+        """(width, height, colour of a pixel)"""
+        path = f"{self.out}/screen.ppm"
         self.qmp("screendump", filename=path)
         raw = pathlib.Path(path).read_bytes()
         os.unlink(path)
         head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", raw)
-        w, px = int(head.group(1)), raw[head.end():]
-        return len({px[(y * w + x) * 3:][:3] for y in range(150, 480, 7) for x in range(300, 1000, 7)}) > 20
+        w, h, start = int(head.group(1)), int(head.group(2)), head.end()
+        return w, h, lambda x, y: raw[start + (y * w + x) * 3:][:3]
 
     def press(self, x, y, seconds=0.1):
-        pos = [{"type": "abs", "data": {"axis": a, "value": int(v * 32767 / m)}} for a, v, m in (("x", x, 1280), ("y", y, 800))]
+        pos = [{"type": "abs", "data": {"axis": a, "value": v}} for a, v in self.at(x, y)]
         btn = lambda down: [{"type": "btn", "data": {"down": down, "button": "left"}}]     # noqa: E731
         self.qmp("input-send-event", events=pos)
         time.sleep(0.2)
@@ -233,16 +256,19 @@ def prepare_stick(image, out):
     return stick
 
 
-def install(out, stick, ports, secure, by_touch=False):
+def install(out, stick, ports, secure, by_touch=False, **kw):
     disk = f"{out}/disk.img"
     with open(disk, "wb") as f:
         f.truncate(16 * 1000 ** 3)
-    vm = VM(out, "stick", disk, ports, stick=stick, secure=secure)
+    vm = VM(out, "stick", disk, ports, stick=stick, secure=secure, **kw)
     vm.ready(240)
     wait("the installer page", 120, lambda: "alive" in vm.sh("test -e /run/aow-system/page-alive && echo alive"))
     time.sleep(3)
     vm.shot("1-installer")
     check("stick: starts to the installer", vm.api("state")["live"])
+    w, h, pixel = vm.pixels()
+    check("stick: the page fills the screen", (w, h) == vm.screen and pixel(w - 20, h - 20) == pixel(20, 20) != bytes(3),
+          (w, h, pixel(20, 20).hex(), pixel(w - 20, h - 20).hex()))
     disks = vm.api("disks")["disks"]
     check("stick: offers the empty disk and not itself", [d["serial"] for d in disks] == ["AOWTEST"], disks)
     refused = vm.job("install", {"mode": "install", "disk": disks[0]["disk"], "size": 1, "serial": "AOWTEST"})
@@ -255,7 +281,22 @@ def install(out, stick, ports, secure, by_touch=False):
     check("installer: refuses to erase the stick it runs from", refused.get("error") == "disk-is-stick", refused)
     begun = time.time()
     if by_touch:
-        vm.press(640, 246)
+        def language(want):
+            try:
+                return wait("the language", 6, lambda: vm.api("state")["settings"]["language"] == want, 1)
+            except TimeoutError:
+                return False
+        vm.touch(393, 118)
+        check("touch screen: works", language("hu"))
+        vm.press(304, 118)
+        check("mouse: works", language("en"))
+        vm.keys("tab", "tab", "ret")
+        check("keyboard: works", language("hu"))
+        vm.shot("0-keyboard")
+        vm.press(304, 118)
+        language("en")
+        time.sleep(1)
+        vm.touch(640, 246)
         time.sleep(2)
         vm.shot("2-disks")
         vm.press(640, 124)
@@ -302,8 +343,10 @@ def fetch(port, path="/"):
 
 def scenario_main(a, out, ports):
     stick = prepare_stick(a.image, out)
-    disk = install(out, stick, ports, True, by_touch=True)
-    vm = boot(out, disk, ports, "first", secure=True)
+    # The screen of a common 12 inch tablet, where the picture has to be enlarged.
+    big = (1920, 1280)
+    disk = install(out, stick, ports, True, by_touch=True, screen=big)
+    vm = boot(out, disk, ports, "first", secure=True, screen=big)
     vm.program_up()
     secure = vm.out_of("od -An -t u1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-*").strip()
     check("installed: starts with Secure Boot on", secure == "1", secure)
