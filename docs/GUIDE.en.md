@@ -17,7 +17,9 @@ Turns a tablet or small PC into a terminal: switch it on and the guidance progra
 
 ## 1. Write the stick (on Windows)
 
-1. Download `agopenos-….img.gz` from the Releases page.
+1. Download `agopenos-….img.gz` from the Releases page. While there is no release: signed in to
+   GitHub, open [Actions](https://github.com/trueAnonymous808/AgOpenOS/actions), the topmost green run, and take **agopenos** at the bottom. It is a zip;
+   the `.img.gz` is inside.
 2. Download **balenaEtcher** (etcher.balena.io).
 3. In Etcher: *Flash from file*, *Select target*, *Flash!*
 4. If Windows offers to format the stick at the end, choose **Cancel**.

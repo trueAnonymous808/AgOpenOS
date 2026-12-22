@@ -17,7 +17,9 @@ AgOpenGPS `Fields` mappáját másold pendrive-ra, később be tudod tölteni.
 
 ## 1. A pendrive megírása (Windowson)
 
-1. Töltsd le az `agopenos-….img.gz` fájlt a kiadások (Releases) oldaláról.
+1. Töltsd le az `agopenos-….img.gz` fájlt a kiadások (Releases) oldaláról. Amíg nincs kiadás:
+   GitHubra belépve az [Actions](https://github.com/trueAnonymous808/AgOpenOS/actions) oldalon a legfelső zöld futás alján az **agopenos** csomag. Ez egy
+   zip, csomagold ki, és abban van az `.img.gz`.
 2. Töltsd le a **balenaEtcher** programot (etcher.balena.io).
 3. Etcher: *Flash from file* → a letöltött fájl, *Select target* → a pendrive, *Flash!*
 4. Ha a Windows a végén formázni akarja a pendrive-ot, nyomj **Mégsét**.

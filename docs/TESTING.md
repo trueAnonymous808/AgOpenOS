@@ -1,8 +1,7 @@
 # What has been tested
 
-> **Status, 22 December 2026:** the image has not been built or started yet. Only the quick tests and the
-> pages (with made-up hardware, around a real AgOpenWeb) have run. The virtual machine tests below are
-> written and wait for their first run.
+> **Status, 22 December 2026:** the image builds, and all 69 checks in the virtual machines pass
+> ([run](https://github.com/trueAnonymous808/AgOpenOS/actions/runs/51149363843)). Nothing has been tried on a real machine yet.
 
 The workflow installs each image in a QEMU virtual machine and prints a list of results on its
 summary page. The records (`vm-records`) hold screenshots and logs.
@@ -26,6 +25,7 @@ No virtual machine can show these. They need a real machine:
 
 - any real tablet or mini PC: its WiFi chip, touch screen, sound, brightness, battery, power button
 - tablets with 32-bit firmware (`BOOTIA32.EFI`)
+- drawing on a real 3D chip: the virtual machine has none, so there the map is drawn in software
 - turning the picture together with the touch points
 - real steering, GPS and machine modules, and a day's work with AutoSteer
 - a phone or LTE stick as the way to the internet
