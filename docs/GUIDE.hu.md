@@ -108,9 +108,9 @@ régit, és az újra telepíts. Így bármikor vissza tudsz állni.
 
 **Mit nem tud?**
 
-- Ez az AgOpenWeb program, nem a windowsos AgOpenGPS. A te windowsos változatod extrái (MPC, LQR és
-  hibrid kormányzás, automata hangolás, állapotbecslő, TDCP) **ebben nincsenek benne**. Ha ezek kellenek,
-  maradj a windowsosnál, amíg át nem kerülnek.
+- Ez az AgOpenWeb program, nem a windowsos AgOpenGPS. Az MPC, LQR és hibrid kormányzás a 26.12.22.1
+  kiadástól benne van, de ezen a rendszeren traktorral még nem volt kipróbálva. Az automata hangolás, az
+  állapotbecslő és a TDCP **nincs benne**.
 - Modulokat firmware-rel feltölteni erről nem lehet, ahhoz Windowsos gép kell.
 - Aki kézbe veszi a gépet, az pendrive-ról elindíthatja, és hozzáfér az adatokhoz.
 - Igazi gépen és traktoron még nem volt kipróbálva. A részletek: [TESTING.md](TESTING.md).

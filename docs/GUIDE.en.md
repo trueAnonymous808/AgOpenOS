@@ -108,8 +108,9 @@ go back at any time.
 
 **What it can not do**
 
-- This is AgOpenWeb, not AgOpenGPS for Windows. Extras of other AgOpenGPS versions (MPC, LQR and hybrid
-  steering, auto-tuner, state estimator, TDCP) are **not in it**.
+- This is AgOpenWeb, not AgOpenGPS for Windows. MPC, LQR and hybrid steering are in it from 26.12.22.1 on,
+  but have not been tried on a tractor with this system. The auto-tuner, the state estimator and TDCP are
+  **not** in it.
 - It does not load firmware into modules. That needs a Windows PC.
 - Someone who holds the machine can start it from a stick and read what is on it.
 - It has not been tried on a real machine or tractor yet: see [TESTING.md](TESTING.md).
