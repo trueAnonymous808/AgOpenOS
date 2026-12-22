@@ -15,6 +15,10 @@ cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
 sed -i 's|^\( *\)<script src="/js/frame.js"></script>|&\n\1<script src="/js/aow-language.js"></script>|' "$www/index.html"
 grep -q 'js/aow-language.js' "$www/index.html" || { echo "no place for the language script in index.html" >&2; exit 1; }
 
+# The version the program shows stays that of its commit, without "-dirty".
+echo /Shared/AgOpenWeb.RemoteServer/wwwroot/js/aow-language.js >>"$tmp/app/.git/info/exclude"
+git -C "$tmp/app" update-index --assume-unchanged Shared/AgOpenWeb.RemoteServer/wwwroot/index.html
+
 # ReadyToRun: compiled ahead, so a slow processor has less to do at every start.
 dotnet publish "$tmp/app/Platforms/AgOpenWeb.Desktop/AgOpenWeb.Desktop.csproj" -c Release -r linux-x64 \
 	--self-contained true -p:DesktopOnly=true -p:PublishTrimmed=false -p:PublishSingleFile=false \

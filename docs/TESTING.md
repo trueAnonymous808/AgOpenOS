@@ -10,7 +10,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 
 ## In the virtual machine
 
-`tests/vm/run.py`, three scenarios:
+`tests/vm/run.py`, four scenarios:
 
 - **main** (Secure Boot on): a 1920x1280 screen; starts the stick, tries touch, mouse and
   keyboard, installs by touch and mouse, starts the installed
@@ -19,6 +19,8 @@ summary page. The records (`vm-records`) hold screenshots and logs.
   internet with the modules on the cable), settings, service access, three power cuts while writing.
 - **update**: USB export and import, forged, good and broken system updates, good and broken program
   updates, a program update downloaded from GitHub; upright 800x1280 and 1366x768 screens.
+- **start**: how long it takes from switching on to the map, on a disk as slow as a cheap tablet's
+  (10 s in the virtual machine; it was 14 s in 26.12.22.1).
 - **repair**: start partition and system overwritten, repaired with the data kept, 2 GB of memory,
   safe graphics; 1024x600 and 2880x1920 screens.
 

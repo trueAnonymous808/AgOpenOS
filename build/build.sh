@@ -66,7 +66,7 @@ chmod -R a+rX,go-w "$R/opt/agopenweb"; chmod 0755 "$R/opt/agopenweb/AgOpenWeb.De
 openssl pkey -in "$KEY" -pubout -out "$R/usr/share/aow/update.pub"
 app_version=$(strings -el "$APP/AgOpenWeb.Desktop.dll" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+.*\+[0-9a-f]{7,40}$' | head -n1 || true)
 printf '{"version":"%s","program":"%s","repo":"%s","built":%s}\n' \
-	"$VERSION" "${app_version:-unknown}" "$REPO" "$SOURCE_DATE_EPOCH" >"$R/usr/share/aow/version.json"
+	"$VERSION" "${app_version:?the program has no version}" "$REPO" "$SOURCE_DATE_EPOCH" >"$R/usr/share/aow/version.json"
 touch -d "@$SOURCE_DATE_EPOCH" "$R/usr/share/aow/version.json"
 
 echo "==> System set-up"

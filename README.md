@@ -9,8 +9,7 @@ copies are on a **System** tab of their own.
 - **How it works and why:** [docs/DESIGN.md](docs/DESIGN.md)
 - **What has been tested, and what has not:** [docs/TESTING.md](docs/TESTING.md)
 
-It is the AgOpenWeb of the same owner, with the functions that has. The auto-tuner, state estimator and TDCP
-of other AgOpenGPS versions are not in it.
+It is the AgOpenWeb of the same owner, with the functions that has.
 
 ## Build
 

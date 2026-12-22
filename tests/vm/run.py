@@ -365,7 +365,13 @@ def language(vm):
     time.sleep(3)
     vm.press(83, 93)
     time.sleep(1.5)
-    vm.shot("lang-1-menu")
+    vm.press(234, 154)
+    time.sleep(1.5)
+    vm.shot("lang-1-list")
+    vm.press(234, 135)
+    check("language: the system takes the one chosen in the program", both("en"))
+    vm.shot("lang-2-english")
+    vm.press(478, 84)
 
 
 def scenario_main(a, out, ports):
