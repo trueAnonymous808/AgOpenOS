@@ -90,21 +90,23 @@ printf '127.0.0.1 localhost\n127.0.1.1 agopen\n::1 localhost\n' >/etc/hosts
 echo 'LANG=C.UTF-8' >/etc/default/locale
 : >/etc/fstab
 systemctl set-default graphical.target
-systemctl enable aow-boot agopenweb aow-system aow-kiosk aow-health NetworkManager systemd-timesyncd
+systemctl enable aow-boot aow-readahead agopenweb aow-system aow-kiosk aow-health NetworkManager systemd-timesyncd
 systemctl disable ssh.service nftables.service || true
 systemctl mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer \
 	e2scrub_all.timer e2scrub_reap.service fstrim.timer systemd-networkd-wait-online.service \
 	NetworkManager-wait-online.service sleep.target suspend.target hibernate.target hybrid-sleep.target
 mkdir -p /etc/initramfs-tools/conf.d
-printf 'MODULES=most\nBUSYBOX=y\nCOMPRESS=zstd\nCOMPRESSLEVEL=10\nRESUME=none\n' >/etc/initramfs-tools/conf.d/aow
+printf 'MODULES=list\nBUSYBOX=y\nCOMPRESS=zstd\nCOMPRESSLEVEL=10\nRESUME=none\n' >/etc/initramfs-tools/conf.d/aow
 plymouth-set-default-theme bgrt
+# The splash screen starts from the real system; with its fonts and drivers the start file is three times as large.
+rm -f /usr/share/initramfs-tools/hooks/plymouth /usr/share/initramfs-tools/conf-hooks.d/plymouth
 update-initramfs -u -k all
 S
 
 echo "==> Checks"
 in_root visudo -cq
 in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import common, helper, server, dbus'
-in_root systemd-analyze verify --man=no aow-boot.service agopenweb.service aow-system.service \
+in_root systemd-analyze verify --man=no aow-boot.service aow-readahead.service agopenweb.service aow-system.service \
 	aow-kiosk.service aow-health.service aow-do@settings.service
 missing=$(in_root sh -c 'find /opt/agopenweb -maxdepth 1 -name "*.so" -exec ldd {} + 2>/dev/null | grep "not found"' | sort -u || true)
 [ -z "$missing" ] || printf 'note, libraries the program does not find:\n%s\n' "$missing"
@@ -123,6 +125,12 @@ cp "$R"/boot/vmlinuz-* "$P/vmlinuz"
 cp "$R"/boot/initrd.img-* "$P/initrd.img"
 : >"$R/etc/machine-id"
 mkdir -p "$R/var/log/journal" "$R/etc/NetworkManager/system-connections"
+
+# Caches made in the image are up to date. Without these marks ldconfig and others run at every start.
+touch -d "@$SOURCE_DATE_EPOCH" "$R/usr"
+printf 'TIMESTAMP_NSEC=%s000000000\n' "$SOURCE_DATE_EPOCH" | tee "$R/etc/.updated" >"$R/var/.updated"
+touch -d "@$SOURCE_DATE_EPOCH" "$R/etc/.updated" "$R/var/.updated"
+ls -l "$P"
 
 echo "==> Compressed system"
 # Left out rather than removed: kernels (they are on the start partition), caches, logs, host keys.

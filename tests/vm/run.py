@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots the built stick in QEMU, installs it to an empty virtual disk and tries the result.
 
-  tests/vm/run.py --scenario main|update|repair --image out/agopenos-V.img.gz --key keys/update.key --out DIR
+  tests/vm/run.py --scenario main|update|repair|start --image out/agopenos-V.img.gz --key keys/update.key --out DIR
 
 The image is the one that ships. Only its kernel command line gets a shell on the serial port
 (systemd.debug_shell), through which the checks look inside. Needs qemu-system-x86, ovmf, mtools,
@@ -46,7 +46,7 @@ def wait(what, seconds, fn, every=2.0):
 class VM:
     last = None
 
-    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800)):
+    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow=""):
         self.screen = screen
         self.out, self.name, self.ports = out, name, ports
         self.serial_path, self.qmp_path = f"{out}/{name}.ser", f"{out}/{name}.qmp"
@@ -64,7 +64,7 @@ class VM:
                 "-device", f"virtio-vga,xres={screen[0]},yres={screen[1]}", "-device", "virtio-multitouch-pci", "-device", "qemu-xhci,id=xhci",
                 "-device", "usb-tablet,bus=xhci.0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=a",
                 "-audiodev", "none,id=a", "-device", "virtio-rng-pci",
-                "-drive", f"if=none,id=disk,format=raw,file={disk},cache=writeback,discard=unmap",
+                "-drive", f"if=none,id=disk,format=raw,file={disk},cache=writeback,discard=unmap{slow}",
                 "-device", "nvme,drive=disk,serial=AOWTEST,bootindex=2",
                 "-netdev", f"user,id=n,net=192.168.5.0/24,host=192.168.5.2,dhcpstart=192.168.5.10,"
                            f"hostfwd=tcp:127.0.0.1:{web}-192.168.5.10:5174,hostfwd=tcp:127.0.0.1:{ctl}-192.168.5.10:5180,"
@@ -351,6 +351,23 @@ def fetch(port, path="/"):
         return 0
 
 
+def language(vm):
+    """The program and the system speak the same language, wherever it is changed."""
+    def both(want):
+        try:
+            return wait("the language", 20, lambda: want == vm.api("state")["settings"]["language"] == json.loads(
+                vm.out_of("cat /data/agopenweb/AgOpenWeb/appsettings.json"))["language"], 1)
+        except TimeoutError:
+            return False
+    vm.job("settings", {"language": "hu"})
+    vm.sh("systemctl restart aow-kiosk")
+    check("language: the program takes the one of the system", both("hu"))
+    time.sleep(3)
+    vm.press(83, 93)
+    time.sleep(1.5)
+    vm.shot("lang-1-menu")
+
+
 def scenario_main(a, out, ports):
     stick = prepare_stick(a.image, out)
     # The screen of a common 12 inch tablet, where the picture has to be enlarged.
@@ -364,6 +381,7 @@ def scenario_main(a, out, ports):
     check("installed: the map is drawn", wait("the map", 60, vm.map_drawn))
     vm.shot("1-guidance")
     fills(vm, 1.5)
+    language(vm)
     vm.press(28, 170)
     time.sleep(3)
     vm.shot("2-system")
@@ -673,9 +691,38 @@ def scenario_repair(a, out, ports):
     vm.off()
 
 
+def scenario_start(a, out, ports):
+    """How long a start takes, on a disk as slow as the eMMC of a cheap tablet. Not part of the usual run."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    times = []
+    for i in range(3):
+        vm = VM(out, f"start{i}", disk, ports, slow=",throttling.bps-read=150000000,throttling.iops-read=6000")
+
+        def map_there():
+            w, h, pixel = vm.pixels()       # beside the middle, where only the map has a texture
+            return len({pixel(x, y) for y in range(h // 5, h // 3, 3) for x in range(w // 4, w * 2 // 5, 3)}) > 20
+        wait("the map", 200, map_there, 0.2)
+        seen = time.time() - vm.started
+        vm.ready()
+        vm.confirmed()
+        page = vm.out_of("journalctl -b -u agopenweb -o short-monotonic --no-pager | grep -m1 'connected from' | tr -d '[]' | awk '{print $1}'")
+        times.append(seen)
+        print(f"START {i}: map after {seen:.1f} s, page connected {page} s after the kernel started", flush=True)
+        if i == 1:
+            print(vm.out_of("systemd-analyze time; systemd-analyze blame --no-pager | head -n 25; "
+                            "systemd-analyze critical-chain --no-pager aow-kiosk.service agopenweb.service; "
+                            "ls -l /usr/share/aow/efi /usr/lib/aow; find /usr/lib/python3 -name '*.pyc' | wc -l; "
+                            "cat /usr/bin/chromium; ls /etc/chromium.d; ls -lL /usr/lib/chromium/chromium", 60))
+            vm.journal(5000)
+        vm.off()
+    check("start: measured", True)
+    print(f"START best: {min(times):.1f} s")
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair"), required=True)
+    p.add_argument("--scenario", choices=("main", "update", "repair", "start"), required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
@@ -684,7 +731,7 @@ def main():
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000}[a.scenario]
+    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000}[a.scenario]
     try:
         globals()["scenario_" + a.scenario](a, out, (base, base + 1, base + 2, base + 3))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing

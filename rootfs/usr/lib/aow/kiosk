@@ -7,6 +7,9 @@ echo $((n + 1)) >"$fails"
 ( sleep 40; echo 0 >"$fails" ) &
 
 export WLR_RENDERER_ALLOW_SOFTWARE=1 XCURSOR_SIZE=32 XDG_SESSION_TYPE=wayland
+# The graphics driver loads while the system starts. Without a screen after 10 s: try anyway.
+i=0
+until grep -qsx connected /sys/class/drm/card*-*/status || [ "$i" -ge 100 ]; do i=$((i + 1)); sleep 0.1; done
 # Without a real 3D chip (virtual machines, server graphics) Chromium can not draw the map on the
 # "GPU"; its own software drawing can.
 gpu=

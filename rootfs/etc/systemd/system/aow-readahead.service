@@ -1,0 +1,18 @@
+# Reads the big files of the screen and the program into memory while the rest of the system starts,
+# so they are there when they are needed. Only a help: nothing waits for it.
+[Unit]
+Description=AgOpenOS: read the program ahead
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=exec
+ExecStart=/bin/sh -c 'cat /usr/lib/chromium/chromium /usr/lib/chromium/*.pak /usr/lib/chromium/*.dat /usr/lib/chromium/*.bin /opt/agopenweb/*.so /opt/agopenweb/*.dll /usr/lib/x86_64-linux-gnu/libgallium-*.so /usr/lib/x86_64-linux-gnu/libLLVM*.so.* >/dev/null 2>&1; true'
+Nice=5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+
+[Install]
+WantedBy=sysinit.target

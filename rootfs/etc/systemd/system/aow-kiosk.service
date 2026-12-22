@@ -1,6 +1,7 @@
 [Unit]
 Description=AgOpenOS screen (cage + Chromium)
-After=aow-system.service systemd-user-sessions.service systemd-logind.service plymouth-start.service
+# Not after systemd-user-sessions: that waits for the network.
+After=aow-system.service systemd-logind.service plymouth-start.service
 Wants=aow-system.service
 Conflicts=getty@tty1.service
 StartLimitIntervalSec=0

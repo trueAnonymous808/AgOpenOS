@@ -238,7 +238,7 @@ class State(threading.Thread):
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.value = {"wifi": None, "wired": False, "battery": None, "app": False, "appId": ""}
+        self.value = {"wifi": None, "wired": False, "battery": None, "appId": ""}
 
     def run(self):
         n = 0
@@ -252,11 +252,6 @@ class State(threading.Thread):
 
     def refresh(self, n):
         new = dict(self.value)
-        try:
-            with socket.create_connection(("127.0.0.1", APP_PORT), timeout=1):
-                new["app"] = True
-        except OSError:
-            new["app"] = False
         new["battery"] = battery()
         if n % 3 == 0:
             new["appId"] = cmd("systemctl", "show", "-P", "InvocationID", "agopenweb.service").strip()
@@ -269,6 +264,14 @@ class State(threading.Thread):
                     if use == "*":
                         new["wifi"] = {"ssid": ssid, "signal": int(signal or 0)}
         self.value = new
+
+
+def app_answers():
+    try:
+        with socket.create_connection(("127.0.0.1", APP_PORT), timeout=1):
+            return True
+    except OSError:
+        return False
 
 
 def battery():
@@ -288,7 +291,7 @@ STATE = State()
 def api_state(_):
     with open(f"{SYSRUN}/page-alive", "w"):
         pass
-    return {**STATE.value, "live": is_live(), "dataFailed": os.path.exists(f"{RUN}/data-failed"),
+    return {**STATE.value, "app": app_answers(), "live": is_live(), "dataFailed": os.path.exists(f"{RUN}/data-failed"),
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
             "backlight": bool(glob.glob("/sys/class/backlight/*")),
             "service": os.path.exists(f"{RUN}/service"), "time": int(time.time())}

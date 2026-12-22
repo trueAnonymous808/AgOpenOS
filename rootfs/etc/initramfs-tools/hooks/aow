@@ -1,10 +1,14 @@
 #!/bin/sh
-# Tools and modules the AgOpenOS boot script needs.
+# Tools and modules the AgOpenOS boot script needs, and no more: the firmware of a cheap tablet reads
+# this file at a few ten MB a second. MODULES=list (build.sh), so the drivers for the disk are named
+# here. Graphics, network and the splash screen wait for the real system, a second later.
 [ "$1" = prereqs ] && exit 0
 . /usr/share/initramfs-tools/hook-functions
 copy_exec /sbin/e2fsck
 copy_exec /sbin/blkid
-for m in squashfs overlay loop ext4 vfat nls_cp437 nls_ascii nls_iso8859-1 nls_utf8 \
-         usb-storage uas sd_mod sdhci-pci sdhci-acpi mmc_block nvme ahci; do
-  manual_add_modules "$m"
-done
+auto_add_modules base mmc block ata usb_storage
+manual_add_modules squashfs overlay loop ext4 vfat nls_cp437 nls_ascii nls_iso8859-1 nls_utf8 \
+	usb-storage uas sd_mod sdhci-pci sdhci-acpi mmc_block nvme ahci \
+	virtio_scsi virtio_blk vmw_pvscsi mptspi hv_storvsc hv_vmbus
+# Names of devices, only for people to read.
+rm -f "$DESTDIR/usr/lib/udev/hwdb.bin" "$DESTDIR/lib/udev/hwdb.bin"

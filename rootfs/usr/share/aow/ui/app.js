@@ -3,7 +3,7 @@
 const TOKEN = new URLSearchParams(location.search).get('k') || '';
 const PROGRAM = 'http://localhost:5174/';
 const $ = id => document.getElementById(id);
-let state = null, lang = 'en', pane = '', trying = false, frame = null, frameApp = '';
+let state = null, lang = 'en', pane = '', trying = false, frame = null, frameApp = '', programLang = '';
 
 function t(key, values) {
   let s = (STR[lang] && STR[lang][key]) || STR.en[key] || key;
@@ -146,6 +146,7 @@ function program() {
   // A new start of the program may be a new version: load its page again.
   if (!frame || (state.appId && frameApp && state.appId !== frameApp)) {
     if (frame) frame.remove();
+    programLang = '';
     frame = h('iframe', { allow: 'autoplay' });
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
     frame.src = PROGRAM;
@@ -156,6 +157,21 @@ function program() {
   if (state.appId) frameApp = state.appId;
   wait.hidden = true;
 }
+/* One language for the program and the system. The program's page tells its language when it is loaded
+   and when it changes (build/agopenweb-aow-language.js). When it has just loaded, the system's choice
+   counts; after that, a change in the program is taken over here. */
+function tellProgram(l) { if (frame && programLang) frame.contentWindow.postMessage({ language: l }, new URL(PROGRAM).origin); }
+addEventListener('message', async e => {
+  if (!frame || e.source !== frame.contentWindow || e.origin !== new URL(PROGRAM).origin) return;
+  const l = e.data && e.data.language, loaded = !programLang;
+  if (typeof l !== 'string' || !l) return;
+  programLang = l;
+  if (loaded && l !== state.settings.language) return tellProgram(state.settings.language);
+  while (programLang === l && state.settings.language !== l) {
+    try { await job('settings', { language: l }); state.settings.language = l; language(l); }
+    catch { await sleep(5000); }      // another job is running
+  }
+});
 function language(l) {
   lang = STR[l] ? l : 'en';
   document.documentElement.lang = lang;
@@ -171,7 +187,8 @@ async function poll() {
       else { $('strip').hidden = false; strip(); program(); if (first) keepQuestion(); }
       clock();
     } catch { /* the service starts again by itself */ }
-    await sleep(3000);
+    // While the program starts, look often: this wait is a part of the start-up time.
+    await sleep(state && (state.app || !$('install').hidden) ? 3000 : 300);
   }
 }
 $('tab-program').addEventListener('pointerdown', () => show('program'));
@@ -204,7 +221,11 @@ const toggle = (on, act) => {
   return el;
 };
 async function save(change) {
-  try { await job('settings', change); Object.assign(state.settings, change); return true; }
+  try {
+    await job('settings', change); Object.assign(state.settings, change);
+    if (change.language) tellProgram(change.language);
+    return true;
+  }
   catch (e) { message(errText(e), true); return false; }
 }
 
