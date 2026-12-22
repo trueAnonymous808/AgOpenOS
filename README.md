@@ -29,8 +29,14 @@ list of each build is in `out/packages-*.txt`.
 ## Release
 
 1. Once: `bash tools/make-key.sh`, then store the key as the `UPDATE_KEY` secret (the script says how).
-2. Push a tag such as `v26.12.22`. The workflow builds, tests and makes a **draft** release.
-3. Try the image on a real machine, then publish the draft. Terminals see it under Updates.
+2. By itself: every night the workflow looks at `<owner>/AgOpenWeb`, branch `develop`. Something new is
+   built, tested and, when every test passes, published. Terminals see it under Updates.
+3. At once: Actions > Build and test > Run workflow, with *release* ticked. Use this after a change in this
+   repository too.
+4. To look at it first: push a tag such as `v27.1.5`; that makes a **draft** release.
+
+GitHub switches the nightly look off after 60 days without a commit here; Actions shows a button to
+switch it on again.
 
 ## Work on the pages
 

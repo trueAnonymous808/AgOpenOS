@@ -68,6 +68,10 @@ or `.aowapp` (guidance program only) file to it, or write the installer stick ag
 The version before stays on the machine. If the new one does not start, the machine goes back by
 itself. Update in the evening in the yard, not before work.
 
+The guidance program comes from the AgOpenWeb repository of the same owner: after **Sync fork** there,
+GitHub builds and tests the new one at night and publishes it when every test passes. The next day **Look
+for updates** finds it.
+
 ## When something is wrong
 
 | What happens | What to do |

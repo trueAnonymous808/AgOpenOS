@@ -69,6 +69,9 @@ rendszer) vagy `.aowapp` (csak a sorvezető) fájlt, vagy írd meg újra a telep
 Az előző verzió a gépen marad. Ha az új nem indul el, a gép magától visszaáll. Munka előtt ne
 frissíts, inkább este az udvaron.
 
+A sorvezető program a saját AgOpenWeb repóból jön: ott a **Sync fork** után a GitHub éjjel megépíti és
+kipróbálja az újat, és ha minden teszt jó, kiadja. Másnap a **Frissítés keresése** gomb megtalálja.
+
 ## Ha baj van
 
 | Mi történik? | Mit tegyél? |
