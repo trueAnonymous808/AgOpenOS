@@ -26,12 +26,13 @@ SyslogIdentifier=agopenweb
 CPUWeight=400
 OOMScoreAdjust=-500
 NoNewPrivileges=true
+# No ProtectProc: .NET reads /proc/1/comm to see that it runs under systemd. Hidden from it, the
+# program never reports READY and is stopped at every start timeout.
 ProtectSystem=strict
 ReadWritePaths=/data/agopenweb
 InaccessiblePaths=-/data/nm -/data/ssh -/data/system -/data/kiosk
 ProtectHome=true
 PrivateTmp=true
-ProtectProc=invisible
 ProtectControlGroups=true
 ProtectKernelTunables=true
 ProtectKernelModules=true

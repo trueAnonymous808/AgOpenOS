@@ -44,6 +44,8 @@ def wait(what, seconds, fn, every=2.0):
 
 
 class VM:
+    last = None
+
     def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072):
         self.out, self.name, self.ports = out, name, ports
         self.serial_path, self.qmp_path = f"{out}/{name}.ser", f"{out}/{name}.qmp"
@@ -76,6 +78,7 @@ class VM:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(p)
         self.started = time.time()
+        VM.last = self
         self.proc = subprocess.Popen(args, stdout=open(f"{out}/{name}.qemu.log", "w"), stderr=subprocess.STDOUT)
         self.qmp_sock = self._connect(self.qmp_path)
         self.qmp_file = self.qmp_sock.makefile("rw")
@@ -159,7 +162,10 @@ class VM:
         r = self.api(f"job/{name}", args or {})
         if "error" in r:
             return {"state": "failed", **r}
-        return wait(f"job {name}", timeout, lambda: (s := self.api(f"job/{name}")).get("state") != "running" and s, 1)
+        r = wait(f"job {name}", timeout, lambda: (s := self.api(f"job/{name}")).get("state") != "running" and s, 1)
+        if r["state"] != "done":
+            self.journal()
+        return r
 
     def program_up(self, seconds=120):
         return wait("the guidance program", seconds, lambda: self.api("state").get("app"), 1)
@@ -184,11 +190,21 @@ class VM:
     def plug(self, path, name):
         self.qmp("blockdev-add", **{"node-name": name, "driver": "raw", "file": {"driver": "file", "filename": path}})
         self.qmp("device_add", driver="usb-storage", bus="xhci.0", drive=name, id=name, removable=True)
-        time.sleep(4)
+        wait("the plugged stick", 30, lambda: "vfat" in self.usb())
+        self.sh("udevadm settle")
+
+    def usb(self):
+        return self.out_of("lsblk -nro TRAN,FSTYPE | grep ^usb || true")
+
+    def journal(self, lines=60):
+        """The guest's log into the records, for whatever went wrong."""
+        with contextlib.suppress(Exception), open(f"{self.out}/journal-{self.name}.log", "a") as f:
+            f.write(self.sh(f"journalctl -b --no-pager -o short-monotonic | tail -n {lines}", 60) + "\n=====\n")
 
     def unplug(self, name):
         self.qmp("device_del", id=name)
-        time.sleep(3)
+        wait("the stick to be gone", 30, lambda: not self.usb())
+        time.sleep(1)
         with contextlib.suppress(RuntimeError):
             self.qmp("blockdev-del", **{"node-name": name})
 
@@ -294,6 +310,11 @@ def scenario_main(a, out, ports):
     check("installed: no failed service", failed == "", failed)
     print("     memory:", vm.out_of("free -m | sed -n 2p"))
 
+    # Ready was reported, the watchdog is fed, and nothing restarts the program behind our back.
+    time.sleep(45)
+    unit = vm.out_of("systemctl show -P ActiveState,NRestarts agopenweb; systemctl show -P NRestarts aow-kiosk aow-system | cat").split()
+    check("installed: the program is ready and stays up", sorted(unit) == ["0", "0", "0", "active"], unit)
+
     # Who can reach what over the cable
     check("network: the program answers on the cable", fetch(ports[0]) == 200)
     check("network: the System service does not answer on the cable", fetch(ports[2], "/health") == 0)
@@ -319,7 +340,7 @@ def scenario_main(a, out, ports):
 
     # Crashes
     old = vm.out_of("pidof AgOpenWeb.Desktop")
-    vm.sh("kill -SEGV $(pidof AgOpenWeb.Desktop)")
+    vm.sh("kill -KILL $(pidof AgOpenWeb.Desktop)")
     begun = time.time()
     new = wait("the program again", 40, lambda: (p := vm.out_of("pidof AgOpenWeb.Desktop || true")) and p != old and vm.api("state")["app"] and p, 0.5)
     check("crash: the program starts again by itself", new, f"{time.time() - begun:.0f} s")
@@ -567,6 +588,10 @@ def main():
         globals()["scenario_" + a.scenario](a, out, (base, base + 1, base + 2, base + 3))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing
         check(f"{a.scenario} ran to its end", False, f"{type(e).__name__}: {e}")
+        if VM.last and VM.last.proc.poll() is None:
+            with contextlib.suppress(Exception):
+                VM.last.shot("at-the-end")
+            VM.last.journal(400)
     finally:
         subprocess.run(["pkill", "-f", f"{out}/disk.img"])
     bad = [r for r in RESULTS if not r[1]]
