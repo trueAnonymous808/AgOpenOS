@@ -14,6 +14,9 @@ if [ -z "$scale" ] || [ "$scale" = auto ]; then
 		s = w / 1280; if (h / 800 < s) s = h / 800
 		s = int(s * 4) / 4; if (s < 1) s = 1; if (s > 3) s = 3; print s }')
 fi
+# The compositor enlarges, not Chromium: --force-device-scale-factor on Wayland fills only a part of the
+# screen and puts touches and clicks in another place than the picture.
+wlr-randr --output "$out" --scale "$scale" || echo "scale $scale refused"
 echo "output=$out mode=$mode rotate=$rot scale=$scale soft=$AOW_SOFT"
 
 [ -n "$AOW_SOFT" ] && gpu="--disable-gpu-compositing --use-angle=swiftshader --enable-unsafe-swiftshader" ||
@@ -28,7 +31,7 @@ exec /usr/bin/chromium --ozone-platform=wayland --kiosk --no-first-run --no-defa
 	--disable-pinch --overscroll-history-navigation=0 --disable-background-networking \
 	--disable-component-update --disable-breakpad --disable-renderer-backgrounding \
 	--disable-background-timer-throttling --disable-backgrounding-occluded-windows \
-	--force-device-scale-factor="$scale" $gpu \
+	$gpu \
 	--user-data-dir=/data/kiosk/profile --disk-cache-dir="$XDG_RUNTIME_DIR/chromium-cache" \
 	--disable-features=Translate,TouchpadOverscrollHistoryNavigation,MediaRouter \
 	"http://localhost:5180/?k=$token"
