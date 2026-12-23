@@ -3,11 +3,15 @@
 const TOKEN = new URLSearchParams(location.search).get('k') || '';
 const PROGRAM = 'http://localhost:5174/';
 const $ = id => document.getElementById(id);
-let state = null, lang = 'en', pane = '', trying = false, frame = null, frameApp = '', programLang = '';
+let state = null, lang = 'en', pane = '', trying = false, frame = null, frameApp = '', programLang = '', choosing = '';
+
+/* A number, name or unit inside right-to-left text keeps its own order. */
+const own = s => RTL.includes(lang) ? '\u2068' + s + '\u2069' : String(s);
+const joined = parts => parts.filter(Boolean).map(own).join(' · ');
 
 function t(key, values) {
   let s = (STR[lang] && STR[lang][key]) || STR.en[key] || key;
-  for (const k in values) s = s.replace('{' + k + '}', values[k]);
+  for (const k in values) s = s.replace('{' + k + '}', own(values[k]));
   return s;
 }
 const errText = e => t('err-' + (STR.en['err-' + e] ? e : 'internal'));
@@ -53,7 +57,7 @@ async function job(name, args, progress) {
 }
 
 /* ---- dialogs */
-function dialog(...content) { $('dialog').replaceChildren(...content); $('cover').hidden = false; }
+function dialog(...content) { $('dialog').className = ''; $('dialog').replaceChildren(...content); $('dialog').scrollTop = 0; $('cover').hidden = false; }
 function closeDialog() { $('cover').hidden = true; $('dialog').replaceChildren(); osk.close(); }
 function message(text, bad) {
   dialog(h('div.note' + (bad ? '.bad' : '.good'), null, text), h('div.btns', null, h('button.btn.main', { onclick: closeDialog }, t('ok'))));
@@ -168,21 +172,40 @@ addEventListener('message', async e => {
   programLang = l;
   if (loaded && l !== state.settings.language) return tellProgram(state.settings.language);
   while (programLang === l && state.settings.language !== l) {
-    try { await job('settings', { language: l }); state.settings.language = l; language(l); }
+    try { await job('settings', { language: l }); state.settings.language = l; await language(l); }
     catch { await sleep(5000); }      // another job is running
   }
 });
-function language(l) {
-  lang = STR[l] ? l : 'en';
+async function language(l) {
+  if (!LANGS[l]) l = 'en';
+  if (!STR[l]) {
+    try { const r = await fetch('/ui/lang-' + l.toLowerCase() + '.json'); if (!r.ok) throw 0; STR[l] = await r.json(); }
+    catch { l = 'en'; }     // the next look at the state tries again
+  }
+  lang = l;
   document.documentElement.lang = lang;
+  for (const id of ['program', 'system', 'install', 'dialog']) $(id).dir = RTL.includes(lang) ? 'rtl' : 'ltr';
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+}
+/* The button shows the language in use; it opens the list, every language under its own name. */
+const languageButton = act => h('button.btn.lang', { onclick: () => {
+  dialog(h('h1', null, t('language')), h('div.langs', null, Object.entries(LANGS).map(([code, name]) =>
+    h('button.btn' + (code === lang ? '.main' : ''), { lang: code, dir: 'auto', onclick: () => { closeDialog(); if (code !== lang) act(code); } }, name))),
+  h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('cancel'))));
+  $('dialog').className = 'wide'; $('dialog').querySelector('.main').focus();      // for the keyboard
+} }, globe(), LANGS[lang]);
+function globe() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(svg.namespaceURI, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); path.setAttribute('d', 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18');
+  svg.append(path); return svg;
 }
 async function poll() {
   for (;;) {
     try {
       const s = await api('state'), first = !state;
       state = s;
-      if (first || s.settings.language !== lang) language(s.settings.language);
+      if (choosing) s.settings.language = choosing;       // chosen a moment ago, not saved yet
+      if (first || s.settings.language !== lang) await language(s.settings.language);
       if (s.live && !trying) { if (first) installer(); }
       else { $('strip').hidden = false; strip(); program(); if (first) keepQuestion(); }
       clock();
@@ -262,7 +285,7 @@ async function wifiPane(box) {
       radio.classList.toggle('on', w.radio);
       const seen = new Set(w.networks.map(n => n.ssid));
       const rows = w.networks.map(n => h('div.row' + (n.active ? '.on' : ''), null,
-        h('div.name', { onclick: () => connect(n) }, n.ssid, h('small', null, [n.active ? t('wifi-connected') : n.saved ? t('wifi-saved') : '', n.security || t('wifi-open'), n.band + ' GHz', n.signal + ' %'].filter(Boolean).join(' · '))),
+        h('div.name', { onclick: () => connect(n) }, n.ssid, h('small', null, joined([n.active ? t('wifi-connected') : n.saved ? t('wifi-saved') : '', n.security || t('wifi-open'), n.band + '\u00a0GHz', n.signal + '\u00a0%']))),
         n.saved ? h('button.btn', { onclick: () => forget(n.ssid) }, t('wifi-forget')) : h('button.btn', { onclick: () => connect(n) }, t('wifi-connect'))));
       for (const s of w.saved) if (!seen.has(s)) rows.push(h('div.row', null, h('div.name', null, s, h('small', null, t('wifi-saved'))), h('button.btn', { onclick: () => forget(s) }, t('wifi-forget'))));
       list.replaceChildren(...(w.adapter ? rows.length ? rows : [h('p.hint', null, t('wifi-none'))] : [h('div.note', null, t('wifi-no-adapter'))]));
@@ -275,11 +298,11 @@ async function wifiPane(box) {
 async function wiredPane(box) {
   const w = await api('wired');
   let mode = w.mode;
-  const text = (v, hold) => h('input', { type: 'text', value: v, placeholder: hold || '', 'data-kind': 'num', autocomplete: 'off' });
+  const text = (v, hold) => h('input', { type: 'text', value: v, placeholder: hold || '', 'data-kind': 'num', dir: 'ltr', autocomplete: 'off' });
   const addr = text(w.address || '192.168.5.10'), prefix = text(String(w.prefix || 24)), gw = text(w.gateway);
   const fixed = h('div', null, field(t('wired-address'), '', addr), field(t('wired-prefix'), t('wired-prefix-hint'), prefix), field(t('wired-gateway'), t('wired-gateway-hint'), gw), h('p.hint', null, t('wired-hint')));
   fixed.hidden = mode !== 'static';
-  const cards = c => c.length ? c.map(x => h('div.row' + (x.state === 'connected' ? '.on' : ''), null, h('div.name', null, x.name + (x.address ? '  ' + x.address : ''),
+  const cards = c => c.length ? c.map(x => h('div.row' + (x.state === 'connected' ? '.on' : ''), null, h('div.name', null, own(x.name + (x.address ? '  ' + x.address : '')),
     h('small', null, t(x.state === 'connected' ? 'wired-up' : 'wired-down') + (x.internet ? ' · ' + t('wired-internet') : ''))))) : [h('div.note', null, t('wired-no-card'))];
   const list = h('div', null, cards(w.cards));
   box.append(h('p.hint', null, t('wired-intro')), field(t('wired-mode'), '', seg([['static', t('wired-static')], ['auto', t('wired-auto')]], mode, v => { mode = v; fixed.hidden = v !== 'static'; })), fixed,
@@ -296,7 +319,7 @@ function keepQuestion() {
   if (!old) return;
   let left = 20, timer = 0;
   const count = h('p', null), done = back => { clearInterval(timer); localStorage.removeItem('aow-screen'); closeDialog(); if (back) save(old); };
-  const tick = () => { count.textContent = t('keep-hint') + left; if (left-- <= 0) done(true); };
+  const tick = () => { count.textContent = t('keep-hint') + own(left); if (left-- <= 0) done(true); };
   dialog(h('h1', null, t('keep-q')), count, h('div.btns', null, h('button.btn', { onclick: () => done(true) }, t('back')), h('button.btn.main', { onclick: () => done(false) }, t('keep'))));
   tick(); timer = setInterval(tick, 1000);
 }
@@ -310,7 +333,7 @@ async function screenPane(box) {
     field(t('rotate'), '', seg([[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']], s.rotate, v => redraw('rotate', v))));
 }
 
-const COUNTRIES = 'AR AT AU BA BE BG BR CA CH CL CZ DE DK EE ES FI FR GB GR HR HU IE IN IT JP KZ LT LU LV MD ME MK MX NL NO NZ PL PT RO RS RU SE SI SK TR UA US UY ZA'.split(' ');
+const COUNTRIES = 'AR AT AU BA BE BG BR CA CH CL CN CZ DE DK EE ES FI FR GB GR HR HU IE IN IT JP KZ LT LU LV MD ME MK MX NL NO NZ PK PL PT RO RS RU SE SI SK TR UA US UY VN ZA'.split(' ');
 async function regionPane(box) {
   const s = state.settings, zones = (await api('timezones')).zones;
   const pick = (options, value, act) => h('select', { onchange: e => act(e.target.value) }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
@@ -320,7 +343,7 @@ async function regionPane(box) {
   const areas = [...new Set(zones.map(area))].sort(), cityBox = h('span');
   const cities = a => cityBox.replaceChildren(pick(zones.filter(z => area(z) === a).map(z => [z, city(z).replace(/_/g, ' ')]), s.timezone, z => save({ timezone: z }).then(clock)));
   cities(area(s.timezone));
-  box.append(field(t('language'), t('language-hint'), seg(Object.entries(LANGS), lang, async l => { if (await save({ language: l })) { language(l); openPane('region'); } })),
+  box.append(field(t('language'), t('language-hint'), languageButton(async l => { if (await save({ language: l })) { await language(l); await openPane('region'); document.querySelector('#pane .lang').focus(); } })),
     field(t('timezone'), t('time-hint'), h('span', null, pick(areas.map(a => [a, a]), area(s.timezone), a => { cities(a); const f = zones.find(z => area(z) === a); save({ timezone: f }).then(clock); }), ' ', cityBox)),
     field(t('country'), t('country-hint'), pick([['', '-'], ...COUNTRIES.map(c => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], lang))], s.country, c => save({ country: c }))));
 }
@@ -359,7 +382,7 @@ async function updatePane(box) {
     return t('done');
   }));
   const mb = n => Math.round(n / 1e6);
-  box.append(field(t('up-now'), '', h('span', null, 'AgOpenOS ' + (v.version || '?'))), field(t('up-program'), '', h('span', null, (v.program || '?').split('+')[0])), h('p.hint', null, t('up-hint')),
+  box.append(field(t('up-now'), '', h('span', null, own('AgOpenOS ' + (v.version || '?')))), field(t('up-program'), '', h('span', null, (v.program || '?').split('+')[0])), h('p.hint', null, t('up-hint')),
     h('div.btns', null, h('button.btn.main', { onclick: () => busy('', async () => {
       const r = await api('update/check', {});
       found.replaceChildren(...(r.newer && Object.keys(r.found).length ? [h('h2', null, t('up-found', r)), h('div.btns', null,
@@ -370,10 +393,10 @@ async function updatePane(box) {
 }
 
 async function servicePane(box) {
-  const text = h('pre'), access = h('div');
+  const text = h('pre', { dir: 'ltr' }), access = h('div');
   const load = async unit => { try { text.textContent = (await api('logs?unit=' + unit)).text; text.scrollTop = text.scrollHeight; } catch (e) { text.textContent = errText(e); } };
   function drawAccess(login) {
-    access.replaceChildren(...(state.service || login ? [h('div.note', null, t('sv-active'))] : []), ...(login ? [h('p', null, t('sv-login')), h('p.big', null, login.user + '  ' + login.password)] : []),
+    access.replaceChildren(...(state.service || login ? [h('div.note', null, t('sv-active'))] : []), ...(login ? [h('p', null, t('sv-login')), h('p.big', { dir: 'ltr' }, login.user + '  ' + login.password)] : []),
       h('div.btns', null, state.service || login ? h('button.btn', { onclick: () => busy('', async () => { await job('service-off'); state.service = false; drawAccess(); }) }, t('sv-off'))
         : h('button.btn', { onclick: () => busy('', async () => { const r = await job('service-on'); state.service = true; drawAccess(r); }) }, t('sv-on'))));
   }
@@ -396,18 +419,23 @@ function installer() {
   const root = $('install'); root.hidden = false; $('strip').hidden = true; $('system').hidden = true;
   const page = (...c) => { root.replaceChildren(h('div', null, ...c)); root.scrollTop = 0; };
   const gb = n => Math.round(n / 1e9) + ' GB';
-  const name = d => (d.model || d.disk) + ' · ' + gb(d.size);
-  const about = d => [d.windows ? t('in-windows') : d.agopenos ? t('in-agopenos') : d.parts ? t('in-parts', { n: d.parts }) : t('in-empty'), d.usb ? t('in-usb') : '', d.small ? t('in-small') : '', d.disk].filter(Boolean).join(' · ');
+  const name = d => joined([d.model || d.disk, gb(d.size)]);
+  const about = d => joined([d.windows ? t('in-windows') : d.agopenos ? t('in-agopenos') : d.parts ? t('in-parts', { n: d.parts }) : t('in-empty'), d.usb ? t('in-usb') : '', d.small ? t('in-small') : '', d.disk]);
   const choice = (label, hint, act, cls) => h('button.row' + (cls || ''), { onclick: act }, h('div.name', null, label, h('small', null, hint)));
 
   async function home() {
     let disks = []; try { disks = (await api('disks')).disks; } catch { /* shown on the next page */ }
-    page(h('h1', null, t('in-title')), h('div.btns', null, seg(Object.entries(LANGS), lang, async l => { language(l); state.settings.language = l; home(); job('settings', { language: l, ...zoneGuess() }).catch(() => {}); })),
+    page(h('h1', null, t('in-title')), h('div.btns', null, languageButton(async l => {
+        choosing = state.settings.language = l; await language(l); home();
+        try { await job('settings', { language: l, ...zoneGuess() }); } catch { /* another job is running */ }
+        if (choosing === l) choosing = '';
+      })),
       h('h2', null, t('in-what')), choice(t('in-install'), t('in-install-hint'), () => choose('install')),
       disks.some(d => d.agopenos) ? choice(t('in-repair'), t('in-repair-hint'), () => choose('repair')) : null,
       choice(t('in-try'), t('in-try-hint'), () => { trying = true; root.hidden = true; $('strip').hidden = false; strip(); program(); }));
+    if (choosing) root.querySelector('.lang').focus();
   }
-  const zoneGuess = () => lang === 'hu' ? { timezone: 'Europe/Budapest', country: 'HU' } : {};
+  const zoneGuess = () => HOME[lang] ? { timezone: HOME[lang][0], country: HOME[lang][1] } : {};
   async function choose(mode) {
     page(h('div.spin'));
     let disks; try { disks = (await api('disks')).disks; } catch (e) { return failed(e); }

@@ -110,8 +110,8 @@ régit, és az újra telepíts. Így bármikor vissza tudsz állni.
 
 - Ez az AgOpenWeb program, nem a windowsos AgOpenGPS. Azt tudja, ami az AgOpenWeb repóban van: MPC, LQR és
   hibrid kormányzás, automata hangolás. Ezeket ezzel a rendszerrel traktoron még nem próbálta ki senki.
-- A nyelv közös: ha a programban vagy a Rendszer oldalon átállítod, a másik is átáll. A Rendszer oldal
-  magyarul és angolul tud, más nyelvnél angol marad.
+- A nyelv közös: ha a programban vagy a Rendszer oldalon átállítod, a másik is átáll. Mindkettő ugyanazt
+  a 28 nyelvet tudja. A Rendszer oldal fordításait anyanyelvűek még nem nézték át: szólj, ha valami furcsa.
 - Modulokat firmware-rel feltölteni erről nem lehet, ahhoz Windowsos gép kell.
 - Aki kézbe veszi a gépet, az pendrive-ról elindíthatja, és hozzáfér az adatokhoz.
 - Igazi gépen és traktoron még nem volt kipróbálva. A részletek: [TESTING.md](TESTING.md).

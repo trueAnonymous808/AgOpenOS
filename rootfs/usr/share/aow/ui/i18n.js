@@ -1,7 +1,17 @@
 'use strict';
-/* The System page's texts. A language that is missing a key, or missing altogether, falls back to
-   English. To add one: copy the en block, translate the right-hand sides, add its name below. */
-const LANGS = { en: 'English', hu: 'Magyar' };
+/* The System page's texts. English is here; every other language is in lang-<code>.json, with the code in
+   small letters, and is read when it is chosen. What a language is missing shows in English. The codes are
+   those of AgOpenWeb, because the program and the system always speak the same language. */
+const LANGS = { en: 'English', bg: 'Български', cs: 'Čeština', de: 'Deutsch', es: 'Español', fi: 'Suomi', fr: 'Français',
+ gu: 'ગુજરાતી', hr: 'Hrvatski', hu: 'Magyar', it: 'Italiano', ja: '日本語', lt: 'Lietuvių', lv: 'Latviešu', nl: 'Nederlands',
+ pl: 'Polski', pt: 'Português', 'pt-BR': 'Português (Brasil)', ro: 'Română', ru: 'Русский', sr: 'Srpski', sv: 'Svenska',
+ ta: 'தமிழ்', tr: 'Türkçe', uk: 'Українська', ur: 'اردو', vi: 'Tiếng Việt', 'zh-Hans': '简体中文' };
+const RTL = ['ur'];
+/* Where a language belongs to one country, the installer sets the clock and the WiFi region too. */
+const HOME = { bg: ['Europe/Sofia', 'BG'], cs: ['Europe/Prague', 'CZ'], fi: ['Europe/Helsinki', 'FI'], hr: ['Europe/Zagreb', 'HR'],
+ hu: ['Europe/Budapest', 'HU'], it: ['Europe/Rome', 'IT'], ja: ['Asia/Tokyo', 'JP'], lt: ['Europe/Vilnius', 'LT'], lv: ['Europe/Riga', 'LV'],
+ pl: ['Europe/Warsaw', 'PL'], 'pt-BR': ['America/Sao_Paulo', 'BR'], ro: ['Europe/Bucharest', 'RO'], sr: ['Europe/Belgrade', 'RS'],
+ sv: ['Europe/Stockholm', 'SE'], tr: ['Europe/Istanbul', 'TR'], uk: ['Europe/Kyiv', 'UA'], vi: ['Asia/Ho_Chi_Minh', 'VN'] };
 const STR = {
 en: {
  'tab-program': 'Guidance', 'tab-system': 'System',
@@ -25,7 +35,7 @@ en: {
  'brightness': 'Brightness', 'brightness-none': 'The brightness of this screen can not be set from here. Use the buttons of the monitor.',
  'volume': 'Volume', 'rotate': 'Turn the picture', 'scale': 'Size of everything', 'scale-auto': 'Auto', 'screen-restart': 'The screen goes dark for a moment when you change these two.',
  'keep-q': 'Is the picture good?', 'keep': 'Yes, keep it', 'keep-hint': 'Without an answer it goes back by itself: ',
- 'language': 'Language of these pages', 'language-hint': 'The guidance program has its own language setting.', 'timezone': 'Time zone', 'country': 'WiFi region', 'country-hint': 'Your country, so that the WiFi uses the allowed channels.',
+ 'language': 'Language', 'language-hint': 'The guidance program uses the same language.', 'timezone': 'Time zone', 'country': 'WiFi region', 'country-hint': 'Your country, so that the WiFi uses the allowed channels.',
  'time-hint': 'The clock is set from the internet.',
  'usb-intro': 'Plug in a USB stick, then choose.', 'usb-out': 'Copy to the stick', 'usb-fields': 'Fields', 'usb-full': 'Full backup', 'usb-full-hint': 'A full backup holds the settings too, with the NTRIP password. Keep that stick safe.',
  'usb-in': 'Copy from the stick', 'usb-in-fields': 'Fields', 'usb-in-full': 'Restore full backup', 'usb-in-hint': 'A field that is already on this machine is never overwritten. The Fields folder of AgOpenGPS on Windows works too.',
@@ -54,57 +64,5 @@ en: {
  'err-bad-address': 'This address is not valid.', 'err-no-usb': 'No USB stick found. Plug one in and wait a few seconds.', 'err-usb-error': 'The stick can not be read or written.', 'err-usb-full': 'The stick is full.', 'err-nothing-to-import': 'There is nothing on the stick that can be copied from it.',
  'err-no-update': 'No update found.', 'err-bad-update': 'The update file is damaged.', 'err-bad-signature': 'The update is not signed by the maker of this system. It was not installed.', 'err-no-update-source': 'This version has no update address. Use a USB stick.', 'err-no-internet': 'No internet, or the server does not answer.', 'err-disk-full': 'Not enough free space.', 'err-no-previous': 'There is no previous version.', 'err-no-system-disk': 'The system disk was not found.',
  'err-disk-gone': 'The disk has changed. Choose again.', 'err-disk-is-stick': 'This is the installer stick.', 'err-disk-in-use': 'The disk is in use.', 'err-disk-small': 'The disk is too small.', 'err-write-error': 'The disk did not take the data correctly. It may be worn out.', 'err-not-agopenos': 'There is no AgOpenOS on this disk.',
-},
-hu: {
- 'tab-program': 'Vezetés', 'tab-system': 'Rendszer',
- 'starting': 'Indul a sorvezető program…', 'restarting': 'A sorvezető program leállt. Újraindul…',
- 'm-wifi': 'WiFi', 'm-wired': 'Kábeles hálózat', 'm-screen': 'Képernyő és hang', 'm-region': 'Nyelv és idő',
- 'm-usb': 'Pendrive', 'm-update': 'Frissítés', 'm-service': 'Szerviz', 'm-power': 'Újraindítás, kikapcsolás',
- 'cancel': 'Mégse', 'ok': 'Rendben', 'back': 'Vissza', 'close': 'Bezárás', 'working': 'Dolgozom…', 'saved': 'Elmentve.', 'done': 'Kész.', 'next': 'Tovább',
- 'wifi-on': 'WiFi', 'wifi-scan': 'Keresés újra', 'wifi-scanning': 'Keresés…', 'wifi-none': 'Nem találok WiFi hálózatot.',
- 'wifi-no-adapter': 'Ebben a gépben nincs WiFi, vagy a Linux nem ismeri. Egy USB-s WiFi adapter segíthet.',
- 'wifi-connected': 'csatlakozva', 'wifi-saved': 'elmentve', 'wifi-open': 'nyitott, nincs jelszó', 'wifi-other': 'Rejtett hálózat…',
- 'wifi-forget': 'Elfelejtés', 'wifi-forget-q': 'Elfelejtsem ezt a hálózatot és a jelszavát?', 'wifi-password': 'Jelszó', 'wifi-name': 'Hálózat neve',
- 'wifi-show': 'Jelszó mutatása', 'wifi-connect': 'Csatlakozás', 'wifi-connecting': 'Csatlakozás. Fél percig is eltarthat…',
- 'share': 'Más eszközök WiFin', 'share-hint': 'Az ugyanazon a WiFin lévő telefon vagy tablet megnyithatja a sorvezető oldalát, és a WiFi-s modulok is elérik. Csak a saját WiFiden kapcsold be: aki azon van, kezelni is tudja az oldalt.',
- 'wired-intro': 'A kormány-, GPS- és munkagépmodul a kábelen van. Közben a WiFi vagy a telefon adja az internetet.',
- 'wired-static': 'Modulhálózat (fix cím)', 'wired-auto': 'Automatikus (routertől)', 'wired-mode': 'Cím',
- 'wired-address': 'Ennek a gépnek a címe', 'wired-prefix': 'Hálózat mérete', 'wired-prefix-hint': '24, ha a maszk 255.255.255.0',
- 'wired-gateway': 'Router', 'wired-gateway-hint': 'Csak akkor kell, ha a kábelen internet is van. Különben hagyd üresen.',
- 'wired-hint': 'Az AgOpenGPS modulok alapból 192.168.5.x címen vannak. Ennek a gépnek ugyanott kell lennie, saját számmal, például 192.168.5.10.',
- 'wired-save': 'Mentés', 'wired-cards': 'Hálózati aljzatok', 'wired-no-card': 'Nincs hálózati aljzat. Dugj be egy USB-s hálózati adaptert.',
- 'wired-up': 'csatlakozva', 'wired-down': 'nincs kábel', 'wired-internet': 'telefon vagy modem',
- 'brightness': 'Fényerő', 'brightness-none': 'Ennek a képernyőnek a fényereje innen nem állítható. Használd a monitor gombjait.',
- 'volume': 'Hangerő', 'rotate': 'Kép elforgatása', 'scale': 'Minden mérete', 'scale-auto': 'Auto', 'screen-restart': 'Ha ezt a kettőt átállítod, a kép egy pillanatra elsötétül.',
- 'keep-q': 'Jó így a kép?', 'keep': 'Igen, maradjon', 'keep-hint': 'Ha nem válaszolsz, magától visszaáll: ',
- 'language': 'Ezeknek az oldalaknak a nyelve', 'language-hint': 'A sorvezető programnak saját nyelvbeállítása van.', 'timezone': 'Időzóna', 'country': 'WiFi régió', 'country-hint': 'Az országod, hogy a WiFi az engedélyezett csatornákat használja.',
- 'time-hint': 'Az óra az internetről áll be.',
- 'usb-intro': 'Dugj be egy pendrive-ot, aztán válassz.', 'usb-out': 'Másolás a pendrive-ra', 'usb-fields': 'Táblák', 'usb-full': 'Teljes mentés', 'usb-full-hint': 'A teljes mentésben a beállítások és az NTRIP jelszó is benne van. Vigyázz arra a pendrive-ra.',
- 'usb-in': 'Másolás a pendrive-ról', 'usb-in-fields': 'Táblák', 'usb-in-full': 'Teljes mentés visszaállítása', 'usb-in-hint': 'Ami tábla már megvan ezen a gépen, azt sosem írja felül. A windowsos AgOpenGPS Fields mappája is jó.',
- 'usb-full-q': 'Visszaállítsam a legújabb mentést? Felülírja a jármű, a munkagép és a program beállításait. Közben a sorvezető leáll: csak álló géppel csináld.',
- 'usb-out-done': 'Átmásolva. Fájlok: {files}, mappa: {folder}. Kihúzhatod a pendrive-ot.', 'usb-in-done': 'Új táblák: {added}. Már megvolt, nem nyúltam hozzá: {kept}.', 'usb-logs-done': 'Ide mentettem: {folder}. Kihúzhatod a pendrive-ot.',
- 'up-now': 'Telepítve', 'up-program': 'Sorvezető program', 'up-check': 'Frissítés keresése', 'up-usb': 'Frissítés pendrive-ról', 'up-newest': 'A legújabb verzió van fent.',
- 'up-found': 'Új verzió: {release}', 'up-system': 'Az egész rendszer ({mb} MB)', 'up-app': 'Csak a sorvezető program ({mb} MB)', 'up-hint': 'Az udvaron frissíts, ne a táblán. A mostani verzió is a gépen marad: ha az új nem indul el, a gép magától visszaáll.',
- 'up-download': 'Letöltés…', 'up-copy': 'Telepítés. Ne kapcsold ki…', 'up-restart': 'A {version} verzió kész. A következő újraindításkor indul.', 'up-app-done': 'A {version} verzió fut.',
- 'up-back': 'Visszaállás', 'up-back-app': 'Előző sorvezető program', 'up-back-system': 'Előző rendszer', 'up-back-q': 'Visszaálljak az előző verzióra? A táblák és a beállítások megmaradnak.',
- 'sv-logs': 'Naplók', 'sv-program': 'Program', 'sv-system': 'Rendszer', 'sv-network': 'Hálózat', 'sv-screen': 'Képernyő', 'sv-kernel': 'Hardver', 'sv-save-logs': 'Naplók mentése pendrive-ra',
- 'sv-access': 'Szerviz hozzáférés', 'sv-access-hint': 'Annak, aki egy másik, ugyanazon a hálózaton lévő gépről segít (SSH). A következő újraindításig ő mindent átállíthat ezen a gépen.',
- 'sv-on': 'Bekapcsolás', 'sv-off': 'Kikapcsolás', 'sv-login': 'Név és jelszó:', 'sv-active': 'A szerviz hozzáférés be van kapcsolva.',
- 'pw-app': 'Sorvezető program újraindítása', 'pw-restart': 'Gép újraindítása', 'pw-off': 'Kikapcsolás', 'pw-q': 'Az automata kormányzás kikapcsol. Csak álló géppel csináld.',
- 'pw-hint': 'Itt kikapcsolni a legjobb. A hirtelen áramszünet a rendszernek nem árt, legfeljebb az utolsó másodpercek munkája hiányzik.',
- 'warn-data': 'A gép tárolója nem olvasható. Ami tábla és beállítás mostantól készül, kikapcsoláskor elvész. Mentsd pendrive-ra, amit tudsz, aztán használd a telepítő pendrive Javítás gombját.',
- 'warn-live': 'Pendrive-ról fut, csak próbára. Kikapcsolás után semmi nem marad meg.', 'install-now': 'Telepítés…',
- 'in-title': 'AgOpenOS', 'in-what': 'Mit szeretnél?', 'in-install': 'Telepítés erre a gépre', 'in-install-hint': 'Egy lemezt teljesen letöröl, a Windowst is.',
- 'in-repair': 'Javítás', 'in-repair-hint': 'Újra felteszi a rendszert. A táblák és a beállítások megmaradnak.', 'in-try': 'Csak kipróbálom', 'in-try-hint': 'A pendrive-ról fut, a gépen semmit nem változtat.',
- 'in-disk': 'Melyik lemezre?', 'in-disk-repair': 'Melyik AgOpenOS lemezt javítsam?', 'in-no-disk': 'Nincs megfelelő lemez. Legalább 16 GB kell. Ha a lemez hiányzik a listából, a BIOS-ban állítsd át a tároló módját RAID/RST-ről AHCI-ra.',
- 'in-small': 'túl kicsi', 'in-usb': 'USB meghajtó', 'in-windows': 'Windows van rajta', 'in-agopenos': 'AgOpenOS van rajta', 'in-empty': 'üres', 'in-parts': '{n} partíció',
- 'in-sure': 'Letöröljem ezt a lemezt?', 'in-sure-text': 'MINDEN törlődik róla: Windows, programok, képek, dokumentumok. Ezt nem lehet visszacsinálni.', 'in-sure-repair': 'A rendszer újra felkerül erre a lemezre. A táblák és a beállítások megmaradnak.',
- 'in-hold': 'Tartsd nyomva 3 másodpercig: törlés és telepítés', 'in-hold-repair': 'Tartsd nyomva 3 másodpercig: javítás', 'in-prepare': 'Lemez előkészítése…', 'in-copy': 'Rendszer másolása…', 'in-finish': 'Befejezés…', 'in-wait': 'Ne kapcsold ki, és hagyd bent a pendrive-ot.',
- 'in-ready': 'Kész', 'in-ready-text': 'Húzd ki a pendrive-ot, aztán nyomd meg az Újraindítás gombot.', 'in-restart': 'Újraindítás', 'in-failed': 'Nem sikerült',
- 'err-internal': 'Valami hiba történt. A részletek a naplóban vannak.', 'err-offline': 'A rendszerszolgáltatás nem válaszol. Próbáld újra pár másodperc múlva.', 'err-busy': 'Még fut egy másik feladat.', 'err-bad-request': 'Ez most nem lehetséges.', 'err-forbidden': 'Megtagadva.',
- 'err-wifi-failed': 'Nem sikerült csatlakozni. Nézd meg a jelszót és a router távolságát.', 'err-wifi-password-length': 'A WiFi jelszó 8–63 karakter hosszú.', 'err-wifi-enterprise': 'A felhasználóneves WiFi (802.1X) nem támogatott.', 'err-wifi-no-adapter': 'Nincs WiFi adapter.',
- 'err-bad-address': 'Ez a cím nem jó.', 'err-no-usb': 'Nincs pendrive. Dugd be, és várj pár másodpercet.', 'err-usb-error': 'A pendrive nem olvasható vagy nem írható.', 'err-usb-full': 'Megtelt a pendrive.', 'err-nothing-to-import': 'Nincs a pendrive-on átmásolható adat.',
- 'err-no-update': 'Nem találok frissítést.', 'err-bad-update': 'A frissítés fájlja sérült.', 'err-bad-signature': 'A frissítést nem a rendszer készítője írta alá. Nem telepítettem.', 'err-no-update-source': 'Ehhez a verzióhoz nincs frissítési cím. Használj pendrive-ot.', 'err-no-internet': 'Nincs internet, vagy nem válaszol a szerver.', 'err-disk-full': 'Kevés a szabad hely.', 'err-no-previous': 'Nincs előző verzió.', 'err-no-system-disk': 'Nem találom a rendszerlemezt.',
- 'err-disk-gone': 'A lemez közben megváltozott. Válassz újra.', 'err-disk-is-stick': 'Ez maga a telepítő pendrive.', 'err-disk-in-use': 'A lemez használatban van.', 'err-disk-small': 'A lemez túl kicsi.', 'err-write-error': 'A lemez nem jól tárolta el az adatot. Lehet, hogy elhasználódott.', 'err-not-agopenos': 'Ezen a lemezen nincs AgOpenOS.',
 },
 };

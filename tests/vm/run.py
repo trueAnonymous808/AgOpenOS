@@ -286,17 +286,30 @@ def install(out, stick, ports, secure, by_touch=False, **kw):
                 return wait("the language", 6, lambda: vm.api("state")["settings"]["language"] == want, 1)
             except TimeoutError:
                 return False
-        vm.touch(393, 118)
+        # The button with the language opens the list: Hungarian is its tenth, English its first.
+        vm.touch(330, 123)
+        time.sleep(1.5)
+        vm.shot("0-languages")
+        vm.touch(550, 284)
         check("touch screen: works", language("hu"))
-        vm.press(304, 118)
+        time.sleep(1)
+        vm.press(330, 123)
+        time.sleep(1.5)
+        vm.press(371, 164)
         check("mouse: works", language("en"))
-        vm.keys("tab", "tab", "ret")
+        time.sleep(1)
+        vm.keys("ret")
+        time.sleep(1)
+        vm.keys(*["tab"] * 9, "ret")
         check("keyboard: works", language("hu"))
         vm.shot("0-keyboard")
-        vm.press(304, 118)
+        time.sleep(1)
+        vm.press(330, 123)
+        time.sleep(1.5)
+        vm.press(371, 164)
         language("en")
         time.sleep(1)
-        vm.touch(640, 246)
+        vm.touch(640, 252)
         time.sleep(2)
         vm.shot("2-disks")
         vm.press(640, 124)
@@ -351,6 +364,9 @@ def fetch(port, path="/"):
         return 0
 
 
+LANGUAGES = ("en", *(p.stem[5:] for p in sorted((pathlib.Path(__file__).resolve().parents[2] / "rootfs/usr/share/aow/ui").glob("lang-*.json"))))
+
+
 def language(vm):
     """The program and the system speak the same language, wherever it is changed."""
     def both(want):
@@ -372,6 +388,16 @@ def language(vm):
     check("language: the system takes the one chosen in the program", both("en"))
     vm.shot("lang-2-english")
     vm.press(478, 84)
+    missing = [code for code in LANGUAGES if not vm.out_of(f"fc-list :lang={code.lower().replace('zh-hans', 'zh-cn')} family | head -n1")]
+    check("language: letters for every language", not missing, missing)
+    vm.press(28, 170)
+    for code in ("ur", "ta", "gu", "ja", "zh-Hans", "uk", "vi"):
+        vm.job("settings", {"language": code})
+        time.sleep(3)
+        vm.shot(f"lang-{code}")
+    vm.job("settings", {"language": "en"})
+    time.sleep(3)
+    vm.press(28, 60)
 
 
 def scenario_main(a, out, ports):

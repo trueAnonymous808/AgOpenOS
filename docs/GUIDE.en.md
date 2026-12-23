@@ -110,8 +110,8 @@ go back at any time.
 
 - This is AgOpenWeb, not AgOpenGPS for Windows. It does what the AgOpenWeb repository has: MPC, LQR and hybrid
   steering, automatic tuning. Nobody has tried these on a tractor with this system yet.
-- The language is one: change it in the program or on the System page and the other follows. The System page
-  speaks English and Hungarian; with any other language it stays English.
+- The language is one: change it in the program or on the System page and the other follows. Both speak the
+  same 28 languages. Native speakers have not checked the System page's texts yet: tell us if one reads oddly.
 - It does not load firmware into modules. That needs a Windows PC.
 - Someone who holds the machine can start it from a stick and read what is on it.
 - It has not been tried on a real machine or tractor yet: see [TESTING.md](TESTING.md).

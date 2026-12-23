@@ -5,6 +5,7 @@ import importlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -243,6 +244,29 @@ class Helper(unittest.TestCase):
         with self.assertRaisesRegex(common.BadRequest, "bad-update"):
             for _, size, sha, src in helper.Payload(p).files():
                 helper.copy_checked(src, size, sha, [f"{TMP}/out2"])
+
+
+class Languages(unittest.TestCase):
+    """Every language has every text, with the same {places} in it."""
+    UI = TOP / "rootfs/usr/share/aow/ui"
+    source = (UI / "i18n.js").read_text(encoding="utf-8")
+    english = {k: v.replace("\\'", "'") for k, v in
+               re.findall(r"'([\w-]+)': '((?:[^'\\]|\\.)*)'", source[source.index("en: {\n"):])}
+
+    def test_texts(self):
+        self.assertGreater(len(self.english), 150)
+        codes = re.findall(r"[ {]'?([a-z]{2}(?:-[A-Za-z]+)?)'?: '", self.source[self.source.index("LANGS"):self.source.index("RTL")])
+        files = {p.stem.removeprefix("lang-"): p for p in self.UI.glob("lang-*.json")}
+        self.assertEqual({c.lower() for c in codes} - {"en"}, set(files))
+
+        def places(text):
+            return sorted(re.findall(r"\{\w+\}", text))
+        for code, path in files.items():
+            texts = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(texts.keys(), self.english.keys(), code)
+            for key, text in texts.items():
+                self.assertTrue(text.strip(), f"{code} {key}")
+                self.assertEqual(places(text), places(self.english[key]), f"{code} {key}")
 
 
 def tearDownModule():
