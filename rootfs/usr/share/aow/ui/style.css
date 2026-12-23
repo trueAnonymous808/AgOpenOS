@@ -11,6 +11,8 @@ svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2; s
 
 #strip { flex:0 0 var(--strip); display:flex; flex-direction:column; background:var(--panel); border-right:1px solid var(--line); }
 #strip button { border:0; background:none; }
+.tab { position:relative; } .dot { position:absolute; top:8px; right:8px; width:12px; height:12px; border-radius:50%; background:var(--ok); }
+#menu button { position:relative; } #menu .dot { top:50%; margin-top:-6px; inset-inline:auto 14px; }
 .tab { width:100%; min-height:112px; padding:12px 0; color:var(--muted); display:flex; flex-direction:column; align-items:center;
   justify-content:center; gap:8px; border-left:4px solid transparent !important; }
 .tab span { writing-mode:vertical-rl; text-orientation:sideways; transform:rotate(180deg); white-space:nowrap; font-size:14px; line-height:1; }
@@ -20,7 +22,7 @@ svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2; s
 .st.good { color:var(--text); } .st.bad { color:#fff; background:var(--bad) !important; font-size:24px; font-weight:700; }
 #st-clock,#st-battery { color:var(--text); font-variant-numeric:tabular-nums; }
 #st-remote { color:#14171c; background:var(--warn) !important; }
-#st-battery.low { color:var(--warn); }
+#st-battery.low { color:var(--warn); } #st-warn.count { font-size:16px; }
 .s1 .b2,.s1 .b3,.s2 .b3 { opacity:.25; }
 
 main { flex:1; position:relative; min-width:0; }

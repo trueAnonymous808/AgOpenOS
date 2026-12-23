@@ -58,12 +58,21 @@ There are two tabs on the left: **Guidance** (the program) and **System** (the m
 
 - Shut down with **System > Restart, shut down**, or a short press of the power button.
 - A power cut does no harm to the system. The last few seconds of work can be missing.
-- If the program freezes or stops, it starts again by itself. AutoSteer is off after that.
+- If the program or the screen freezes or stops, it starts again by itself, a frozen screen after about half a
+  minute. AutoSteer is off after that.
+- Touch the **clock** at the bottom left for brightness, volume and shutting down.
+- A red **!** in the strip: touch it. It tells of a nearly full storage, a nearly empty battery or a machine that
+  is too hot.
+- A machine with a battery that gets its power from the ignition can shut down by itself some minutes after the
+  power is gone: **System > Restart, shut down**. It is off as it comes.
 - Copy your fields to a stick now and then (**System > Fields**, or all in one: **System > USB stick**).
 
 ## Updates
 
-**System > Updates**, over the internet or from a stick. For a stick, copy the `.aowup` (whole system)
+A green dot on **System** shows that there is a new version. The machine looks once a day and installs nothing
+by itself; you can switch the looking off.
+
+**System > Updates**, over the internet or from a stick. A download that breaks off goes on where it stopped. For a stick, copy the `.aowup` (whole system)
 or `.aowapp` (guidance program only) file to it, or write the installer stick again.
 
 The version before stays on the machine. If the new one does not start, the machine goes back by
@@ -128,4 +137,5 @@ go back at any time.
   same 28 languages. Native speakers have not checked the System page's texts yet: tell us if one reads oddly.
 - It does not load firmware into modules. That needs a Windows PC.
 - Someone who holds the machine can start it from a stick and read what is on it.
-- It has not been tried on a real machine or tractor yet: see [TESTING.md](TESTING.md).
+- It starts and runs on a real 12 inch Dell tablet, but nobody has worked a field with it yet: see
+  [TESTING.md](TESTING.md).

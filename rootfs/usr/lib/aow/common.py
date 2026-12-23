@@ -1,4 +1,5 @@
 """Paths, settings and small tools shared by the page's service and the root helper."""
+import glob
 import ipaddress
 import json
 import os
@@ -11,6 +12,7 @@ SHARE = os.environ.get("AOW_SHARE", "/usr/share/aow")
 SETTINGS = f"{DATA}/system/settings.json"
 APP_DATA = f"{DATA}/agopenweb/AgOpenWeb"
 DOWNLOAD = f"{DATA}/system/download"
+SUPPLIES = os.environ.get("AOW_SUPPLIES", "/sys/class/power_supply")
 
 DEFAULTS = {
     "language": "en",
@@ -21,6 +23,8 @@ DEFAULTS = {
     "rotate": 0,
     "scale": "auto",
     "share": False,         # other devices on WiFi may reach the program and be modules
+    "poweroff": 0,          # minutes after the machine's power is gone until it shuts down; 0 = never
+    "look": True,           # look for a new version once a day
 }
 SCALES = ("auto", "1", "1.25", "1.5", "1.75", "2", "2.5", "3")
 
@@ -89,6 +93,8 @@ def clean_settings(raw, base=None):
     take("rotate", lambda v: type(v) is int and v in (0, 90, 180, 270))
     take("scale", lambda v: v in SCALES)
     take("share", lambda v: type(v) is bool)
+    take("poweroff", lambda v: type(v) is int and v in (0, 2, 5, 15, 30))
+    take("look", lambda v: type(v) is bool)
     return out
 
 
@@ -144,6 +150,33 @@ def running_program():
     """The program copy app-select chose: {"version": the release it came with, "program": its own version}."""
     image = read_json(f"{SHARE}/version.json", {})
     return read_json(f"{RUN}/app.json", None) or {k: image.get(k, "") for k in ("version", "program")}
+
+
+def supplies():
+    """The machine's own batteries and power inputs, not those of a mouse: {type, status, online, capacity}."""
+    out = []
+    for d in sorted(glob.glob(f"{SUPPLIES}/*")):
+        one = {}
+        for key in ("type", "scope", "status", "online", "capacity"):
+            try:
+                with open(f"{d}/{key}", encoding="ascii", errors="replace") as f:
+                    one[key] = f.read().strip()
+            except OSError:
+                one[key] = ""
+        if one["scope"] != "Device":
+            out.append(one)
+    return out
+
+
+def external_power():
+    """(has a battery, is powered from outside)"""
+    found = supplies()
+    batteries = [s for s in found if s["type"] == "Battery"]
+    inputs = [s for s in found if s["type"] != "Battery" and s["online"]]
+    # A battery can say "Full" for a while after the plug is out, so the inputs come first.
+    on = any(s["online"] != "0" for s in inputs) if inputs \
+        else not batteries or any(s["status"] in ("Charging", "Full", "Not charging") for s in batteries)
+    return bool(batteries), on
 
 
 def parent_disk(node, tree):

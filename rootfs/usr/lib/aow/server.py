@@ -5,8 +5,10 @@ Who may call it: only the page this machine's own screen shows. Every API reques
 token made at this start (common.RUN/ui-token), a local Host (DNS rebinding) and no foreign
 Origin. The token is in the page's address, which only the kiosk browser is started with.
 """
+import errno
 import glob
 import hmac
+import http.client
 import json
 import os
 import re
@@ -24,7 +26,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (BadRequest, DOWNLOAD, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
                     LSBLK, is_live, load_settings, parent_disk, read_json, running_program,
-                    valid_wired, version_key, write_json)
+                    supplies, valid_wired, version_key, write_json)
 
 PORT = int(os.environ.get("AOW_PORT", "5180"))
 APP_PORT = 5174
@@ -35,7 +37,7 @@ MAX_UPDATE = 3 * 1000 ** 3
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml"}
 LOGS = {"program": ["-u", "agopenweb"], "screen": ["-u", "aow-kiosk"],
-        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-health", "-u", "aow-do@*"],
+        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-do@*"],
         "network": ["-u", "NetworkManager", "-u", "wpa_supplicant"], "kernel": ["-k"]}
 
 
@@ -238,7 +240,8 @@ class State(threading.Thread):
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.value = {"wifi": None, "wired": False, "battery": None, "appId": ""}
+        self.value = {"wifi": None, "wired": False, "battery": None, "appId": "", "warn": []}
+        self.heat = []
 
     def run(self):
         n = 0
@@ -253,6 +256,9 @@ class State(threading.Thread):
     def refresh(self, n):
         new = dict(self.value)
         new["battery"] = battery()
+        if (t := temperature()) is not None:
+            self.heat = (self.heat + [t])[-10:]
+        new["warn"] = warnings(self.heat, storage()[0], new["battery"])
         if n % 3 == 0:
             new["appId"] = cmd("systemctl", "show", "-P", "InvocationID", "agopenweb.service").strip()
             devs = devices()
@@ -275,14 +281,73 @@ def app_answers():
 
 
 def battery():
-    for d in sorted(glob.glob("/sys/class/power_supply/*")):
-        try:
-            if open(f"{d}/type").read().strip() == "Battery" and not os.path.exists(f"{d}/scope"):
-                return {"percent": int(open(f"{d}/capacity").read()),
-                        "charging": open(f"{d}/status").read().strip() in ("Charging", "Full", "Not charging")}
-        except (OSError, ValueError):
-            continue
+    for s in supplies():
+        if s["type"] == "Battery" and s["capacity"].isdigit():
+            return {"percent": int(s["capacity"]), "charging": s["status"] in ("Charging", "Full", "Not charging")}
     return None
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def temperature():
+    """Of the processor, in whole degrees; None when the machine does not tell."""
+    for d in sorted(glob.glob("/sys/class/hwmon/*")):
+        if read(f"{d}/name") in ("coretemp", "k10temp", "zenpower") and (t := read(f"{d}/temp1_input")).lstrip("-").isdigit():
+            return int(t) // 1000
+    for d in sorted(glob.glob("/sys/class/thermal/thermal_zone*")):
+        if read(f"{d}/type") in ("x86_pkg_temp", "acpitz") and (t := read(f"{d}/temp")).lstrip("-").isdigit():
+            return int(t) // 1000
+    return None
+
+
+def storage():
+    """(free, all) bytes for fields and settings"""
+    s = os.statvfs(DOWNLOAD)
+    return s.f_bavail * s.f_frsize, s.f_blocks * s.f_frsize
+
+
+def warnings(heat, free, power):
+    """What the person should know now. heat: the last temperatures; a short peak is normal."""
+    out = []
+    if len(heat) >= 10 and min(heat) >= 95:
+        out.append("hot")
+    if free < 500_000_000:
+        out.append("full")
+    if power and power["percent"] <= 15 and not power["charging"]:
+        out.append("battery")
+    return out
+
+
+def machine(_):
+    cpu = re.search(r"model name\s*: (.*)", read("/proc/cpuinfo"))
+    memory = re.search(r"MemTotal:\s*(\d+)", read("/proc/meminfo"))
+    names = [read(f"/sys/class/dmi/id/{k}") for k in ("sys_vendor", "product_name")]
+    free, size = storage()
+    return {"model": " ".join(n for n in names if n and "filled" not in n.lower()), "cpu": cpu.group(1).strip() if cpu else "",
+            "memory": int(memory.group(1)) * 1024 if memory else 0, "free": free, "size": size, "temperature": temperature(),
+            "uptime": int(float((read("/proc/uptime") or "0").split()[0]))}
+
+
+def internet(_):
+    """Connected to a WiFi is not yet connected to the internet. Asked is where the updates come from."""
+    try:
+        with socket.create_connection(("github.com", 443), timeout=5):
+            return {"ok": True}
+    except OSError:
+        return {"ok": False}
+
+
+def stay_on(_):
+    """The person wants to go on without the machine's power: until it is back, no shutting down by itself."""
+    with open(f"{SYSRUN}/stay-on", "w"):
+        pass
+    return {}
 
 
 STATE = State()
@@ -294,7 +359,8 @@ def api_state(_):
     return {**STATE.value, "app": app_answers(), "live": is_live(), "dataFailed": os.path.exists(f"{RUN}/data-failed"),
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
             "backlight": bool(glob.glob("/sys/class/backlight/*")),
-            "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"), "time": int(time.time())}
+            "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"),
+            "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "time": int(time.time())}
 
 
 # ---------------------------------------------------------------- jobs
@@ -386,11 +452,35 @@ class Download:
         self.lock = threading.Lock()
         self.found = {}
         self.state = {"state": "idle"}
+        self.newer = ""         # a newer version, for the sign on the strip
 
     @staticmethod
-    def open(url, timeout=30):
-        return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "AgOpenOS-updater"}),
-                                      timeout=timeout)
+    def open(url, timeout=30, part=None):
+        """part: "from-to" in bytes, or "from-" for the rest."""
+        headers = {"User-Agent": "AgOpenOS-updater", **({"Range": f"bytes={part}"} if part else {})}
+        return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout)
+
+    def look(self):
+        """Once a day, by itself. Only looks: nothing is fetched or installed without the person."""
+        while True:
+            time.sleep(180)
+            last = read_json(f"{DOWNLOAD}/looked.json", {})
+            if not load_settings()["look"]:
+                self.newer = ""
+                continue
+            # After an update the old answer counts no more.
+            same = last.get("version") == read_json(f"{SHARE}/version.json", {}).get("version") \
+                and last.get("program") == running_program()["version"]
+            self.newer = last.get("newer", "") if same else ""
+            # A clock that was wrong must not stop the looking for years.
+            if same and 0 <= time.time() - last.get("time", 0) < 20 * 3600:
+                continue
+            try:
+                self.check(None)
+            except BadRequest:
+                pass            # no internet now: again in a few minutes
+            except Exception as e:
+                print("look for updates:", e, file=sys.stderr)
 
     def check(self, _):
         version = read_json(f"{SHARE}/version.json", {})
@@ -416,15 +506,21 @@ class Download:
                 name = name.format(tag.removeprefix("v"))
                 url = f"{site}/download/{tag}/{name}"
                 try:
-                    with self.open(url) as r:       # only the headers are read
-                        found[kind] = {"url": url, "size": int(r.headers["Content-Length"]), "name": name}
+                    with self.open(url, part="0-0") as r:       # one byte: the answer tells the size
+                        found[kind] = {"url": url, "size": int(r.headers["Content-Range"].rpartition("/")[2]), "name": name}
                 except urllib.error.HTTPError as e:
                     if e.code != 404:
                         raise
-        except (OSError, ValueError, TypeError) as e:
+        except (OSError, ValueError, TypeError, AttributeError) as e:
             print("update check:", e, file=sys.stderr)
             raise BadRequest("no-update" if getattr(e, "code", 0) == 404 else "no-internet") from None
         self.found = found
+        self.newer = tag if found else ""
+        try:
+            write_json(f"{DOWNLOAD}/looked.json", {"time": int(time.time()), "newer": self.newer, "version": version.get("version"),
+                                                   "program": running_program()["version"]})
+        except OSError as e:
+            print("looked.json:", e, file=sys.stderr)
         return {"release": tag, "current": version.get("version", ""), "newer": bool(found),
                 "found": {k: {"size": v["size"], "name": v["name"]} for k, v in found.items()}}
 
@@ -440,28 +536,57 @@ class Download:
         return {}
 
     def fetch(self, item):
-        path = f"{DOWNLOAD}/update.bin"
+        """Mobile internet breaks off: go on where it stopped, now or at the next try. A file put together
+        wrongly is found by its signature."""
+        part, note = f"{DOWNLOAD}/update.part", f"{DOWNLOAD}/part.json"
+        want, size = {"url": item["url"], "size": item["size"]}, item["size"]
         try:
-            free = os.statvfs(DOWNLOAD)
-            if free.f_bavail * free.f_frsize < item["size"] + 200_000_000:
+            if read_json(note) != want or (os.path.exists(part) and os.path.getsize(part) > size):
+                for old in (part, note):
+                    if os.path.exists(old):
+                        os.unlink(old)
+                write_json(note, want)
+            done = os.path.getsize(part) if os.path.exists(part) else 0
+            if storage()[0] < size - done + 200_000_000:
                 self.state = {"state": "failed", "error": "disk-full"}
                 return
-            done = 0
-            with self.open(item["url"], 60) as r, open(path, "wb") as f:
-                while chunk := r.read(1 << 20):
-                    done += len(chunk)
-                    if done > item["size"]:
-                        raise OSError("longer than announced")
-                    f.write(chunk)
-                    self.state = {"state": "running", "progress": done / item["size"]}
-                f.flush()
+            idle = 0            # tries in a row that brought nothing
+            while done < size:
+                self.state = {"state": "running", "progress": done / size, "waiting": idle > 0}
+                before = done
+                try:
+                    done = self.fetch_rest(item["url"], part, done, size)
+                except (OSError, http.client.HTTPException) as e:
+                    print(f"download, {done} of {size}: {type(e).__name__}: {e}", file=sys.stderr)
+                    done = os.path.getsize(part) if os.path.exists(part) else 0
+                idle = 0 if done > before else idle + 1
+                if idle > 6:
+                    raise OSError("no more data")
+                if done < size:
+                    time.sleep(min(2 ** idle, 20))
+            with open(part, "rb+") as f:
                 os.fsync(f.fileno())
-            if done != item["size"]:
-                raise OSError("cut short")
+            os.replace(part, f"{DOWNLOAD}/update.bin")
+            os.unlink(note)
             self.state = {"state": "done"}
         except OSError as e:
             print("download:", e, file=sys.stderr)
-            self.state = {"state": "failed", "error": "no-internet"}
+            self.state = {"state": "failed", "error": "disk-full" if e.errno == errno.ENOSPC else "no-internet"}
+
+    def fetch_rest(self, url, part, done, size):
+        with self.open(url, 30, part=f"{done}-" if done else None) as r:
+            goes_on = r.status == 206 and (r.headers.get("Content-Range") or "").startswith(f"bytes {done}-")
+            if not goes_on:
+                done = 0
+            with open(part, "ab" if goes_on else "wb") as f:
+                while chunk := r.read(1 << 18):
+                    done += len(chunk)
+                    if done > size:
+                        f.truncate(0)
+                        raise OSError("longer than announced")
+                    f.write(chunk)
+                    self.state = {"state": "running", "progress": done / size}
+        return done
 
 
 DL = Download()
@@ -495,12 +620,12 @@ def scan(_):
     return wifi_list()
 
 
-GET = {"/api/state": api_state, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(),
+GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": internet, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(),
        "/api/disks": disks, "/api/logs": logs, "/api/timezones": timezones,
        "/api/update": lambda q: DL.state}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
-        "/api/power": power, "/api/restart-app": restart_app, "/api/update/check": DL.check,
+        "/api/power": power, "/api/stay-on": stay_on, "/api/restart-app": restart_app, "/api/update/check": DL.check,
         "/api/update/download": DL.start}
 
 
@@ -593,4 +718,6 @@ class Server(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     STATE.start()
+    if not is_live():
+        threading.Thread(target=DL.look, daemon=True).start()
     Server(("127.0.0.1", PORT), Handler).serve_forever()

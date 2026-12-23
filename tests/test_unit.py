@@ -1,6 +1,7 @@
 """Fast checks without a virtual machine: python3 -m unittest discover -s tests"""
 import hashlib
 import http.client
+import http.server
 import importlib
 import json
 import os
@@ -26,6 +27,7 @@ shutil.copytree(TOP / "rootfs/usr/share/aow/ui", f"{TMP}/share/ui")
 sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
 import common  # noqa: E402
 import server  # noqa: E402
+import watch  # noqa: E402
 
 helper = importlib.import_module("helper") if os.name == "posix" else None
 HAS_OPENSSL = shutil.which("openssl") is not None
@@ -71,11 +73,11 @@ class Versions(unittest.TestCase):
             self.assertIsNone(common.version_key(bad))
 
     def check(self, system, app, tag="v26.12.23"):
-        def answer(url, *_):
+        def answer(url, *_, **__):
             r = mock.MagicMock()
             r.__enter__.return_value = r
             r.geturl.return_value = url.replace("/latest", f"/tag/{tag}" if tag else "")
-            r.headers = {"Content-Length": "5"}
+            r.headers = {"Content-Range": "bytes 0-0/5"}
             return r
         common.write_json(f"{common.SHARE}/version.json", {"version": system, "program": "1", "repo": "x/y"})
         common.write_json(f"{TMP}/run/app.json", {"version": app, "program": "2"})
@@ -91,6 +93,146 @@ class Versions(unittest.TestCase):
         self.assertEqual(self.check("26.12.22", "26.12.23"), ["system"])
         self.assertEqual(self.check("26.12.23", "26.12.23"), [])
         self.assertEqual(self.check("26.12.24-dev.1", "26.12.24-dev.1"), [])
+
+
+class Fetch(unittest.TestCase):
+    """A server that breaks off, like mobile internet at the edge of a field."""
+    DATA = bytes(range(256)) * 4000
+
+    def setUp(self):
+        test = self
+        self.asked, self.give, self.ranges = [], 300_000, True
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                want = self.headers.get("Range") if test.ranges else None
+                test.asked.append(want)
+                begin = int(want[6:].split("-")[0]) if want else 0
+                self.send_response(206 if want else 200)
+                if want:
+                    self.send_header("Content-Range", f"bytes {begin}-{len(test.DATA) - 1}/{len(test.DATA)}")
+                self.send_header("Content-Length", str(len(test.DATA) - begin))
+                self.end_headers()
+                self.wfile.write(test.DATA[begin:begin + test.give])
+
+            def log_message(self, *_):
+                pass
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        os.makedirs(server.DOWNLOAD, exist_ok=True)
+        for f in os.listdir(server.DOWNLOAD):
+            os.unlink(f"{server.DOWNLOAD}/{f}")
+        self.item = {"url": f"http://127.0.0.1:{self.httpd.server_address[1]}/a", "size": len(self.DATA)}
+        self.dl = server.Download()
+        for what in (mock.patch.object(server.time, "sleep"),
+                     mock.patch.object(server, "storage", return_value=(10 ** 10, 10 ** 11))):
+            what.start()
+            self.addCleanup(what.stop)
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+
+    def got(self):
+        return pathlib.Path(f"{server.DOWNLOAD}/update.bin").read_bytes()
+
+    def test_goes_on_where_it_stopped(self):
+        self.dl.fetch(self.item)
+        self.assertEqual(self.dl.state, {"state": "done"})
+        self.assertEqual(self.got(), self.DATA)
+        self.assertEqual(self.asked, [None, "bytes=300000-", "bytes=600000-", "bytes=900000-"])
+        self.assertEqual(os.listdir(server.DOWNLOAD), ["update.bin"])
+
+    def test_gives_up_and_goes_on_at_the_next_try(self):
+        real, self.give = self.give, 0
+        pathlib.Path(f"{server.DOWNLOAD}/update.part").write_bytes(self.DATA[:1000])
+        common.write_json(f"{server.DOWNLOAD}/part.json", self.item)
+        self.dl.fetch(self.item)
+        self.assertEqual(self.dl.state, {"state": "failed", "error": "no-internet"})
+        self.give = real
+        self.dl.fetch(self.item)
+        self.assertEqual(self.got(), self.DATA)
+        self.assertNotIn(None, self.asked)
+
+    def test_the_rest_of_another_file_is_not_used(self):
+        pathlib.Path(f"{server.DOWNLOAD}/update.part").write_bytes(b"old" * 100)
+        common.write_json(f"{server.DOWNLOAD}/part.json", {"url": "http://x/old", "size": 5000})
+        self.dl.fetch(self.item)
+        self.assertEqual(self.got(), self.DATA)
+
+    def test_a_server_that_can_not_go_on_starts_again(self):
+        self.ranges = False
+        pathlib.Path(f"{server.DOWNLOAD}/update.part").write_bytes(self.DATA[:1000])
+        common.write_json(f"{server.DOWNLOAD}/part.json", self.item)
+        self.give = len(self.DATA)
+        self.dl.fetch(self.item)
+        self.assertEqual(self.got(), self.DATA)
+
+    def test_no_room(self):
+        with mock.patch.object(server, "storage", return_value=(1000, 10 ** 11)):
+            self.dl.fetch(self.item)
+        self.assertEqual(self.dl.state["error"], "disk-full")
+        self.assertEqual(self.asked, [])
+
+
+class Watch(unittest.TestCase):
+    def test_frozen_page(self):
+        s = watch.Screen()
+        got = [s.step(t, "a", min(t, 40), True) for t in range(0, 100, 5)]
+        self.assertEqual(got.index(True) * 5, 40 + watch.SILENT)
+
+    def test_a_new_screen_gets_more_time(self):
+        s = watch.Screen()
+        got = [s.step(t, "a", 0, True) for t in range(0, 200, 5)]
+        self.assertEqual(got.index(True) * 5, watch.NEVER)
+        s = watch.Screen()
+        s.step(0, "a", 1, True)
+        s.step(5, "a", 2, True)
+        self.assertFalse(any(s.step(t, "b", 2, True) for t in range(10, 10 + watch.NEVER, 5)))
+
+    def test_nothing_while_the_screen_or_the_service_is_down(self):
+        for start, reachable in (("", True), ("a", False)):
+            s = watch.Screen()
+            self.assertFalse(any(s.step(t, start, 0, reachable) for t in range(0, 1000, 5)))
+
+    def test_power(self):
+        p = watch.Power()
+        self.assertIsNone(p.step(0, True, 5, False))
+        self.assertEqual(p.step(10, False, 5, False), 300)
+        self.assertEqual(p.step(110, False, 5, False), 200)
+        self.assertIsNone(p.step(120, False, 5, True))      # "stay on"
+        self.assertIsNone(p.step(130, False, 0, False))     # switched off
+        self.assertEqual(p.step(999, False, 5, False), 0)
+        self.assertIsNone(p.step(1000, True, 5, False))     # the power is back
+        self.assertEqual(p.step(1010, False, 5, False), 300)
+
+    def test_started_on_battery(self):
+        p = watch.Power()
+        self.assertFalse(any(p.step(t, False, 2, False) is not None for t in range(0, 1000, 5)))
+
+    def test_what_the_machine_says(self):
+        def machine(**kinds):
+            d = tempfile.mkdtemp(dir=TMP)
+            for name, values in kinds.items():
+                os.makedirs(f"{d}/{name}")
+                for k, v in values.items():
+                    pathlib.Path(f"{d}/{name}/{k}").write_text(f"{v}\n")
+            with mock.patch.object(common, "SUPPLIES", d):
+                return common.external_power()
+        full = {"type": "Battery", "status": "Full", "capacity": 100}
+        flat = {**full, "status": "Discharging"}
+        self.assertEqual(machine(), (False, True))
+        self.assertEqual(machine(BAT0=full, AC={"type": "Mains", "online": 0}), (True, False))
+        self.assertEqual(machine(BAT0=flat, AC={"type": "Mains", "online": 1}), (True, True))
+        self.assertEqual(machine(BAT0=flat, AC={"type": "Mains", "online": 0}, C={"type": "USB", "online": 1}), (True, True))
+        self.assertEqual(machine(BAT0=flat), (True, False))
+        self.assertEqual(machine(BAT0=full), (True, True))
+        self.assertEqual(machine(MOUSE={**flat, "scope": "Device"}), (False, True))
+
+    def test_warnings(self):
+        ok = {"percent": 80, "charging": False}
+        self.assertEqual(server.warnings([99] * 10, 10 ** 10, ok), ["hot"])
+        self.assertEqual(server.warnings([99] * 9 + [70], 10 ** 10, None), [])
+        self.assertEqual(server.warnings([99], 10 ** 8, {"percent": 10, "charging": False}), ["full", "battery"])
+        self.assertEqual(server.warnings([], 10 ** 10, {"percent": 10, "charging": True}), [])
 
 
 class Terse(unittest.TestCase):

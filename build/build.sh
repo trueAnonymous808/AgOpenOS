@@ -100,7 +100,7 @@ printf '127.0.0.1 localhost\n127.0.1.1 agopen\n::1 localhost\n' >/etc/hosts
 echo 'LANG=C.UTF-8' >/etc/default/locale
 : >/etc/fstab
 systemctl set-default graphical.target
-systemctl enable aow-boot aow-readahead agopenweb aow-system aow-kiosk aow-health NetworkManager systemd-timesyncd
+systemctl enable aow-boot aow-readahead agopenweb aow-system aow-kiosk aow-health aow-watch NetworkManager systemd-timesyncd
 systemctl disable ssh.service nftables.service || true
 systemctl mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer \
 	e2scrub_all.timer e2scrub_reap.service fstrim.timer systemd-networkd-wait-online.service \
@@ -123,7 +123,7 @@ echo "==> Checks"
 in_root visudo -cq
 in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import common, helper, server, dbus'
 in_root systemd-analyze verify --man=no aow-boot.service aow-readahead.service agopenweb.service aow-system.service \
-	aow-kiosk.service aow-health.service aow-remote.service aow-do@settings.service
+	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-do@settings.service
 missing=$(in_root sh -c 'find /opt/agopenweb -maxdepth 1 -name "*.so" -exec ldd {} + 2>/dev/null | grep "not found"' | sort -u || true)
 [ -z "$missing" ] || printf 'note, libraries the program does not find:\n%s\n' "$missing"
 in_root dpkg-query -W >"$OUT/packages-$VERSION.txt"

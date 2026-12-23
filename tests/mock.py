@@ -105,6 +105,16 @@ server.POST.update({"/api/wifi/scan": lambda q: (time.sleep(1), wifi())[1], "/ap
                     "/api/restart-app": lambda q: {}, "/api/wifi/forget": lambda q: {}, "/api/wifi/radio": lambda q: {}})
 server.start_job, server.job_state = start_job, job_state
 server.battery = lambda: {"percent": 76, "charging": True}
+server.storage = lambda: (21_400_000_000, 52_000_000_000)
+server.GET["/api/machine"] = lambda q: {"model": "Dell Inc. Latitude 7220 Rugged Extreme Tablet", "cpu": "Intel(R) Core(TM) i5-8365U CPU @ 1.60GHz",
+                                        "memory": 8_200_000_000, "free": 21_400_000_000, "size": 52_000_000_000, "temperature": 61, "uptime": 8000}
+server.GET["/api/internet"] = lambda q: {"ok": True}
+server.DL.newer = "v27.1.5"
+if "warn" in sys.argv:          # everything that can be wrong at once
+    server.warnings = lambda *a: ["hot", "full", "battery"]
+    END = time.time() + 75
+    old_state = server.GET["/api/state"]
+    server.GET["/api/state"] = lambda q: {**old_state(q), "power": {"left": max(0, int(END - time.time()))}}
 server.cmd = lambda *a, **k: "id1"
 server.devices = devices
 server.terse = lambda text: [["*", USED["ssid"], "82"]]

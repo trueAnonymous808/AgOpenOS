@@ -59,12 +59,22 @@ Bal oldalt két fül van: **Vezetés** (a program) és **Rendszer** (a gép beá
 
 - Kikapcsolás: **Rendszer → Újraindítás, kikapcsolás**, vagy a bekapcsoló gomb röviden.
 - Ha elveszik az áram, a rendszer nem sérül meg. Az utolsó pár másodperc munka hiányozhat.
-- Ha a program lefagy vagy leáll, magától újraindul. Ilyenkor az automata kormányzás kikapcsol.
+- Ha a program vagy a képernyő lefagy vagy leáll, magától újraindul; a lefagyott képernyő kb. fél perc után.
+  Ilyenkor az automata kormányzás kikapcsol.
+- Bal alul az **órára** koppintva ott a fényerő, a hangerő és a kikapcsolás.
+- Ha piros **!** van a szélső sávon, koppints rá: megírja, ha mindjárt megtelik a tárhely, lemerül az
+  akkumulátor, vagy nagyon meleg a gép.
+- Az akkumulátoros gép, ami a gyújtásról kap áramot, magától is kikapcsolhat pár perccel az áram elvétele után:
+  **Rendszer → Újraindítás, kikapcsolás**. Alapból ez ki van kapcsolva.
 - Mentsd a táblákat időnként pendrive-ra (**Rendszer → Táblák**, vagy mindent egyben: **Rendszer → Pendrive**).
 
 ## Frissítés
 
-**Rendszer → Frissítés**. Interneten vagy pendrive-ról. Pendrive-ról: másold rá az `.aowup` (egész
+Ha van új verzió, zöld pötty van a **Rendszer** fülön. A gép naponta egyszer megnézi, de magától semmit nem
+telepít; ezt a keresést ki is kapcsolhatod.
+
+**Rendszer → Frissítés**. Interneten vagy pendrive-ról. A megszakadt letöltés onnan folytatódik, ahol
+abbamaradt. Pendrive-ról: másold rá az `.aowup` (egész
 rendszer) vagy `.aowapp` (csak a sorvezető) fájlt, vagy írd meg újra a telepítő pendrive-ot.
 
 Az előző verzió a gépen marad. Ha az új nem indul el, a gép magától visszaáll. Munka előtt ne
@@ -128,4 +138,5 @@ régit, és az újra telepíts. Így bármikor vissza tudsz állni.
   a 28 nyelvet tudja. A Rendszer oldal fordításait anyanyelvűek még nem nézték át: szólj, ha valami furcsa.
 - Modulokat firmware-rel feltölteni erről nem lehet, ahhoz Windowsos gép kell.
 - Aki kézbe veszi a gépet, az pendrive-ról elindíthatja, és hozzáfér az adatokhoz.
-- Igazi gépen és traktoron még nem volt kipróbálva. A részletek: [TESTING.md](TESTING.md).
+- Egy igazi 12 colos Dell tableten elindul és fut, de földön még nem dolgoztak vele. A részletek:
+  [TESTING.md](TESTING.md).

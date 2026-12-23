@@ -5,6 +5,8 @@
   const SYSTEM = 'http://localhost:5180';
   if (parent === window) return;
   let told = '';
+  // A sign of life: AgOpenOS loads this page again when it stays away.
+  setInterval(() => parent.postMessage({ alive: true }, SYSTEM), 2000);
   setInterval(() => {
     const now = appInfo && appInfo.currentLanguage;     // what the host says, not what the page started with
     if (!now || now === told) return;

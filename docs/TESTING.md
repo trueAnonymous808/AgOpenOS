@@ -15,7 +15,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **main** (Secure Boot on): a 1920x1280 screen; starts the stick, tries touch, mouse and
   keyboard, installs by touch and mouse, starts the installed
   system (only the logo on the screen, no lines of text), checks who can reach what over the network, module UDP both ways, crashes of the program and
-  of the screen, WiFi with a simulated radio pair (scan, wrong password, connect, forget, WiFi for the
+  of the screen, a frozen screen, shutting down after the power is gone (with a made-up battery), WiFi with a simulated radio pair (scan, wrong password, connect, forget, WiFi for the
   internet with the modules on the cable), settings, service access, three power cuts while writing.
 - **update**: USB export and import, single fields copied, deleted and brought back, forged, good and broken system updates, good and broken program
   updates, a program update downloaded from GitHub; upright 800x1280 and 1366x768 screens.
@@ -34,6 +34,7 @@ No virtual machine can show these. They need a real machine:
 - any real tablet or mini PC: its WiFi chip, touch screen, sound, brightness, battery, power button
 - tablets with 32-bit firmware (`BOOTIA32.EFI`)
 - drawing on a real 3D chip: the virtual machine has none, so there the map is drawn in software
+- how the battery and the plug of a real tablet report themselves, and its temperature
 - turning the picture together with the touch points
 - real steering, GPS and machine modules, and a day's work with AutoSteer
 - a phone or LTE stick as the way to the internet

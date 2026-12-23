@@ -513,6 +513,16 @@ def scenario_main(a, out, ports):
     vm.shot("3-after-crashes")
     check("crash: the map is drawn again", vm.map_drawn())
 
+    # Frozen, not ended: the browser's processes stand still and nothing ends by itself.
+    old, begun = vm.out_of("systemctl show -P InvocationID aow-kiosk"), time.time()
+    vm.sh("pkill -STOP chromium; rm -f /run/aow-system/page-alive")
+    check("freeze: a frozen screen is started again",
+          wait("the page again", 120, lambda: "y" in vm.out_of("test -e /run/aow-system/page-alive && echo y || true"), 1)
+          and vm.out_of("systemctl show -P InvocationID aow-kiosk") != old, f"{time.time() - begun:.0f} s")
+    check("freeze: the map is drawn again", wait("the map", 60, vm.map_drawn))
+    m = vm.api("machine")
+    check("service: the machine tells about itself", m["model"] and m["cpu"] and m["memory"] > 2e9 and m["size"] > m["free"] > 1e9, m)
+
     wifi(vm)
 
     # Settings that survive, then the plug is pulled in the middle of writing
@@ -540,7 +550,37 @@ def scenario_main(a, out, ports):
           and s["settings"]["timezone"] == "Europe/Budapest", s)
     print("     fsck:", vm.out_of("cat /run/aow/fsck.log")[-300:])
     check("log: earlier starts are kept", int(vm.out_of("journalctl --list-boots --no-pager | grep -c .")) >= 4)
-    check("shuts down by itself", vm.off())
+    power_gone(vm)
+
+
+def power_gone(vm):
+    """A made-up battery and plug: the machine shuts down some minutes after the plug is out."""
+    vm.sh("mkdir -p /run/fake/BAT0 /run/fake/AC && cd /run/fake && echo Battery >BAT0/type && echo Discharging >BAT0/status && "
+          "echo 80 >BAT0/capacity && echo Mains >AC/type && echo 1 >AC/online && "
+          "for u in aow-watch aow-system; do mkdir -p /run/systemd/system/$u.service.d && "
+          "printf '[Service]\\nEnvironment=AOW_SUPPLIES=/run/fake\\n' >/run/systemd/system/$u.service.d/fake.conf; done; "
+          "systemctl daemon-reload; systemctl restart aow-watch aow-system")
+    vm.program_up()
+    vm.job("settings", {"poweroff": 2})
+    time.sleep(8)
+    check("power: nothing happens while it is there", vm.api("state")["power"] is None)
+    vm.sh("echo 0 >/run/fake/AC/online")
+    left = wait("the countdown", 20, lambda: vm.api("state")["power"])["left"]
+    check("power: gone, it counts down", 90 <= left <= 120, left)
+    vm.api("stay-on", {})
+    check("power: the person can stop it", wait("no countdown", 15, lambda: vm.api("state")["power"] is None))
+    vm.sh("echo 1 >/run/fake/AC/online; sleep 7; echo 0 >/run/fake/AC/online")
+    begun = time.time()
+    wait("the last minute", 90, lambda: vm.api("state")["power"]["left"] < 50, 3)
+    vm.shot("power-gone")
+    try:
+        vm.proc.wait(100)
+    except subprocess.TimeoutExpired:
+        vm.journal()
+        vm.kill()
+        check("power: shuts down by itself", False)
+        return
+    check("power: shuts down by itself", 100 < time.time() - begun < 170, f"{time.time() - begun:.0f} s")
 
 
 def wifi(vm):
@@ -738,6 +778,7 @@ def download(vm):
         print(vm.out_of("journalctl -b -o cat --no-pager -u aow-system | tail -n5; ip route; cat /etc/resolv.conf; "
                         "getent hosts github.com; curl -sSIL -m 20 https://github.com/ 2>&1 | head -n3; true", 60))
         return
+    check("download: the strip shows that there is one", vm.api("state")["newer"] == r["release"])
     vm.api("update/download", {"kind": "app"})
     s = wait("the download", 300, lambda: (s := vm.api("update"))["state"] != "running" and s)
     check("download: fetched", s["state"] == "done", s)
@@ -760,7 +801,7 @@ def scenario_repair(a, out, ports):
     vm.confirmed()
     fills(vm, 0.75)
     vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && sync")
-    vm.off()
+    check("shuts down by itself", vm.off())
     with open(disk, "r+b") as f:        # the start partition and both slots are lost
         for mib in (1, 600, 3700):
             f.seek(mib << 20)

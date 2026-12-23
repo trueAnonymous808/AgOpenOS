@@ -5,6 +5,8 @@ fails=$XDG_RUNTIME_DIR/aow-kiosk-fails
 n=$(cat "$fails" 2>/dev/null || echo 0)
 echo $((n + 1)) >"$fails"
 ( sleep 40; echo 0 >"$fails" ) &
+# Freezes count too (watch.py): the graphics driver can be the reason.
+n=$((n + $(cat /run/aow/kiosk-hung 2>/dev/null || echo 0)))
 
 export WLR_RENDERER_ALLOW_SOFTWARE=1 XCURSOR_SIZE=32 XDG_SESSION_TYPE=wayland
 # The graphics driver loads while the system starts. Without a screen after 10 s: try anyway.
