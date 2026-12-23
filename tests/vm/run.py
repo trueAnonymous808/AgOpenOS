@@ -777,6 +777,22 @@ def scenario_repair(a, out, ports):
     vm.off()
 
 
+def find_sign(raw, width):
+    """The yellow sign in a picture: rows with one unbroken yellow line, so that an icon with some yellow in it does not count."""
+    rows = []
+    for y in range(len(raw) // (width * 3)):
+        run = 0
+        for x in range(width + 1):
+            r, g, b = raw[(y * width + x) * 3:(y * width + x) * 3 + 3] if x < width else (0, 0, 0)
+            if abs(r - 224) < 14 and abs(g - 164) < 14 and abs(b - 40) < 25:
+                run += 1
+            else:
+                if run >= 40:
+                    rows.append((x - run, x - 1, y))
+                run = 0
+    return (min(r[0] for r in rows), max(r[1] for r in rows), rows[0][2], rows[-1][2]) if rows else None
+
+
 def scenario_remote(a, out, ports):
     """Remote help: another computer (this one, on a made-up screen) sees the map and clicks on it."""
     stick = prepare_stick(a.image, out)
@@ -830,11 +846,9 @@ def scenario_remote(a, out, ports):
     check("remote: the helper sees the map", seen)
     # The yellow sign on the strip tells where in the helper's window the page is, and how large.
     raw = subprocess.run(["import", "-window", "root", "-depth", "8", "rgb:-"], env=env, capture_output=True).stdout
-    sign = [(i % 1500, i // 1500) for i in range(0, len(raw) // 3) if abs(raw[i * 3] - 224) < 14 and abs(raw[i * 3 + 1] - 164) < 14
-            and abs(raw[i * 3 + 2] - 40) < 25]
+    sign = find_sign(raw, 1500)
     if sign:
-        left, right = min(x for x, _ in sign), max(x for x, _ in sign)
-        low, high = min(y for _, y in sign), max(y for _, y in sign)
+        left, right, low, high = sign
         s = (right - left + 1) / 55
         x, y = left + 28 * s, (low + high) / 2 - 476 * s
         print(f"     the helper's sign: {left}-{right} x {low}-{high}, click at {x:.0f},{y:.0f}")
