@@ -33,9 +33,10 @@ int main(int argc, char **argv)
 		return 0;
 	unsigned char *screen = mem + (size_t)v.yoffset * x.line_length + (size_t)v.xoffset * bytes;
 
-	/* A third of the shorter side, in the middle. */
-	int th = (sw < sh ? sw : sh) / 3, tw = (int)((long)th * w / h);
-	int left = (sw - tw) / 2, top = (sh - th) / 2;
+	/* The logo is the square at the top of the picture, the name is under it. The logo takes a third of
+	   the shorter side and stands in the middle. */
+	int tw = (sw < sh ? sw : sh) / 3, th = (int)((long)tw * h / w);
+	int left = (sw - tw) / 2, top = (sh - tw) / 2;
 	unsigned char *line = malloc((size_t)sw * bytes);
 	if (!line)
 		return 0;

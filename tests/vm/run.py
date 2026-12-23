@@ -356,7 +356,7 @@ def boot(out, disk, ports, name, secure=False, **kw):
 
 def quiet_start(vm):
     """Watches the screen from switching on to the map: a user must not see lines of text on it."""
-    seen, last, logo = [], None, False
+    seen, last, logo, name = [], None, False, False
     end = time.time() + 90
     while time.time() < end:
         with contextlib.suppress(RuntimeError, OSError, AttributeError):
@@ -370,6 +370,10 @@ def quiet_start(vm):
             # The firmware of the virtual machine has a logo too, but no green one.
             logo = logo or any(p[1] > p[0] + 40 and p[1] > p[2] + 40 for p in
                                (pixel(x, y) for y in range(h // 3, h * 2 // 3, 8) for x in range(w * 2 // 5, w * 3 // 5, 8)))
+            third = min(w, h) // 3
+            if logo and pixel(w // 100, h // 2) == b"\0\0\0":
+                name = name or sum(min(pixel(x, y)) > 180 for y in range(h // 2 + third * 54 // 100, h // 2 + third * 74 // 100, 2)
+                                   for x in range(w // 2 - third // 2, w // 2 + third // 2, 2)) > 40
             if (w, h, light, *colours) != last:
                 last = (w, h, light, *colours)
                 seen.append((round(time.time() - vm.started, 1), *last))
@@ -379,6 +383,7 @@ def quiet_start(vm):
         time.sleep(0.2)
     print("     screen while starting (s, width, height, light pixels at the top left, middle, beside it):", seen, flush=True)
     check("start: the logo is shown", logo, seen)
+    check("start: the name is under it", name)
     check("start: no lines of text", all(s[3] == 0 for s in seen), seen)
 
 

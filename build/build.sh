@@ -59,7 +59,14 @@ cp -a --no-preserve=ownership rootfs/. "$R/"
 find "$R/usr/share/aow" "$R/usr/lib/aow" "$R/etc/systemd/system" "$R/etc/polkit-1/rules.d" -type f -exec chmod 0644 {} +
 find "$R/usr/share/aow" "$R/usr/lib/aow" -type d -exec chmod 0755 {} +
 gcc -O2 -Wall -Werror -o "$R/usr/lib/aow/splash" build/splash.c
-rsvg-convert -a -h 480 -b black "$R/usr/share/aow/ui/logo.svg" | pngtopnm >"$R/usr/share/aow/logo.ppm"
+# The logo with the system's name under it, in the letters of the page.
+cat >"$WORK/fonts.conf" <<-END
+	<?xml version="1.0"?><fontconfig><dir>$R/usr/share/fonts</dir><cachedir>$WORK/fonts</cachedir></fontconfig>
+END
+name='<text x="72.76" y="174" text-anchor="middle" font-family="Noto Sans" font-weight="700" font-size="25" fill="#e7eef9">AgOpenOS</text>'
+sed -e 's|viewBox="0 0 145.52083 145.52084"|viewBox="0 0 145.52 182"|' -e "s|</svg>|$name</svg>|" "$R/usr/share/aow/ui/logo.svg" >"$WORK/start.svg"
+grep -q 'viewBox="0 0 145.52 182"' "$WORK/start.svg" && grep -q AgOpenOS "$WORK/start.svg"
+FONTCONFIG_FILE=$WORK/fonts.conf rsvg-convert -w 480 -h 600 -b black "$WORK/start.svg" | pngtopnm >"$R/usr/share/aow/logo.ppm"
 chmod 0755 "$R"/usr/lib/aow/{run-app,kiosk,browser,splash} "$R/etc/initramfs-tools/hooks/aow" \
 	"$R/etc/initramfs-tools/scripts/init-top/aow-splash"
 chmod 0644 "$R/usr/share/aow/logo.ppm"
