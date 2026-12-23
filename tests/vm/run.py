@@ -567,6 +567,7 @@ def power_gone(vm):
           "systemctl daemon-reload; systemctl restart aow-watch aow-system")
     vm.program_up()
     vm.job("settings", {"poweroff": 2})
+    wait("the watch", 60, lambda: "python3" in vm.out_of("ps -o comm= -p $(systemctl show -P MainPID aow-watch)"))
     time.sleep(8)
     check("power: nothing happens while it is there", vm.api("state")["power"] is None)
     vm.sh("echo 0 >/run/fake/AC/online")
@@ -576,7 +577,7 @@ def power_gone(vm):
     check("power: the person can stop it", wait("no countdown", 15, lambda: vm.api("state")["power"] is None))
     vm.sh("echo 1 >/run/fake/AC/online; sleep 7; echo 0 >/run/fake/AC/online")
     begun = time.time()
-    wait("the last minute", 90, lambda: vm.api("state")["power"]["left"] < 50, 3)
+    wait("the last minute", 90, lambda: 0 < (vm.api("state")["power"] or {"left": 0})["left"] < 50, 3)
     vm.shot("power-gone")
     try:
         vm.proc.wait(100)

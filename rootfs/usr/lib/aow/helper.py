@@ -9,7 +9,6 @@
 A job trusts nothing in its request: whoever can write it is not root.
 """
 import contextlib
-import datetime
 import fcntl
 import grp
 import hashlib
@@ -27,7 +26,6 @@ import sys
 import tarfile
 import time
 import urllib.request
-import zoneinfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, JOBS, RUN, SETTINGS, SHARE, SYSRUN,
@@ -161,6 +159,8 @@ def seed_clock():
 
 def job_clock(req, report):
     """By hand, for a machine that never sees the internet: "2026-12-24 07:30" in its own time zone."""
+    import datetime         # here: the start has no use for them
+    import zoneinfo
     try:
         there = datetime.datetime.strptime(str(req.get("time")), "%Y-%m-%d %H:%M")
         new = there.replace(tzinfo=zoneinfo.ZoneInfo(load_settings()["timezone"])).timestamp()

@@ -4,7 +4,8 @@ After=aow-boot.service aow-system.service
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/usr/bin/python3 /usr/lib/aow/watch.py
+# Later than the map: the first seconds belong to the browser.
+ExecStart=/bin/sh -c 'sleep 20; exec /usr/bin/python3 /usr/lib/aow/watch.py'
 Restart=always
 RestartSec=5
 
