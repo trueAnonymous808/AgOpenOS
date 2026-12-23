@@ -27,6 +27,7 @@ import urllib.error
 import urllib.request
 
 RESULTS = []
+BAD = (0xd9, 0x48, 0x3b)     # --bad in style.css
 
 
 def check(name, ok, detail=""):
