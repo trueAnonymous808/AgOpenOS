@@ -205,7 +205,11 @@ async function poll() {
       const s = await api('state'), first = !state;
       state = s;
       if (choosing) s.settings.language = choosing;       // chosen a moment ago, not saved yet
-      if (first || s.settings.language !== lang) await language(s.settings.language);
+      if (first || s.settings.language !== lang) {
+        await language(s.settings.language);
+        // Changed from elsewhere while a page is open here: write that one again too.
+        if (!first && !$('system').hidden && $('cover').hidden && $('osk').hidden) openPane(pane);
+      }
       if (s.live && !trying) { if (first) installer(); }
       else { $('strip').hidden = false; strip(); program(); if (first) keepQuestion(); }
       clock();

@@ -53,4 +53,5 @@ tests/mock.py live` shows the installer. `python -m unittest discover -s tests` 
 | `rootfs/etc/initramfs-tools/scripts/aow` | read-only start, check of the data partition |
 | `tests/vm/run.py` | installs and tries the image in QEMU |
 
-Licence: Apache-2.0, as AgOpenWeb. The Debian packages in the image keep their own licences.
+Licence: Apache-2.0, as AgOpenWeb. The AgOpenGPS logo is from the AgOpenGPS documentation (MIT License,
+Copyright (c) 2025 AgOpenGPS Community). The Debian packages in the image keep their own licences.

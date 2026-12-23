@@ -58,7 +58,11 @@ echo "==> AgOpenOS files"
 cp -a --no-preserve=ownership rootfs/. "$R/"
 find "$R/usr/share/aow" "$R/usr/lib/aow" "$R/etc/systemd/system" "$R/etc/polkit-1/rules.d" -type f -exec chmod 0644 {} +
 find "$R/usr/share/aow" "$R/usr/lib/aow" -type d -exec chmod 0755 {} +
-chmod 0755 "$R"/usr/lib/aow/{run-app,kiosk,browser} "$R/etc/initramfs-tools/hooks/aow"
+gcc -O2 -Wall -Werror -o "$R/usr/lib/aow/splash" build/splash.c
+rsvg-convert -a -h 480 -b black "$R/usr/share/aow/ui/logo.svg" | pngtopnm >"$R/usr/share/aow/logo.ppm"
+chmod 0755 "$R"/usr/lib/aow/{run-app,kiosk,browser,splash} "$R/etc/initramfs-tools/hooks/aow" \
+	"$R/etc/initramfs-tools/scripts/init-top/aow-splash"
+chmod 0644 "$R/usr/share/aow/logo.ppm"
 chmod 0440 "$R/etc/sudoers.d/aow-service"
 mkdir -p "$R/opt/agopenweb" "$R/data"
 cp -r "$APP/." "$R/opt/agopenweb/"
@@ -97,9 +101,9 @@ systemctl mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer dpkg-d
 	NetworkManager-wait-online.service sleep.target suspend.target hibernate.target hybrid-sleep.target
 mkdir -p /etc/initramfs-tools/conf.d
 printf 'MODULES=list\nBUSYBOX=y\nCOMPRESS=zstd\nCOMPRESSLEVEL=10\nRESUME=none\n' >/etc/initramfs-tools/conf.d/aow
-plymouth-set-default-theme bgrt
-# The splash screen starts from the real system; with its fonts and drivers the start file is three times as large.
-rm -f /usr/share/initramfs-tools/hooks/plymouth /usr/share/initramfs-tools/conf-hooks.d/plymouth
+# The boot script waits for its own disk; waiting for every other device costs time.
+grep -q '^udevadm settle' /usr/share/initramfs-tools/scripts/init-top/udev
+sed -i '/^udevadm settle/d' /usr/share/initramfs-tools/scripts/init-top/udev
 update-initramfs -u -k all
 S
 

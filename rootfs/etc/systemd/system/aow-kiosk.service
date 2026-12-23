@@ -1,7 +1,7 @@
 [Unit]
 Description=AgOpenOS screen (cage + Chromium)
 # Not after systemd-user-sessions: that waits for the network.
-After=aow-system.service systemd-logind.service plymouth-start.service
+After=aow-system.service systemd-logind.service
 Wants=aow-system.service
 Conflicts=getty@tty1.service
 StartLimitIntervalSec=0
@@ -20,7 +20,6 @@ StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 SyslogIdentifier=aow-kiosk
-ExecStartPre=-+/usr/bin/plymouth quit --retain-splash
 ExecStart=/usr/lib/aow/kiosk
 Restart=always
 RestartSec=1

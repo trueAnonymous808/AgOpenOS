@@ -1,0 +1,5 @@
+#!/bin/sh
+# The logo, as early as there is a screen. Not with "safe graphics": there the messages are wanted.
+[ "$1" = prereqs ] && exit 0
+grep -qw splash /proc/cmdline && /usr/lib/aow/splash /usr/share/aow/logo.ppm
+exit 0

@@ -2,7 +2,7 @@
 linux-image-amd64 initramfs-tools busybox zstd
 intel-microcode amd64-microcode
 systemd systemd-sysv systemd-timesyncd systemd-zram-generator dbus dbus-user-session libpam-systemd polkitd
-udev kmod plymouth plymouth-themes
+udev kmod
 # Disk
 e2fsprogs dosfstools exfatprogs fdisk util-linux efibootmgr
 # Firmware (no NVIDIA: large, and not found in cab tablets)

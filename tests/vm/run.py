@@ -354,6 +354,25 @@ def boot(out, disk, ports, name, secure=False, **kw):
     return vm
 
 
+def quiet_start(vm):
+    """Watches the screen from switching on to the map: a user must not see lines of text on it."""
+    seen, last = [], None
+    end = time.time() + 90
+    while time.time() < end:
+        with contextlib.suppress(RuntimeError, OSError, AttributeError):
+            w, h, pixel = vm.pixels()
+            # Text begins at the top left, where a logo never is.
+            light = sum(min(pixel(x, y)) > 110 for y in range(0, h // 12, 2) for x in range(0, w // 6, 2))
+            if (w, h, light) != last:
+                last = (w, h, light)
+                seen.append((round(time.time() - vm.started, 1), w, h, light))
+                vm.shot(f"0-start-{len(seen):02}")
+            if vm.map_drawn():
+                break
+        time.sleep(0.2)
+    print("     screen while starting (s, width, height, light pixels at the top left):", seen, flush=True)
+
+
 def fetch(port, path="/"):
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=4) as r:
@@ -364,7 +383,8 @@ def fetch(port, path="/"):
         return 0
 
 
-LANGUAGES = ("en", *(p.stem[5:] for p in sorted((pathlib.Path(__file__).resolve().parents[2] / "rootfs/usr/share/aow/ui").glob("lang-*.json"))))
+UI = pathlib.Path(__file__).resolve().parents[2] / "rootfs/usr/share/aow/ui"
+LANGUAGES = ("en", *(p.stem[5:] for p in sorted(UI.glob("lang-*.json"))))
 
 
 def language(vm):
@@ -388,12 +408,16 @@ def language(vm):
     check("language: the system takes the one chosen in the program", both("en"))
     vm.shot("lang-2-english")
     vm.press(478, 84)
-    missing = [code for code in LANGUAGES if not vm.out_of(f"fc-list :lang={code.lower().replace('zh-hans', 'zh-cn')} family | head -n1")]
+    # For Chinese the list of letters behind :lang= has rare ones no page uses; look for those in the texts.
+    chinese = (UI / "lang-zh-hans.json").read_text(encoding="utf-8")
+    need = {code: f"lang={code}" for code in LANGUAGES}
+    need["zh-hans"] = "charset=" + " ".join(sorted({f"{ord(c):x}" for c in chinese if ord(c) > 0x2e80}))
+    missing = [code for code, what in need.items() if not vm.out_of(f"fc-list ':{what}' family | head -n1")]
     check("language: letters for every language", not missing, missing)
     vm.press(28, 170)
     for code in ("ur", "ta", "gu", "ja", "zh-Hans", "uk", "vi"):
         vm.job("settings", {"language": code})
-        time.sleep(3)
+        time.sleep(5)       # the page looks every 3 s
         vm.shot(f"lang-{code}")
     vm.job("settings", {"language": "en"})
     time.sleep(3)
@@ -405,7 +429,9 @@ def scenario_main(a, out, ports):
     # The screen of a common 12 inch tablet, where the picture has to be enlarged.
     big = (1920, 1280)
     disk = install(out, stick, ports, True, by_touch=True, screen=big)
-    vm = boot(out, disk, ports, "first", secure=True, screen=big)
+    vm = VM(out, "first", disk, ports, secure=True, screen=big)
+    quiet_start(vm)
+    vm.ready()
     vm.program_up()
     secure = vm.out_of("od -An -t u1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-*").strip()
     check("installed: starts with Secure Boot on", secure == "1", secure)

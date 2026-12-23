@@ -13,8 +13,8 @@ aow_arg() {
 aow_wait() { # path, seconds
 	n=0
 	while [ ! -b "$1" ]; do
-		n=$((n + 1)); [ "$n" -gt "$(($2 * 5))" ] && return 1
-		sleep 0.2
+		n=$((n + 1)); [ "$n" -gt "$(($2 * 20))" ] && return 1
+		sleep 0.05
 	done
 }
 
@@ -54,7 +54,6 @@ mount_bottom() { :; }
 mountroot() {
 	mkdir -p /run/aow/medium /run/aow/data /run/aow/lower /run/aow/ram
 	modprobe -q squashfs; modprobe -q overlay; modprobe -q loop; modprobe -q vfat; modprobe -q ext4
-	wait_for_udev 10
 
 	if live=$(aow_arg aow.live); then
 		aow_find_stick "$live" || panic "AgOpenOS: the USB stick was not found. Try another USB port."
