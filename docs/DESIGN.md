@@ -51,7 +51,7 @@ hard links to the copy before. The newest 20 and 5 stay; below 1.5 GB of free st
   job validates its request again.
 - Updates carry an Ed25519 signature; the public key is in the image. An unsigned file is refused.
 - The firewall accepts module traffic on the cable. On WiFi nothing is accepted until "Other
-  devices on WiFi" is switched on.
+  devices on WiFi" is switched on, or the terminal makes a WiFi of its own; then only on that adapter.
 - The service login is locked. The Service page gives a random password that is valid until the
   next restart, and starts SSH for that time.
 

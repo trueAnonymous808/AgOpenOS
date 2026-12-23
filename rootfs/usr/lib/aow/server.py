@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import (BadRequest, DOWNLOAD, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
+from common import (BadRequest, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
                     LSBLK, is_live, load_settings, parent_disk, read_json, running_program,
                     supplies, valid_wired, version_key, write_json)
 
@@ -92,7 +92,7 @@ def address(dev):
 def saved_wifi():
     out = {}
     for name, uuid, kind in terse(cmd("nmcli", "-t", "-f", "NAME,UUID,TYPE", "connection")):
-        if kind == "802-11-wireless":
+        if kind == "802-11-wireless" and uuid != HOTSPOT_UUID:
             out[name] = uuid
     return out
 
@@ -111,6 +111,7 @@ def wifi_list():
             nets[ssid] = net
     return {"radio": cmd("nmcli", "radio", "wifi").strip() == "enabled",
             "adapter": any(d["type"] == "wifi" for d in devices().values()),
+            "adapters": sum(d["type"] == "wifi" for d in devices().values()),
             "networks": sorted(nets.values(), key=lambda n: (not n["active"], -n["signal"])),
             "saved": sorted(saved)}
 

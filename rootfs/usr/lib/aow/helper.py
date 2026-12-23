@@ -12,6 +12,7 @@ import contextlib
 import fcntl
 import grp
 import hashlib
+import ipaddress
 import json
 import os
 import pwd
@@ -28,7 +29,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, JOBS, RUN, SETTINGS, SHARE, SYSRUN,
+from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SETTINGS, SHARE, SYSRUN,
                     LSBLK, ZONEINFO, clean_settings, is_live, load_settings, parent_disk, read_json,
                     write_json)
 
@@ -181,6 +182,194 @@ def job_clock(req, report):
     return {}
 
 
+# ---------------------------------------------------------------- who is on the cable
+
+# "Who is there?", as AgIO asks it: a module answers to all, also from another address range.
+SCAN = bytes([0x80, 0x81, 0x7F, 202, 3, 202, 202, 5, 0x47])
+MODULES = {126: "steer", 123: "machine", 121: "imu", 120: "gps", 124: "gps"}
+USB_INTERNET = ("rndis_host", "cdc_ether", "cdc_ncm", "ipheth")
+
+
+def module_kind(data):
+    """What a packet to the program tells of its sender, "" when it is no module's."""
+    if data[:2] == b"\x80\x81" and len(data) >= 6:
+        # An all-in-one board signs the answer to SCAN with the last part of its address.
+        return MODULES.get(data[2]) or MODULES.get(data[3]) or ("steer" if data[3] == 203 else "")
+    return "gps" if re.match(rb"\$(PANDA|PAOGI|KSXT|G[A-Z][A-Z]{3}),", data) else ""
+
+
+def sender(packet):
+    """(address, kind) of an IPv4 packet; None when it has no sender."""
+    if len(packet) < 20 or packet[0] >> 4 != 4:
+        return None
+    ip, head = str(ipaddress.IPv4Address(packet[12:16])), (packet[0] & 15) * 4
+    if ip == "0.0.0.0":
+        return None
+    udp = packet[head:] if packet[9] == 17 else b""
+    return ip, module_kind(udp[8:]) if len(udp) > 8 else ""
+
+
+def cable_report(cards, heard):
+    """heard: {address: kinds}, from other machines only. Says what is wrong and which address would do."""
+    own = [ipaddress.IPv4Interface(a) for c in cards for a in c["addresses"]]
+    rows = [{"ip": ip, "kinds": sorted(kinds), "same": any(ipaddress.IPv4Address(ip) in a.network for a in own)}
+            for ip, kinds in heard.items()]
+    rows.sort(key=lambda r: (not r["kinds"], ipaddress.IPv4Address(r["ip"])))
+    modules, use = [r for r in rows if r["kinds"]], ""
+    if not cards:
+        state = "no-card"
+    elif not any(c["link"] for c in cards):
+        state = "no-cable"
+    elif any(str(a.ip) in heard for a in own):
+        state = "twice"
+    elif not modules:
+        state = "silent"
+    elif all(r["same"] for r in modules):
+        state = "ok"
+    else:
+        state = "range"
+    if state in ("range", "twice"):
+        there = {ipaddress.IPv4Network(r["ip"] + "/24", strict=False) for r in modules} or \
+            {ipaddress.IPv4Network(f"{own[0].ip}/24", strict=False)}
+        if len(there) == 1:         # modules in two ranges: only a person can put that right
+            net = there.pop()
+            use = next(str(net[n]) for n in range(10, 100) if str(net[n]) not in heard)
+    return {"state": state, "heard": rows[:20], "use": use}
+
+
+def cable_cards():
+    cards = []
+    for name in sorted(os.listdir("/sys/class/net")):
+        top = f"/sys/class/net/{name}"
+        if not os.path.exists(f"{top}/device") or os.path.exists(f"{top}/wireless") or \
+                os.path.basename(os.path.realpath(f"{top}/device/driver")) in USB_INTERNET:
+            continue
+        try:
+            with open(f"{top}/carrier") as f:
+                link = f.read().strip() == "1"
+        except OSError:             # switched off
+            link = False
+        info = json.loads(run("ip", "-j", "-4", "addr", "show", "dev", name) or "[]")
+        cards.append({"name": name, "link": link, "addresses": [
+            f"{a['local']}/{a['prefixlen']}" for i in info for a in i.get("addr_info", []) if "local" in a]})
+    return cards
+
+
+def job_cable(req, report):
+    """Listens on the cable for some seconds. It sees everyone there, whatever address they have."""
+    import select
+    cards, heard = cable_cards(), {}
+    socks = {}
+    try:
+        for c in cards:
+            if not c["link"]:
+                continue
+            s = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0800))
+            socks[s] = c
+            s.bind((c["name"], 0x0800))
+        begun = time.monotonic()
+        asked = 0
+        while socks and (past := time.monotonic() - begun) < 5:
+            if past >= asked * 1.5:
+                asked += 1
+                for c in socks.values():
+                    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:    # no address yet
+                        u.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                        u.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, c["name"].encode())
+                        u.sendto(SCAN, ("255.255.255.255", 8888))
+                report("listen", past / 5)
+            for s in select.select(list(socks), [], [], 0.2)[0]:
+                packet, where = s.recvfrom(2048)
+                if where[2] == socket.PACKET_OUTGOING or not (got := sender(packet)) or len(heard) > 250 and got[0] not in heard:
+                    continue
+                kinds = heard.setdefault(got[0], set())
+                if got[1]:
+                    kinds.add(got[1])
+    finally:
+        for s in socks:
+            s.close()
+    return cable_report(cards, heard)
+
+
+# ---------------------------------------------------------------- the machine's own WiFi
+
+HOTSPOT = f"{DATA}/state/hotspot.json"      # root only: it has the password
+HOTSPOT_PROFILE = """[connection]
+id=own-wifi
+uuid={uuid}
+type=wifi
+interface-name={card}
+autoconnect-priority=100
+
+[wifi]
+mode=ap
+ssid={ssid}
+band=bg
+
+[wifi-security]
+key-mgmt=wpa-psk
+proto=rsn
+pairwise=ccmp
+group=ccmp
+psk={password}
+
+[ipv4]
+method=shared
+address1=10.42.0.1/24
+
+[ipv6]
+method=disabled
+"""
+
+
+def hotspot_card():
+    """An adapter that can be an access point; with two, one that is not in use."""
+    able = []
+    for row in run("nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device").splitlines():
+        dev, kind, state = (row.split(":") + ["", ""])[:3]
+        if kind == "wifi" and "yes" in run("nmcli", "-g", "WIFI-PROPERTIES.AP", "device", "show", dev):
+            able.append((state.startswith("connected"), dev))
+    if not able:
+        raise BadRequest("hotspot-none")
+    return min(able)[1]
+
+
+def job_hotspot(req, report):
+    """{"on": true/false} switches it, {} only tells. Name and password stay the same, so a phone finds it again."""
+    own = read_json(HOTSPOT, {}) or {}
+    want = req.get("on")
+    if want is True:
+        if not own.get("password"):
+            letters = "abcdefghjkmnpqrstuvwxyz23456789"
+            own = {"ssid": "AgOpenOS-" + "".join(secrets.choice("0123456789") for _ in range(4)),
+                   "password": "".join(secrets.choice(letters) for _ in range(10))}
+        quiet("nmcli", "radio", "wifi", "on")
+        own["card"] = hotspot_card()
+        path = f"{DATA}/nm/own-wifi.nmconnection"
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(HOTSPOT_PROFILE.format(uuid=HOTSPOT_UUID, **own))
+        quiet("nmcli", "connection", "reload")
+        own["on"] = True
+        write_json(HOTSPOT, own, 0o600)
+        firewall(load_settings())           # before the first phone asks for an address
+        try:
+            run("nmcli", "--wait", "40", "connection", "up", "uuid", HOTSPOT_UUID, timeout=60)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+            print("hotspot:", getattr(e, "stderr", "") or e, file=sys.stderr)
+            job_hotspot({"on": False}, report)
+            raise BadRequest("hotspot-failed") from None
+    elif want is False and own:
+        own["on"] = False
+        write_json(HOTSPOT, own, 0o600)
+        quiet("nmcli", "connection", "delete", "uuid", HOTSPOT_UUID)
+        firewall(load_settings())
+    return {"on": bool(own.get("on")), "ssid": own.get("ssid", ""), "password": own.get("password", ""),
+            "address": "http://10.42.0.1:5174"}
+
+
 # ---------------------------------------------------------------- settings
 
 FIREWALL = """table inet aow
@@ -206,6 +395,10 @@ def firewall(settings):
     if settings["share"]:
         extra += '    iifname "wl*" udp dport { 2211, 2222, 9999 } accept\n'
         extra += '    iifname "wl*" tcp dport 5174 accept\n'
+    own = read_json(HOTSPOT, {})
+    if own.get("on"):
+        extra += f'    iifname "{own["card"]}" udp dport {{ 53, 67, 2211, 2222, 9999 }} accept\n'
+        extra += f'    iifname "{own["card"]}" tcp dport {{ 53, 5174 }} accept\n'
     if os.path.exists(f"{RUN}/service"):
         extra += "    tcp dport 22 accept\n"
     subprocess.run(["nft", "-f", "-"], input=FIREWALL.format(extra=extra), text=True, check=True)

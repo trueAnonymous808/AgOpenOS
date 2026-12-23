@@ -311,8 +311,9 @@ async function wifiPane(box) {
   const list = h('div'), again = h('button.btn', { onclick: () => fill(true) }, t('wifi-scan'));
   const radio = toggle(true, async on => { try { await api('wifi/radio', { on }); await sleep(1500); fill(on); } catch (e) { message(errText(e), true); } });
   const net = h('span'), online = async () => { net.textContent = '…'; let ok = false; try { ok = (await api('internet')).ok; } catch { /* none */ } net.textContent = t(ok ? 'net-ok' : 'net-none'); };
-  box.append(field(t('wifi-on'), '', radio), field(t('net-title'), '', net), h('div.btns', null, again, h('button.btn', { onclick: () => ask({ ssid: '', security: 'WPA2', hidden: true }) }, t('wifi-other'))), list,
-    field(t('share'), t('share-hint'), toggle(state.settings.share, share => save({ share }))));
+  const nets = h('div', null, h('div.btns', null, again, h('button.btn', { onclick: () => ask({ ssid: '', security: 'WPA2', hidden: true }) }, t('wifi-other'))), list);
+  box.append(field(t('wifi-on'), '', radio), field(t('net-title'), '', net), nets,
+    field(t('share'), t('share-hint'), toggle(state.settings.share, share => save({ share }))), ...ownWifi(on => { nets.hidden = on; if (!on && here(box)) fill(false); }));
   function ask(net) {
     const name = h('input', { type: 'text', maxLength: 32, autocomplete: 'off' }), pw = h('input', { type: 'password', maxLength: 64, autocomplete: 'off' });
     const go = async () => {
@@ -338,7 +339,7 @@ async function wifiPane(box) {
     if (scan) { again.disabled = true; again.textContent = t('wifi-scanning'); }
     try {
       const w = await (scan ? api('wifi/scan', {}) : api('wifi'));
-      radio.classList.toggle('on', w.radio);
+      radio.classList.toggle('on', w.radio); if (w.adapters > 1) nets.hidden = false;
       const seen = new Set(w.networks.map(n => n.ssid));
       const rows = w.networks.map(n => h('div.row' + (n.active ? '.on' : ''), null,
         h('div.name', { onclick: () => connect(n) }, n.ssid, h('small', null, joined([n.active ? t('wifi-connected') : n.saved ? t('wifi-saved') : '', n.security || t('wifi-open'), n.band + '\u00a0GHz', n.signal + '\u00a0%']))),
@@ -350,6 +351,20 @@ async function wifiPane(box) {
     if (!scan) online();
   }
   await fill(false); if (here(box)) fill(true);
+}
+
+/* The machine as the access point: a phone needs nothing else. */
+function ownWifi(changed) {
+  const out = h('div'), sw = toggle(false, on => on ? turn(true) : turn(false));
+  const draw = r => {
+    sw.classList.toggle('on', r.on); changed(r.on);
+    out.replaceChildren(...(!r.on ? [] : [h('div.qrs', null,
+      h('div', null, h('p', null, t('hs-join')), qrPicture(`WIFI:T:WPA;S:${r.ssid};P:${r.password};;`), h('p', null, own(r.ssid)), h('p', null, own(r.password))),
+      h('div', null, h('p', null, t('hs-open')), qrPicture(r.address), h('p', null, own(r.address)))), h('p.hint', null, t('hs-note'))]));
+  };
+  const turn = on => busy(t(on ? 'hs-busy' : 'working'), async () => { let r = { on: !on }; try { r = await job('hotspot', { on }); } finally { if (r.ssid || !on) draw(r); else sw.classList.remove('on'); } });
+  job('hotspot', {}).then(r => { if (r.on) draw(r); }).catch(() => { /* a job is running: it shows as off until the page is opened again */ });
+  return [field(t('hs-title'), t('hs-hint'), sw), out];
 }
 
 async function wiredPane(box) {
@@ -366,7 +381,23 @@ async function wiredPane(box) {
     h('div.btns', null, h('button.btn.main', { onclick: () => busy('', async () => {
       const n = await api('wired', { mode, address: addr.value.trim(), prefix: prefix.value.trim(), gateway: gw.value.trim() });
       list.replaceChildren(...cards(n.cards)); return t('saved');
-    }) }, t('wired-save'))), h('h2', null, t('wired-cards')), list);
+    }) }, t('wired-save'))), h('h2', null, t('wired-cards')), list, h('h2', null, t('cc-title')), h('p.hint', null, t('cc-hint')), ...cableCheck());
+}
+/* Who is on the cable, and when the address is what is wrong, one press puts it right. */
+function cableCheck() {
+  const out = h('div'), go = h('button.btn', { onclick: () => check() }, t('cc-go'));
+  const check = async () => {
+    go.disabled = true; out.replaceChildren(h('p.hint', null, '…'));
+    try {
+      const r = await job('cable', {});
+      out.replaceChildren(h('div.note' + (r.state === 'ok' ? '' : '.bad'), null, t(r.state === 'no-card' ? 'wired-no-card' : 'cc-' + r.state)),
+        r.use ? h('div.btns', null, h('button.btn.main', { onclick: () => use(r.use) }, t('cc-use', { address: r.use }))) : '',
+        ...r.heard.map(x => h('div.row' + (x.kinds.length && x.same ? '.on' : ''), null, h('div.name', null, x.kinds.length ? x.kinds.map(k => t('cc-' + k)).join(' · ') : t('cc-other'), h('small', null, own(x.ip))))));
+    } catch (e) { out.replaceChildren(h('div.note.bad', null, errText(e))); }
+    go.disabled = false;
+  };
+  const use = address => busy('', async () => { await api('wired', { mode: 'static', address, prefix: 24, gateway: '' }); await openPane('wired'); return t('saved'); });
+  return [h('div.btns', null, go), out];
 }
 
 /* Turning or scaling the picture can make the page unusable: it asks after the restart of the

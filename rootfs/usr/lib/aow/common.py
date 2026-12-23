@@ -27,6 +27,8 @@ DEFAULTS = {
     "stick": False,         # copy the fields to a plugged in USB stick by itself
     "look": True,           # look for a new version once a day
 }
+# The machine's own WiFi, see job_hotspot in helper.py.
+HOTSPOT_UUID = "6b8e6a52-7f0a-4b7e-9a55-0a6f3f1c0003"
 SCALES = ("auto", "1", "1.25", "1.5", "1.75", "2", "2.5", "3")
 
 # Every privileged job, and whether it may run on the installer stick / on an installed system.
@@ -39,6 +41,8 @@ JOBS = {
     "fields-delete": ("disk",),
     "fields-restore": ("disk",),
     "clock": ("live", "disk"),
+    "cable": ("live", "disk"),
+    "hotspot": ("live", "disk"),
     "usb-logs": ("live", "disk"),
     "update": ("disk",),
     "rollback": ("disk",),

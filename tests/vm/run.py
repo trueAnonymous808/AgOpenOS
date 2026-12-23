@@ -20,6 +20,7 @@ import socket
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -501,7 +502,20 @@ def scenario_main(a, out, ports):
         time.sleep(0.01)
     after = int(vm.out_of("awk '/^Udp:/{n++; if(n==2) print $2}' /proc/net/snmp"))
     check("modules: UDP 9999 reaches the program", after - before >= 45, after - before)
+    r = vm.job("cable")["result"]
+    check("cable: says that no module speaks", r["state"] == "silent", r)
+    stop = threading.Event()
+
+    def speak():
+        while not stop.wait(0.3):
+            udp.sendto(bytes([0x80, 0x81, 0x7E, 126, 5, 0, 0, 0, 0, 0, 71]), ("127.0.0.1", ports[1]))
+    threading.Thread(target=speak, daemon=True).start()
+    r = vm.job("cable")["result"]
+    stop.set()
+    check("cable: finds a module", r["state"] == "ok" and [h["kinds"] for h in r["heard"] if h["ip"] == "192.168.5.2"] == [["steer"]], r)
+    time.sleep(1)
     pcap = open(f"{out}/first.pcap", "rb").read()
+    check("cable: asks the modules as AgIO does", bytes([255, 255, 255, 255]) in pcap and bytes([0x80, 0x81, 0x7F, 202, 3, 202, 202, 5, 0x47]) in pcap)
     check("modules: the program sends to 192.168.5.255:8888",
           bytes([192, 168, 5, 10, 192, 168, 5, 255]) + b"" in pcap and b"\x22\xb8" in pcap)
 
@@ -614,7 +628,29 @@ def wifi(vm):
         vm.job("settings", {"share": False})
         vm.api("wifi/forget", {"ssid": "Test: farm"})
         check("wifi: forgotten", "Test: farm" not in vm.api("wifi")["saved"])
-        vm.sh("nmcli connection delete ap | cat; modprobe -r mac80211_hwsim || true")
+        vm.sh("nmcli connection delete ap | cat")
+
+        # The terminal's own WiFi, and the other radio as the phone.
+        check("own wifi: off as it comes", vm.job("hotspot")["result"]["on"] is False)
+        r = vm.job("hotspot", {"on": True})
+        check("own wifi: starts", r["state"] == "done" and r["result"]["on"], r)
+        own = r["result"]
+        card = json.loads(vm.out_of("cat /data/state/hotspot.json"))["card"]
+        other = {"wlan0": "wlan1", "wlan1": "wlan0"}[card]
+        wait("the phone to see it", 60, lambda: own["ssid"] in vm.out_of(f"nmcli -g SSID device wifi list ifname {other} --rescan yes | cat"), 3)
+        vm.sh(f"nmcli --wait 40 device wifi connect {own['ssid']} password {own['password']} ifname {other} name phone", 60)
+        check("own wifi: a phone gets an address", "10.42.0." in vm.out_of(f"ip -4 addr show {other}"))
+        rules = vm.out_of("nft list chain inet aow input")
+        check("own wifi: the page is open there, and nothing else is on other WiFi", f'iifname "{card}" tcp dport {{ 53, 5174 }}' in rules
+              and 'iifname "wl*"' not in rules, rules)
+        check("own wifi: is not in the list of saved networks", "own-wifi" not in vm.api("wifi")["saved"])
+        check("own wifi: the password is not for everyone", vm.out_of("stat -c '%U %a' /data/state/hotspot.json /data/nm/own-wifi.nmconnection").split() == ["root", "600"] * 2)
+        vm.sh("nmcli connection delete phone | cat")
+        r = vm.job("hotspot", {"on": False})
+        check("own wifi: ends", r["result"]["on"] is False and f'iifname "{card}"' not in vm.out_of("nft list chain inet aow input")
+              and "own-wifi" not in vm.out_of("nmcli connection | cat"), r)
+        check("own wifi: keeps its name and password", r["result"]["password"] == own["password"])
+        vm.sh("modprobe -r mac80211_hwsim || true")
     except (TimeoutError, RuntimeError, KeyError) as e:
         check("wifi: test ran", False, e)
         vm.journal(200)

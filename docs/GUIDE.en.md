@@ -54,6 +54,12 @@ There are two tabs on the left: **Guidance** (the program) and **System** (the m
    ISO-XML files too: make a field from them in the guidance program.
 5. **Guidance**: set up the vehicle, the tool and NTRIP. "Modules" at the top is green when all are alive.
 
+## The guidance page on a phone or tablet
+
+Switch on **System > WiFi > WiFi of this machine**. Read the first QR code with the phone's camera to join the WiFi, then
+the second one to open the page. If the phone says there is no internet, stay connected. Meanwhile the machine is on
+no other WiFi: NTRIP then needs another way to the internet, such as a phone or modem on USB.
+
 ## Every day
 
 - Shut down with **System > Restart, shut down**, or a short press of the power button.
@@ -111,7 +117,7 @@ connection is made through RustDesk's public servers, encrypted.
 | Black screen | Choose *safe graphics* in the start menu. The menu shows by itself after three starts that failed. |
 | The map stays white or empty | The same *safe graphics*. Slower, but it draws. |
 | No WiFi | Linux may not know the chip. A USB WiFi adapter (Intel, MediaTek or Atheros chip) solves it. |
-| "Modules" is not green | Cable, power of the modules, and the address (`192.168.5.10`, not used by a module). |
+| "Modules" is not green | **System > Cable network > Cable check** tells who is on the cable. If the address of the machine is what is wrong, one press puts it right. |
 | Everything too small or too big | **System > Screen and sound > Size of everything** |
 | Does not start at all | Installer stick, then **Repair**. Fields and settings stay. |
 | You ask for help | **System > Service > Save logs to USB stick**, and send the file. It holds names of networks. |

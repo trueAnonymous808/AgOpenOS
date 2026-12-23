@@ -467,6 +467,38 @@ class Helper(unittest.TestCase):
         self.assertEqual(helper.refresh_copy(str(src), str(dst)), 1)
         self.assertEqual((sorted(os.listdir(dst)), (dst / "2").read_text(), (dst / "x/1").read_text()), (["2", "x"], "three", "one"))
 
+    @staticmethod
+    def packet(ip, data, proto=17):
+        return bytes([0x45, 0, 0, 0, 0, 0, 0, 0, 64, proto, 0, 0, *map(int, ip.split(".")), 255, 255, 255, 255]) + bytes(8) + data
+
+    def test_cable_sender(self):
+        def got(data, **k):
+            return helper.sender(self.packet("192.168.1.126", data, **k))[1]
+        self.assertEqual(got(bytes([128, 129, 126, 203, 7, 192, 168, 1, 126, 192, 168, 5, 23])), "steer")
+        self.assertEqual(got(bytes([128, 129, 77, 203, 7, 192, 168, 1, 77, 192, 168, 5, 23])), "steer")
+        self.assertEqual(got(bytes([128, 129, 123, 123, 5, 0, 0, 0, 0, 0, 71])), "machine")
+        self.assertEqual(got(b"$PANDA,120000,4700.0,N"), "gps")
+        for data in (b"", b"\x80", b"\x80\x81\x7e", b"hello"):
+            self.assertEqual(got(data), "", data)
+        self.assertEqual(got(b"$PANDA,1", proto=6), "")
+        self.assertIsNone(helper.sender(self.packet("0.0.0.0", b"")))
+        self.assertIsNone(helper.sender(b"\x60" + bytes(60)))
+
+    def test_cable_report(self):
+        card = [{"name": "e0", "link": True, "addresses": ["192.168.5.10/24"]}]
+
+        def state(cards, heard):
+            r = helper.cable_report(cards, heard)
+            return r["state"], r["use"]
+        self.assertEqual(state([], {}), ("no-card", ""))
+        self.assertEqual(state([{**card[0], "link": False}], {}), ("no-cable", ""))
+        self.assertEqual(state(card, {"192.168.5.1": set()}), ("silent", ""))
+        self.assertEqual(state(card, {"192.168.5.126": {"steer"}, "10.0.0.1": set()}), ("ok", ""))
+        self.assertEqual(state(card, {"192.168.1.126": {"steer"}, "192.168.1.10": set()}), ("range", "192.168.1.11"))
+        self.assertEqual(state(card, {"192.168.1.126": {"steer"}, "192.168.2.123": {"machine"}}), ("range", ""))
+        self.assertEqual(state(card, {"192.168.5.10": set(), "192.168.5.126": {"steer"}}), ("twice", "192.168.5.11"))
+        self.assertEqual(state([{**card[0], "addresses": []}], {"192.168.5.126": {"steer"}}), ("range", "192.168.5.10"))
+
     def test_clock_by_hand(self):
         with mock.patch.object(helper.time, "clock_settime") as clock, mock.patch.object(helper, "load_settings", return_value={"timezone": "UTC"}):
             helper.job_clock({"time": "2026-12-24 07:30"}, None)
@@ -576,6 +608,22 @@ console.log(JSON.stringify(out));
     def test_repeats(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js")], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), [[3, "en"], [3, "en,hu"], [4, "en,hu,fr"], [44, "en,hu,fr"]], r.stderr)
+
+
+@unittest.skipUnless(shutil.which("node") and shutil.which("zbarimg"), "needs node and zbarimg")
+class QrCode(unittest.TestCase):
+    def test_read_back(self):
+        js = str(TOP / "rootfs/usr/share/aow/ui/qr.js")
+        for text in ("http://10.42.0.1:5174", "WIFI:T:WPA;S:AgOpenOS-4711;P:k3fw9ahm2x;;", "x" * 53, "a"):
+            out = subprocess.run(["node", "-e", "console.log(JSON.stringify(require(process.argv[1]).qrRows(process.argv[2])))", js, text],
+                                 capture_output=True, text=True, check=True).stdout
+            rows, big = json.loads(out), 8
+            size = (29 + 8) * big
+            wide = [[0] * 37] * 4 + [[0] * 4 + r + [0] * 4 for r in rows] + [[0] * 37] * 4
+            pathlib.Path(f"{TMP}/qr.pgm").write_bytes(b"P5 %d %d 255\n" % (size, size) + b"".join(
+                b"".join((b"\0" if v else b"\xff") * big for v in r) * big for r in wide))
+            got = subprocess.run(["zbarimg", "-q", "--raw", f"{TMP}/qr.pgm"], capture_output=True, text=True)
+            self.assertEqual(got.stdout.strip(), text, got.stderr)
 
 
 class Languages(unittest.TestCase):

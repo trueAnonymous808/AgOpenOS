@@ -47,7 +47,7 @@ def connect(req):
 
 
 def wifi():
-    return {"radio": True, "adapter": True, "saved": [n[0] for n in NETS if n[4]] + ["Muhely"], "networks": [
+    return {"radio": True, "adapter": True, "adapters": 1, "saved": [n[0] for n in NETS if n[4]] + ["Muhely"], "networks": [
         {"ssid": s, "signal": g, "security": sec, "band": "5" if f[0] == "5" else "2.4", "saved": sv,
          "active": s == USED["ssid"]} for s, g, sec, f, sv in NETS]}
 
@@ -73,8 +73,8 @@ def start_job(name, args):
 
 
 def job_state(name):
-    begun, _ = JOBS[name]
-    part = (time.time() - begun) / (0.1 if name in ("settings", "fields-list") else 5)
+    begun, args = JOBS[name]
+    part = (time.time() - begun) / (0.1 if name in ("settings", "fields-list", "hotspot", "cable") else 5)
     if part < 1:
         return {"state": "running", "step": "copy", "progress": part}
     day = 1766000000
@@ -85,6 +85,9 @@ def job_state(name):
                                                                    {"from": ".", "fields": fields[:1]}],
                         "kept": [{"from": "deleted_2026-12-23_08-15-00", "fields": fields[3:4]}, {"from": "auto_2026-12-22_06-31-10", "fields": fields[:3]}],
                         "files": [{"name": "hatarok.kml", "size": 8000, "time": day}, {"name": "TASKDATA", "size": 91000, "time": day}]},
+        "hotspot": {"on": args.get("on", True), "ssid": "AgOpenOS-4711", "password": "k3fw9ahm2x", "address": "http://10.42.0.1:5174"},
+        "cable": {"state": "range", "use": "192.168.1.10", "heard": [{"ip": "192.168.1.123", "kinds": ["machine"], "same": False},
+                  {"ip": "192.168.1.126", "kinds": ["gps", "imu", "steer"], "same": False}, {"ip": "192.168.5.1", "kinds": [], "same": True}]},
         "fields-delete": {"deleted": 1},
         "usb-export": {"files": 214, "folder": "fields_2026-12-22_19-00-00"}, "usb-import": {"added": 3, "kept": 2},
         "usb-logs": {"folder": "AgOpenOS/logs.txt"}, "update": {"restart": True, "version": "27.1.5"},

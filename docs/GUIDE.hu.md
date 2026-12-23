@@ -55,6 +55,12 @@ Bal oldalt két fül van: **Vezetés** (a program) és **Rendszer** (a gép beá
    ISO-XML fájlt is áthoz: abból a sorvezető programban készíthetsz táblát.
 5. **Vezetés**: jármű, munkagép, NTRIP beállítása. A bal felső „Modulok" lámpa zöld, ha mindegyik modul él.
 
+## A sorvezető oldala telefonon vagy tableten
+
+Kapcsold be: **Rendszer → WiFi → Ennek a gépnek a WiFije**. Az első QR-kódot olvasd be a telefon kamerájával, ezzel csatlakozik a
+WiFire, a másodikkal megnyílik az oldal. Ha a telefon azt írja, hogy nincs internet, akkor is maradj rajta. Közben a
+gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB-n bedugott telefon vagy modem.
+
 ## Mindennapi használat
 
 - Kikapcsolás: **Rendszer → Újraindítás, kikapcsolás**, vagy a bekapcsoló gomb röviden.
@@ -112,7 +118,7 @@ A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 | Fekete a kép | Indításkor a menüben válaszd a *safe graphics* sort. A menü három sikertelen indulás után magától megjelenik. |
 | Fehér vagy üres a térkép | Szintén a *safe graphics*. Lassabb, de rajzol. |
 | Nincs WiFi | Lehet, hogy a chipet nem ismeri a Linux. Egy USB-s WiFi adapter (Intel, MediaTek vagy Atheros chip) megoldja. |
-| A „Modulok" lámpa nem zöld | Kábel, a modulok tápja, és a gép címe (`192.168.5.10`, más modul ne legyen ugyanezen). |
+| A „Modulok" lámpa nem zöld | A **Rendszer → Kábeles hálózat** oldalon a **Kábel ellenőrzése** kiírja, ki van a kábelen. Ha a gép címe a rossz, egy gombnyomással átállítható. |
 | Kicsi vagy nagy minden | **Rendszer → Képernyő és hang → Minden mérete** |
 | El sem indul | Telepítő pendrive → **Javítás**. A táblák és a beállítások megmaradnak. |
 | Segítséget kérsz | **Rendszer → Szerviz → Naplók mentése pendrive-ra**, és küldd el a fájlt. A naplóban hálózatnevek is vannak. |

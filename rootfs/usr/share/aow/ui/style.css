@@ -21,6 +21,8 @@ svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2; s
 .st { width:100%; min-height:min(44px,9vh); display:flex; align-items:center; justify-content:center; font-size:14px; color:#4d5d78; }
 .st.good { color:var(--text); } .st.bad { color:#fff; background:var(--bad) !important; font-size:24px; font-weight:700; }
 #st-clock,#st-battery { color:var(--text); font-variant-numeric:tabular-nums; }
+.qrs { display:flex; flex-wrap:wrap; gap:24px; margin:12px 0; } .qrs > div { width:200px; } .qrs p { margin:0 0 8px; }
+.qr { display:block; width:200px; height:200px; background:#fff; border-radius:8px; } .qr path { fill:#000; stroke:none; }
 #st-stick { color:var(--text); animation:blink 1s steps(2) infinite; } @keyframes blink { 50% { opacity:.3; } }
 #st-remote { color:#14171c; background:var(--warn) !important; }
 #st-battery.low { color:var(--warn); } #st-warn.count { font-size:16px; }
