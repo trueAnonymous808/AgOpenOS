@@ -111,6 +111,7 @@ server.GET["/api/machine"] = lambda q: {"model": "Dell Inc. Latitude 7220 Rugged
                                         "memory": 8_200_000_000, "free": 21_400_000_000, "size": 52_000_000_000, "temperature": 61, "uptime": 8000}
 server.GET["/api/internet"] = lambda q: {"ok": True}
 server.DL.newer = "v27.1.5"
+server.STICK.last = {"time": 1798033800}
 if "warn" in sys.argv:          # everything that can be wrong at once
     server.warnings = lambda *a: ["hot", "full", "battery"]
     END = time.time() + 75

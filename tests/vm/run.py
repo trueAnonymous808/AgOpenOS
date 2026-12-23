@@ -712,6 +712,21 @@ def scenario_update(a, out, ports):
     check("fields: the chosen ones come back", r.get("result") == {"added": 2, "kept": 0}
           and vm.out_of("cat /data/agopenweb/AgOpenWeb/Fields/Kis*/a") == "2"
           and vm.out_of("stat -c %U /data/agopenweb/AgOpenWeb/Import/border.kml") == "agopenweb", r)
+    # The same stick by itself: switched on, copied; pulled out and in again, only what changed.
+    vm.job("settings", {"stick": True})
+    s = wait("the copy", 60, lambda: (s := vm.api("state")["stick"]).get("time") and s)
+    first = vm.job("fields-list", {"usb": True})["result"]["stick"]
+    check("stick: the fields are copied by themselves", any(p["from"] == "AgOpenOS/auto" and {"Egy", "Marad"} <= {f["name"] for f in p["fields"]}
+          for p in first) and not s["busy"], first)
+    check("stick: it is free to be pulled out", "/run/aow/usb" not in vm.out_of("cat /proc/mounts"))
+    vm.unplug("data")
+    wait("the stick to be forgotten", 15, lambda: "time" not in vm.api("state")["stick"])
+    vm.sh("runuser -u agopenweb -- sh -c 'echo changed >/data/agopenweb/AgOpenWeb/Fields/Egy/a'")
+    vm.plug(data, "data")
+    wait("the copy", 60, lambda: vm.api("state")["stick"].get("time"))
+    r = vm.out_of("cat /run/aow/result/usb-keep.json")
+    check("stick: only what changed is copied again", json.loads(r)["result"]["files"] == 1, r)
+    vm.job("settings", {"stick": False})
     vm.unplug("data")
 
     # A forged and a damaged file

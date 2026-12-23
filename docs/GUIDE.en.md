@@ -67,7 +67,9 @@ There are two tabs on the left: **Guidance** (the program) and **System** (the m
   power is gone: **System > Restart, shut down**. It is off as it comes.
 - Deleted a field by mistake? **System > Fields > Kept copies** brings it back. There is a copy of all fields there
   too, from each of the last 5 days on which something changed.
-- These copies are on the same machine. Copy your fields to a stick now and then (**System > Fields**, or all in
+- **System > USB stick > Copy fields by itself**: leave a stick in, and it gets a new copy every hour. Do not pull it
+  out while the small stick on the left blinks. It is off as it comes.
+- The kept copies are on the same machine. Copy your fields to a stick now and then (**System > Fields**, or all in
   one: **System > USB stick**).
 - Without internet some tablets lose the time: set it in **System > Language and time**.
 

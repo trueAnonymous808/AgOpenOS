@@ -68,7 +68,9 @@ Bal oldalt két fül van: **Vezetés** (a program) és **Rendszer** (a gép beá
   **Rendszer → Újraindítás, kikapcsolás**. Alapból ez ki van kapcsolva.
 - Véletlenül töröltél egy táblát? A **Rendszer → Táblák** oldalon a megőrzött másolatok közül visszahozhatod. Ott van
   minden tábla másolata is az utolsó 5 olyan napról, amikor valami változott.
-- Ezek a másolatok ugyanazon a gépen vannak. Mentsd a táblákat időnként pendrive-ra is (**Rendszer → Táblák**, vagy
+- **Rendszer → Pendrive → Táblák mentése magától**: hagyj bent egy pendrive-ot, és óránként friss másolat kerül rá.
+  Amíg bal oldalt villog a pendrive jele, ne húzd ki. Alapból ez ki van kapcsolva.
+- A megőrzött másolatok ugyanazon a gépen vannak. Mentsd a táblákat időnként pendrive-ra is (**Rendszer → Táblák**, vagy
   mindent egyben: **Rendszer → Pendrive**).
 - Internet nélkül egyes tabletek elfelejtik az időt: a **Rendszer → Nyelv és idő** oldalon beállíthatod.
 

@@ -133,6 +133,7 @@ function strip() {
   const b = $('st-battery'); b.hidden = !s.battery;
   if (s.battery) { b.textContent = (s.battery.charging ? '⚡' : '') + s.battery.percent + '%'; b.classList.toggle('low', s.battery.percent < 20 && !s.battery.charging); }
   $('st-remote').hidden = !s.remote;
+  $('st-stick').hidden = !s.stick.busy;
   const warn = $('st-warn');
   warn.hidden = !(s.dataFailed || s.live || s.warn.length || s.power);
   warn.className = 'st' + (s.dataFailed || s.warn.length || s.power ? ' bad' : '') + (s.power ? ' count' : '');
@@ -256,6 +257,7 @@ $('tab-program').addEventListener('pointerdown', () => show('program'));
 $('tab-system').addEventListener('pointerdown', () => show('system'));
 $('st-wifi').addEventListener('click', () => { pane = 'wifi'; show('system'); });
 $('st-wired').addEventListener('click', () => { pane = 'wired'; show('system'); });
+$('st-stick').addEventListener('click', () => { pane = 'usb'; show('system'); });
 $('st-remote').addEventListener('click', () => { pane = 'service'; show('system'); });
 $('st-warn').addEventListener('click', () => {
   if (state.power) return powerQuestion();
@@ -443,7 +445,7 @@ async function fieldsPane(box) {
       button('fi-del', '.danger', () => confirmDialog(t('fi-del'), t('fi-del-q'), t('fi-del'), true, () => run(async () => t('fi-del-done', await job('fields-delete', { names: picked().map(x => x.name) })))))];
     function count() { const n = picked().length; for (const b of acts) b.disabled = !n; }
     const when = s => { const [kind, d, c] = s.split('_'); return t('fi-kept-' + kind, { when: d + ' ' + c.slice(0, 5).replace('-', ':') }); };
-    const lists = kept ? r.kept.filter(s => s.fields.length).map(s => [h('h2', null, when(s.from)), s.fields.map(f => row(f, s.from))]) : stick ? r.stick.filter(s => s.fields.length).map(s => [h('h2', null, s.from === '.' ? t('usb-fields') : own(s.from.split('/').pop())), s.fields.map(f => row(f, s.from))]) : r.here.map(f => row(f, ''));
+    const lists = kept ? r.kept.filter(s => s.fields.length).map(s => [h('h2', null, when(s.from)), s.fields.map(f => row(f, s.from))]) : stick ? r.stick.filter(s => s.fields.length).map(s => [h('h2', null, s.from === '.' ? t('usb-fields') : s.from === 'AgOpenOS/auto' ? t('us-auto') : own(s.from.split('/').pop())), s.fields.map(f => row(f, s.from))]) : r.here.map(f => row(f, ''));
     const files = stick && r.files.length ? [h('h2', null, t('fi-files')), h('p.hint', null, t('fi-files-hint')), r.files.map(f => row(f, null))] : [];
     if (!rows.length) return body.replaceChildren(h('p.hint', null, t(kept ? 'fi-kept-none' : 'fi-empty')), h('div.btns', null, h('button.btn', { onclick: fill }, t('wifi-scan'))));
     body.replaceChildren(kept ? h('p.hint', null, t('fi-kept-hint')) : '', h('div.btns', null, all, acts), ...[lists, files].flat(3)); count();
@@ -454,7 +456,11 @@ async function fieldsPane(box) {
 async function usbPane(box) {
   const out = what => busy('', async bar => t('usb-out-done', await job('usb-export', { what }, (_, f) => bar('', f))));
   const back = what => busy('', async bar => t('usb-in-done', await job('usb-import', { what }, (_, f) => bar('', f))));
-  box.append(h('p.hint', null, t('usb-intro')),
+  const last = () => { const s = state.stick; return s.busy ? t('us-busy') : s.error ? t('err-' + s.error) : s.time ? t('us-last', { when: new Date(s.time * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: state.settings.timezone }) }) : ''; };
+  const told = h('small.told', null, last()), auto = field(t('us-auto'), t('us-hint'), toggle(state.settings.stick, stick => save({ stick })));
+  auto.firstChild.append(told);
+  const timer = setInterval(() => { if (!box.isConnected) return clearInterval(timer); told.textContent = last(); }, 1000);
+  box.append(auto, h('p.hint', null, t('usb-intro')),
     h('h2', null, t('usb-out')), h('div.btns', null, h('button.btn.main', { onclick: () => out('fields') }, t('usb-fields')), h('button.btn', { onclick: () => out('full') }, t('usb-full'))), h('p.hint', null, t('usb-full-hint')),
     h('h2', null, t('usb-in')), h('div.btns', null, h('button.btn.main', { onclick: () => back('fields') }, t('usb-in-fields')),
       h('button.btn', { onclick: () => confirmDialog(t('usb-in-full'), t('usb-full-q'), t('usb-in-full'), true, () => back('full')) }, t('usb-in-full'))), h('p.hint', null, t('usb-in-hint')));

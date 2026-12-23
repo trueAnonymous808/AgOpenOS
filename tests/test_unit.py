@@ -236,6 +236,41 @@ class Watch(unittest.TestCase):
         self.assertEqual(server.warnings([], 10 ** 10, {"percent": 10, "charging": True}), [])
 
 
+class Stick(unittest.TestCase):
+    def test_when(self):
+        s, begun, job = server.Stick(), [], {"state": "running"}
+
+        def start(name, _):
+            begun.append(name)
+        with mock.patch.object(server, "start_job", start), mock.patch.object(server, "job_state", lambda n: job):
+            s.step(0, ["a"], False)
+            s.step(20, ["a"], False)
+            self.assertEqual(begun, [])                 # switched off
+            s.step(30, [], True)
+            s.step(33, ["a"], True)
+            self.assertEqual(begun, [])                 # just plugged in
+            s.step(42, ["a"], True)
+            s.step(45, ["a"], True)
+            self.assertEqual((len(begun), s.busy), (1, True))
+            job.update(state="done", result={"time": 7})
+            s.step(50, ["a"], True)
+            self.assertEqual((len(begun), s.busy, s.last), (1, False, {"time": 7}))
+            s.step(42 + s.EVERY, ["a"], True)
+            self.assertEqual(len(begun), 2)
+            job.update(state="failed", error="usb-full")
+            s.step(60 + s.EVERY, ["a"], True)
+            self.assertEqual(s.last, {"error": "usb-full"})
+            s.step(70 + s.EVERY, [], True)
+            self.assertEqual(s.last, {})
+
+    def test_waits_for_another_job(self):
+        s = server.Stick()
+        with mock.patch.object(server, "start_job", side_effect=common.BadRequest("busy")) as start:
+            for now in (0, 10, 13):
+                s.step(now, ["a"], True)
+        self.assertEqual((start.call_count, s.busy), (2, False))
+
+
 class Terse(unittest.TestCase):
     def test_escapes(self):
         self.assertEqual(list(server.terse("*:My\\:Net\\\\x:70:WPA2\n")), [["*", "My:Net\\x", "70", "WPA2"]])
@@ -407,6 +442,30 @@ class Helper(unittest.TestCase):
             with mock.patch.object(helper, "ROOM", 10 ** 18):
                 self.assertEqual(keep(), [])            # the copies make room for work
             self.assertFalse(os.path.exists(f"{top}/kept/.part"))
+
+    def test_newest_export_first(self):
+        usb = tempfile.mkdtemp(dir=TMP)
+        for n in ("fields_2026-01-05_10-00-00", "backup_2026-03-01_10-00-00", "auto", "other"):
+            os.makedirs(f"{usb}/AgOpenOS/{n}")
+            pathlib.Path(f"{usb}/AgOpenOS/{n}/export.json").write_text("{}")
+        for when, first in ((1.7685e9, "backup_2026-03-01_10-00-00"), (1.8e9, "auto")):
+            os.utime(f"{usb}/AgOpenOS/auto/export.json", (when, when))
+            got = [os.path.basename(p) for p in helper.find_exports(usb)]
+            self.assertEqual((got[0], len(got)), (first, 3))
+
+    def test_refresh_copy(self):
+        top = tempfile.mkdtemp(dir=TMP)
+        src, dst = pathlib.Path(f"{top}/a"), pathlib.Path(f"{top}/b")
+        os.makedirs(src / "x")
+        (src / "x/1").write_text("one")
+        (src / "2").write_text("two")
+        os.symlink("/etc/passwd", src / "link")
+        self.assertEqual(helper.refresh_copy(str(src), str(dst)), 2)
+        self.assertEqual(helper.refresh_copy(str(src), str(dst)), 0)
+        (src / "2").write_text("three")
+        os.unlink(src / "x/1")
+        self.assertEqual(helper.refresh_copy(str(src), str(dst)), 1)
+        self.assertEqual((sorted(os.listdir(dst)), (dst / "2").read_text(), (dst / "x/1").read_text()), (["2", "x"], "three", "one"))
 
     def test_clock_by_hand(self):
         with mock.patch.object(helper.time, "clock_settime") as clock, mock.patch.object(helper, "load_settings", return_value={"timezone": "UTC"}):

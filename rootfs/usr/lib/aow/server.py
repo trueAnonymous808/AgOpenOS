@@ -360,7 +360,7 @@ def api_state(_):
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
             "backlight": bool(glob.glob("/sys/class/backlight/*")),
             "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"),
-            "power": read_json(f"{RUN}/power.json"), "newer": DL.newer,
+            "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "stick": {"busy": STICK.busy, **STICK.last},
             "clockSet": os.path.exists("/run/systemd/timesync/synchronized"), "time": int(time.time())}
 
 
@@ -400,6 +400,42 @@ def job_state(name):
             res = again if again.get("id") == JOB_IDS[name] and again.get("state") != "running" \
                 else {"state": "failed", "error": "internal"}
     return res
+
+
+class Stick:
+    """Copies the fields by itself: a while after a stick is plugged in, then every hour."""
+    EVERY = 3600
+
+    def __init__(self):
+        self.seen, self.next, self.busy = [], 0, False
+        self.last = {}          # {"time"} or {"error"} of the last copy to the stick that is in now
+
+    def step(self, now, there, on):
+        if there != self.seen:
+            self.seen, self.next, self.last = there, now + 8, {}
+        if self.busy:
+            s = job_state("usb-keep")
+            if s["state"] == "running":
+                return
+            self.busy = False
+            self.last = {"time": s["result"]["time"]} if s["state"] == "done" else {"error": s.get("error", "internal")}
+        if on and there and now >= self.next:
+            try:
+                start_job("usb-keep", {})
+                self.busy, self.next = True, now + self.EVERY
+            except BadRequest:
+                pass            # another job is at work: at the next look
+
+    def run(self):
+        while True:
+            time.sleep(3)
+            try:
+                self.step(time.monotonic(), sorted(glob.glob("/dev/disk/by-id/usb-*")), load_settings()["stick"])
+            except Exception as e:
+                print("stick:", e, file=sys.stderr)
+
+
+STICK = Stick()
 
 
 # ---------------------------------------------------------------- disks, logs, updates
@@ -721,4 +757,5 @@ if __name__ == "__main__":
     STATE.start()
     if not is_live():
         threading.Thread(target=DL.look, daemon=True).start()
+        threading.Thread(target=STICK.run, daemon=True).start()
     Server(("127.0.0.1", PORT), Handler).serve_forever()

@@ -836,14 +836,54 @@ def job_usb_export(req, report):
     return {"files": count, "folder": os.path.basename(dst)}
 
 
+def refresh_copy(src, dst, report=None):
+    """Copies what is new or changed, each file whole or not at all. What was deleted here stays there."""
+    names, new = list(plain_files(src)), 0
+    for i, rel in enumerate(names):
+        a, to = os.lstat(f"{src}/{rel}"), f"{dst}/{rel}"
+        with contextlib.suppress(FileNotFoundError):
+            b = os.lstat(to)
+            if stat.S_ISREG(b.st_mode) and a.st_size == b.st_size and abs(a.st_mtime - b.st_mtime) <= 2:     # FAT counts in 2 s
+                continue
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        part = f"{os.path.dirname(to)}/.aow-part"
+        shutil.copyfile(f"{src}/{rel}", part, follow_symlinks=False)
+        os.utime(part, (a.st_mtime, a.st_mtime))
+        os.replace(part, to)
+        new += 1
+        if report:
+            report("copy", i / len(names))
+    return new
+
+
+def job_usb_keep(req, report):
+    """The page's service asks for it when a stick is plugged in, and then every hour."""
+    if all(p["label"] == STICK_LABEL for p in usb_partitions()):
+        raise BadRequest("no-usb")      # the installer stick is not for this
+    with usb_mounted(True) as usb:
+        dst = f"{usb}/AgOpenOS/auto"
+        try:
+            os.makedirs(f"{dst}/Fields", exist_ok=True)
+            new = sum(refresh_copy(f"{APP_DATA}/Fields/{n}", f"{dst}/Fields/{n}", report) for n in field_names(APP_DATA))
+            write_json(f"{dst}/export.json", {"type": "fields"})
+        except OSError as e:
+            print(e, file=sys.stderr)
+            raise BadRequest("usb-full" if e.errno == 28 else "usb-error") from None
+        run("sync", "-f", usb)
+    return {"files": new, "time": int(time.time())}
+
+
 def find_exports(usb):
     """Newest first: our own exports, then a plain Fields folder (also AgOpenGPS's own)."""
     out = []
     base = f"{usb}/AgOpenOS"
     if os.path.isdir(base):
-        for n in sorted(os.listdir(base), key=lambda s: s.split("_", 1)[-1], reverse=True):
-            if re.fullmatch(r"(backup|fields)_[0-9_-]+", n) and os.path.isfile(f"{base}/{n}/export.json"):
-                out.append(f"{base}/{n}")
+        def stamp(n):
+            return time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(os.path.getmtime(f"{base}/auto/export.json"))) \
+                if n == "auto" else n.split("_", 1)[1]
+        ours = [n for n in os.listdir(base) if re.fullmatch(r"(backup|fields)_[0-9_-]+|auto", n)
+                and os.path.isfile(f"{base}/{n}/export.json")]
+        out = [f"{base}/{n}" for n in sorted(ours, key=stamp, reverse=True)]
     return out + [f"{usb}/{n}" for n in ("", "AgOpenGPS", "AgOpenWeb") if os.path.isdir(f"{usb}/{n}/Fields")]
 
 

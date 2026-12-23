@@ -37,6 +37,8 @@ en: {
  'keep-q': 'Is the picture good?', 'keep': 'Yes, keep it', 'keep-hint': 'Without an answer it goes back by itself: ',
  'language': 'Language', 'language-hint': 'The guidance program uses the same language.', 'timezone': 'Time zone', 'country': 'WiFi region', 'country-hint': 'Your country, so that the WiFi uses the allowed channels.',
  'time-hint': 'The clock is set from the internet.', 'ck-title': 'Set the clock by hand', 'ck-hint': 'Only needed without internet. Year, month, day, then hour and minute. Do it standing still.', 'ck-set': 'Set',
+ 'us-auto': 'Copy fields by itself', 'us-hint': 'Every USB stick you plug in gets a copy of all fields, and while it stays in, a new one each hour. While a small stick blinks on the left, do not pull it out. A field you delete here stays on the stick.',
+ 'us-busy': 'Copying. Do not pull out the stick…', 'us-last': 'Last copy: {when}. You can pull out the stick.',
  'usb-intro': 'Plug in a USB stick, then choose.', 'usb-out': 'Copy to the stick', 'usb-fields': 'Fields', 'usb-full': 'Full backup', 'usb-full-hint': 'A full backup holds the settings too, with the NTRIP password. Keep that stick safe.',
  'usb-in': 'Copy from the stick', 'usb-in-fields': 'Fields', 'usb-in-full': 'Restore full backup', 'usb-in-hint': 'A field that is already on this machine is never overwritten. The Fields folder of AgOpenGPS on Windows works too.',
  'usb-full-q': 'Restore the newest backup? It replaces the vehicle, tool and program settings. The guidance program stops for this: only do it standing still.',

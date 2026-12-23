@@ -21,6 +21,7 @@ svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2; s
 .st { width:100%; min-height:min(44px,9vh); display:flex; align-items:center; justify-content:center; font-size:14px; color:#4d5d78; }
 .st.good { color:var(--text); } .st.bad { color:#fff; background:var(--bad) !important; font-size:24px; font-weight:700; }
 #st-clock,#st-battery { color:var(--text); font-variant-numeric:tabular-nums; }
+#st-stick { color:var(--text); animation:blink 1s steps(2) infinite; } @keyframes blink { 50% { opacity:.3; } }
 #st-remote { color:#14171c; background:var(--warn) !important; }
 #st-battery.low { color:var(--warn); } #st-warn.count { font-size:16px; }
 .s1 .b2,.s1 .b3,.s2 .b3 { opacity:.25; }
@@ -59,7 +60,7 @@ p { margin:6px 0 14px; } .hint { color:var(--muted); }
 .tick.pick i::after { content:""; position:absolute; left:8px; top:2px; width:6px; height:13px; border:solid #fff; border-width:0 3px 3px 0; transform:rotate(45deg); }
 .row:disabled { opacity:.5; }
 .field { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; min-height:64px; padding:8px 0; border-bottom:1px solid var(--line); }
-.field > .lab { flex:1 1 260px; min-width:0; overflow-wrap:break-word; } .field small { display:block; color:var(--muted); }
+.field > .lab { flex:1 1 260px; min-width:0; overflow-wrap:break-word; } .field small { display:block; color:var(--muted); } .field .told { color:var(--text); }
 input[type=text],input[type=password],select { height:52px; width:320px; max-width:100%; padding:0 12px; background:var(--bg);
   border:1px solid var(--line); border-radius:8px; } input:focus { outline:2px solid var(--accent); }
 button:focus-visible { outline:3px solid #fff; outline-offset:2px; }

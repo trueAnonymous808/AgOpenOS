@@ -24,6 +24,7 @@ DEFAULTS = {
     "scale": "auto",
     "share": False,         # other devices on WiFi may reach the program and be modules
     "poweroff": 0,          # minutes after the machine's power is gone until it shuts down; 0 = never
+    "stick": False,         # copy the fields to a plugged in USB stick by itself
     "look": True,           # look for a new version once a day
 }
 SCALES = ("auto", "1", "1.25", "1.5", "1.75", "2", "2.5", "3")
@@ -33,6 +34,7 @@ JOBS = {
     "settings": ("live", "disk"),
     "usb-export": ("disk",),
     "usb-import": ("disk",),
+    "usb-keep": ("disk",),
     "fields-list": ("disk",),
     "fields-delete": ("disk",),
     "fields-restore": ("disk",),
@@ -96,6 +98,7 @@ def clean_settings(raw, base=None):
     take("scale", lambda v: v in SCALES)
     take("share", lambda v: type(v) is bool)
     take("poweroff", lambda v: type(v) is int and v in (0, 2, 5, 15, 30))
+    take("stick", lambda v: type(v) is bool)
     take("look", lambda v: type(v) is bool)
     return out
 
