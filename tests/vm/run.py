@@ -833,8 +833,9 @@ def scenario_remote(a, out, ports):
                                   env=env, stdout=open(f"{out}/client.log", "w"), stderr=subprocess.STDOUT))
 
     def helper_sees():
+        """The strip's sign and a map; the dark map of the night has only about 40 colours here."""
         raw = subprocess.run(["import", "-window", "root", "-depth", "8", "rgb:-"], env=env, capture_output=True).stdout
-        return len({raw[(y * 1500 + x) * 3:][:3] for y in range(350, 650, 7) for x in range(400, 1100, 7)}) > 60
+        return len({raw[(y * 1500 + x) * 3:][:3] for y in range(350, 650, 7) for x in range(400, 1100, 7)}) > 20 and find_sign(raw, 1500)
     try:
         seen = wait("the helper's picture", 60, helper_sees)
     except TimeoutError:
