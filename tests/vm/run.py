@@ -17,6 +17,7 @@ import pathlib
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tarfile
@@ -47,7 +48,7 @@ def wait(what, seconds, fn, every=2.0):
 class VM:
     last = None
 
-    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow=""):
+    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None):
         self.screen = screen
         self.out, self.name, self.ports = out, name, ports
         self.serial_path, self.qmp_path = f"{out}/{name}.ser", f"{out}/{name}.qmp"
@@ -73,6 +74,13 @@ class VM:
                 "-device", "e1000e,netdev=n,id=net0", "-object", f"filter-dump,id=d,netdev=n,file={out}/{name}.pcap",
                 "-chardev", f"socket,id=s,path={self.serial_path},server=on,wait=off,logfile={out}/{name}.serial.log",
                 "-serial", "chardev:s", "-qmp", f"unix:{self.qmp_path},server=on,wait=off"]
+        if module:      # one more plug on the same switch, its frames go to and from a Module here
+            i = args.index("e1000e,netdev=n,id=net0")
+            args[i] = "e1000e,netdev=h0,id=net0"
+            for h, other in (("h0", ""), ("h1", ",netdev=n"), ("h2", ",netdev=m")):
+                args[i - 1:i - 1] = ["-netdev", f"hubport,id={h},hubid=0{other}"]
+            args[i - 1:i - 1] = ["-netdev", "dgram,id=m,local.type=inet,local.host=127.0.0.1,"
+                                 f"local.port={module[0]},remote.type=inet,remote.host=127.0.0.1,remote.port={module[1]}"]
         if stick:
             args += ["-drive", f"if=none,id=stick,format=raw,file={stick},snapshot=on",
                      "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
@@ -244,6 +252,43 @@ class VM:
 
 
 SHELL = " systemd.debug_shell=/dev/ttyS0"
+
+
+class Module:
+    """A steer module on the cable, answering as the firmware of the all-in-one board does."""
+    MAC = bytes.fromhex("0400e9112233")
+
+    def __init__(self, ports, address):
+        self.address, self.heard, self.to = address, [], ("127.0.0.1", ports[0])
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", ports[1]))
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def send(self, target, data):
+        udp = struct.pack(">HHHH", 8888, 9999, 8 + len(data), 0) + data
+        head = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0, socket.inet_aton(self.address), socket.inet_aton(target))
+        total = sum(struct.unpack(">10H", head))
+        while total >> 16:
+            total = (total & 0xFFFF) + (total >> 16)
+        head = head[:10] + struct.pack(">H", total ^ 0xFFFF) + head[12:]
+        self.sock.sendto(b"\xff" * 6 + self.MAC + b"\x08\x00" + head + udp, self.to)
+
+    def run(self):
+        while True:
+            frame = self.sock.recv(4096)
+            if len(frame) < 48 or frame[12:14] != b"\x08\x00" or frame[23] != 17 or frame[36:38] != b"\x22\xb8":
+                continue
+            source, target, data = socket.inet_ntoa(frame[26:30]), socket.inet_ntoa(frame[30:34]), frame[42:]
+            net = self.address.rpartition(".")[0]
+            if target not in ("255.255.255.255", net + ".255", self.address) or data[:3] != b"\x80\x81\x7f":
+                continue        # not for this module, as its network chip sees it
+            self.heard.append((source, target, data[3]))
+            own = socket.inet_aton(self.address)
+            if data[3] == 200:
+                self.send(net + ".255", bytes([128, 129, 126, 126, 5, 0, 0, 0, 0, 0, 71]))
+            elif data[3] == 202:
+                answer = bytes([128, 129, own[3], 203, 7]) + own + socket.inet_aton(source)[:3]
+                self.send("255.255.255.255", answer + bytes([sum(answer[2:]) & 255]))
 
 
 def prepare_stick(image, out):
@@ -455,7 +500,7 @@ def scenario_main(a, out, ports):
     # The screen of a common 12 inch tablet, where the picture has to be enlarged.
     big = (1920, 1280)
     disk = install(out, stick, ports, True, by_touch=True, screen=big)
-    vm = VM(out, "first", disk, ports, secure=True, screen=big)
+    vm = VM(out, "first", disk, ports, secure=True, screen=big, module=(ports[0] + 10, ports[0] + 11))
     quiet_start(vm)
     vm.ready()
     vm.program_up()
@@ -513,7 +558,7 @@ def scenario_main(a, out, ports):
     r = vm.job("cable")["result"]
     stop.set()
     check("cable: finds a module", r["state"] == "ok" and [h["kinds"] for h in r["heard"] if h["ip"] == "192.168.5.2"] == [["steer"]], r)
-    time.sleep(1)
+    other_range(vm, (ports[0] + 10, ports[0] + 11))
     pcap = open(f"{out}/first.pcap", "rb").read()
     check("cable: asks the modules as AgIO does", bytes([255, 255, 255, 255]) in pcap and bytes([0x80, 0x81, 0x7F, 202, 3, 202, 202, 5, 0x47]) in pcap)
     check("modules: the program sends to 192.168.5.255:8888",
@@ -563,6 +608,8 @@ def scenario_main(a, out, ports):
         vm.kill()
         vm = boot(out, disk, ports, f"cut{i}", secure=True)
         vm.program_up()
+        if not i:
+            own_wifi_again(vm)
     s = vm.api("state")
     check("power cut x3: starts, data and settings are there",
           "kept" in vm.out_of("cat /data/agopenweb/AgOpenWeb/Fields/Test/note.txt") and not s["dataFailed"]
@@ -570,6 +617,29 @@ def scenario_main(a, out, ports):
     print("     fsck:", vm.out_of("cat /run/aow/fsck.log")[-300:])
     check("log: earlier starts are kept", int(vm.out_of("journalctl --list-boots --no-pager | grep -c .")) >= 4)
     power_gone(vm)
+
+
+def other_range(vm, wires):
+    """A module that keeps another address range: found, and one press later the program talks with it."""
+    module = Module(wires, "192.168.1.126")
+    time.sleep(3)
+    check("other range: the program does not reach the module", not module.heard, module.heard[-3:])
+    r = vm.job("cable")["result"]
+    row = [h for h in r["heard"] if h["ip"] == module.address]
+    check("other range: the check finds it and knows an address", r["state"] == "range" and r["use"] == "192.168.1.10"
+          and row and row[0]["kinds"] == ["steer"] and not row[0]["same"], r)
+    vm.api("wired", {"mode": "static", "address": r["use"] or "192.168.1.10", "prefix": 24, "gateway": ""})
+    begun = time.time()
+    check("other range: the program finds the module by itself then", wait(
+        "the program's hello", 60, lambda: ("192.168.1.10", "192.168.1.255", 200) in module.heard, 0.5), f"{time.time() - begun:.0f} s")
+    r = vm.job("cable")["result"]
+    check("other range: the check is content now", r["state"] == "ok", r)
+    module.address = "192.168.1.10"
+    r = vm.job("cable")["result"]
+    check("other range: two with the same address are told", r["state"] == "twice" and r["use"] == "192.168.1.11", r)
+    module.address = "192.168.5.126"
+    vm.api("wired", {"mode": "static", "address": "192.168.5.10", "prefix": 24, "gateway": ""})
+    check("other range: and back", wait("the program's hello", 60, lambda: ("192.168.5.10", "192.168.5.255", 200) in module.heard, 0.5))
 
 
 def power_gone(vm):
@@ -650,11 +720,24 @@ def wifi(vm):
         check("own wifi: ends", r["result"]["on"] is False and f'iifname "{card}"' not in vm.out_of("nft list chain inet aow input")
               and "own-wifi" not in vm.out_of("nmcli connection | cat"), r)
         check("own wifi: keeps its name and password", r["result"]["password"] == own["password"])
-        vm.sh("modprobe -r mac80211_hwsim || true")
+        vm.job("hotspot", {"on": True})         # and it stays on: the power is cut later
     except (TimeoutError, RuntimeError, KeyError) as e:
         check("wifi: test ran", False, e)
         vm.journal(200)
         print(vm.out_of("nmcli device | cat; journalctl -b --no-pager -u NetworkManager | tail -40"))
+
+
+def own_wifi_again(vm):
+    """The machine's own WiFi was on when the power went: it is on again without anybody touching it."""
+    own = vm.job("hotspot")["result"]
+    card = json.loads(vm.out_of("cat /data/state/hotspot.json"))["card"]
+    check("own wifi: still switched on after a power cut", own["on"] and f'iifname "{card}" tcp dport {{ 53, 5174 }}' in
+          vm.out_of("nft list chain inet aow input"), own["on"])
+    vm.sh("modprobe mac80211_hwsim radios=2")
+    check("own wifi: comes up by itself", wait("it", 60, lambda: f"{card}:own-wifi" in vm.out_of(
+        "nmcli -t -f DEVICE,NAME connection show --active | cat")), vm.out_of("nmcli device | cat"))
+    vm.job("hotspot", {"on": False})
+    vm.sh("modprobe -r mac80211_hwsim || true")
 
 
 def make_stick(out, name, mib, files):

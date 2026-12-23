@@ -351,6 +351,8 @@ def job_hotspot(req, report):
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as f:
             f.write(HOTSPOT_PROFILE.format(uuid=HOTSPOT_UUID, **own))
+            f.flush()
+            os.fsync(f.fileno())        # on the disk before anything says that it is on
         quiet("nmcli", "connection", "reload")
         own["on"] = True
         write_json(HOTSPOT, own, 0o600)
