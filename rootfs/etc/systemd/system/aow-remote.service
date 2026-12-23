@@ -1,0 +1,12 @@
+# Remote help. Only the Service page starts it, and never by itself: after a restart it is off.
+[Unit]
+Description=AgOpenOS remote help (RustDesk)
+After=aow-kiosk.service
+
+[Service]
+ExecStart=/usr/bin/rustdesk --service
+Environment=HOME=/root LANG=C.UTF-8
+Restart=on-failure
+RestartSec=2
+KillMode=control-group
+TimeoutStopSec=5

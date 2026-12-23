@@ -29,12 +29,16 @@ JOBS = {
     "settings": ("live", "disk"),
     "usb-export": ("disk",),
     "usb-import": ("disk",),
+    "fields-list": ("disk",),
+    "fields-delete": ("disk",),
     "usb-logs": ("live", "disk"),
     "update": ("disk",),
     "rollback": ("disk",),
     "install": ("live",),
     "service-on": ("live", "disk"),
     "service-off": ("live", "disk"),
+    "remote-on": ("live", "disk"),
+    "remote-off": ("live", "disk"),
 }
 
 

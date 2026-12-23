@@ -149,7 +149,7 @@ class Api(unittest.TestCase):
             for path, body in (("/api/power", '{"what":"halt; rm"}'), ("/api/job/boot", "{}"), ("/api/job/install", "{}"),
                                ("/api/power", "[]"), ("/api/power", "not json")):
                 self.assertEqual(self.ask("POST", path, body, **good)[0], 400, path + body)
-        self.assertEqual(self.ask("POST", "/api/power", "x" * 20000, **good)[0], 403)
+        self.assertEqual(self.ask("POST", "/api/power", "x" * 70000, **good)[0], 403)
 
     def test_wifi_password_not_on_a_command_line(self):
         calls = []
@@ -206,6 +206,61 @@ class Helper(unittest.TestCase):
         helper.import_as_program(f"{TMP}/stick", False)
         self.assertEqual(pathlib.Path(f"{dst}/A/f").read_text(), "old")
         self.assertEqual(sorted(os.listdir(f"{dst}/B")), ["f"])
+
+    def test_fields_one_by_one(self):
+        fields = f"{common.APP_DATA}/Fields"
+        for n in ("One", "Two", ".hidden"):
+            os.makedirs(f"{fields}/{n}")
+            pathlib.Path(f"{fields}/{n}/f").write_text("12345")
+        os.symlink("/etc", f"{fields}/Link")
+        names = helper.field_names(common.APP_DATA)
+        self.assertTrue({"One", "Two"} <= set(names) and not {".hidden", "Link"} & set(names))
+        self.assertEqual(helper.field_names(common.APP_DATA, ["../Fields/One", "Link", "..", "", ".hidden", "Two"]), ["Two"])
+        self.assertEqual(helper.describe(f"{fields}/One", "One")["size"], 5)
+        with mock.patch("builtins.print") as said:
+            helper.delete_as_program(["One", "../..", "Link", "gone"])
+        self.assertEqual(json.loads(said.call_args.args[0]), {"deleted": 1})
+        self.assertFalse(os.path.exists(f"{fields}/One"))
+        self.assertTrue(os.path.exists(f"{fields}/Two/f") and os.path.exists("/etc/passwd"))
+
+    def test_map_files_go_to_the_import_folder(self):
+        usb = f"{TMP}/maps"
+        for d in ("TASK", "sub", "AgOpenOS"):
+            os.makedirs(f"{usb}/{d}")
+        for f in ("a.KML", "TASK/taskdata.xml", "sub/b.kmz", "sub/c.txt", "AgOpenOS/d.kml"):
+            pathlib.Path(f"{usb}/{f}").write_text("x")
+        self.assertEqual(sorted(helper.map_files(usb)), ["TASK", "a.KML", "sub/b.kmz"])
+        with mock.patch("builtins.print") as said:
+            helper.import_all_as_program({"parts": [], "files": [f"{usb}/{f}" for f in ("TASK", "a.KML")]})
+            helper.import_all_as_program({"parts": [], "files": [f"{usb}/a.KML"]})
+        self.assertEqual([json.loads(c.args[0]) for c in said.call_args_list], [{"added": 2, "kept": 0}, {"added": 0, "kept": 1}])
+        self.assertEqual(sorted(os.listdir(f"{common.APP_DATA}/Import")), ["TASK", "a.KML"])
+
+    def test_remote_help(self):
+        os.makedirs(f"{common.DATA}/rustdesk", exist_ok=True)
+        os.makedirs(common.RUN, exist_ok=True)
+        said = []
+
+        def rustdesk(*args):
+            said.append(args)
+            return {"--password": "Done!", "--get-id": "log line\n1234567890", "--option": have.get(args[-1])}[args[0]]
+        have = dict(helper.REMOTE)
+        with mock.patch.object(helper, "run") as run, mock.patch.object(helper, "rustdesk", rustdesk), \
+                mock.patch.object(helper.socket, "create_connection", side_effect=OSError), \
+                mock.patch.object(helper.grp, "getgrnam"), mock.patch.object(helper.os, "chown"):
+            r = helper.job_remote_on({}, None)
+            self.assertEqual((r["id"], r["online"]), ("1234567890", False))
+            self.assertEqual(said[0], ("--password", r["password"]))
+            self.assertEqual(common.read_json(f"{common.RUN}/remote.json"), r)
+            options = pathlib.Path(f"{common.DATA}/rustdesk/RustDesk2.toml").read_text()
+            self.assertIn("enable-privacy-mode = 'N'\n", options)
+            have["enable-privacy-mode"] = "Y"
+            with self.assertRaises(common.BadRequest):
+                helper.job_remote_on({}, None)
+            self.assertFalse(os.path.exists(f"{common.RUN}/remote.json"))
+            helper.job_remote_off({}, None)
+            self.assertEqual(run.call_args.args, ("systemctl", "stop", "aow-remote.service"))
+        self.assertFalse(os.path.exists(f"{common.RUN}/remote.json"))
 
     def make(self, content=b"x" * 5000, claimed=None):
         d = tempfile.mkdtemp(dir=TMP)

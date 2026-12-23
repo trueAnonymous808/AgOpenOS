@@ -51,7 +51,8 @@ Bal oldalt két fül van: **Vezetés** (a program) és **Rendszer** (a gép beá
 2. **Rendszer → Kábeles hálózat**: a gép címe alapból `192.168.5.10`. Az AgOpenGPS modulokhoz ez így
    jó. A WiFi közben is megy, a kettő nem zavarja egymást.
 3. **Rendszer → Nyelv és idő**: időzóna, WiFi régió.
-4. **Rendszer → Pendrive**: a régi tábláid betöltése.
+4. **Rendszer → Táblák → Pendrive**: jelöld ki a régi tábláidat, majd **Másolás erre a gépre**. KML és
+   ISO-XML fájlt is áthoz: abból a sorvezető programban készíthetsz táblát.
 5. **Vezetés**: jármű, munkagép, NTRIP beállítása. A bal felső „Modulok" lámpa zöld, ha mindegyik modul él.
 
 ## Mindennapi használat
@@ -59,7 +60,7 @@ Bal oldalt két fül van: **Vezetés** (a program) és **Rendszer** (a gép beá
 - Kikapcsolás: **Rendszer → Újraindítás, kikapcsolás**, vagy a bekapcsoló gomb röviden.
 - Ha elveszik az áram, a rendszer nem sérül meg. Az utolsó pár másodperc munka hiányozhat.
 - Ha a program lefagy vagy leáll, magától újraindul. Ilyenkor az automata kormányzás kikapcsol.
-- Mentsd a táblákat időnként pendrive-ra (**Rendszer → Pendrive**).
+- Mentsd a táblákat időnként pendrive-ra (**Rendszer → Táblák**, vagy mindent egyben: **Rendszer → Pendrive**).
 
 ## Frissítés
 
@@ -71,6 +72,19 @@ frissíts, inkább este az udvaron.
 
 A sorvezető program a saját AgOpenWeb repóból jön: ott a **Sync fork** után a GitHub éjjel megépíti és
 kipróbálja az újat, és ha minden teszt jó, kiadja. Másnap a **Frissítés keresése** gomb megtalálja.
+
+## Távsegítség
+
+Ha elakadsz, valaki messziről is beléphet a gépedre:
+
+1. Állj meg a géppel, és legyen internet (**Rendszer → WiFi**).
+2. **Rendszer → Szerviz → Távsegítség → Bekapcsolás**. Megjelenik egy szám és egy jelszó.
+3. A segítő a saját gépén vagy telefonján megnyitja az ingyenes [RustDesk](https://rustdesk.com) programot,
+   beírja a számot, majd a jelszót.
+
+Amit te látsz, azt látja ő is, és kattintani is tud. Amíg be van kapcsolva, sárga jel van a szélső
+sávon. Ha végeztetek, kapcsold ki. Újraindításkor magától kikapcsol, és minden bekapcsoláskor új a jelszó.
+A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 
 ## Ha baj van
 

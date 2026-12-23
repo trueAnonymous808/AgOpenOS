@@ -132,6 +132,7 @@ function strip() {
   $('st-wired').className = 'st' + (s.wired ? ' good' : '');
   const b = $('st-battery'); b.hidden = !s.battery;
   if (s.battery) { b.textContent = (s.battery.charging ? '⚡' : '') + s.battery.percent + '%'; b.classList.toggle('low', s.battery.percent < 20 && !s.battery.charging); }
+  $('st-remote').hidden = !s.remote;
   $('st-warn').hidden = !(s.dataFailed || s.live);
   $('st-warn').classList.toggle('bad', s.dataFailed);
 }
@@ -222,6 +223,7 @@ $('tab-program').addEventListener('pointerdown', () => show('program'));
 $('tab-system').addEventListener('pointerdown', () => show('system'));
 $('st-wifi').addEventListener('click', () => { pane = 'wifi'; show('system'); });
 $('st-wired').addEventListener('click', () => { pane = 'wired'; show('system'); });
+$('st-remote').addEventListener('click', () => { pane = 'service'; show('system'); });
 $('st-warn').addEventListener('click', () => {
   if (state.dataFailed) return message(t('warn-data'), true);
   dialog(h('p', null, t('warn-live')), h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('close')),
@@ -229,7 +231,7 @@ $('st-warn').addEventListener('click', () => {
 });
 
 /* ---- System tab */
-const PANES = { wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, usb: usbPane, update: updatePane, service: servicePane, power: powerPane };
+const PANES = { wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, fields: fieldsPane, usb: usbPane, update: updatePane, service: servicePane, power: powerPane };
 async function openPane(name) {
   pane = name; osk.close();
   $('menu').replaceChildren(...Object.keys(PANES).map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k))));
@@ -352,6 +354,43 @@ async function regionPane(box) {
     field(t('country'), t('country-hint'), pick([['', '-'], ...COUNTRIES.map(c => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], lang))], s.country, c => save({ country: c }))));
 }
 
+/* The fields one by one: copy to and from a stick, delete. */
+async function fieldsPane(box) {
+  const body = h('div'), size = n => n < 1e6 ? Math.ceil(n / 1e3) + '\u00a0KB' : (n / 1e6).toFixed(1) + '\u00a0MB';
+  let where = 'here', turn = 0;
+  box.append(h('div.btns', null, seg([['here', t('fi-here')], ['stick', t('fi-stick')]], where, v => { where = v; fill(); })), body);
+  async function fill() {
+    const mine = ++turn, stick = where === 'stick';
+    body.replaceChildren(h('div.spin'));
+    let r; try { r = await job('fields-list', { usb: stick }); }
+    catch (e) { if (mine === turn) body.replaceChildren(h('div.note.bad', null, errText(e)), h('div.btns', null, h('button.btn', { onclick: fill }, t('wifi-scan')))); return; }
+    if (mine !== turn || !here(box)) return;
+    const have = new Set(r.here.map(f => f.name)), rows = [];
+    const row = (f, from) => {
+      const el = h('button.row.tick', { onclick: () => { el.classList.toggle('pick'); count(); } }, h('i'), h('div.name', null, own(f.name),
+        h('small', null, joined([stick && from !== null && have.has(f.name) ? t('fi-have') : '', size(f.size), f.time ? new Date(f.time * 1000).toLocaleDateString('sv') : '']))));
+      el.disabled = stick && from !== null && have.has(f.name);
+      rows.push({ el, name: f.name, from }); return el;
+    };
+    const picked = () => rows.filter(x => x.el.classList.contains('pick'));
+    const button = (key, cls, act) => h('button.btn' + cls, { onclick: act }, t(key));
+    const all = button('fi-all', '', () => { const on = picked().length < rows.filter(x => !x.el.disabled).length; for (const x of rows) x.el.classList.toggle('pick', on && !x.el.disabled); count(); });
+    const run = fn => busy('', fn).then(() => { if (here(box)) fill(); });
+    const acts = stick ? [button('fi-in', '.main', () => run(async bar => {
+      const p = picked(), froms = [...new Set(p.filter(x => x.from !== null).map(x => x.from))];
+      return t('usb-in-done', await job('usb-import', { what: 'chosen', files: p.filter(x => x.from === null).map(x => x.name),
+        parts: froms.map(from => ({ from, names: p.filter(x => x.from === from).map(x => x.name) })) }, (_, f) => bar('', f)));
+    }))] : [button('fi-out', '.main', () => run(async bar => t('usb-out-done', await job('usb-export', { what: 'fields', names: picked().map(x => x.name) }, (_, f) => bar('', f))))),
+      button('fi-del', '.danger', () => confirmDialog(t('fi-del'), t('fi-del-q'), t('fi-del'), true, () => run(async () => t('fi-del-done', await job('fields-delete', { names: picked().map(x => x.name) })))))];
+    function count() { const n = picked().length; for (const b of acts) b.disabled = !n; }
+    const lists = stick ? r.stick.filter(s => s.fields.length).map(s => [h('h2', null, s.from === '.' ? t('usb-fields') : own(s.from.split('/').pop())), s.fields.map(f => row(f, s.from))]) : r.here.map(f => row(f, ''));
+    const files = stick && r.files.length ? [h('h2', null, t('fi-files')), h('p.hint', null, t('fi-files-hint')), r.files.map(f => row(f, null))] : [];
+    if (!rows.length) return body.replaceChildren(h('p.hint', null, t('fi-empty')), h('div.btns', null, h('button.btn', { onclick: fill }, t('wifi-scan'))));
+    body.replaceChildren(h('div.btns', null, all, acts), ...[lists, files].flat(3)); count();
+  }
+  await fill();
+}
+
 async function usbPane(box) {
   const out = what => busy('', async bar => t('usb-out-done', await job('usb-export', { what }, (_, f) => bar('', f))));
   const back = what => busy('', async bar => t('usb-in-done', await job('usb-import', { what }, (_, f) => bar('', f))));
@@ -397,15 +436,24 @@ async function updatePane(box) {
 }
 
 async function servicePane(box) {
-  const text = h('pre', { dir: 'ltr' }), access = h('div');
+  const text = h('pre', { dir: 'ltr' }), access = h('div'), remote = h('div');
   const load = async unit => { try { text.textContent = (await api('logs?unit=' + unit)).text; text.scrollTop = text.scrollHeight; } catch (e) { text.textContent = errText(e); } };
   function drawAccess(login) {
     access.replaceChildren(...(state.service || login ? [h('div.note', null, t('sv-active'))] : []), ...(login ? [h('p', null, t('sv-login')), h('p.big', { dir: 'ltr' }, login.user + '  ' + login.password)] : []),
       h('div.btns', null, state.service || login ? h('button.btn', { onclick: () => busy('', async () => { await job('service-off'); state.service = false; drawAccess(); }) }, t('sv-off'))
         : h('button.btn', { onclick: () => busy('', async () => { const r = await job('service-on'); state.service = true; drawAccess(r); }) }, t('sv-on'))));
   }
+  function drawRemote() {
+    const r = state.remote;
+    strip();
+    remote.replaceChildren(...(r ? [h('div.note', null, t('rh-active')), r.online ? '' : h('div.note.bad', null, t('rh-offline')),
+      field(t('rh-id'), '', h('span.big', { dir: 'ltr' }, r.id.replace(/\B(?=(\d{3})+$)/g, '\u00a0'))), field(t('wifi-password'), '', h('span.big', { dir: 'ltr' }, r.password))] : []),
+      h('div.btns', null, r ? h('button.btn', { onclick: () => busy('', async () => { await job('remote-off'); state.remote = null; drawRemote(); }) }, t('sv-off'))
+        : h('button.btn', { onclick: () => busy('', async () => { state.remote = await job('remote-on'); drawRemote(); }) }, t('sv-on'))));
+  }
+  drawRemote();
   drawAccess();
-  box.append(h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('sv-logs')),
+  box.append(h('h2', null, t('rh-title')), h('p.hint', null, t('rh-hint')), remote, h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('sv-logs')),
     seg(['program', 'system', 'network', 'screen', 'kernel'].map(k => [k, t('sv-' + k)]), 'program', load), text,
     h('div.btns', null, h('button.btn', { onclick: () => busy('', async () => t('usb-logs-done', await job('usb-logs'))) }, t('sv-save-logs'))));
   await load('program');

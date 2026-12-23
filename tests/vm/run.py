@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots the built stick in QEMU, installs it to an empty virtual disk and tries the result.
 
-  tests/vm/run.py --scenario main|update|repair|start --image out/agopenos-V.img.gz --key keys/update.key --out DIR
+  tests/vm/run.py --scenario main|update|repair|remote|start --image out/agopenos-V.img.gz --key keys/update.key --out DIR
 
 The image is the one that ships. Only its kernel command line gets a shell on the serial port
 (systemd.debug_shell), through which the checks look inside. Needs qemu-system-x86, ovmf, mtools,
@@ -55,7 +55,7 @@ class VM:
         if not os.path.exists(vars_):
             shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.ms.fd" if secure else "/usr/share/OVMF/OVMF_VARS_4M.fd", vars_)
         accel = ["-enable-kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else ["-cpu", "max"]
-        web, udp, ctl, ssh = ports
+        web, udp, ctl, ssh, desk = ports
         args = ["qemu-system-x86_64", "-name", name, "-machine", "q35,smm=on" if secure else "q35", *accel,
                 "-smp", "2", "-m", str(memory), "-display", "none", "-no-user-config",
                 "-global", "driver=cfi.pflash01,property=secure,value=" + ("on" if secure else "off"),
@@ -68,7 +68,7 @@ class VM:
                 "-device", "nvme,drive=disk,serial=AOWTEST,bootindex=2",
                 "-netdev", f"user,id=n,net=192.168.5.0/24,host=192.168.5.2,dhcpstart=192.168.5.10,"
                            f"hostfwd=tcp:127.0.0.1:{web}-192.168.5.10:5174,hostfwd=tcp:127.0.0.1:{ctl}-192.168.5.10:5180,"
-                           f"hostfwd=tcp:127.0.0.1:{ssh}-192.168.5.10:22,hostfwd=udp:127.0.0.1:{udp}-192.168.5.10:9999",
+                           f"hostfwd=tcp:127.0.0.1:{ssh}-192.168.5.10:22,hostfwd=tcp:127.0.0.1:{desk}-192.168.5.10:21118,hostfwd=udp:127.0.0.1:{udp}-192.168.5.10:9999",
                 "-device", "e1000e,netdev=n,id=net0", "-object", f"filter-dump,id=d,netdev=n,file={out}/{name}.pcap",
                 "-chardev", f"socket,id=s,path={self.serial_path},server=on,wait=off,logfile={out}/{name}.serial.log",
                 "-serial", "chardev:s", "-qmp", f"unix:{self.qmp_path},server=on,wait=off"]
@@ -356,21 +356,30 @@ def boot(out, disk, ports, name, secure=False, **kw):
 
 def quiet_start(vm):
     """Watches the screen from switching on to the map: a user must not see lines of text on it."""
-    seen, last = [], None
+    seen, last, logo = [], None, False
     end = time.time() + 90
     while time.time() < end:
         with contextlib.suppress(RuntimeError, OSError, AttributeError):
             w, h, pixel = vm.pixels()
             # Text begins at the top left, where a logo never is.
             light = sum(min(pixel(x, y)) > 110 for y in range(0, h // 12, 2) for x in range(0, w // 6, 2))
-            if (w, h, light) != last:
-                last = (w, h, light)
-                seen.append((round(time.time() - vm.started, 1), w, h, light))
+            colours = [len({pixel(x, y) for y in range(h // 3, h * 2 // 3, 5) for x in range(a, b, 5)}) > 20
+                       for a, b in ((w * 2 // 5, w * 3 // 5), (w // 6, w // 4))]     # the middle, and beside the logo
+            if pixel(w // 100, h // 2) != b"\0\0\0":
+                light = 0           # the page is there: what is light now belongs to it
+            # The firmware of the virtual machine has a logo too, but no green one.
+            logo = logo or any(p[1] > p[0] + 40 and p[1] > p[2] + 40 for p in
+                               (pixel(x, y) for y in range(h // 3, h * 2 // 3, 8) for x in range(w * 2 // 5, w * 3 // 5, 8)))
+            if (w, h, light, *colours) != last:
+                last = (w, h, light, *colours)
+                seen.append((round(time.time() - vm.started, 1), *last))
                 vm.shot(f"0-start-{len(seen):02}")
-            if vm.map_drawn():
+            if colours[1]:
                 break
         time.sleep(0.2)
-    print("     screen while starting (s, width, height, light pixels at the top left):", seen, flush=True)
+    print("     screen while starting (s, width, height, light pixels at the top left, middle, beside it):", seen, flush=True)
+    check("start: the logo is shown", logo, seen)
+    check("start: no lines of text", all(s[3] == 0 for s in seen), seen)
 
 
 def fetch(port, path="/"):
@@ -601,7 +610,8 @@ def scenario_update(a, out, ports):
 
     # USB copies
     vm.sh("runuser -u agopenweb -- sh -c 'mkdir -p /data/agopenweb/AgOpenWeb/Fields/Egy && echo 1 >/data/agopenweb/AgOpenWeb/Fields/Egy/a'")
-    data = make_stick(out, "data", 300, [])
+    pathlib.Path(f"{out}/border.kml").write_text("<kml/>")
+    data = make_stick(out, "data", 300, [f"{out}/border.kml"])
     vm.plug(data, "data")
     r = vm.job("usb-export", {"what": "full"})
     check("usb: export", r["state"] == "done" and r["result"]["files"] > 1, r)
@@ -612,6 +622,24 @@ def scenario_update(a, out, ports):
     r = vm.job("usb-import", {"what": "full"})
     check("usb: full restore, field already there is kept", r["state"] == "done" and r["result"]["kept"] >= 1 and vm.program_up(), r)
     check("usb: logs", vm.job("usb-logs")["state"] == "done")
+
+    # The fields page: single fields, a KML file
+    vm.sh("runuser -u agopenweb -- sh -c 'cd /data/agopenweb/AgOpenWeb/Fields && N=$(printf \"Kis t\\303\\241bla\") && mkdir -p \"$N\" Marad && echo 2 >\"$N/a\" && echo 3 >Marad/a'")
+    r = vm.job("usb-export", {"what": "fields", "names": ["Kis tábla", "../../.."]})
+    check("fields: one goes to the stick", r["state"] == "done" and r["result"]["files"] == 1, r)
+    folder = r["result"]["folder"]
+    r = vm.job("fields-delete", {"names": ["Kis tábla", "../Fields"]})
+    check("fields: delete takes the chosen one only", r.get("result") == {"deleted": 1}
+          and vm.out_of("ls /data/agopenweb/AgOpenWeb/Fields | grep -c -e 'Kis' -e Marad -e Egy") == "2", r)
+    r = vm.job("fields-list", {"usb": True})
+    lists = r.get("result", {})
+    check("fields: the stick's fields and map files are listed", any(p["from"] == f"AgOpenOS/{folder}" and [f["name"] for f in p["fields"]] == ["Kis tábla"]
+          for p in lists.get("stick", [])) and [f["name"] for f in lists.get("files", [])] == ["border.kml"], r)
+    r = vm.job("usb-import", {"what": "chosen", "parts": [{"from": f"AgOpenOS/{folder}", "names": ["Kis tábla"]}, {"from": "../../etc", "names": ["x"]}],
+                              "files": ["border.kml", "../etc/passwd"]})
+    check("fields: the chosen ones come back", r.get("result") == {"added": 2, "kept": 0}
+          and vm.out_of("cat /data/agopenweb/AgOpenWeb/Fields/Kis*/a") == "2"
+          and vm.out_of("stat -c %U /data/agopenweb/AgOpenWeb/Import/border.kml") == "agopenweb", r)
     vm.unplug("data")
 
     # A forged and a damaged file
@@ -749,6 +777,89 @@ def scenario_repair(a, out, ports):
     vm.off()
 
 
+def scenario_remote(a, out, ports):
+    """Remote help: another computer (this one, on a made-up screen) sees the map and clicks on it."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    vm = boot(out, disk, ports, "remote")
+    vm.program_up()
+    wait("the map", 60, vm.map_drawn)
+    check("remote: off by itself", vm.out_of("pidof rustdesk || true") == "" and vm.api("state")["remote"] is None)
+    vm.press(28, 170)
+    time.sleep(2)
+    # With internet, as in real life; what RustDesk's own servers answer is only printed.
+    vm.api("wired", {"mode": "auto"})
+    wait("an address", 30, lambda: "dynamic" in vm.out_of("ip -4 addr show scope global"))
+    r = vm.job("remote-on")
+    got = r.get("result", {})
+    check("remote: on, with a number and a password", re.fullmatch(r"\d{6,}", str(got.get("id"))) and len(got.get("password", "")) == 14, r)
+    check("remote: the password is not in the log", vm.out_of(f"journalctl -b --no-pager | grep -c -e '{got.get('password', 'none')}' || true") == "0")
+    print("    ", {**got, "password": "..."}, vm.out_of("loginctl; ps -eo user,args | grep [r]ustdesk; free -m | sed -n 2p"), flush=True)
+    vm.shot("1-switched-on")
+    vm.press(28, 60)        # the program again, so the helper finds the map
+    # Straight to this machine instead of over RustDesk's servers: the test must not depend on them.
+    vm.sh("nft insert rule inet aow input tcp dport 21118 accept")
+
+    def logs():
+        print(vm.out_of("journalctl -b -u aow-remote --no-pager | tail -n 60; cat /data/rustdesk/RustDesk2.toml; ss -ltnp | cat; "
+                        "for f in $(find /root/.local /data/kiosk/.local -name '*.log' | grep -i rustdesk); do echo \"== $f\"; tail -n 60 $f; done; true", 60)[-30000:])
+    try:
+        wait("the direct port", 60, lambda: vm.out_of("rustdesk --option direct-server Y >/dev/null; ss -ltn | grep -c :21118 || true", 20) != "0", 3)
+    except TimeoutError:
+        logs()
+        raise
+    env = {**os.environ, "DISPLAY": ":77", "HOME": f"{out}/home", "XDG_RUNTIME_DIR": f"{out}/home"}
+    os.makedirs(f"{out}/home", mode=0o700)
+    tools = [subprocess.Popen(["Xvfb", ":77", "-screen", "0", "1500x1000x24"], env=env)]
+    time.sleep(2)
+    tools.append(subprocess.Popen(["openbox"], env=env))
+    tools.append(subprocess.Popen(["rustdesk", "--connect", f"127.0.0.1:{ports[4]}", "--password", got["password"]],
+                                  env=env, stdout=open(f"{out}/client.log", "w"), stderr=subprocess.STDOUT))
+
+    def helper_sees():
+        raw = subprocess.run(["import", "-window", "root", "-depth", "8", "rgb:-"], env=env, capture_output=True).stdout
+        return len({raw[(y * 1500 + x) * 3:][:3] for y in range(350, 650, 7) for x in range(400, 1100, 7)}) > 60
+    try:
+        seen = wait("the helper's picture", 60, helper_sees)
+    except TimeoutError:
+        seen = False
+    for i in range(3):
+        subprocess.run(["import", "-window", "root", f"{out}/helper-{i}.png"], env=env)
+        vm.shot(f"2-connected-{i}")
+        time.sleep(3)
+    check("remote: the helper sees the map", seen)
+    # The yellow sign on the strip tells where in the helper's window the page is, and how large.
+    raw = subprocess.run(["import", "-window", "root", "-depth", "8", "rgb:-"], env=env, capture_output=True).stdout
+    sign = [(i % 1500, i // 1500) for i in range(0, len(raw) // 3) if abs(raw[i * 3] - 224) < 14 and abs(raw[i * 3 + 1] - 164) < 14
+            and abs(raw[i * 3 + 2] - 40) < 25]
+    if sign:
+        left, right = min(x for x, _ in sign), max(x for x, _ in sign)
+        low, high = min(y for _, y in sign), max(y for _, y in sign)
+        s = (right - left + 1) / 55
+        x, y = left + 28 * s, (low + high) / 2 - 476 * s
+        print(f"     the helper's sign: {left}-{right} x {low}-{high}, click at {x:.0f},{y:.0f}")
+        subprocess.run(["xdotool", "mousemove", str(int(x)), str(int(y)), "sleep", "0.5", "click", "1"], env=env)
+        time.sleep(4)
+
+    def plain():
+        w, h, pixel = vm.pixels()
+        return len({pixel(x, y) for y in range(h * 7 // 8, h - 10, 5) for x in range(w * 3 // 5, w * 4 // 5, 5)}) < 5
+    check("remote: a click of the helper opens the System page", sign and plain())
+    subprocess.run(["import", "-window", "root", f"{out}/helper-clicked.png"], env=env)
+    vm.shot("3-clicked")
+    vm.press(28, 60)
+    time.sleep(2)
+    logs()
+    print(subprocess.run(["xdotool", "search", "--name", ".", "getwindowname", "%@"], env=env, capture_output=True, text=True).stdout)
+    check("remote: the person at the machine still sees the map", vm.map_drawn())
+    check("remote: the strip shows that it is on", vm.api("state")["remote"])
+    check("remote: off again", vm.job("remote-off")["state"] == "done" and vm.out_of("pidof rustdesk || true") == "")
+    check("remote: no failed service", (failed := vm.out_of("systemctl --failed --no-legend --plain | cat")) == "", failed)
+    for t in tools:
+        t.terminate()
+    vm.off()
+
+
 def scenario_start(a, out, ports):
     """How long a start takes, on a disk as slow as the eMMC of a cheap tablet. Not part of the usual run."""
     stick = prepare_stick(a.image, out)
@@ -780,7 +891,7 @@ def scenario_start(a, out, ports):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair", "start"), required=True)
+    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "start"), required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
@@ -789,9 +900,9 @@ def main():
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000}[a.scenario]
+    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000}[a.scenario]
     try:
-        globals()["scenario_" + a.scenario](a, out, (base, base + 1, base + 2, base + 3))
+        globals()["scenario_" + a.scenario](a, out, tuple(range(base, base + 5)))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing
         check(f"{a.scenario} ran to its end", False, f"{type(e).__name__}: {e}")
         if VM.last and VM.last.proc.poll() is None:

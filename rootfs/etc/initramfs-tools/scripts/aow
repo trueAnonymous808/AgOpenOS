@@ -51,25 +51,42 @@ mount_top() { :; }
 mount_premount() { :; }
 mount_bottom() { :; }
 
+# What goes wrong for good is said on the screen, whatever else is hidden.
+aow_panic() {
+	exec >/dev/console 2>&1
+	printf '\n\n%s\n' "$1"
+	panic "$1"
+}
+
+# Under the logo no line of text: what the tools here have to say goes to the log. "Safe graphics"
+# starts without the logo and shows everything.
 mountroot() {
+	if grep -qw splash /proc/cmdline; then
+		aow_mountroot >/dev/kmsg 2>&1
+	else
+		aow_mountroot
+	fi
+}
+
+aow_mountroot() {
 	mkdir -p /run/aow/medium /run/aow/data /run/aow/lower /run/aow/ram
 	modprobe -q squashfs; modprobe -q overlay; modprobe -q loop; modprobe -q vfat; modprobe -q ext4
 
 	if live=$(aow_arg aow.live); then
-		aow_find_stick "$live" || panic "AgOpenOS: the USB stick was not found. Try another USB port."
+		aow_find_stick "$live" || aow_panic "AgOpenOS: the USB stick was not found. Try another USB port."
 		mount -t squashfs -o ro,loop /run/aow/medium/agopenos/rootfs.squashfs /run/aow/lower ||
-			panic "AgOpenOS: the system on the stick is damaged. Write the stick again."
+			aow_panic "AgOpenOS: the system on the stick is damaged. Write the stick again."
 	else
 		root=/dev/disk/by-partuuid/$(aow_arg aow.root)
-		aow_wait "$root" 30 || panic "AgOpenOS: the system disk was not found."
+		aow_wait "$root" 30 || aow_panic "AgOpenOS: the system disk was not found."
 		mount -t squashfs -o ro "$root" /run/aow/lower ||
-			panic "AgOpenOS: the system is damaged. Start from the USB stick and choose Repair."
+			aow_panic "AgOpenOS: the system is damaged. Start from the USB stick and choose Repair."
 	fi
 
 	mount -t tmpfs -o size=50%,mode=0755 aow-ram /run/aow/ram
 	mkdir -p /run/aow/ram/upper /run/aow/ram/work
 	mount -t overlay -o lowerdir=/run/aow/lower,upperdir=/run/aow/ram/upper,workdir=/run/aow/ram/work \
-		aow-root "$rootmnt" || panic "AgOpenOS: overlay failed."
+		aow-root "$rootmnt" || aow_panic "AgOpenOS: overlay failed."
 
 	if [ -z "$live" ]; then
 		data=/dev/disk/by-partuuid/$(aow_arg aow.data)
@@ -88,7 +105,7 @@ mountroot() {
 	# The machine id must stand before systemd starts: the journal is kept under it.
 	mkdir -p "$rootmnt/data/system"
 	id="$rootmnt/data/system/machine-id"
-	if [ "$(wc -c <"$id" 2>/dev/null)" != 33 ]; then
+	if [ "$(cat "$id" 2>/dev/null | wc -c)" != 33 ]; then
 		tr -d - </proc/sys/kernel/random/uuid >"$id"
 	fi
 	cat "$id" >"$rootmnt/etc/machine-id"

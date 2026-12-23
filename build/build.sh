@@ -73,6 +73,12 @@ printf '{"version":"%s","program":"%s","repo":"%s","built":%s}\n' \
 	"$VERSION" "${app_version:?the program has no version}" "$REPO" "$SOURCE_DATE_EPOCH" >"$R/usr/share/aow/version.json"
 touch -d "@$SOURCE_DATE_EPOCH" "$R/usr/share/aow/version.json"
 
+echo "==> RustDesk (remote help), as its makers publish it"
+rd=1.5.5 rd_sum=351ad84e10042e061170287ef5332c9fd8d2c8a41596441ea1fefbc452f4f26f
+curl -fsSL --retry 5 -o "$WORK/rustdesk.deb" "https://github.com/rustdesk/rustdesk/releases/download/$rd/rustdesk-$rd-x86_64.deb"
+echo "$rd_sum  $WORK/rustdesk.deb" | sha256sum -c -
+cp "$WORK/rustdesk.deb" "$R/tmp/rustdesk.deb"
+
 echo "==> System set-up"
 in_root() { chroot "$R" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C.UTF-8 "$@"; }
 mount -t proc proc "$R/proc"; trap 'umount "$R/proc" 2>/dev/null || true' EXIT
@@ -99,6 +105,12 @@ systemctl disable ssh.service nftables.service || true
 systemctl mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer \
 	e2scrub_all.timer e2scrub_reap.service fstrim.timer systemd-networkd-wait-online.service \
 	NetworkManager-wait-online.service sleep.target suspend.target hibernate.target hybrid-sleep.target
+# Never started by itself: aow-remote.service does, from the Service page.
+dpkg -i /tmp/rustdesk.deb
+rm -f /usr/lib/systemd/system/rustdesk.service /etc/systemd/system/multi-user.target.wants/rustdesk.service
+ln -sf /usr/share/rustdesk/rustdesk /usr/bin/rustdesk
+mkdir -p /root/.config
+ln -s /data/rustdesk /root/.config/rustdesk
 mkdir -p /etc/initramfs-tools/conf.d
 printf 'MODULES=list\nBUSYBOX=y\nCOMPRESS=zstd\nCOMPRESSLEVEL=10\nRESUME=none\n' >/etc/initramfs-tools/conf.d/aow
 # The boot script waits for its own disk; waiting for every other device costs time.
@@ -111,7 +123,7 @@ echo "==> Checks"
 in_root visudo -cq
 in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import common, helper, server, dbus'
 in_root systemd-analyze verify --man=no aow-boot.service aow-readahead.service agopenweb.service aow-system.service \
-	aow-kiosk.service aow-health.service aow-do@settings.service
+	aow-kiosk.service aow-health.service aow-remote.service aow-do@settings.service
 missing=$(in_root sh -c 'find /opt/agopenweb -maxdepth 1 -name "*.so" -exec ldd {} + 2>/dev/null | grep "not found"' | sort -u || true)
 [ -z "$missing" ] || printf 'note, libraries the program does not find:\n%s\n' "$missing"
 in_root dpkg-query -W >"$OUT/packages-$VERSION.txt"

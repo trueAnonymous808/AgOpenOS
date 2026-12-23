@@ -16,9 +16,10 @@ svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2; s
 .tab span { writing-mode:vertical-rl; text-orientation:sideways; transform:rotate(180deg); white-space:nowrap; font-size:14px; line-height:1; }
 .tab.on { color:var(--text); background:var(--raised); border-left-color:var(--accent) !important; }
 .grow { flex:1; }
-.st { width:100%; min-height:44px; display:flex; align-items:center; justify-content:center; font-size:14px; color:#4d5d78; }
+.st { width:100%; min-height:min(44px,9vh); display:flex; align-items:center; justify-content:center; font-size:14px; color:#4d5d78; }
 .st.good { color:var(--text); } .st.bad { color:#fff; background:var(--bad) !important; font-size:24px; font-weight:700; }
 #st-clock,#st-battery { color:var(--text); font-variant-numeric:tabular-nums; }
+#st-remote { color:#14171c; background:var(--warn) !important; }
 #st-battery.low { color:var(--warn); }
 .s1 .b2,.s1 .b3,.s2 .b3 { opacity:.25; }
 
@@ -33,6 +34,7 @@ main { flex:1; position:relative; min-width:0; }
 /* Covers the program without hiding its frame: hidden frames are slowed down, and AutoSteer
    goes off when the program's page falls silent. */
 #system { z-index:2; background:var(--bg); display:flex; }
+#system,#install,#dialog { color-scheme:dark; }
 #menu { flex:0 0 250px; overflow-y:auto; padding:10px; border-inline-end:1px solid var(--line); }
 #menu button { display:block; width:100%; min-height:58px; margin-bottom:6px; padding:6px 16px; text-align:start; line-height:1.25; overflow-wrap:anywhere; border:0;
   border-radius:8px; background:none; }
@@ -50,6 +52,10 @@ p { margin:6px 0 14px; } .hint { color:var(--muted); }
   background:var(--panel); border:1px solid var(--line); border-radius:8px; }
 .row .name { flex:1 1 150px; min-width:0; overflow-wrap:anywhere; } .row small { display:block; color:var(--muted); }
 .row.on { border-color:var(--ok); } .row.pick { border-color:var(--accent); background:#1c3b5e; }
+.tick i { flex:none; width:28px; height:28px; border:2px solid var(--muted); border-radius:6px; }
+.tick.pick i { border-color:var(--accent); background:var(--accent); position:relative; }
+.tick.pick i::after { content:""; position:absolute; left:8px; top:2px; width:6px; height:13px; border:solid #fff; border-width:0 3px 3px 0; transform:rotate(45deg); }
+.row:disabled { opacity:.5; }
 .field { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; min-height:64px; padding:8px 0; border-bottom:1px solid var(--line); }
 .field > .lab { flex:1 1 260px; min-width:0; overflow-wrap:break-word; } .field small { display:block; color:var(--muted); }
 input[type=text],input[type=password],select { height:52px; width:320px; max-width:100%; padding:0 12px; background:var(--bg);

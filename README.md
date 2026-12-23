@@ -55,3 +55,5 @@ tests/mock.py live` shows the installer. `python -m unittest discover -s tests` 
 
 Licence: Apache-2.0, as AgOpenWeb. The AgOpenGPS logo is from the AgOpenGPS documentation (MIT License,
 Copyright (c) 2025 AgOpenGPS Community). The Debian packages in the image keep their own licences.
+Remote help is [RustDesk](https://github.com/rustdesk/rustdesk), unchanged as its makers publish it (AGPL-3.0; the version
+and its checksum are in `build/build.sh`).

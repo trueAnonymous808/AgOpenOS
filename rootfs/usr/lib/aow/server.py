@@ -294,7 +294,7 @@ def api_state(_):
     return {**STATE.value, "app": app_answers(), "live": is_live(), "dataFailed": os.path.exists(f"{RUN}/data-failed"),
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
             "backlight": bool(glob.glob("/sys/class/backlight/*")),
-            "service": os.path.exists(f"{RUN}/service"), "time": int(time.time())}
+            "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"), "time": int(time.time())}
 
 
 # ---------------------------------------------------------------- jobs
@@ -564,7 +564,7 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", ""))
         except ValueError:
             length = -1
-        if not self.allowed(self.headers.get("X-AOW-Token")) or not 0 <= length <= 16384:
+        if not self.allowed(self.headers.get("X-AOW-Token")) or not 0 <= length <= 65536:
             self.close_connection = True
             return self.reply(403, {"error": "forbidden"})
         try:

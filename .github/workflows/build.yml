@@ -21,6 +21,9 @@ on:
       app_ref:
         description: AgOpenWeb branch, tag or commit
         default: develop
+      scenarios:
+        description: Which tests in the virtual machines (a release always runs all of them)
+        default: main update repair remote start
 
 permissions:
   contents: read
@@ -32,6 +35,7 @@ concurrency:
 env:
   APP_REPO: ${{ github.repository_owner }}/AgOpenWeb
   APP_REF: ${{ inputs.app_ref || 'develop' }}
+  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote start' }}
 
 jobs:
   plan:
@@ -109,19 +113,26 @@ jobs:
           sudo chown -R "$USER" out keys
       - name: Virtual machine tools
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf mtools dosfstools
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf mtools dosfstools \
+            xvfb openbox xdotool imagemagick libegl1 libgles2 libgl1-mesa-dri
           sudo chmod 666 /dev/kvm
+          # The other end of the remote help, the same RustDesk as in the image.
+          url=$(sed -n 's/^rd=\([0-9.]*\).*/https:\/\/github.com\/rustdesk\/rustdesk\/releases\/download\/\1\/rustdesk-\1-x86_64.deb/p' build/build.sh)
+          curl -fsSL -o /tmp/rustdesk.deb "$url"
+          sudo apt-get install -y --no-install-recommends /tmp/rustdesk.deb
+          sudo systemctl disable --now rustdesk || true
       - name: Try it in virtual machines
         run: |
           mkdir -p out/vm; fail=0; pids=()
-          for s in main update repair; do
+          at_once=$(echo " $SCENARIOS " | sed 's/ start / /')
+          for s in $at_once; do
             python3 tests/vm/run.py --scenario $s --image "out/agopenos-$VERSION.img.gz" \
               --app "out/agopenos-program-$VERSION.aowapp" --key keys/update.key $DOWNLOAD --out out/vm/$s > out/vm/$s.log 2>&1 &
             pids+=($!)
           done
           for p in "${pids[@]}"; do wait "$p" || fail=1; done
-          for s in main update repair; do echo "::group::$s"; cat out/vm/$s.log; echo "::endgroup::"; cat out/vm/$s/result.md >> "$GITHUB_STEP_SUMMARY" || true; done
-          python3 tests/vm/run.py --scenario start --image "out/agopenos-$VERSION.img.gz" --out out/vm/start | tee out/vm/start.log || fail=1
+          for s in $at_once; do echo "::group::$s"; cat out/vm/$s.log; echo "::endgroup::"; cat out/vm/$s/result.md >> "$GITHUB_STEP_SUMMARY" || true; done
+          [[ " $SCENARIOS " != *" start "* ]] || python3 tests/vm/run.py --scenario start --image "out/agopenos-$VERSION.img.gz" --out out/vm/start | tee out/vm/start.log || fail=1
           grep '^START' out/vm/start.log >> "$GITHUB_STEP_SUMMARY" || true
           exit $fail
       - name: Keep the test records

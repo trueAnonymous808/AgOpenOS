@@ -17,6 +17,7 @@ import pwd
 import re
 import secrets
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -74,7 +75,7 @@ def boot():
     for path, user, mode in (("agopenweb", app, 0o755), ("agopenweb/AgOpenWeb", app, 0o755),
                              ("kiosk", kiosk, 0o700), ("system", None, 0o755),
                              ("system/download", sysu, 0o755), ("nm", None, 0o700),
-                             ("ssh", None, 0o700), ("apps", None, 0o755)):
+                             ("ssh", None, 0o700), ("rustdesk", None, 0o700), ("apps", None, 0o755)):
         os.makedirs(f"{DATA}/{path}", exist_ok=True)
         os.chmod(f"{DATA}/{path}", mode)
         os.chown(f"{DATA}/{path}", user.pw_uid if user else 0, user.pw_gid if user else 0)
@@ -628,15 +629,90 @@ def copy_tree(src, dst, report=None):
     return len(names)
 
 
+def field_names(top, wanted=None):
+    """The fields in top/Fields. With wanted: only those of its names that are really there."""
+    try:
+        there = [n for n in sorted(os.listdir(f"{top}/Fields"), key=str.lower) if not n.startswith(".")
+                 and not os.path.islink(f"{top}/Fields/{n}") and os.path.isdir(f"{top}/Fields/{n}")]
+    except OSError:
+        return []
+    return there if wanted is None else [n for n in there if n in set(map(str, wanted))]
+
+
+def describe(path, name):
+    """Size and age of one file or directory for the page."""
+    files = [os.lstat(f"{path}/{f}") for f in plain_files(path)] if os.path.isdir(path) else [os.lstat(path)]
+    return {"name": name, "size": sum(s.st_size for s in files), "time": int(max((s.st_mtime for s in files), default=0))}
+
+
+def map_files(usb):
+    """What the program can make a field of: KML files, and directories with an ISO-XML TASKDATA.XML."""
+    out = []
+    for top in [usb] + [f"{usb}/{n}" for n in sorted(os.listdir(usb)) if not n.startswith((".", "$"))]:
+        if os.path.islink(top) or not os.path.isdir(top) or top == f"{usb}/AgOpenOS":
+            continue
+        with contextlib.suppress(OSError):
+            names = sorted(os.listdir(top))
+            if top != usb and any(n.lower() == "taskdata.xml" for n in names):
+                out.append(top)
+                continue
+            out += [f"{top}/{n}" for n in names if n.lower().endswith((".kml", ".kmz")) and not n.startswith(".")
+                    and not os.path.islink(f"{top}/{n}") and os.path.isfile(f"{top}/{n}")]
+    return [os.path.relpath(p, usb) for p in out[:300]]
+
+
+def job_fields_list(req, report):
+    out = {"here": [describe(f"{APP_DATA}/Fields/{n}", n) for n in field_names(APP_DATA)]}
+    if req.get("usb"):
+        with usb_mounted(False) as usb:
+            out["stick"] = [{"from": os.path.relpath(e, usb), "fields": [describe(f"{e}/Fields/{n}", n) for n in field_names(e)]}
+                            for e in find_exports(usb)]
+            out["files"] = [describe(f"{usb}/{f}", f) for f in map_files(usb)]
+    return out
+
+
+def as_program(what, spec):
+    """Runs a part of this file as the program's own user, so nothing outside its data can be changed."""
+    r = subprocess.run([sys.executable, os.path.abspath(__file__), what, "-"], input=json.dumps(spec),
+                       user="agopenweb", group="agopenweb", extra_groups=[], capture_output=True, text=True, umask=0o022)
+    if r.returncode:
+        print(r.stderr, file=sys.stderr)
+        raise BadRequest("disk-full" if "Errno 28" in r.stderr else "usb-error" if what.startswith("import") else "internal")
+    return json.loads(r.stdout)
+
+
+def delete_as_program(names):
+    gone = 0
+    for name in field_names(APP_DATA, names):
+        part = f"{APP_DATA}/Fields/.delete-{os.getpid()}"
+        os.rename(f"{APP_DATA}/Fields/{name}", part)
+        shutil.rmtree(part)
+        gone += 1
+    print(json.dumps({"deleted": gone}))
+
+
+def job_fields_delete(req, report):
+    return as_program("delete-as-program", {"names": req.get("names") or []})
+
+
 def job_usb_export(req, report):
     full = req.get("what") == "full"
+    names = None if full or req.get("names") is None else field_names(APP_DATA, req["names"])
+    if names == []:
+        raise BadRequest("bad-request")
     stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
     with usb_mounted(True) as usb:
         dst = f"{usb}/AgOpenOS/{'backup' if full else 'fields'}_{stamp}"
         src = APP_DATA if full else f"{APP_DATA}/Fields"
         os.makedirs(f"{dst}/Fields", exist_ok=True)
         try:
-            count = copy_tree(src, dst if full else f"{dst}/Fields", report)
+            if names is None:
+                count = copy_tree(src, dst if full else f"{dst}/Fields", report)
+            else:
+                count = 0
+                for i, n in enumerate(names):
+                    report("copy", i / len(names))
+                    count += copy_tree(f"{src}/{n}", f"{dst}/Fields/{n}")
         except OSError as e:
             print(e, file=sys.stderr)
             raise BadRequest("usb-full" if e.errno == 28 else "usb-error") from None
@@ -656,52 +732,67 @@ def find_exports(usb):
     return out + [f"{usb}/{n}" for n in ("", "AgOpenGPS", "AgOpenWeb") if os.path.isdir(f"{usb}/{n}/Fields")]
 
 
-def import_as_program(src, full):
-    """Runs as the program's own user, so nothing outside its data can be written."""
-    added, kept = 0, 0
-    fields = f"{APP_DATA}/Fields"
-    os.makedirs(fields, exist_ok=True)
-    for name in sorted(os.listdir(f"{src}/Fields")):
-        one = f"{src}/Fields/{name}"
-        if os.path.islink(one) or not os.path.isdir(one):
-            continue
-        if os.path.exists(f"{fields}/{name}"):
-            kept += 1       # a field that is already here is never overwritten
-            continue
-        part = f"{fields}/.import-{os.getpid()}"
+def bring_in(one, to):
+    """Copies one directory or file to a place where nothing is yet: whole, or not at all."""
+    if os.path.lexists(to):
+        return False        # what is already here is never overwritten
+    os.makedirs(os.path.dirname(to), exist_ok=True)
+    part = f"{os.path.dirname(to)}/.import-{os.getpid()}"
+    shutil.rmtree(part, ignore_errors=True)
+    try:
+        if os.path.isdir(one):
+            copy_tree(one, part)
+            os.makedirs(part, exist_ok=True)
+        else:
+            shutil.copyfile(one, part, follow_symlinks=False)
+        os.rename(part, to)
+    except OSError:
         shutil.rmtree(part, ignore_errors=True)
-        copy_tree(one, part)
-        os.makedirs(part, exist_ok=True)
-        os.rename(part, f"{fields}/{name}")
-        added += 1
+        with contextlib.suppress(OSError):
+            os.unlink(part)
+        raise
+    return True
+
+
+def import_as_program(src, full, names=None):
+    """Runs as the program's own user. Returns how many fields are new and how many were already here."""
+    os.makedirs(f"{APP_DATA}/Fields", exist_ok=True)
+    done = [bring_in(f"{src}/Fields/{n}", f"{APP_DATA}/Fields/{n}") for n in field_names(src, names)]
     if full:
         for rel in plain_files(src):
             if rel.split(os.sep)[0] != "Fields" and rel != "export.json":
                 os.makedirs(os.path.dirname(f"{APP_DATA}/{rel}") or APP_DATA, exist_ok=True)
                 shutil.copyfile(f"{src}/{rel}", f"{APP_DATA}/{rel}", follow_symlinks=False)
-    print(json.dumps({"added": added, "kept": kept}))
+    return done.count(True), done.count(False)
+
+
+def import_all_as_program(spec):
+    done = [import_as_program(p["src"], p.get("full"), p.get("names")) for p in spec["parts"]]
+    files = [bring_in(f, f"{APP_DATA}/Import/{os.path.basename(f)}") for f in spec.get("files", [])]
+    print(json.dumps({"added": sum(d[0] for d in done) + files.count(True), "kept": sum(d[1] for d in done) + files.count(False)}))
 
 
 def job_usb_import(req, report):
     full = req.get("what") == "full"
     with usb_mounted(False) as usb:
         found = [e for e in find_exports(usb) if not full or os.path.basename(e).startswith("backup_")]
-        if not found:
+        spec = {"parts": [{"src": e, "full": full} for e in found[:1]]}
+        if req.get("what") == "chosen":
+            # Only names that are really on the stick count: a request can not point anywhere else.
+            chosen = {str(p.get("from")): p.get("names") or [] for p in req.get("parts") or []}
+            offered = {os.path.relpath(e, usb): e for e in found}
+            spec = {"parts": [{"src": offered[k], "names": n} for k, n in chosen.items() if k in offered],
+                    "files": [f"{usb}/{f}" for f in map_files(usb) if f in (req.get("files") or [])]}
+        if not spec["parts"] and not spec.get("files"):
             raise BadRequest("nothing-to-import")
         report("copy", 0)
         if full:
             run("systemctl", "stop", "agopenweb.service")
         try:
-            r = subprocess.run([sys.executable, os.path.abspath(__file__), "import-as-program", found[0],
-                                "full" if full else "fields"], user="agopenweb", group="agopenweb",
-                               extra_groups=[], capture_output=True, text=True, umask=0o022)
+            return as_program("import-as-program", spec)
         finally:
             if full:
                 run("systemctl", "start", "--no-block", "agopenweb.service")
-        if r.returncode:
-            print(r.stderr, file=sys.stderr)
-            raise BadRequest("usb-error")
-        return json.loads(r.stdout)
 
 
 def job_usb_logs(req, report):
@@ -862,6 +953,89 @@ def job_service_off(req, report):
     return {}
 
 
+# ---------------------------------------------------------------- remote help (RustDesk)
+
+# The picture is read from the graphics card, so nobody has to allow it on the screen. The person at the
+# machine decides by switching it on; the helper can not lock them out, darken the screen or open tunnels.
+REMOTE = {
+    "allow-drm-capture": "Y", "approve-mode": "password", "verification-method": "use-permanent-password",
+    "allow-hide-cm": "Y", "enable-check-update": "N", "allow-auto-update": "N", "enable-lan-discovery": "N",
+    "enable-tunnel": "N", "enable-terminal": "N", "enable-block-input": "N", "enable-privacy-mode": "N",
+    "enable-file-transfer": "N", "enable-camera": "N", "enable-audio": "N", "enable-clipboard": "N",
+    "enable-remote-restart": "N",
+}
+REMOTE_MUST = ("allow-drm-capture", "verification-method", "approve-mode", "enable-tunnel", "enable-terminal",
+               "enable-block-input", "enable-privacy-mode", "enable-file-transfer")
+RENDEZVOUS = ("rs-ny.rustdesk.com", 21116)
+
+
+def rustdesk(*args):
+    """Ask the running RustDesk. Outside this job: its sockets are in the real /tmp, a job has its own."""
+    try:
+        r = subprocess.run(["systemd-run", "--quiet", "--pipe", "--wait", "--collect",
+                            "--description=RustDesk set-up", "--setenv=HOME=/root",       # not the password in the log
+                            "rustdesk", *args], text=True, capture_output=True, timeout=20)
+        return (r.stdout + r.stderr).strip()
+    except subprocess.TimeoutExpired:
+        return ""
+
+
+def job_remote_on(req, report):
+    job_remote_off(req, report)
+    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    password = "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(3))
+    # /root/.config/rustdesk leads here: the number of this machine stays the same.
+    options = "[options]\n" + "".join(f"{k} = '{v}'\n" for k, v in REMOTE.items())
+    with open(f"{DATA}/rustdesk/RustDesk2.toml", "w") as f:
+        f.write(options)
+    # Its part in the screen's session has its own copy, and that one wins at the first start.
+    # Written as that user: root does not follow what a user may have put there.
+    run("setpriv", "--reuid=kiosk", "--regid=kiosk", "--init-groups", "sh", "-c",
+        "umask 077; mkdir -p /data/kiosk/.config/rustdesk && cat >/data/kiosk/.config/rustdesk/RustDesk2.toml", input=options)
+    run("systemctl", "start", "aow-remote.service")
+    try:
+        # It answers once its part in the screen's session has started.
+        end = time.time() + 60
+        while "Done!" not in (said := rustdesk("--password", password)):
+            if time.time() > end:
+                print("rustdesk:", said.replace(password, "..."), file=sys.stderr)
+                raise BadRequest("remote-failed")
+            time.sleep(1)
+        # What the helper must not be able to do counts only when RustDesk itself says so.
+        for key in REMOTE_MUST:
+            if rustdesk("--option", key) != REMOTE[key]:
+                print(f"rustdesk: {key} is not set", file=sys.stderr)
+                raise BadRequest("remote-failed")
+        online = False
+        with contextlib.suppress(OSError):
+            socket.create_connection(RENDEZVOUS, timeout=5).close()
+            online = True
+        # The first time, the server may give this machine another number than the one it chose.
+        end = time.time() + 15
+        while online and time.time() < end:
+            with contextlib.suppress(OSError):
+                if "key_confirmed = true" in open(f"{DATA}/rustdesk/RustDesk.toml").read():
+                    break
+            time.sleep(1)
+        number = re.search(r"\d{6,}", rustdesk("--get-id"))
+        if not number:
+            raise BadRequest("remote-failed")
+    except BaseException:
+        job_remote_off(req, report)
+        raise
+    found = {"id": number.group(), "password": password, "online": online}
+    write_json(f"{RUN}/remote.json", found, 0o640)
+    os.chown(f"{RUN}/remote.json", 0, grp.getgrnam("aowui").gr_gid)
+    return found
+
+
+def job_remote_off(req, report):
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(f"{RUN}/remote.json")
+    run("systemctl", "stop", "aow-remote.service")
+    return {}
+
+
 # ---------------------------------------------------------------- job runner
 
 def job(name):
@@ -887,7 +1061,7 @@ def job(name):
     try:
         fd = os.open(f"{SYSRUN}/req/{name}.json", os.O_RDONLY | os.O_NOFOLLOW)
         with os.fdopen(fd, encoding="utf-8") as f:
-            req = json.loads(f.read(16384))
+            req = json.loads(f.read(1 << 20))
         req_id = str(req.get("id"))[:40]
         put({"id": req_id, "state": "running", "step": "prepare", "progress": 0})
         put({"id": req_id, "state": "done",
@@ -912,7 +1086,9 @@ if __name__ == "__main__":
         health()
     elif what == "job" and len(sys.argv) == 3:
         job(sys.argv[2])
-    elif what == "import-as-program" and len(sys.argv) == 4:
-        import_as_program(sys.argv[2], sys.argv[3] == "full")
+    elif what == "import-as-program":
+        import_all_as_program(json.load(sys.stdin))
+    elif what == "delete-as-program":
+        delete_as_program(json.load(sys.stdin)["names"])
     else:
         sys.exit(__doc__)

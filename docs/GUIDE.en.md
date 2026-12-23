@@ -50,7 +50,8 @@ There are two tabs on the left: **Guidance** (the program) and **System** (the m
 2. **System > Cable network**: the machine is `192.168.5.10`, which suits AgOpenGPS modules as they
    come. WiFi works at the same time.
 3. **System > Language and time**: time zone, WiFi region.
-4. **System > USB stick**: load your old fields.
+4. **System > Fields > USB stick**: choose your old fields, then **Copy to this machine**. It brings KML and
+   ISO-XML files too: make a field from them in the guidance program.
 5. **Guidance**: set up the vehicle, the tool and NTRIP. "Modules" at the top is green when all are alive.
 
 ## Every day
@@ -58,7 +59,7 @@ There are two tabs on the left: **Guidance** (the program) and **System** (the m
 - Shut down with **System > Restart, shut down**, or a short press of the power button.
 - A power cut does no harm to the system. The last few seconds of work can be missing.
 - If the program freezes or stops, it starts again by itself. AutoSteer is off after that.
-- Copy your fields to a stick now and then (**System > USB stick**).
+- Copy your fields to a stick now and then (**System > Fields**, or all in one: **System > USB stick**).
 
 ## Updates
 
@@ -71,6 +72,19 @@ itself. Update in the evening in the yard, not before work.
 The guidance program comes from the AgOpenWeb repository of the same owner: after **Sync fork** there,
 GitHub builds and tests the new one at night and publishes it when every test passes. The next day **Look
 for updates** finds it.
+
+## Remote help
+
+Someone far away can look at your machine and use it:
+
+1. Stop the machine and have internet (**System > WiFi**).
+2. **System > Service > Remote help > Switch on**. A number and a password appear.
+3. The helper opens the free [RustDesk](https://rustdesk.com) program on a computer or phone, types the
+   number, then the password.
+
+The helper sees what you see and can click. A yellow sign stays on the strip while it is on. Switch it off
+when you are done. A restart switches it off too, and the password is a new one every time. The
+connection is made through RustDesk's public servers, encrypted.
 
 ## When something is wrong
 

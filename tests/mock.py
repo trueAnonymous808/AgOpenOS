@@ -58,10 +58,15 @@ def disk(path, size, model, **kw):
 
 
 JOBS = {}
+REMOTE = {"id": "1234567890", "password": "k3fw-9ahm-2xpt", "online": False}
 
 
 def start_job(name, args):
     JOBS[name] = (time.time(), args)
+    if name == "remote-on":
+        common.write_json(f"{TMP}/run/remote.json", REMOTE)
+    if name == "remote-off":
+        os.unlink(f"{TMP}/run/remote.json")
     if name == "settings":
         common.write_json(common.SETTINGS, common.clean_settings(args, common.load_settings()))
     return {"id": "1"}
@@ -69,13 +74,20 @@ def start_job(name, args):
 
 def job_state(name):
     begun, _ = JOBS[name]
-    part = (time.time() - begun) / (0.1 if name == "settings" else 5)
+    part = (time.time() - begun) / (0.1 if name in ("settings", "fields-list") else 5)
     if part < 1:
         return {"state": "running", "step": "copy", "progress": part}
+    day = 1766000000
+    names = ["Nagy tábla", "Kút mellett", "Dűlő 12", "Öreg szőlő alatti hosszú nevű tábla a patak mellett", "North 40"]
+    fields = [{"name": n, "size": 41000 * (i * 90 + 1), "time": day + i * 400000} for i, n in enumerate(names)]
     return {"state": "done", "result": {
+        "fields-list": {"here": fields[:3] + fields[4:], "stick": [{"from": "AgOpenOS/fields_2026-12-22_19-00-00", "fields": fields[2:]},
+                                                                   {"from": ".", "fields": fields[:1]}],
+                        "files": [{"name": "hatarok.kml", "size": 8000, "time": day}, {"name": "TASKDATA", "size": 91000, "time": day}]},
+        "fields-delete": {"deleted": 1},
         "usb-export": {"files": 214, "folder": "fields_2026-12-22_19-00-00"}, "usb-import": {"added": 3, "kept": 2},
         "usb-logs": {"folder": "AgOpenOS/logs.txt"}, "update": {"restart": True, "version": "27.1.5"},
-        "service-on": {"user": "service", "password": "k3fw-9ahm-2xpt"}}.get(name, {})}
+        "remote-on": REMOTE, "service-on": {"user": "service", "password": "k3fw-9ahm-2xpt"}}.get(name, {})}
 
 
 common.valid_timezone.__globals__["ZONEINFO"] = TMP
