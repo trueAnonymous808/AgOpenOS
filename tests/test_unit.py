@@ -553,6 +553,31 @@ class Helper(unittest.TestCase):
                 helper.copy_checked(src, size, sha, [f"{TMP}/out2"])
 
 
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class ProgramLanguage(unittest.TestCase):
+    """build/agopenweb-aow-language.js: a wish is repeated until the program has taken it."""
+    JS = """
+const fs = require('fs'), sent = [], told = [], timers = []; let onMessage;
+const parent = { postMessage: m => { if (m.language) told.push(m.language); } };
+let appInfo = { currentLanguage: 'en' };
+const transport = { send: c => sent.push(c) }, window = {};
+const setInterval = (f, ms) => { if (ms === 300) timers.push(f); }, addEventListener = (_, f) => { onMessage = f; };
+eval(fs.readFileSync(process.argv[1], 'utf8'));
+const run = n => { for (let i = 0; i < n; i++) timers[0](); };
+const wish = l => onMessage({ origin: 'http://localhost:5180', source: parent, data: { language: l } });
+const out = []; const note = () => { out.push([sent.length, told.join()]); };
+run(3); wish('hu'); run(12); note();            // the program does not listen: asked again
+appInfo.currentLanguage = 'hu'; run(20); note();    // taken: told once, no more asking
+wish('de'); run(1); appInfo.currentLanguage = 'fr'; run(20); note();    // the person chose another one
+wish('it'); run(2000); note();                  // it ends some time
+console.log(JSON.stringify(out));
+"""
+
+    def test_repeats(self):
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js")], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), [[3, "en"], [3, "en,hu"], [4, "en,hu,fr"], [44, "en,hu,fr"]], r.stderr)
+
+
 class Languages(unittest.TestCase):
     """Every language has every text, with the same {places} in it."""
     UI = TOP / "rootfs/usr/share/aow/ui"
