@@ -106,7 +106,7 @@
 "usb-in-fields": "Velden",
 "usb-in-full": "Volledige back-up terugzetten",
 "usb-in-hint": "Een veld dat al op deze computer staat, wordt nooit overschreven. De map Fields van AgOpenGPS op Windows werkt ook.",
-"usb-full-q": "De nieuwste back-up terugzetten? Die vervangt de instellingen van voertuig, werktuig en programma. Het begeleidingsprogramma stopt hiervoor: doe dit alleen als je stilstaat.",
+"usb-full-q": "De nieuwste back-up terugzetten? Die vervangt de instellingen van voertuig, werktuig en programma. Het begeleidingsprogramma stopt hiervoor: doe dit alleen als je stilstaat. Ook de taal, de tijdzone en het kabeladres komen terug.",
 "usb-out-done": "Gekopieerd. Bestanden: {files}, map: {folder}. Je kunt de stick eruit halen.",
 "usb-in-done": "Nieuwe velden: {added}. Al aanwezig en niet aangepast: {kept}.",
 "usb-logs-done": "Weggeschreven naar {folder}. Je kunt de stick eruit halen.",

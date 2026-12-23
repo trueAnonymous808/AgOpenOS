@@ -106,7 +106,7 @@
 "usb-in-fields": "田块",
 "usb-in-full": "恢复完整备份",
 "usb-in-hint": "本机上已有的田块绝不会被覆盖。Windows 版 AgOpenGPS 的 Fields 文件夹也可以用。",
-"usb-full-q": "要恢复最新的备份吗？它会替换车辆、农具和程序的设置。为此导航程序会停止：只能在停车时操作。",
+"usb-full-q": "要恢复最新的备份吗？它会替换车辆、农具和程序的设置。为此导航程序会停止：只能在停车时操作。语言、时区和有线网络地址也会恢复。",
 "usb-out-done": "复制完成。文件数：{files}，文件夹：{folder}。可以拔出 U盘了。",
 "usb-in-done": "新增田块：{added}。本机已有、保持不变：{kept}。",
 "usb-logs-done": "已写入 {folder}。可以拔出 U盘了。",

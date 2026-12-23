@@ -26,7 +26,8 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (BadRequest, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
                     LSBLK, is_live, load_settings, parent_disk, read_json, running_program,
-                    supplies, valid_wired, version_key, write_json)
+                    supplies, valid_wired, version_key, wired_command,
+                    write_json)
 
 PORT = int(os.environ.get("AOW_PORT", "5180"))
 APP_PORT = 5174
@@ -218,15 +219,7 @@ def wired_get():
 
 
 def wired_set(req):
-    mode, addr, gateway = valid_wired(req)
-    if mode == "auto":
-        cmd("nmcli", "connection", "modify", "modules", "ipv4.method", "auto", "ipv4.addresses", "",
-            "ipv4.gateway", "", "ipv4.dns", "", "ipv4.never-default", "no", "ipv4.route-metric", "700")
-    else:
-        # A gateway makes the cable a second way to the internet; WiFi (metric 600) stays first.
-        cmd("nmcli", "connection", "modify", "modules", "ipv4.method", "manual", "ipv4.addresses", addr,
-            "ipv4.gateway", gateway, "ipv4.dns", gateway, "ipv4.never-default", "no" if gateway else "yes",
-            "ipv4.route-metric", "700")
+    cmd(*wired_command(*valid_wired(req)))
     try:
         cmd("nmcli", "--wait", "15", "connection", "up", "modules")
     except (OSError, subprocess.TimeoutExpired):

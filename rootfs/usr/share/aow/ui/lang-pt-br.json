@@ -106,7 +106,7 @@
 "usb-in-fields": "Campos",
 "usb-in-full": "Restaurar backup completo",
 "usb-in-hint": "Um campo que já está neste computador nunca é substituído. A pasta Fields do AgOpenGPS no Windows também serve.",
-"usb-full-q": "Restaurar o backup mais recente? Ele substitui as configurações do veículo, do implemento e do programa. O programa de guiamento para durante isso: faça somente com o veículo parado.",
+"usb-full-q": "Restaurar o backup mais recente? Ele substitui as configurações do veículo, do implemento e do programa. O programa de guiamento para durante isso: faça somente com o veículo parado. O idioma, o fuso horário e o endereço do cabo também voltam.",
 "usb-out-done": "Copiado. Arquivos: {files}, pasta: {folder}. Você pode retirar o pendrive.",
 "usb-in-done": "Campos novos: {added}. Já existiam e não foram alterados: {kept}.",
 "usb-logs-done": "Gravado em {folder}. Você pode retirar o pendrive.",

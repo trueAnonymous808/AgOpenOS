@@ -106,7 +106,7 @@
 "usb-in-fields": "Pole",
 "usb-in-full": "Obnovit úplnou zálohu",
 "usb-in-hint": "Pole, které už v zařízení je, se nikdy nepřepíše. Funguje i složka Fields z AgOpenGPS ve Windows.",
-"usb-full-q": "Obnovit nejnovější zálohu? Nahradí nastavení vozidla, nářadí a programu. Navigační program se kvůli tomu zastaví: dělejte to jen, když stojíte.",
+"usb-full-q": "Obnovit nejnovější zálohu? Nahradí nastavení vozidla, nářadí a programu. Navigační program se kvůli tomu zastaví: dělejte to jen, když stojíte. Vrátí se i jazyk, časové pásmo a adresa kabelu.",
 "usb-out-done": "Zkopírováno. Soubory: {files}, složka: {folder}. Flash disk můžete vytáhnout.",
 "usb-in-done": "Nová pole: {added}. Už tu byla a zůstala beze změny: {kept}.",
 "usb-logs-done": "Zapsáno do {folder}. Flash disk můžete vytáhnout.",

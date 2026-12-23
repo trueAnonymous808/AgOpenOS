@@ -31,7 +31,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SETTINGS, SHARE, SYSRUN,
                     LSBLK, ZONEINFO, clean_settings, is_live, load_settings, parent_disk, read_json,
-                    write_json)
+                    valid_wired, wired_command, write_json)
 
 ESP = "/run/aow/esp"
 USB = "/run/aow/usb"
@@ -1005,6 +1005,36 @@ def job_fields_restore(req, report):
     return as_program("import-as-program", {"parts": parts})
 
 
+# What a full backup takes along of the system itself. Not what belongs to this very screen, nothing that
+# opens the machine to others, and no WiFi passwords: a stick gets lost.
+CARRIED = ("language", "timezone", "country", "volume", "poweroff", "stick", "look")
+
+
+def carried_out():
+    rows = run("nmcli", "-g", "ipv4.method,ipv4.addresses,ipv4.gateway", "connection", "show", "modules", check=False).splitlines()
+    method, address, gateway = (rows + ["", "", ""])[:3]
+    addr, _, prefix = address.partition("/")
+    settings = load_settings()
+    return {"settings": {k: settings[k] for k in CARRIED},
+            "wired": {"mode": "static", "address": addr, "prefix": prefix, "gateway": gateway} if method == "manual" else {"mode": "auto"}}
+
+
+def carried_in(backup, report):
+    """From a stick, so nothing in it is trusted: each value is checked as if it came from the page."""
+    try:
+        fd = os.open(f"{backup}/export.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            found = json.loads(f.read(65536))["system"]
+        settings, wired = found["settings"], found["wired"]
+        job_settings({k: settings[k] for k in CARRIED if k in settings}, report)
+        way = valid_wired(wired)
+        if wired != carried_out()["wired"]:
+            quiet(*wired_command(*way))
+            quiet("nmcli", "--wait", "15", "connection", "up", "modules")      # fails without a cable: used when there is one
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, BadRequest) as e:
+        print(f"no system settings in this backup: {type(e).__name__} {e}", file=sys.stderr)       # one of an older version
+
+
 def job_usb_export(req, report):
     full = req.get("what") == "full"
     names = None if full or req.get("names") is None else field_names(APP_DATA, req["names"])
@@ -1026,7 +1056,8 @@ def job_usb_export(req, report):
         except OSError as e:
             print(e, file=sys.stderr)
             raise BadRequest("usb-full" if e.errno == 28 else "usb-error") from None
-        write_json(f"{dst}/export.json", {"type": "backup" if full else "fields", "files": count})
+        write_json(f"{dst}/export.json", {"type": "backup" if full else "fields", "files": count,
+                                             **({"system": carried_out()} if full else {})})
         run("sync", "-f", usb)
     return {"files": count, "folder": os.path.basename(dst)}
 
@@ -1139,7 +1170,10 @@ def job_usb_import(req, report):
         if full:
             run("systemctl", "stop", "agopenweb.service")
         try:
-            return as_program("import-as-program", spec)
+            done = as_program("import-as-program", spec)
+            if full:
+                carried_in(found[0], report)
+            return done
         finally:
             if full:
                 run("systemctl", "start", "--no-block", "agopenweb.service")

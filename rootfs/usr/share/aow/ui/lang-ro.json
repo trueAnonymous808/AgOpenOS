@@ -106,7 +106,7 @@
 "usb-in-fields": "Câmpuri",
 "usb-in-full": "Restaurare copie completă",
 "usb-in-hint": "Un câmp care există deja pe acest calculator nu este niciodată suprascris. Merge și dosarul Fields din AgOpenGPS pe Windows.",
-"usb-full-q": "Restaurați cea mai nouă copie? Înlocuiește setările vehiculului, utilajului și programului. Programul de ghidare se oprește pentru asta: faceți doar când stați pe loc.",
+"usb-full-q": "Restaurați cea mai nouă copie? Înlocuiește setările vehiculului, utilajului și programului. Programul de ghidare se oprește pentru asta: faceți doar când stați pe loc. Revin și limba, fusul orar și adresa cablului.",
 "usb-out-done": "Copiat. Fișiere: {files}, dosar: {folder}. Puteți scoate stickul.",
 "usb-in-done": "Câmpuri noi: {added}. Existau deja și au rămas neschimbate: {kept}.",
 "usb-logs-done": "Scris în {folder}. Puteți scoate stickul.",

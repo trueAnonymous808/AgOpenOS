@@ -106,7 +106,7 @@
 "usb-in-fields": "Tarlalar",
 "usb-in-full": "Tam yedeği geri yükle",
 "usb-in-hint": "Bu cihazda zaten olan bir tarlanın üzerine asla yazılmaz. Windows'taki AgOpenGPS'in Fields klasörü de olur.",
-"usb-full-q": "En yeni yedek geri yüklensin mi? Araç, ekipman ve program ayarlarının yerine geçer. Bunun için yönlendirme programı durur: yalnızca dururken yapın.",
+"usb-full-q": "En yeni yedek geri yüklensin mi? Araç, ekipman ve program ayarlarının yerine geçer. Bunun için yönlendirme programı durur: yalnızca dururken yapın. Dil, saat dilimi ve kablo adresi de geri gelir.",
 "usb-out-done": "Kopyalandı. Dosya: {files}, klasör: {folder}. Belleği çıkarabilirsiniz.",
 "usb-in-done": "Yeni tarlalar: {added}. Zaten vardı, dokunulmadı: {kept}.",
 "usb-logs-done": "{folder} klasörüne yazıldı. Belleği çıkarabilirsiniz.",

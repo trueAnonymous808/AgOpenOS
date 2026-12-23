@@ -106,7 +106,7 @@
 "usb-in-fields": "Ruộng",
 "usb-in-full": "Khôi phục bản sao lưu",
 "usb-in-hint": "Ruộng đã có trên máy này không bao giờ bị ghi đè. Thư mục Fields của AgOpenGPS trên Windows cũng dùng được.",
-"usb-full-q": "Khôi phục bản sao lưu mới nhất? Việc này thay cài đặt của xe, nông cụ và chương trình. Chương trình dẫn đường sẽ dừng để làm việc này: chỉ làm khi xe đứng yên.",
+"usb-full-q": "Khôi phục bản sao lưu mới nhất? Việc này thay cài đặt của xe, nông cụ và chương trình. Chương trình dẫn đường sẽ dừng để làm việc này: chỉ làm khi xe đứng yên. Ngôn ngữ, múi giờ và địa chỉ cáp cũng được khôi phục.",
 "usb-out-done": "Đã chép. Số tệp: {files}, thư mục: {folder}. Bạn có thể rút USB.",
 "usb-in-done": "Ruộng mới: {added}. Đã có sẵn và giữ nguyên: {kept}.",
 "usb-logs-done": "Đã ghi vào {folder}. Bạn có thể rút USB.",

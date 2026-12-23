@@ -79,6 +79,8 @@ gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB
   Amíg bal oldalt villog a pendrive jele, ne húzd ki. Alapból ez ki van kapcsolva.
 - A megőrzött másolatok ugyanazon a gépen vannak. Mentsd a táblákat időnként pendrive-ra is (**Rendszer → Táblák**, vagy
   mindent egyben: **Rendszer → Pendrive**).
+- Új gépre a **teljes mentés** visz át: benne vannak a táblák, a program beállításai, és a rendszer nyelve, időzónája és
+  kábelcíme is. A WiFi-jelszavak nincsenek benne.
 - Internet nélkül egyes tabletek elfelejtik az időt: a **Rendszer → Nyelv és idő** oldalon beállíthatod.
 
 ## Frissítés

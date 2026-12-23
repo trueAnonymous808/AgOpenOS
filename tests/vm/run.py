@@ -806,14 +806,21 @@ def scenario_update(a, out, ports):
     pathlib.Path(f"{out}/border.kml").write_text("<kml/>")
     data = make_stick(out, "data", 300, [f"{out}/border.kml"])
     vm.plug(data, "data")
+    vm.job("settings", {"volume": 35, "poweroff": 5})
+    vm.api("wired", {"mode": "static", "address": "192.168.5.12", "prefix": 24, "gateway": ""})
     r = vm.job("usb-export", {"what": "full"})
     check("usb: export", r["state"] == "done" and r["result"]["files"] > 1, r)
     vm.sh("rm -r /data/agopenweb/AgOpenWeb/Fields/Egy")
+    vm.job("settings", {"volume": 10, "poweroff": 0})
+    vm.api("wired", {"mode": "static", "address": "192.168.5.10", "prefix": 24, "gateway": ""})
     r = vm.job("usb-import", {"what": "fields"})
     check("usb: import brings a field back", r["state"] == "done" and r["result"]["added"] == 1
           and vm.out_of("stat -c %U /data/agopenweb/AgOpenWeb/Fields/Egy/a") == "agopenweb", r)
     r = vm.job("usb-import", {"what": "full"})
     check("usb: full restore, field already there is kept", r["state"] == "done" and r["result"]["kept"] >= 1 and vm.program_up(), r)
+    s, w = vm.api("state")["settings"], vm.api("wired")
+    check("usb: and the system's settings with the cable address", (s["volume"], s["poweroff"], w["address"], w["mode"]) == (35, 5, "192.168.5.12", "static"), (s, w))
+    vm.api("wired", {"mode": "static", "address": "192.168.5.10", "prefix": 24, "gateway": ""})
     check("usb: logs", vm.job("usb-logs")["state"] == "done")
 
     # The fields page: single fields, a KML file

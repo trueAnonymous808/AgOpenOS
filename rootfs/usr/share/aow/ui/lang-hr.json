@@ -106,7 +106,7 @@
 "usb-in-fields": "Polja",
 "usb-in-full": "Vrati potpunu kopiju",
 "usb-in-hint": "Polje koje već postoji na ovom uređaju nikad se ne prepisuje. Radi i mapa Fields iz AgOpenGPS-a na Windowsu.",
-"usb-full-q": "Vratiti najnoviju sigurnosnu kopiju? Ona zamjenjuje postavke vozila, priključka i programa. Program za navođenje se pritom zaustavlja: radite to samo dok stojite.",
+"usb-full-q": "Vratiti najnoviju sigurnosnu kopiju? Ona zamjenjuje postavke vozila, priključka i programa. Program za navođenje se pritom zaustavlja: radite to samo dok stojite. Vraćaju se i jezik, vremenska zona i adresa kabela.",
 "usb-out-done": "Kopirano. Datoteke: {files}, mapa: {folder}. Možete izvaditi stick.",
 "usb-in-done": "Nova polja: {added}. Već postoje i nisu dirana: {kept}.",
 "usb-logs-done": "Zapisano u {folder}. Možete izvaditi stick.",

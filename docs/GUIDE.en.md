@@ -78,6 +78,8 @@ no other WiFi: NTRIP then needs another way to the internet, such as a phone or 
   out while the small stick on the left blinks. It is off as it comes.
 - The kept copies are on the same machine. Copy your fields to a stick now and then (**System > Fields**, or all in
   one: **System > USB stick**).
+- **Full backup** is the way to a new machine: it takes along the fields, the settings of the program, and the
+  language, time zone and cable address of the system. The WiFi passwords are not in it.
 - Without internet some tablets lose the time: set it in **System > Language and time**.
 
 ## Updates

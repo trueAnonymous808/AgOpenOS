@@ -106,7 +106,7 @@
 "usb-in-fields": "Lauki",
 "usb-in-full": "Atjaunot pilno kopiju",
 "usb-in-hint": "Lauks, kas jau ir šajā iekārtā, nekad netiek pārrakstīts. Der arī AgOpenGPS mape Fields no Windows.",
-"usb-full-q": "Atjaunot jaunāko rezerves kopiju? Tā aizstās transportlīdzekļa, agregāta un programmas iestatījumus. Navigācijas programma uz to brīdi apstājas: dariet to tikai stāvot uz vietas.",
+"usb-full-q": "Atjaunot jaunāko rezerves kopiju? Tā aizstās transportlīdzekļa, agregāta un programmas iestatījumus. Navigācijas programma uz to brīdi apstājas: dariet to tikai stāvot uz vietas. Atgriežas arī valoda, laika josla un kabeļa adrese.",
 "usb-out-done": "Nokopēts. Faili: {files}, mape: {folder}. Varat izņemt zibatmiņu.",
 "usb-in-done": "Jauni lauki: {added}. Jau bija un palika neskarti: {kept}.",
 "usb-logs-done": "Ierakstīts mapē {folder}. Varat izņemt zibatmiņu.",

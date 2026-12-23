@@ -106,7 +106,7 @@
 "usb-in-fields": "Felder",
 "usb-in-full": "Komplettsicherung zurückholen",
 "usb-in-hint": "Ein Feld, das schon auf diesem Gerät ist, wird nie überschrieben. Der Ordner Fields von AgOpenGPS unter Windows geht auch.",
-"usb-full-q": "Die neueste Sicherung zurückholen? Sie ersetzt die Einstellungen von Fahrzeug, Anbaugerät und Programm. Dafür wird das Spurführungsprogramm beendet: Nur im Stillstand machen.",
+"usb-full-q": "Die neueste Sicherung zurückholen? Sie ersetzt die Einstellungen von Fahrzeug, Anbaugerät und Programm. Dafür wird das Spurführungsprogramm beendet: Nur im Stillstand machen. Auch Sprache, Zeitzone und Kabeladresse kommen zurück.",
 "usb-out-done": "Kopiert. Dateien: {files}, Ordner: {folder}. Du kannst den Stick abziehen.",
 "usb-in-done": "Neue Felder: {added}. Schon vorhanden und unverändert: {kept}.",
 "usb-logs-done": "Gespeichert in {folder}. Du kannst den Stick abziehen.",

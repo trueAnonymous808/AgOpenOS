@@ -106,7 +106,7 @@
 "usb-in-fields": "Pellot",
 "usb-in-full": "Palauta täysi varmuuskopio",
 "usb-in-hint": "Tässä laitteessa jo olevaa peltoa ei koskaan korvata. Myös Windowsin AgOpenGPS:n Fields-kansio käy.",
-"usb-full-q": "Palautetaanko uusin varmuuskopio? Se korvaa ajoneuvon, työlaitteen ja ohjelman asetukset. Ajo-opastusohjelma pysähtyy tätä varten: tee tämä vain paikallaan seistessä.",
+"usb-full-q": "Palautetaanko uusin varmuuskopio? Se korvaa ajoneuvon, työlaitteen ja ohjelman asetukset. Ajo-opastusohjelma pysähtyy tätä varten: tee tämä vain paikallaan seistessä. Myös kieli, aikavyöhyke ja kaapeliverkon osoite palautuvat.",
 "usb-out-done": "Kopioitu. Tiedostoja: {files}, kansio: {folder}. Voit irrottaa tikun.",
 "usb-in-done": "Uusia peltoja: {added}. Olivat jo täällä, ei muutettu: {kept}.",
 "usb-logs-done": "Kirjoitettu kansioon {folder}. Voit irrottaa tikun.",

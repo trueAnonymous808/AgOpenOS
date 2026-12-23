@@ -385,6 +385,27 @@ class Helper(unittest.TestCase):
         self.assertEqual(pathlib.Path(f"{dst}/A/f").read_text(), "old")
         self.assertEqual(sorted(os.listdir(f"{dst}/B")), ["f"])
 
+    def test_backup_brings_the_system_settings(self):
+        top = f"{TMP}/backup"
+        os.makedirs(top)
+        wired = {"mode": "static", "address": "192.168.1.10", "prefix": "24", "gateway": ""}
+        with mock.patch.object(helper, "apply_settings"), mock.patch.object(helper, "quiet") as quiet, \
+                mock.patch.object(helper, "run", return_value="auto\n\n\n"), mock.patch("builtins.print"):
+            common.write_json(common.SETTINGS, {"timezone": "Europe/Budapest", "volume": 20, "share": False, "brightness": 50})
+            self.assertEqual(helper.carried_out()["wired"], {"mode": "auto"})
+            self.assertFalse({"share", "brightness", "rotate", "scale"} & set(helper.carried_out()["settings"]))
+            common.write_json(f"{top}/export.json", {"system": {"wired": wired, "settings": {
+                "volume": 40, "timezone": "../../etc/passwd", "share": True, "brightness": 5}}})
+            helper.carried_in(top, None)
+            now = common.load_settings()
+            self.assertEqual((now["volume"], now["timezone"], now["share"], now["brightness"]), (40, "Europe/Budapest", False, 50))
+            self.assertIn("192.168.1.10/24", quiet.call_args_list[0].args)
+            quiet.reset_mock()
+            for bad in ({}, [], {"system": 1}, {"system": {"settings": [], "wired": {}}}, {"system": {"settings": {}, "wired": {"mode": "static", "address": "x"}}}):
+                common.write_json(f"{top}/export.json", bad)
+                helper.carried_in(top, None)
+            quiet.assert_not_called()
+
     def test_fields_one_by_one(self):
         fields = f"{common.APP_DATA}/Fields"
         for n in ("One", "Two", ".hidden"):

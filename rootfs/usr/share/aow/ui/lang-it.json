@@ -106,7 +106,7 @@
 "usb-in-fields": "Campi",
 "usb-in-full": "Ripristina backup completo",
 "usb-in-hint": "Un campo già presente su questo computer non viene mai sovrascritto. Va bene anche la cartella Fields di AgOpenGPS su Windows.",
-"usb-full-q": "Ripristinare il backup più recente? Sostituisce le impostazioni di veicolo, attrezzo e programma. Il programma di guida si ferma per farlo: fallo solo da fermo.",
+"usb-full-q": "Ripristinare il backup più recente? Sostituisce le impostazioni di veicolo, attrezzo e programma. Il programma di guida si ferma per farlo: fallo solo da fermo. Tornano anche la lingua, il fuso orario e l'indirizzo del cavo.",
 "usb-out-done": "Copiato. File: {files}, cartella: {folder}. Puoi togliere la chiavetta.",
 "usb-in-done": "Campi nuovi: {added}. Già presenti e lasciati come sono: {kept}.",
 "usb-logs-done": "Scritto in {folder}. Puoi togliere la chiavetta.",

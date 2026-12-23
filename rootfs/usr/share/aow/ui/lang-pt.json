@@ -106,7 +106,7 @@
 "usb-in-fields": "Campos",
 "usb-in-full": "Repor cópia completa",
 "usb-in-hint": "Um campo que já está neste computador nunca é substituído. A pasta Fields do AgOpenGPS no Windows também serve.",
-"usb-full-q": "Repor a cópia de segurança mais recente? Substitui as definições do veículo, da alfaia e do programa. O programa de orientação para durante isto: faça-o apenas com o veículo parado.",
+"usb-full-q": "Repor a cópia de segurança mais recente? Substitui as definições do veículo, da alfaia e do programa. O programa de orientação para durante isto: faça-o apenas com o veículo parado. O idioma, o fuso horário e o endereço do cabo também voltam.",
 "usb-out-done": "Copiado. Ficheiros: {files}, pasta: {folder}. Pode retirar a pen.",
 "usb-in-done": "Campos novos: {added}. Já existiam e ficaram como estavam: {kept}.",
 "usb-logs-done": "Gravado em {folder}. Pode retirar a pen.",

@@ -106,7 +106,7 @@
 "usb-in-fields": "Parcelas",
 "usb-in-full": "Restaurar copia completa",
 "usb-in-hint": "Una parcela que ya está en este equipo nunca se sobrescribe. También sirve la carpeta Fields de AgOpenGPS en Windows.",
-"usb-full-q": "¿Restaurar la copia más reciente? Sustituye los ajustes del vehículo, del apero y del programa. El programa de guiado se detiene para ello: hágalo solo estando parado.",
+"usb-full-q": "¿Restaurar la copia más reciente? Sustituye los ajustes del vehículo, del apero y del programa. El programa de guiado se detiene para ello: hágalo solo estando parado. También vuelven el idioma, la zona horaria y la dirección del cable.",
 "usb-out-done": "Copiado. Archivos: {files}, carpeta: {folder}. Puede sacar la memoria.",
 "usb-in-done": "Parcelas nuevas: {added}. Ya estaban y no se han tocado: {kept}.",
 "usb-logs-done": "Escrito en {folder}. Puede sacar la memoria.",

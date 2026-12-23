@@ -106,7 +106,7 @@
 "usb-in-fields": "Parcelles",
 "usb-in-full": "Restaurer la sauvegarde",
 "usb-in-hint": "Une parcelle déjà présente sur cette machine n'est jamais écrasée. Le dossier Fields d'AgOpenGPS sous Windows convient aussi.",
-"usb-full-q": "Restaurer la dernière sauvegarde ? Elle remplace les réglages du véhicule, de l'outil et du programme. Le programme de guidage s'arrête pour cela : à faire uniquement à l'arrêt.",
+"usb-full-q": "Restaurer la dernière sauvegarde ? Elle remplace les réglages du véhicule, de l'outil et du programme. Le programme de guidage s'arrête pour cela : à faire uniquement à l'arrêt. La langue, le fuseau horaire et l'adresse du câble reviennent aussi.",
 "usb-out-done": "Copie terminée. Fichiers : {files}, dossier : {folder}. Vous pouvez retirer la clé.",
 "usb-in-done": "Nouvelles parcelles : {added}. Déjà présentes et non modifiées : {kept}.",
 "usb-logs-done": "Écrit dans {folder}. Vous pouvez retirer la clé.",

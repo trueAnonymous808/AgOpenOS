@@ -144,6 +144,16 @@ def valid_wired(req):
     return "static", str(iface), gateway
 
 
+def wired_command(mode, addr, gateway):
+    """The nmcli command that gives the cable what valid_wired() returned."""
+    base = ("nmcli", "connection", "modify", "modules", "ipv4.route-metric", "700")
+    if mode == "auto":
+        return *base, "ipv4.method", "auto", "ipv4.addresses", "", "ipv4.gateway", "", "ipv4.dns", "", "ipv4.never-default", "no"
+    # A gateway makes the cable a second way to the internet; WiFi (metric 600) stays first.
+    return (*base, "ipv4.method", "manual", "ipv4.addresses", addr, "ipv4.gateway", gateway, "ipv4.dns", gateway,
+            "ipv4.never-default", "no" if gateway else "yes")
+
+
 # For lsblk -J. NAME has to be in the list: without it lsblk gives a flat list, no disks with children.
 LSBLK = ("lsblk", "-J", "-b", "--tree", "-o",
          "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,RM,RO,HOTPLUG,FSTYPE,LABEL,PARTLABEL,PARTUUID,MOUNTPOINTS")

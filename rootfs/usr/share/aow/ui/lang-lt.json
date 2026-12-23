@@ -106,7 +106,7 @@
 "usb-in-fields": "Laukai",
 "usb-in-full": "Atkurti pilną kopiją",
 "usb-in-hint": "Šiame įrenginyje jau esantis laukas niekada neperrašomas. Tinka ir AgOpenGPS aplankas Fields iš Windows.",
-"usb-full-q": "Atkurti naujausią atsarginę kopiją? Ji pakeis technikos, padargo ir programos nustatymus. Tam navigacijos programa sustabdoma: darykite tai tik stovėdami.",
+"usb-full-q": "Atkurti naujausią atsarginę kopiją? Ji pakeis technikos, padargo ir programos nustatymus. Tam navigacijos programa sustabdoma: darykite tai tik stovėdami. Grąžinama ir kalba, laiko juosta bei kabelio adresas.",
 "usb-out-done": "Nukopijuota. Failai: {files}, aplankas: {folder}. Galite ištraukti atmintinę.",
 "usb-in-done": "Nauji laukai: {added}. Jau buvo ir palikti nepakeisti: {kept}.",
 "usb-logs-done": "Įrašyta į {folder}. Galite ištraukti atmintinę.",
