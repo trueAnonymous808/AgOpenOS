@@ -240,6 +240,7 @@ async function poll() {
       const s = await api('state'), first = !state;
       state = s;
       if (choosing) s.settings.language = choosing;       // chosen a moment ago, not saved yet
+      if (first) shade(s.settings.brightness);
       if (first || s.settings.language !== lang) {
         await language(s.settings.language);
         // Changed from elsewhere while a page is open here: write that one again too.
@@ -267,6 +268,13 @@ $('st-warn').addEventListener('click', () => {
     h('button.btn.main', { onclick: () => { closeDialog(); trying = false; installer(); } }, t('install-now'))));
 });
 
+/* A monitor on a cable has no brightness that the system could set: the picture itself gets darker. It
+   never gets so dark that the way back can not be seen. */
+function shade(percent) {
+  const el = $('shade'), dark = state.backlight ? 0 : (100 - percent) * 0.0085;
+  el.hidden = !dark; el.style.opacity = dark;
+}
+
 /* The clock opens what is needed while driving, without leaving the map for long. */
 function quick() {
   dialog(h('h1', null, own($('st-clock').textContent)), ...sliders(), h('div.btns', null,
@@ -275,8 +283,8 @@ function quick() {
 }
 for (const id of ['st-clock', 'st-battery']) $(id).addEventListener('click', quick);
 function sliders() {
-  const range = (key, min) => { let wait = 0; return h('input', { type: 'range', min, max: 100, step: 5, value: state.settings[key], onchange: e => { clearTimeout(wait); const v = +e.target.value; wait = setTimeout(() => save({ [key]: v }), 100); } }); };
-  return [state.backlight ? field(t('brightness'), '', range('brightness', 5)) : h('p.hint', null, t('brightness-none')), field(t('volume'), '', range('volume', 0))];
+  const range = (key, min, live) => { let wait = 0; return h('input', { type: 'range', min, max: 100, step: 5, value: state.settings[key], oninput: e => live && live(+e.target.value), onchange: e => { clearTimeout(wait); const v = +e.target.value; wait = setTimeout(() => save({ [key]: v }), 100); } }); };
+  return [field(t('brightness'), '', range('brightness', 5, shade)), field(t('volume'), '', range('volume', 0))];
 }
 
 /* ---- System tab */
@@ -305,6 +313,7 @@ async function save(change) {
     return true;
   }
   catch (e) { message(errText(e), true); return false; }
+  finally { shade(state.settings.brightness); }
 }
 
 async function wifiPane(box) {

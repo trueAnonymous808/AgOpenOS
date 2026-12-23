@@ -67,7 +67,8 @@ gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB
 - Ha elveszik az áram, a rendszer nem sérül meg. Az utolsó pár másodperc munka hiányozhat.
 - Ha a program vagy a képernyő lefagy vagy leáll, magától újraindul; a lefagyott képernyő kb. fél perc után.
   Ilyenkor az automata kormányzás kikapcsol.
-- Bal alul az **órára** koppintva ott a fényerő, a hangerő és a kikapcsolás.
+- Bal alul az **órára** koppintva ott a fényerő, a hangerő és a kikapcsolás. Kábeles monitornál maga a kép
+  lesz sötétebb; a monitor saját gombjai több áramot spórolnak.
 - Ha piros **!** van a szélső sávon, koppints rá: megírja, ha mindjárt megtelik a tárhely, lemerül az
   akkumulátor, vagy nagyon meleg a gép.
 - Az akkumulátoros gép, ami a gyújtásról kap áramot, magától is kikapcsolhat pár perccel az áram elvétele után:

@@ -42,7 +42,7 @@ en: {
  'cc-range': 'The modules have addresses of another range, so the program can not talk to them.',
  'cc-twice': 'Another device on the cable has the same address as this machine.', 'cc-use': 'Change to {address}',
  'cc-steer': 'Steering', 'cc-machine': 'Machine', 'cc-imu': 'IMU', 'cc-gps': 'GPS', 'cc-other': 'Other device',
- 'brightness': 'Brightness', 'brightness-none': 'The brightness of this screen can not be set from here. Use the buttons of the monitor.',
+ 'brightness': 'Brightness',
  'volume': 'Volume', 'rotate': 'Turn the picture', 'scale': 'Size of everything', 'scale-auto': 'Auto', 'screen-restart': 'The screen goes dark for a moment when you change these two.',
  'keep-q': 'Is the picture good?', 'keep': 'Yes, keep it', 'keep-hint': 'Without an answer it goes back by itself: ',
  'language': 'Language', 'language-hint': 'The guidance program uses the same language.', 'timezone': 'Time zone', 'country': 'WiFi region', 'country-hint': 'Your country, so that the WiFi uses the allowed channels.',

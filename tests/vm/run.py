@@ -587,6 +587,22 @@ def scenario_main(a, out, ports):
     m = vm.api("machine")
     check("service: the machine tells about itself", m["model"] and m["cpu"] and m["memory"] > 2e9 and m["size"] > m["free"] > 1e9, m)
 
+    # No backlight here, as with a monitor on a cable: the page makes the picture darker.
+    def light():
+        w, h, pixel = vm.pixels()
+        return sum(sum(pixel(x, y)) for y in range(5, h, 40) for x in range(5, w, 40))
+    bright = light()
+    vm.touch(28, vm.screen[1] * 1280 / vm.screen[0] - 20)     # the clock, for its slider
+    time.sleep(2)
+    vm.shot("quick")
+    vm.job("settings", {"brightness": 30})
+    vm.sh("systemctl restart aow-kiosk")
+    check("monitor: gets darker without a backlight", wait("a darker picture", 60, lambda: vm.map_drawn() and light() < bright * 0.6), bright)
+    vm.shot("dark")
+    vm.job("settings", {"brightness": 100})
+    vm.sh("systemctl restart aow-kiosk")
+    wait("the page", 60, vm.map_drawn)
+
     wifi(vm)
 
     # Settings that survive, then the plug is pulled in the middle of writing

@@ -94,6 +94,7 @@ pre { background:#0a0c10; border:1px solid var(--line); border-radius:8px; paddi
 .hold { position:relative; overflow:hidden; } .hold i { position:absolute; inset:0 auto 0 0; width:0; background:rgba(255,255,255,.35); }
 .hold.go i { width:100%; transition:width 3s linear; } .hold span { position:relative; }
 
+#shade { position:fixed; inset:0; z-index:30; background:#000; pointer-events:none; }
 #osk { position:fixed; left:0; right:0; bottom:0; z-index:20; padding:8px; background:#0b0e14; border-top:1px solid var(--line); }
 #osk div { display:flex; justify-content:center; gap:6px; margin-bottom:6px; }
 #osk button { flex:1 1 0; max-width:110px; height:56px; border:0; border-radius:6px; background:var(--raised); font-size:21px; }
