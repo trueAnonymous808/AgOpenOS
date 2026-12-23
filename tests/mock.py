@@ -83,6 +83,7 @@ def job_state(name):
     return {"state": "done", "result": {
         "fields-list": {"here": fields[:3] + fields[4:], "stick": [{"from": "AgOpenOS/fields_2026-12-22_19-00-00", "fields": fields[2:]},
                                                                    {"from": ".", "fields": fields[:1]}],
+                        "kept": [{"from": "deleted_2026-12-23_08-15-00", "fields": fields[3:4]}, {"from": "auto_2026-12-22_06-31-10", "fields": fields[:3]}],
                         "files": [{"name": "hatarok.kml", "size": 8000, "time": day}, {"name": "TASKDATA", "size": 91000, "time": day}]},
         "fields-delete": {"deleted": 1},
         "usb-export": {"files": 214, "folder": "fields_2026-12-22_19-00-00"}, "usb-import": {"added": 3, "kept": 2},

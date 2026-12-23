@@ -688,6 +688,20 @@ def scenario_update(a, out, ports):
     r = vm.job("fields-delete", {"names": ["Kis tábla", "../Fields"]})
     check("fields: delete takes the chosen one only", r.get("result") == {"deleted": 1}
           and vm.out_of("ls /data/agopenweb/AgOpenWeb/Fields | grep -c -e 'Kis' -e Marad -e Egy") == "2", r)
+    r = vm.job("fields-list", {"kept": True})
+    kept = r["result"]["kept"][0] if r.get("result", {}).get("kept") else {}
+    check("fields: a deleted one is kept", kept.get("from", "").startswith("deleted_") and [f["name"] for f in kept["fields"]] == ["Kis tábla"], r)
+    r = vm.job("fields-restore", {"parts": [{"from": kept.get("from"), "names": ["Kis tábla"]}]})
+    check("fields: and comes back", r.get("result") == {"added": 1, "kept": 0} and vm.out_of("cat /data/agopenweb/AgOpenWeb/Fields/Kis*/a") == "2", r)
+    vm.job("fields-delete", {"names": ["Kis tábla"]})
+    vm.sh("systemctl start aow-keep.service")
+    r = vm.job("fields-list", {"kept": True})
+    auto = [k for k in r["result"]["kept"] if k["from"].startswith("auto_")]
+    check("fields: a copy of all is made by itself", auto and {"Egy", "Marad"} <= {f["name"] for f in auto[0]["fields"]}
+          and "active" == vm.out_of("systemctl is-active aow-keep.timer"), r)
+    r = vm.job("clock", {"time": "2031-05-06 07:08"})
+    check("clock: set by hand", r["state"] == "done" and vm.out_of("date -u +%Y-%m") == "2031-05" and vm.out_of("cat /sys/class/rtc/rtc0/date") == "2031-05-06", r)
+    vm.sh(f"date -u -s @{int(time.time())}")
     r = vm.job("fields-list", {"usb": True})
     lists = r.get("result", {})
     check("fields: the stick's fields and map files are listed", any(p["from"] == f"AgOpenOS/{folder}" and [f["name"] for f in p["fields"]] == ["Kis tábla"]

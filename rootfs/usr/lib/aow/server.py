@@ -360,7 +360,8 @@ def api_state(_):
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
             "backlight": bool(glob.glob("/sys/class/backlight/*")),
             "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"),
-            "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "time": int(time.time())}
+            "power": read_json(f"{RUN}/power.json"), "newer": DL.newer,
+            "clockSet": os.path.exists("/run/systemd/timesync/synchronized"), "time": int(time.time())}
 
 
 # ---------------------------------------------------------------- jobs

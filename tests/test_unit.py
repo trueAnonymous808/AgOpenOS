@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -362,8 +363,58 @@ class Helper(unittest.TestCase):
         with mock.patch("builtins.print") as said:
             helper.delete_as_program(["One", "../..", "Link", "gone"])
         self.assertEqual(json.loads(said.call_args.args[0]), {"deleted": 1})
+        kept = helper.kept_copies()
+        self.assertEqual(helper.field_names(f"{helper.KEPT}/{kept[0]}"), ["One"])
+        with mock.patch.object(helper, "as_program", side_effect=lambda what, spec: spec):
+            self.assertEqual(helper.job_fields_restore({"parts": [{"from": kept[0], "names": ["One"]}, {"from": "../x"}]}, None),
+                             {"parts": [{"src": f"{helper.KEPT}/{kept[0]}", "names": ["One"]}]})
+            with self.assertRaises(common.BadRequest):
+                helper.job_fields_restore({"parts": [{"from": "../../etc", "names": ["x"]}]}, None)
         self.assertFalse(os.path.exists(f"{fields}/One"))
         self.assertTrue(os.path.exists(f"{fields}/Two/f") and os.path.exists("/etc/passwd"))
+
+    def test_a_copy_of_the_fields_each_day(self):
+        top = tempfile.mkdtemp(dir=TMP)
+        field = pathlib.Path(f"{top}/AgOpenWeb/Fields/F")
+        os.makedirs(field)
+        (field / "a").write_text("1")
+        (field / "b").write_text("same")
+        day, real = [1], time.strftime
+        with mock.patch.object(helper, "APP_DATA", f"{top}/AgOpenWeb"), mock.patch.object(helper, "KEPT", f"{top}/kept"), \
+                mock.patch.object(helper, "ROOM", 0), \
+                mock.patch.object(helper.time, "strftime", side_effect=lambda f: real(f, time.gmtime(1.8e9 + day[0] * 86400))):
+            def keep():
+                with helper.kept_locked():
+                    helper.keep_as_program()
+                return helper.kept_copies()
+            self.assertEqual(len(keep()), 1)
+            day[0] = 2
+            self.assertEqual(len(keep()), 1)            # nothing has changed
+            (field / "a").write_text("22")
+            got = keep()
+            self.assertEqual(len(got), 2)
+            new, old = (f"{top}/kept/{n}/Fields/F" for n in got)
+            self.assertTrue(os.path.samefile(f"{new}/b", f"{old}/b"))
+            self.assertFalse(os.path.samefile(f"{new}/b", field / "b"))
+            self.assertEqual((pathlib.Path(f"{new}/a").read_text(), pathlib.Path(f"{old}/a").read_text()), ("22", "1"))
+            (field / "a").write_text("333")
+            self.assertEqual(len(keep()), 2)            # one a day
+            for day[0] in range(3, 12):
+                (field / "a").write_text("x" * day[0] * 2)
+                got = keep()
+            self.assertEqual(len(got), 5)
+            os.makedirs(f"{top}/kept/.part/Fields")     # left from a power cut
+            with mock.patch.object(helper, "ROOM", 10 ** 18):
+                self.assertEqual(keep(), [])            # the copies make room for work
+            self.assertFalse(os.path.exists(f"{top}/kept/.part"))
+
+    def test_clock_by_hand(self):
+        with mock.patch.object(helper.time, "clock_settime") as clock, mock.patch.object(helper, "load_settings", return_value={"timezone": "UTC"}):
+            helper.job_clock({"time": "2026-12-24 07:30"}, None)
+            self.assertEqual(clock.call_args.args[1], 1798097400)
+            for bad in (None, "2026-13-01 00:00", "1999-01-01 00:00", "2026-12-24"):
+                with self.assertRaises(common.BadRequest):
+                    helper.job_clock({"time": bad}, None)
 
     def test_map_files_go_to_the_import_folder(self):
         usb = f"{TMP}/maps"

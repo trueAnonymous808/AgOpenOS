@@ -1,0 +1,14 @@
+[Unit]
+Description=AgOpenOS: keep a copy of the fields
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+User=agopenweb
+Group=agopenweb
+ExecStart=/usr/bin/python3 /usr/lib/aow/helper.py keep-as-program
+Nice=19
+IOSchedulingClass=idle
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/data/agopenweb

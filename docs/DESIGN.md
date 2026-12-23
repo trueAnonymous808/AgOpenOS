@@ -36,6 +36,12 @@ in a row without a good one, the start menu is shown.
 its screen started again. The program's page gives one to ours, which loads it again when it stays away. The
 same service counts down and shuts the machine down after its power is gone, when that is switched on.
 
+## Kept copies
+
+`/data/agopenweb/kept` holds `deleted_<time>/Fields/…` (deleting only moves) and `auto_<time>/Fields/…`, made by
+`aow-keep.timer` as the program's user, at most once a day and only after a change. Files that did not change are
+hard links to the copy before. The newest 20 and 5 stay; below 1.5 GB of free storage the oldest go first.
+
 ## Privileges
 
 - `aow-system` (user `aowsys`, no root) serves the page and the API on `127.0.0.1:5180` only. Each

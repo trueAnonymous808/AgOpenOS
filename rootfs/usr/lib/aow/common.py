@@ -35,6 +35,8 @@ JOBS = {
     "usb-import": ("disk",),
     "fields-list": ("disk",),
     "fields-delete": ("disk",),
+    "fields-restore": ("disk",),
+    "clock": ("live", "disk"),
     "usb-logs": ("live", "disk"),
     "update": ("disk",),
     "rollback": ("disk",),

@@ -400,41 +400,53 @@ async function regionPane(box) {
   box.append(field(t('language'), t('language-hint'), languageButton(async l => { if (await save({ language: l })) { await language(l); await openPane('region'); document.querySelector('#pane .lang').focus(); } })),
     field(t('timezone'), t('time-hint'), h('span', null, pick(areas.map(a => [a, a]), area(s.timezone), a => { cities(a); const f = zones.find(z => area(z) === a); save({ timezone: f }).then(clock); }), ' ', cityBox)),
     field(t('country'), t('country-hint'), pick([['', '-'], ...COUNTRIES.map(c => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], lang))], s.country, c => save({ country: c }))));
+  if (!state.clockSet) box.append(clockField(pick));
+}
+/* Only without internet: otherwise the clock sets itself. */
+function clockField(pick) {
+  const two = n => String(n).padStart(2, '0'), v = new Date().toLocaleString('sv', { timeZone: state.settings.timezone }).split(/\D/).map(Number);
+  const part = (i, from, to) => pick(Array.from({ length: to - from + 1 }, (_, k) => [from + k, two(from + k)]), v[i], x => v[i] = +x);
+  const set = h('button.btn', { onclick: async () => {
+    try { await job('clock', { time: `${v[0]}-${two(v[1])}-${two(v[2])} ${two(v[3])}:${two(v[4])}` }); clock(); message(t('saved')); } catch (e) { message(errText(e), true); }
+  } }, t('ck-set'));
+  return field(t('ck-title'), t('ck-hint'), h('span.clock', { dir: 'ltr' }, part(0, Math.min(v[0], 2026), Math.max(v[0], 2040)), '-', part(1, 1, 12), '-', part(2, 1, 31), h('b'), part(3, 0, 23), ':', part(4, 0, 59), set));
 }
 
 /* The fields one by one: copy to and from a stick, delete. */
 async function fieldsPane(box) {
   const body = h('div'), size = n => n < 1e6 ? Math.ceil(n / 1e3) + '\u00a0KB' : (n / 1e6).toFixed(1) + '\u00a0MB';
   let where = 'here', turn = 0;
-  box.append(h('div.btns', null, seg([['here', t('fi-here')], ['stick', t('fi-stick')]], where, v => { where = v; fill(); })), body);
+  box.append(h('div.btns', null, seg([['here', t('fi-here')], ['stick', t('fi-stick')], ['kept', t('fi-kept')]], where, v => { where = v; fill(); })), body);
   async function fill() {
-    const mine = ++turn, stick = where === 'stick';
+    const mine = ++turn, stick = where === 'stick', kept = where === 'kept', other = stick || kept;
     body.replaceChildren(h('div.spin'));
-    let r; try { r = await job('fields-list', { usb: stick }); }
+    let r; try { r = await job('fields-list', { usb: stick, kept }); }
     catch (e) { if (mine === turn) body.replaceChildren(h('div.note.bad', null, errText(e)), h('div.btns', null, h('button.btn', { onclick: fill }, t('wifi-scan')))); return; }
     if (mine !== turn || !here(box)) return;
     const have = new Set(r.here.map(f => f.name)), rows = [];
     const row = (f, from) => {
       const el = h('button.row.tick', { onclick: () => { el.classList.toggle('pick'); count(); } }, h('i'), h('div.name', null, own(f.name),
-        h('small', null, joined([stick && from !== null && have.has(f.name) ? t('fi-have') : '', size(f.size), f.time ? new Date(f.time * 1000).toLocaleDateString('sv') : '']))));
-      el.disabled = stick && from !== null && have.has(f.name);
+        h('small', null, joined([other && from !== null && have.has(f.name) ? t('fi-have') : '', size(f.size), f.time ? new Date(f.time * 1000).toLocaleDateString('sv') : '']))));
+      el.disabled = other && from !== null && have.has(f.name);
       rows.push({ el, name: f.name, from }); return el;
     };
     const picked = () => rows.filter(x => x.el.classList.contains('pick'));
     const button = (key, cls, act) => h('button.btn' + cls, { onclick: act }, t(key));
     const all = button('fi-all', '', () => { const on = picked().length < rows.filter(x => !x.el.disabled).length; for (const x of rows) x.el.classList.toggle('pick', on && !x.el.disabled); count(); });
     const run = fn => busy('', fn).then(() => { if (here(box)) fill(); });
-    const acts = stick ? [button('fi-in', '.main', () => run(async bar => {
-      const p = picked(), froms = [...new Set(p.filter(x => x.from !== null).map(x => x.from))];
+    const parts = p => [...new Set(p.map(x => x.from))].map(from => ({ from, names: p.filter(x => x.from === from).map(x => x.name) }));
+    const acts = kept ? [button('fi-back', '.main', () => run(async bar => t('usb-in-done', await job('fields-restore', { parts: parts(picked()) }, (_, f) => bar('', f)))))] : stick ? [button('fi-in', '.main', () => run(async bar => {
+      const p = picked();
       return t('usb-in-done', await job('usb-import', { what: 'chosen', files: p.filter(x => x.from === null).map(x => x.name),
-        parts: froms.map(from => ({ from, names: p.filter(x => x.from === from).map(x => x.name) })) }, (_, f) => bar('', f)));
+        parts: parts(p.filter(x => x.from !== null)) }, (_, f) => bar('', f)));
     }))] : [button('fi-out', '.main', () => run(async bar => t('usb-out-done', await job('usb-export', { what: 'fields', names: picked().map(x => x.name) }, (_, f) => bar('', f))))),
       button('fi-del', '.danger', () => confirmDialog(t('fi-del'), t('fi-del-q'), t('fi-del'), true, () => run(async () => t('fi-del-done', await job('fields-delete', { names: picked().map(x => x.name) })))))];
     function count() { const n = picked().length; for (const b of acts) b.disabled = !n; }
-    const lists = stick ? r.stick.filter(s => s.fields.length).map(s => [h('h2', null, s.from === '.' ? t('usb-fields') : own(s.from.split('/').pop())), s.fields.map(f => row(f, s.from))]) : r.here.map(f => row(f, ''));
+    const when = s => { const [kind, d, c] = s.split('_'); return t('fi-kept-' + kind, { when: d + ' ' + c.slice(0, 5).replace('-', ':') }); };
+    const lists = kept ? r.kept.filter(s => s.fields.length).map(s => [h('h2', null, when(s.from)), s.fields.map(f => row(f, s.from))]) : stick ? r.stick.filter(s => s.fields.length).map(s => [h('h2', null, s.from === '.' ? t('usb-fields') : own(s.from.split('/').pop())), s.fields.map(f => row(f, s.from))]) : r.here.map(f => row(f, ''));
     const files = stick && r.files.length ? [h('h2', null, t('fi-files')), h('p.hint', null, t('fi-files-hint')), r.files.map(f => row(f, null))] : [];
-    if (!rows.length) return body.replaceChildren(h('p.hint', null, t('fi-empty')), h('div.btns', null, h('button.btn', { onclick: fill }, t('wifi-scan'))));
-    body.replaceChildren(h('div.btns', null, all, acts), ...[lists, files].flat(3)); count();
+    if (!rows.length) return body.replaceChildren(h('p.hint', null, t(kept ? 'fi-kept-none' : 'fi-empty')), h('div.btns', null, h('button.btn', { onclick: fill }, t('wifi-scan'))));
+    body.replaceChildren(kept ? h('p.hint', null, t('fi-kept-hint')) : '', h('div.btns', null, all, acts), ...[lists, files].flat(3)); count();
   }
   await fill();
 }

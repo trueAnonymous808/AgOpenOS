@@ -9,6 +9,8 @@
 A job trusts nothing in its request: whoever can write it is not root.
 """
 import contextlib
+import datetime
+import fcntl
 import grp
 import hashlib
 import json
@@ -19,11 +21,13 @@ import secrets
 import shutil
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import tarfile
 import time
 import urllib.request
+import zoneinfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, JOBS, RUN, SETTINGS, SHARE, SYSRUN,
@@ -153,6 +157,28 @@ def seed_clock():
                    (f"{DATA}/state/timesync/clock", f"{SHARE}/version.json") if os.path.exists(p))
         if time.time() < last:
             time.clock_settime(time.CLOCK_REALTIME, last)
+
+
+def job_clock(req, report):
+    """By hand, for a machine that never sees the internet: "2026-12-24 07:30" in its own time zone."""
+    try:
+        there = datetime.datetime.strptime(str(req.get("time")), "%Y-%m-%d %H:%M")
+        new = there.replace(tzinfo=zoneinfo.ZoneInfo(load_settings()["timezone"])).timestamp()
+    except (ValueError, KeyError, OSError):
+        raise BadRequest("bad-request") from None
+    if not 2026 <= there.year < 2070:
+        raise BadRequest("bad-request")
+    time.clock_settime(time.CLOCK_REALTIME, new)
+    # Into the machine's own clock too, and for one that loses it: the last known time.
+    try:
+        with open("/dev/rtc0", "rb") as rtc:
+            u = time.gmtime(new)
+            fcntl.ioctl(rtc, 0x4024700a, struct.pack("9i", u.tm_sec, u.tm_min, u.tm_hour, u.tm_mday, u.tm_mon - 1, u.tm_year - 1900, 0, 0, 0))
+    except OSError as e:
+        print("rtc:", e, file=sys.stderr)
+    with contextlib.suppress(OSError):
+        os.utime(f"{DATA}/state/timesync/clock", (new, new))
+    return {}
 
 
 # ---------------------------------------------------------------- settings
@@ -663,6 +689,9 @@ def map_files(usb):
 
 def job_fields_list(req, report):
     out = {"here": [describe(f"{APP_DATA}/Fields/{n}", n) for n in field_names(APP_DATA)]}
+    if req.get("kept"):
+        out["kept"] = [{"from": n, "fields": [describe(f"{KEPT}/{n}/Fields/{f}", f) for f in field_names(f"{KEPT}/{n}")]}
+                       for n in kept_copies()]
     if req.get("usb"):
         with usb_mounted(False) as usb:
             out["stick"] = [{"from": os.path.relpath(e, usb), "fields": [describe(f"{e}/Fields/{n}", n) for n in field_names(e)]}
@@ -681,18 +710,104 @@ def as_program(what, spec):
     return json.loads(r.stdout)
 
 
+# Fields that can be brought back: deleted_<time>/Fields/<name> and auto_<time>/Fields/<name>.
+KEPT = f"{os.path.dirname(APP_DATA)}/kept"
+KEEP = {"deleted": 20, "auto": 5}
+ROOM = 1_500_000_000        # the copies must never be what fills the storage
+
+
+def kept_copies():
+    """Newest first."""
+    names = os.listdir(KEPT) if os.path.isdir(KEPT) else []
+    return sorted((n for n in names if re.fullmatch(r"(deleted|auto)_[0-9]{4}(-[0-9]{2}){2}_[0-9]{2}(-[0-9]{2}){2}", n)
+                   and not os.path.islink(f"{KEPT}/{n}")), key=lambda n: n.split("_", 1)[1], reverse=True)
+
+
+@contextlib.contextmanager
+def kept_locked():
+    os.makedirs(KEPT, exist_ok=True)
+    fd = os.open(KEPT, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def new_kept(kind):
+    while True:
+        path = f"{KEPT}/{kind}_{time.strftime('%Y-%m-%d_%H-%M-%S')}"
+        if not os.path.lexists(path):
+            return path
+        time.sleep(0.2)
+
+
+def prune_kept():
+    """By number, not by age: the clock of a cheap tablet can be wrong."""
+    for n in os.listdir(KEPT):
+        if n.startswith("."):
+            shutil.rmtree(f"{KEPT}/{n}", ignore_errors=True)      # left over from a power cut
+    for kind, most in KEEP.items():
+        for n in [n for n in kept_copies() if n.startswith(kind)][most:]:
+            shutil.rmtree(f"{KEPT}/{n}", ignore_errors=True)
+    for n in reversed(kept_copies()):
+        if shutil.disk_usage(KEPT).free >= ROOM:
+            break
+        shutil.rmtree(f"{KEPT}/{n}", ignore_errors=True)
+
+
 def delete_as_program(names):
-    gone = 0
-    for name in field_names(APP_DATA, names):
-        part = f"{APP_DATA}/Fields/.delete-{os.getpid()}"
-        os.rename(f"{APP_DATA}/Fields/{name}", part)
-        shutil.rmtree(part)
-        gone += 1
-    print(json.dumps({"deleted": gone}))
+    names = field_names(APP_DATA, names)
+    if names:
+        with kept_locked():
+            to = new_kept("deleted")
+            os.makedirs(f"{to}/Fields")
+            for name in names:
+                os.rename(f"{APP_DATA}/Fields/{name}", f"{to}/Fields/{name}")
+            prune_kept()
+    print(json.dumps({"deleted": len(names)}))
+
+
+def keep_as_program():
+    """A copy of all fields when something has changed, at most one a day. What is the same as in the last
+    copy is linked to it and takes no room. The program never writes into the copies."""
+    prune_kept()
+    last = next((n for n in kept_copies() if n.startswith("auto")), "")
+    if last.startswith(time.strftime("auto_%Y-%m-%d")) or not field_names(APP_DATA):
+        return
+    here = {f"{n}/{f}": os.lstat(f"{APP_DATA}/Fields/{n}/{f}") for n in field_names(APP_DATA)
+            for f in plain_files(f"{APP_DATA}/Fields/{n}")}
+    old = {f: os.lstat(f"{KEPT}/{last}/Fields/{f}") for f in plain_files(f"{KEPT}/{last}/Fields")} if last else {}
+    same = {f for f, s in here.items() if f in old and (s.st_size, s.st_mtime_ns) == (old[f].st_size, old[f].st_mtime_ns)}
+    if len(same) == len(here) == len(old):
+        return
+    if shutil.disk_usage(KEPT).free - sum(s.st_size for f, s in here.items() if f not in same) < ROOM:
+        print("no room for a copy of the fields")
+        return
+    part = f"{KEPT}/.part"
+    for f in here:
+        to = f"{part}/Fields/{f}"
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        if f in same:
+            os.link(f"{KEPT}/{last}/Fields/{f}", to)
+        else:
+            shutil.copy2(f"{APP_DATA}/Fields/{f}", to, follow_symlinks=False)
+    os.sync()
+    os.rename(part, new_kept("auto"))
+    prune_kept()
+    print(f"a copy of the fields: {len(here)} files, {len(here) - len(same)} new")
 
 
 def job_fields_delete(req, report):
     return as_program("delete-as-program", {"names": req.get("names") or []})
+
+
+def job_fields_restore(req, report):
+    there = kept_copies()
+    parts = [{"src": f"{KEPT}/{p['from']}", "names": p.get("names") or []} for p in req.get("parts") or [] if p.get("from") in there]
+    if not parts:
+        raise BadRequest("bad-request")
+    return as_program("import-as-program", {"parts": parts})
 
 
 def job_usb_export(req, report):
@@ -1090,5 +1205,8 @@ if __name__ == "__main__":
         import_all_as_program(json.load(sys.stdin))
     elif what == "delete-as-program":
         delete_as_program(json.load(sys.stdin)["names"])
+    elif what == "keep-as-program":
+        with kept_locked():
+            keep_as_program()
     else:
         sys.exit(__doc__)

@@ -65,7 +65,11 @@ There are two tabs on the left: **Guidance** (the program) and **System** (the m
   is too hot.
 - A machine with a battery that gets its power from the ignition can shut down by itself some minutes after the
   power is gone: **System > Restart, shut down**. It is off as it comes.
-- Copy your fields to a stick now and then (**System > Fields**, or all in one: **System > USB stick**).
+- Deleted a field by mistake? **System > Fields > Kept copies** brings it back. There is a copy of all fields there
+  too, from each of the last 5 days on which something changed.
+- These copies are on the same machine. Copy your fields to a stick now and then (**System > Fields**, or all in
+  one: **System > USB stick**).
+- Without internet some tablets lose the time: set it in **System > Language and time**.
 
 ## Updates
 

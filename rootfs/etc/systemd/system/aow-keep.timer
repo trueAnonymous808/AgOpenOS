@@ -1,0 +1,10 @@
+# Soon after the start: what the last day's work left, mostly before a field is open again.
+[Unit]
+Description=AgOpenOS: keep a copy of the fields once a day
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=6h
+
+[Install]
+WantedBy=timers.target

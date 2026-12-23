@@ -64,6 +64,7 @@ input[type=text],input[type=password],select { height:52px; width:320px; max-wid
   border:1px solid var(--line); border-radius:8px; } input:focus { outline:2px solid var(--accent); }
 button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
 .field > span { max-width:100%; } .field > span select { width:240px; margin:2px 0; }
+.field > .clock { display:flex; flex-wrap:wrap; align-items:center; gap:6px; } .field > .clock select { width:auto; } .clock b { width:10px; }
 input[type=range] { width:320px; height:52px; accent-color:var(--accent); }
 .switch { width:84px; height:46px; border-radius:23px; border:0; background:var(--line); position:relative; flex:none; }
 .switch::after { content:""; position:absolute; top:5px; left:5px; width:36px; height:36px; border-radius:50%; background:#fff; transition:left .12s; }
