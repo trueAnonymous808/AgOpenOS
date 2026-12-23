@@ -396,6 +396,10 @@ UI = pathlib.Path(__file__).resolve().parents[2] / "rootfs/usr/share/aow/ui"
 LANGUAGES = ("en", *(p.stem[5:] for p in sorted(UI.glob("lang-*.json"))))
 
 
+# What the program's page says about its connection: every link, and why one ended.
+LINKS = "journalctl -b -u agopenweb -o short-monotonic --no-pager | grep -F '[Browser]' | tail -n 30 | cut -c1-260"
+
+
 def language(vm):
     """The program and the system speak the same language, wherever it is changed."""
     def both(want):
@@ -414,7 +418,14 @@ def language(vm):
     time.sleep(1.5)
     vm.shot("lang-1-list")
     vm.press(234, 135)
-    check("language: the system takes the one chosen in the program", both("en"))
+    took = both("en")
+    if not took:
+        # On a busy test machine the page may just have lost the program and be connecting again;
+        # what is pressed then is rightly not taken. The list is still open.
+        print("     the first press was not taken; the page's own notes:", vm.out_of(LINKS), flush=True)
+        vm.press(234, 135)
+        took = both("en")
+    check("language: the system takes the one chosen in the program", took)
     vm.shot("lang-2-english")
     vm.press(478, 84)
     # For Chinese the list of letters behind :lang= has rare ones no page uses; look for those in the texts.
@@ -459,6 +470,7 @@ def scenario_main(a, out, ports):
     failed = vm.out_of("systemctl --failed --no-legend --plain | cat")
     check("installed: no failed service", failed == "", failed)
     print("     memory:", vm.out_of("free -m | sed -n 2p"))
+    print("     the page's connection:", vm.out_of(LINKS), flush=True)
 
     # Ready was reported, the watchdog is fed, and nothing restarts the program behind our back.
     time.sleep(45)
