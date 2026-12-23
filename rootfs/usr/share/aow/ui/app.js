@@ -164,7 +164,7 @@ function clock() {
 }
 function newFrame() {
   if (frame) frame.remove();
-  programLang = ''; beats = false; heard = performance.now();
+  programLang = ''; beats = false; told = null; heard = performance.now();
   frame = h('iframe', { allow: 'autoplay' });
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
   frame.src = PROGRAM;
@@ -188,7 +188,7 @@ function program() {
 /* The program's page says that it is alive (build/agopenweb-aow-language.js). When that stays away, or
    nothing ever came, its frame is loaded again. An older program that does not know this only speaks
    once, about its language, and is then left alone. */
-let heard = 0, beats = false, again = 0;
+let heard = 0, beats = false, again = 0, told = null;
 function frameAlive() {
   if (!frame || !state.app) { heard = performance.now(); return; }
   if (performance.now() - heard < (beats ? 25000 : 45000) || !beats && (programLang || again >= 2)) return;
@@ -201,7 +201,7 @@ function tellProgram(l) { if (frame && programLang) frame.contentWindow.postMess
 addEventListener('message', async e => {
   if (!frame || e.source !== frame.contentWindow || e.origin !== new URL(PROGRAM).origin) return;
   heard = performance.now();
-  if (e.data && e.data.alive) { beats = true; again = 0; }
+  if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; }
   const l = e.data && e.data.language, loaded = !programLang;
   if (typeof l !== 'string' || !l) return;
   programLang = l;
@@ -279,6 +279,7 @@ function shade(percent) {
 function quick() {
   dialog(h('h1', null, own($('st-clock').textContent)), ...sliders(), h('div.btns', null,
     h('button.btn.danger', { onclick: () => confirmDialog(t('pw-off'), t('pw-q'), t('pw-off'), true, () => power('off')) }, t('pw-off')),
+    h('button.btn', { onclick: () => { closeDialog(); pane = 'ready'; show('system'); } }, t('m-ready')),
     h('button.btn.main', { onclick: closeDialog }, t('close'))));
 }
 for (const id of ['st-clock', 'st-battery']) $(id).addEventListener('click', quick);
@@ -288,7 +289,7 @@ function sliders() {
 }
 
 /* ---- System tab */
-const PANES = { wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, fields: fieldsPane, usb: usbPane, update: updatePane, service: servicePane, power: powerPane };
+const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, fields: fieldsPane, usb: usbPane, update: updatePane, service: servicePane, power: powerPane };
 async function openPane(name) {
   pane = name; osk.close();
   $('menu').replaceChildren(...Object.keys(PANES).map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k), k === 'update' ? h('i.dot', { hidden: !state.newer }) : '')));
@@ -314,6 +315,22 @@ async function save(change) {
   }
   catch (e) { message(errText(e), true); return false; }
   finally { shade(state.settings.brightness); }
+}
+
+/* What has to work before the first row is driven, and one touch leads to what does not. */
+async function readyPane(box) {
+  const list = h('div'), all = h('div.note.good', { hidden: true }, t('rd-ready')); let net, shown = '';
+  const draw = () => {
+    const r = readyRows(performance.now() - heard < 8000 ? told : null, state, net), now = JSON.stringify(r);
+    if (now === shown) return;      // a line is not replaced under the finger
+    shown = now; all.hidden = !r.ready;
+    list.replaceChildren(...r.rows.map(([name, level, text, v, go]) => h('button.row.lit.' + level, { onclick: () => go === 'program' ? show('program') : openPane(go) },
+      h('div.name', null, t(name), h('small', null, text ? t(text, v.names ? { names: v.names.map(k => t(k)).join(', ') } : v) : own(v.text))))));
+  };
+  box.append(h('p.hint', null, t('rd-hint')), all, list); draw();
+  const timer = setInterval(() => { if (!here(box)) return clearInterval(timer); draw(); }, 1000);
+  // Not waited for: the page is open, this goes on as long as it is.
+  (async () => { while (here(box)) { try { net = (await api('internet')).ok; } catch { net = false; } await sleep(15000); } })();
 }
 
 async function wifiPane(box) {

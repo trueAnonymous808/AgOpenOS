@@ -63,6 +63,8 @@ gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB
 
 ## Mindennapi használat
 
+- **Rendszer → Munka előtt**: egy oldalon látszik, rendben van-e a GPS, a korrekció (NTRIP), a modulok, az internet és
+  az áram. Ami nem zöld, arra koppints: megnyílik az az oldal, ahol segíthetsz rajta. Az órától is eljutsz ide.
 - Kikapcsolás: **Rendszer → Újraindítás, kikapcsolás**, vagy a bekapcsoló gomb röviden.
 - Ha elveszik az áram, a rendszer nem sérül meg. Az utolsó pár másodperc munka hiányozhat.
 - Ha a program vagy a képernyő lefagy vagy leáll, magától újraindul; a lefagyott képernyő kb. fél perc után.

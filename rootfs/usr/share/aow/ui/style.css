@@ -60,6 +60,8 @@ p { margin:6px 0 14px; } .hint { color:var(--muted); }
 .tick i { flex:none; width:28px; height:28px; border:2px solid var(--muted); border-radius:6px; }
 .tick.pick i { border-color:var(--accent); background:var(--accent); position:relative; }
 .tick.pick i::after { content:""; position:absolute; left:8px; top:2px; width:6px; height:13px; border:solid #fff; border-width:0 3px 3px 0; transform:rotate(45deg); }
+.row.lit::before { content:''; flex:0 0 18px; height:18px; border-radius:50%; background:var(--ok); }
+.row.lit.warn::before { background:var(--warn); border-radius:4px; } .row.lit.bad::before { background:var(--bad); border-radius:4px; }
 .row:disabled { opacity:.5; }
 .field { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; min-height:64px; padding:8px 0; border-bottom:1px solid var(--line); }
 .field > .lab { flex:1 1 260px; min-width:0; overflow-wrap:break-word; } .field small { display:block; color:var(--muted); } .field .told { color:var(--text); }

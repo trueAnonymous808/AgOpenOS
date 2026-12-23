@@ -1,12 +1,22 @@
 // Added to AgOpenWeb's page by AgOpenOS (build/publish-app.sh). Inside the AgOpenOS screen the two say
 // to each other which language is chosen, so changing it in one place changes both. Anywhere else, such
-// as on a phone, this does nothing.
+// as on a phone, this does nothing. It also tells what AgOpenOS shows under "Before work".
 (() => {
   const SYSTEM = 'http://localhost:5180';
   if (parent === window) return;
   let told = '', want = '', tries = 0;
   // A sign of life: AgOpenOS loads this page again when it stays away.
-  setInterval(() => parent.postMessage({ alive: true }, SYSTEM), 2000);
+  setInterval(() => parent.postMessage({ alive: true, ready: ready() }, SYSTEM), 2000);
+  // From AgOpenWeb's own state; null when this page has no link to the program at the moment.
+  function ready() {
+    if (typeof statusBar === 'undefined' || !statusBar || typeof connState === 'undefined' || connState !== 'connected') return null;
+    const s = statusBar, modules = {};
+    if (s.autoSteerConf) modules.steer = !!s.autoSteerOk;
+    if (s.machineConf) modules.machine = !!s.machineOk;
+    if (s.imuConf) modules.imu = !!s.imuOk;
+    return { sim: !!s.simEnabled, lost: !!s.gpsLost, fix: s.fixQuality, text: s.fixText, sats: s.sats, modules,
+      ntrip: !!s.ntripEnabled, data: s.ntripSession ? s.ntripSession.state === 3 : !!s.ntripConnected };
+  }
   setInterval(() => {
     const now = appInfo && appInfo.currentLanguage;     // what the host says, not what the page started with
     if (!now) return;

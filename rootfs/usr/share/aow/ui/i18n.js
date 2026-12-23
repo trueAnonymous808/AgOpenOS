@@ -16,6 +16,10 @@ const STR = {
 en: {
  'tab-program': 'Guidance', 'tab-system': 'System',
  'starting': 'The guidance program is starting…', 'restarting': 'The guidance program has stopped. It is starting again…',
+ 'm-ready': 'Before work', 'rd-hint': 'Green is ready. Touch any other line to put it right.', 'rd-ready': 'Everything is ready.',
+ 'rd-none': 'No position. The receiver sends nothing, or it does not see the sky.', 'rd-sim': 'The simulator is on: this is not the real position.',
+ 'rd-ntrip': 'Correction (NTRIP)', 'rd-ntrip-none': 'no data arrives', 'rd-modules': 'Modules', 'rd-silent': 'not heard: {names}',
+ 'rd-power': 'Power', 'rd-plugged': 'plugged in', 'rd-battery': 'runs on its battery: {percent}%',
  'm-wifi': 'WiFi', 'm-wired': 'Cable network', 'm-screen': 'Screen and sound', 'm-region': 'Language and time',
  'm-usb': 'USB stick', 'm-update': 'Updates', 'm-service': 'Service', 'm-power': 'Restart, shut down',
  'cancel': 'Cancel', 'ok': 'OK', 'back': 'Back', 'close': 'Close', 'working': 'Working…', 'saved': 'Saved.', 'done': 'Done.', 'next': 'Next',

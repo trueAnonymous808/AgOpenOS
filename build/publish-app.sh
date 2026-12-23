@@ -11,6 +11,11 @@ www=$tmp/app/Shared/AgOpenWeb.RemoteServer/wwwroot
 grep -q 'a.currentLanguage' "$www/js/core.js" && grep -q "app.setLanguage|" "$www/js/app-menu.js" &&
 	grep -q '^const transport = ' "$www/js/core.js" && grep -q '^let appInfo ' "$www/js/core.js" ||
 	{ echo "AgOpenWeb's page has changed: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+# "Before work" reads these from the page's state.
+for name in simEnabled gpsLost fixQuality fixText sats autoSteerConf autoSteerOk machineConf machineOk imuConf imuOk ntripEnabled ntripConnected ntripSession; do
+	grep -q "^            .*\b$name\b.*,$" "$www/transport.js" || { echo "AgOpenWeb's state has no $name any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+done
+grep -q '^let statusBar ' "$www/js/core.js" && grep -q '^let connState ' "$www/js/core.js" || { echo "AgOpenWeb's page keeps its state elsewhere: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
 sed -i 's|^\( *\)<script src="/js/frame.js"></script>|&\n\1<script src="/js/aow-language.js"></script>|' "$www/index.html"
 grep -q 'js/aow-language.js' "$www/index.html" || { echo "no place for the language script in index.html" >&2; exit 1; }

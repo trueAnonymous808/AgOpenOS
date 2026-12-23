@@ -62,6 +62,8 @@ no other WiFi: NTRIP then needs another way to the internet, such as a phone or 
 
 ## Every day
 
+- **System > Before work** shows on one page whether GPS, the correction (NTRIP), the modules, the internet and the power
+  are all right. Touch a line that is not green: it opens the page that helps. The clock leads there too.
 - Shut down with **System > Restart, shut down**, or a short press of the power button.
 - A power cut does no harm to the system. The last few seconds of work can be missing.
 - If the program or the screen freezes or stops, it starts again by itself, a frozen screen after about half a

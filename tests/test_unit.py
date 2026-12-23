@@ -611,10 +611,11 @@ class ProgramLanguage(unittest.TestCase):
     """build/agopenweb-aow-language.js: a wish is repeated until the program has taken it."""
     JS = """
 const fs = require('fs'), sent = [], told = [], timers = []; let onMessage;
-const parent = { postMessage: m => { if (m.language) told.push(m.language); } };
+const parent = { postMessage: m => { if (m.language) told.push(m.language); if (m.alive) signs.push(m.ready); } };
+const signs = []; let alive, statusBar = null, connState = 'connecting';
 let appInfo = { currentLanguage: 'en' };
 const transport = { send: c => sent.push(c) }, window = {};
-const setInterval = (f, ms) => { if (ms === 300) timers.push(f); }, addEventListener = (_, f) => { onMessage = f; };
+const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else alive = f; }, addEventListener = (_, f) => { onMessage = f; };
 eval(fs.readFileSync(process.argv[1], 'utf8'));
 const run = n => { for (let i = 0; i < n; i++) timers[0](); };
 const wish = l => onMessage({ origin: 'http://localhost:5180', source: parent, data: { language: l } });
@@ -623,12 +624,58 @@ run(3); wish('hu'); run(12); note();            // the program does not listen: 
 appInfo.currentLanguage = 'hu'; run(20); note();    // taken: told once, no more asking
 wish('de'); run(1); appInfo.currentLanguage = 'fr'; run(20); note();    // the person chose another one
 wish('it'); run(2000); note();                  // it ends some time
-console.log(JSON.stringify(out));
+alive(); connState = 'connected'; statusBar = { fixQuality: 4, fixText: 'RTK Fixed', sats: 19, autoSteerConf: true, autoSteerOk: false,
+  machineConf: false, machineOk: false, imuConf: true, imuOk: true, ntripEnabled: true, ntripSession: { state: 3 } }; alive();
+statusBar.ntripSession.state = 4; alive(); connState = 'quiet'; alive();
+console.log(process.argv[2] ? JSON.stringify(signs) : JSON.stringify(out));
 """
+
+    def test_ready(self):
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "ready"], capture_output=True, text=True)
+        good = {"sim": False, "lost": False, "fix": 4, "text": "RTK Fixed", "sats": 19, "modules": {"steer": False, "imu": True}, "ntrip": True, "data": True}
+        self.assertEqual(json.loads(r.stdout or "null"), [None, good, {**good, "data": False}, None], r.stderr)
 
     def test_repeats(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js")], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), [[3, "en"], [3, "en,hu"], [4, "en,hu,fr"], [44, "en,hu,fr"]], r.stderr)
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class BeforeWork(unittest.TestCase):
+    """rootfs/usr/share/aow/ui/ready.js: which line is green, and when everything is."""
+    GOOD = {"sim": False, "lost": False, "fix": 4, "text": "RTK Fixed", "sats": 19, "modules": {"steer": True, "imu": True}, "ntrip": True, "data": True}
+    STATE = {"app": True, "warn": [], "battery": {"percent": 80, "charging": True}}
+
+    def rows(self, program, state=None, net="true"):
+        js = str(TOP / "rootfs/usr/share/aow/ui/ready.js")
+        r = subprocess.run(["node", "-e", "const [f, p, s, n] = process.argv.slice(1); console.log(JSON.stringify(require(f).readyRows(JSON.parse(p), JSON.parse(s), "
+                            "{ true: true, false: false }[n])))", js, json.dumps(program), json.dumps({**self.STATE, **(state or {})}), net],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        return {x[0]: (x[1], x[2], x[4]) for x in out["rows"]}, out["ready"]
+
+    def test_good(self):
+        rows, ready = self.rows(self.GOOD)
+        self.assertTrue(ready and all(r[0] == "good" for r in rows.values()), rows)
+
+    def test_each_fault(self):
+        for change, name, level, text in (({"sim": True}, "cc-gps", "bad", "rd-sim"), ({"lost": True}, "cc-gps", "bad", "rd-none"), ({"fix": 5}, "cc-gps", "warn", ""),
+                                          ({"data": False}, "rd-ntrip", "bad", "rd-ntrip-none"), ({"modules": {"steer": False, "imu": True}}, "rd-modules", "bad", "rd-silent")):
+            rows, ready = self.rows({**self.GOOD, **change})
+            self.assertFalse(ready)
+            self.assertEqual(rows[name][:2], (level, text))
+        for state, name, level in (({"battery": {"percent": 50, "charging": False}}, "rd-power", "warn"), ({"battery": {"percent": 9, "charging": False}}, "rd-power", "bad"),
+                                   ({"warn": ["full"]}, "ma-disk", "bad"), ({"warn": ["hot"]}, "ma-temp", "bad")):
+            rows, ready = self.rows(self.GOOD, state)
+            self.assertEqual((rows[name][0], ready), (level, False))
+
+    def test_never_ready_without_knowing(self):
+        self.assertFalse(self.rows(None)[1])                    # the program says nothing
+        self.assertFalse(self.rows(self.GOOD, net="")[1])       # the internet is still being asked
+        rows, ready = self.rows(self.GOOD, {"app": False})
+        self.assertEqual((ready, "cc-gps" in rows, rows["tab-program"][0]), (False, False, "bad"))
+        self.assertNotIn("rd-ntrip", self.rows({**self.GOOD, "ntrip": False})[0])
 
 
 @unittest.skipUnless(shutil.which("node") and shutil.which("zbarimg"), "needs node and zbarimg")

@@ -514,6 +514,13 @@ def scenario_main(a, out, ports):
     vm.press(28, 170)
     time.sleep(3)
     vm.shot("2-system")
+    vm.press(150, 40)       # "Before work", the first in the menu
+    def red():
+        w, h, pixel = vm.pixels()
+        return sum(all(abs(a - b) < 12 for a, b in zip(pixel(x, y), BAD)) for y in range(h // 8, h * 3 // 4, 3) for x in range(w // 4, w // 3, 3))
+    # As it comes the simulator is on and no module is there, and the page has to say so.
+    check("before work: tells what is not right", wait("a red mark", 30, lambda: red() > 10))
+    vm.shot("2-before-work")
     check("installed: start is confirmed", vm.confirmed())
     print("    ", vm.out_of("systemd-analyze time | head -n1"))
     print("     first browser at the program, seconds after the kernel:",

@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zbar-tools    # reads the QR codes back
       - run: python3 -m unittest discover -s tests -v
-      - run: node --check rootfs/usr/share/aow/ui/app.js && node --check rootfs/usr/share/aow/ui/i18n.js && node --check build/agopenweb-aow-language.js
+      - run: node --check rootfs/usr/share/aow/ui/app.js && node --check rootfs/usr/share/aow/ui/i18n.js && node --check rootfs/usr/share/aow/ui/ready.js && node --check build/agopenweb-aow-language.js
       - run: shellcheck -S warning build/*.sh tools/*.sh rootfs/usr/lib/aow/run-app rootfs/usr/lib/aow/kiosk rootfs/usr/lib/aow/browser
 
   image:
