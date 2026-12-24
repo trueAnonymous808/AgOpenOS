@@ -618,10 +618,15 @@ def scenario_main(a, out, ports):
     check("freeze: the map is drawn again", wait("the map", 60, vm.map_drawn))
 
     # What went wrong is told: the crashes above, and a signal that was there and went away.
+    # The page has just been loaded and tells its own signals at any moment: it holds still meanwhile,
+    # shorter than what counts as frozen.
+    vm.sh("pkill -STOP chromium")
+    time.sleep(1)
     vm.api("links", {"gps": True, "steer": True})
     vm.api("links", {"gps": False, "steer": True})
     time.sleep(12)
     vm.api("links", {"gps": True, "steer": True})
+    vm.sh("pkill -CONT chromium")
     vm.sh("echo '<3>I/O error, dev sdz, sector 8 op 0x0:(READ)' >/dev/kmsg")
     begun = time.time()
     rows = {(r["what"], r["name"]): r for r in vm.api("report")["rows"]}
