@@ -344,6 +344,7 @@ public sealed class Together : IDisposable
         lock (_gate)
         {
             (f.Machine, f.Field, f.Sent) = (null, null, int.MaxValue);
+            if (f.Asking == "busy") f.Asking = "failed";     // the rest of the field does not come any more
             if (here) Tell(f);
         }
     });
