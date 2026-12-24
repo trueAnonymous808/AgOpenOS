@@ -832,6 +832,9 @@ class Helper(unittest.TestCase):
                 helper.update_app(payload, None)
                 state = common.read_json(f"{apps}/state.json")
                 self.assertEqual((state["current"], state["previous"]), ("v2", "v1"))
+            t.return_value.__enter__.return_value.extractall.side_effect = OSError(28, "full")
+            self.assertRaises(OSError, helper.update_app, payload, None)
+            self.assertFalse(os.path.exists(f"{apps}/new"))
 
     @staticmethod
     def packet(ip, data, proto=17):

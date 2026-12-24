@@ -1448,6 +1448,14 @@ def job_usb_import(req, report):
 
 
 def job_usb_logs(req, report):
+    try:
+        return save_logs()
+    except OSError as e:
+        print(e, file=sys.stderr)
+        raise BadRequest("usb-full" if e.errno == 28 else "usb-error") from None
+
+
+def save_logs():
     with usb_mounted(True) as usb:
         os.makedirs(f"{usb}/AgOpenOS", exist_ok=True)
         name = f"AgOpenOS/logs_{time.strftime('%Y-%m-%d_%H-%M-%S')}.txt"
@@ -1533,6 +1541,14 @@ def update_system(payload, report):
 
 
 def update_app(payload, report):
+    try:
+        return put_app(payload, report)
+    except BaseException:
+        shutil.rmtree(f"{APPS}/new", ignore_errors=True)        # what is half there would only fill the storage
+        raise
+
+
+def put_app(payload, report):
     version = payload.manifest["version"]
     if not re.fullmatch(r"[A-Za-z0-9._+-]{1,60}", version) or version in ("state.json", "new"):
         raise BadRequest("bad-update")
@@ -1738,7 +1754,7 @@ def job(name):
         if isinstance(e, subprocess.CalledProcessError):
             print(e.stderr, file=sys.stderr)
         print(f"job broke off: {type(e).__name__}", file=sys.stderr, flush=True)     # report.py looks for this
-        put({"id": req_id, "state": "failed", "error": "internal"})
+        put({"id": req_id, "state": "failed", "error": "disk-full" if getattr(e, "errno", None) == 28 else "internal"})
         raise
 
 
