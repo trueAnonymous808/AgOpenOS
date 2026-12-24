@@ -706,6 +706,7 @@ def hardware_buttons(vm):
         """The panel with the level lies on the map: its dark ground at both ends."""
         w, _, pixel = vm.pixels()
         return all(max(pixel(x * w // 1280, 72 * w // 1280)) < 60 for x in (500, 640, 780))
+    time.sleep(8)       # a page that was just loaded listens after 6 s (levels() in app.js)
     before = bar()
     vm.keys("volumeup")
     shown = wait("the bar", 5, bar, 0.1)
