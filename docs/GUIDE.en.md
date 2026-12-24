@@ -99,6 +99,17 @@ The guidance program comes from the AgOpenWeb repository of the same owner: afte
 GitHub builds and tests the new one at night and publishes it when every test passes. The next day **Look
 for updates** finds it.
 
+## Fields to another terminal, without a stick
+
+Both terminals must be on the same WiFi. Without a router, one of them makes the WiFi (**System > WiFi >
+WiFi of this machine**) and the other joins it.
+
+1. On the one that gets the fields: **System > Fields > Get from another machine**. A code of eight digits
+   appears, good for 5 minutes.
+2. On the one that has them: **System > Fields**, choose the fields, **Send to another machine**, type the code.
+
+A field that is already there is left alone. The way between the two is encrypted, and nobody gets in without the code.
+
 ## Remote help
 
 Someone far away can look at your machine and use it:

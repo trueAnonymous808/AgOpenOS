@@ -477,6 +477,23 @@ function clockField(pick) {
   return field(t('ck-title'), t('ck-hint'), h('span.clock', { dir: 'ltr' }, part(0, Math.min(v[0], 2026), Math.max(v[0], 2040)), '-', part(1, 1, 12), '-', part(2, 1, 31), h('b'), part(3, 0, 23), ':', part(4, 0, 59), set));
 }
 
+/* Fields straight to another terminal on the same network. The one that gets them shows a code, the other asks for it. */
+async function receiveFields() {
+  const n = crypto.getRandomValues(new Uint32Array(8)), code = [...n].map(x => x % 10).join(''); let open = true;
+  const bar = h('i'), rest = h('p.big', { dir: 'ltr' }, code.slice(0, 4) + '\u00a0' + code.slice(4));
+  dialog(h('h1', null, t('sh-get')), h('p', null, t('sh-get-hint')), rest, h('div.bar', null, bar),
+    h('div.btns', null, h('button.btn', { onclick: () => { open = false; closeDialog(); api('receive-stop', {}).catch(() => {}); } }, t('cancel'))));
+  try { const r = await job('fields-receive', { code }, (_, f) => { bar.style.width = f * 100 + '%'; }); if (open) message(t('usb-in-done', r)); }
+  catch (e) { if (open) message(errText(e), true); }
+}
+function sendFields(names) {
+  const code = h('input', { type: 'text', maxLength: 9, autocomplete: 'off' }); code.dataset.kind = 'num';
+  const go = () => { const digits = code.value.replace(/\D/g, ''); if (digits.length === 8) busy(t('sh-looking'), async bar => t('sh-done', await job('fields-send', { names, code: digits }, (_, f) => bar(f ? t('working') : '', f)))); };
+  code.addEventListener('enter', go);
+  dialog(h('h1', null, t('sh-send')), h('p', null, t('sh-send-hint')), field(t('sh-code'), '', code), h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('cancel')), h('button.btn.main', { onclick: go }, t('sh-go'))));
+  code.focus();
+}
+
 /* The fields one by one: copy to and from a stick, delete. */
 async function fieldsPane(box) {
   const body = h('div'), size = n => n < 1e6 ? Math.ceil(n / 1e3) + '\u00a0KB' : (n / 1e6).toFixed(1) + '\u00a0MB';
@@ -504,14 +521,15 @@ async function fieldsPane(box) {
       const p = picked();
       return t('usb-in-done', await job('usb-import', { what: 'chosen', files: p.filter(x => x.from === null).map(x => x.name),
         parts: parts(p.filter(x => x.from !== null)) }, (_, f) => bar('', f)));
-    }))] : [button('fi-out', '.main', () => run(async bar => t('usb-out-done', await job('usb-export', { what: 'fields', names: picked().map(x => x.name) }, (_, f) => bar('', f))))),
+    }))] : [button('sh-send', '', () => sendFields(picked().map(x => x.name))), button('fi-out', '.main', () => run(async bar => t('usb-out-done', await job('usb-export', { what: 'fields', names: picked().map(x => x.name) }, (_, f) => bar('', f))))),
       button('fi-del', '.danger', () => confirmDialog(t('fi-del'), t('fi-del-q'), t('fi-del'), true, () => run(async () => t('fi-del-done', await job('fields-delete', { names: picked().map(x => x.name) })))))];
     function count() { const n = picked().length; for (const b of acts) b.disabled = !n; }
     const when = s => { const [kind, d, c] = s.split('_'); return t('fi-kept-' + kind, { when: d + ' ' + c.slice(0, 5).replace('-', ':') }); };
     const lists = kept ? r.kept.filter(s => s.fields.length).map(s => [h('h2', null, when(s.from)), s.fields.map(f => row(f, s.from))]) : stick ? r.stick.filter(s => s.fields.length).map(s => [h('h2', null, s.from === '.' ? t('usb-fields') : s.from === 'AgOpenOS/auto' ? t('us-auto') : own(s.from.split('/').pop())), s.fields.map(f => row(f, s.from))]) : r.here.map(f => row(f, ''));
     const files = stick && r.files.length ? [h('h2', null, t('fi-files')), h('p.hint', null, t('fi-files-hint')), r.files.map(f => row(f, null))] : [];
-    if (!rows.length) return body.replaceChildren(h('p.hint', null, t(kept ? 'fi-kept-none' : 'fi-empty')), h('div.btns', null, h('button.btn', { onclick: fill }, t('wifi-scan'))));
-    body.replaceChildren(kept ? h('p.hint', null, t('fi-kept-hint')) : '', h('div.btns', null, all, acts), ...[lists, files].flat(3)); count();
+    const get = other ? '' : button('sh-get', '', async () => { await receiveFields(); if (here(box)) fill(); });
+    if (!rows.length) return body.replaceChildren(h('p.hint', null, t(kept ? 'fi-kept-none' : 'fi-empty')), h('div.btns', null, get, h('button.btn', { onclick: fill }, t('wifi-scan'))));
+    body.replaceChildren(kept ? h('p.hint', null, t('fi-kept-hint')) : '', h('div.btns', null, all, acts, get), ...[lists, files].flat(3)); count();
   }
   await fill();
 }

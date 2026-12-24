@@ -40,6 +40,8 @@ JOBS = {
     "fields-list": ("disk",),
     "fields-delete": ("disk",),
     "fields-restore": ("disk",),
+    "fields-send": ("disk",),
+    "fields-receive": ("disk",),
     "clock": ("live", "disk"),
     "cable": ("live", "disk"),
     "hotspot": ("live", "disk"),

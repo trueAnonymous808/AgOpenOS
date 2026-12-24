@@ -389,6 +389,13 @@ def stay_on(_):
     return {}
 
 
+def receive_stop(_):
+    """The person closed the box with the code: the helper that waits for the other machine looks for this."""
+    with open(f"{SYSRUN}/receive-stop", "w"):
+        pass
+    return {}
+
+
 STATE = State()
 
 
@@ -419,6 +426,8 @@ def start_job(name, args):
                 raise BadRequest("busy")
         job_id = secrets.token_hex(8)
         os.makedirs(f"{SYSRUN}/req", mode=0o700, exist_ok=True)
+        if name == "fields-receive" and os.path.exists(f"{SYSRUN}/receive-stop"):
+            os.unlink(f"{SYSRUN}/receive-stop")         # meant for an earlier one
         write_json(f"{SYSRUN}/req/{name}.json", {"id": job_id, "args": args}, 0o600)
         JOB_IDS[name] = job_id
         cmd("systemctl", "start", "--no-block", f"aow-do@{name}.service")
@@ -701,7 +710,7 @@ GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": intern
        "/api/update": lambda q: DL.state}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
-        "/api/power": power, "/api/links": LINKS.log, "/api/stay-on": stay_on, "/api/restart-app": restart_app, "/api/update/check": DL.check,
+        "/api/power": power, "/api/links": LINKS.log, "/api/stay-on": stay_on, "/api/receive-stop": receive_stop, "/api/restart-app": restart_app, "/api/update/check": DL.check,
         "/api/update/download": DL.start}
 
 

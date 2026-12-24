@@ -100,6 +100,18 @@ frissíts, inkább este az udvaron.
 A sorvezető program a saját AgOpenWeb repóból jön: ott a **Sync fork** után a GitHub éjjel megépíti és
 kipróbálja az újat, és ha minden teszt jó, kiadja. Másnap a **Frissítés keresése** gomb megtalálja.
 
+## Táblák átadása másik gépre, pendrive nélkül
+
+A két gép legyen ugyanazon a WiFin. Ha nincs router, az egyik gép csináljon WiFit (**Rendszer → WiFi →
+Ennek a gépnek a WiFije**), a másik pedig csatlakozzon rá.
+
+1. Amelyik kapja a táblákat, azon: **Rendszer → Táblák → Átvétel másik gépről**. Megjelenik egy nyolc
+   számjegyű kód, 5 percig jó.
+2. Amelyiken a táblák vannak, azon: **Rendszer → Táblák**, jelöld ki a táblákat, **Küldés másik gépre**, és
+   írd be a kódot.
+
+Ami tábla már megvan a másik gépen, ahhoz nem nyúl. Az átvitel titkosított, kód nélkül senki nem fér hozzá.
+
 ## Távsegítség
 
 Ha elakadsz, valaki messziről is beléphet a gépedre:

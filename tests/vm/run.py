@@ -26,6 +26,9 @@ import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "rootfs/usr/lib/aow"))
+import share  # noqa: E402
+
 RESULTS = []
 BAD = (0xd9, 0x48, 0x3b)     # --bad in style.css
 
@@ -71,7 +74,7 @@ class VM:
                 "-device", "nvme,drive=disk,serial=AOWTEST,bootindex=2",
                 "-netdev", f"user,id=n,net=192.168.5.0/24,host=192.168.5.2,dhcpstart=192.168.5.10,"
                            f"hostfwd=tcp:127.0.0.1:{web}-192.168.5.10:5174,hostfwd=tcp:127.0.0.1:{ctl}-192.168.5.10:5180,"
-                           f"hostfwd=tcp:127.0.0.1:{ssh}-192.168.5.10:22,hostfwd=tcp:127.0.0.1:{desk}-192.168.5.10:21118,hostfwd=udp:127.0.0.1:{udp}-192.168.5.10:9999",
+                           f"hostfwd=tcp:127.0.0.1:{ssh}-192.168.5.10:22,hostfwd=tcp:127.0.0.1:{desk}-192.168.5.10:21118,hostfwd=udp:127.0.0.1:{udp}-192.168.5.10:9999,hostfwd=tcp:127.0.0.1:{web + 12}-192.168.5.10:{share.PORT}",
                 "-device", "e1000e,netdev=n,id=net0", "-object", f"filter-dump,id=d,netdev=n,file={out}/{name}.pcap",
                 "-chardev", f"socket,id=s,path={self.serial_path},server=on,wait=off,logfile={out}/{name}.serial.log",
                 "-serial", "chardev:s", "-qmp", f"unix:{self.qmp_path},server=on,wait=off"]
@@ -885,6 +888,7 @@ def scenario_update(a, out, ports):
     check("fields: the chosen ones come back", r.get("result") == {"added": 2, "kept": 0}
           and vm.out_of("cat /data/agopenweb/AgOpenWeb/Fields/Kis*/a") == "2"
           and vm.out_of("stat -c %U /data/agopenweb/AgOpenWeb/Import/border.kml") == "agopenweb", r)
+    transfer(vm, out)
     # The same stick by itself: switched on, copied; pulled out and in again, only what changed.
     vm.job("settings", {"stick": True})
     s = wait("the copy", 60, lambda: (s := vm.api("state")["stick"]).get("time") and s)
@@ -977,6 +981,64 @@ def scenario_update(a, out, ports):
     check("program update: a broken one falls back by itself", vm.program_up())
     vm.unplug("brk")
     vm.off()
+
+
+def transfer(vm, out):
+    """Fields from and to another machine: that is this one, with the same code as on the terminal."""
+    def closed():
+        return vm.out_of(f"ss -ltn | grep -c ':{share.PORT} ' || true") == "0" and vm.out_of(f"nft list ruleset | grep -c 'dport {share.PORT}' || true") == "0"
+
+    def listen(code):
+        vm.api("job/fields-receive", {"code": code})
+        wait("the listener", 20, lambda: vm.out_of(f"ss -ltn | grep -c ':{share.PORT} ' || true") != "0", 0.5)
+
+    def ends():
+        return wait("the end of the job", 30, lambda: (s := vm.api("job/fields-receive")).get("state") != "running" and s, 1)
+
+    def give(code):
+        try:
+            return share.send(code, ["127.0.0.1"], files, lambda *_: None, vm.ports[0] + 12)
+        except share.ShareError as e:
+            return str(e)
+    path = f"{out}/boundary"
+    pathlib.Path(path).write_bytes(b"0123456789" * 300_000)
+    files = [("Szomszéd/Boundary.txt", path), ("Szomszéd/sub/x", path)]
+    check("transfer: nothing listens before", closed())
+    listen("12345678")
+    got = give("11112222")
+    check("transfer: a wrong code is refused", got == "share-none", got)
+    got, r = give("12345678"), ends()
+    owner = vm.out_of("cd /data/agopenweb/AgOpenWeb/Fields/Szomsz* && stat -c '%U %s' Boundary.txt sub/x | sort -u")
+    check("transfer: a field comes from another machine", got == r.get("result") == {"added": 1, "kept": 0} and owner == "agopenweb 3000000", (got, r, owner))
+    check("transfer: nothing listens after", closed())
+    listen("12345679")
+    got = give("12345679")
+    check("transfer: a field that is there is left alone", got == {"added": 0, "kept": 1} and ends()["state"] == "done", got)
+    listen("12345670")
+    vm.api("receive-stop", {})
+    r = ends()
+    check("transfer: can be called off", r["state"] == "failed" and closed() and vm.out_of("ls /data/agopenweb | grep -c incoming || true") == "0", r)
+
+    into, said = f"{out}/received", []
+
+    def receiver():
+        with socket.create_server(("127.0.0.1", share.PORT)) as listener:
+            try:
+                share.finish(share.receive("87654321", into, 10 ** 9, listener, lambda *_: None, 60), {"added": 1, "kept": 0})
+                said.append("done")
+            except share.ShareError as e:
+                said.append(str(e))
+    t = threading.Thread(target=receiver)
+    t.start()
+    begun = time.time()
+    r = vm.job("fields-send", {"names": ["Kis tábla", "../../.."], "code": "87654321"})
+    t.join(90)
+    there = [str(p.relative_to(into)) for p in pathlib.Path(into).rglob("*") if p.is_file()] if os.path.isdir(into) else []
+    check("transfer: a field goes to another machine", r.get("result") == {"added": 1, "kept": 0} and said == ["done"]
+          and there == ["Fields/Kis tábla/a"], (r, said, there))
+    print("     sending took", f"{time.time() - begun:.1f} s")
+    r = vm.job("fields-send", {"names": ["Kis tábla"], "code": "87654321"})
+    check("transfer: says when there is no other machine", r.get("error") == "share-none", r)
 
 
 def download(vm):

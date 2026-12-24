@@ -8,6 +8,7 @@ import os
 import pathlib
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -29,6 +30,7 @@ sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
 import common  # noqa: E402
 import report  # noqa: E402
 import server  # noqa: E402
+import share  # noqa: E402
 import watch  # noqa: E402
 
 helper = importlib.import_module("helper") if os.name == "posix" else None
@@ -351,6 +353,88 @@ class Report(unittest.TestCase):
         self.assertEqual(len(text.splitlines()), 5)
         self.assertIn("no signal: gps, 42 s", text)
         self.assertIn("nothing", report.as_text([]))
+
+
+class Share(unittest.TestCase):
+    """Fields from one machine to another, both here."""
+    def setUp(self):
+        self.top = tempfile.mkdtemp(dir=TMP)
+        self.files = []
+        for name, data in (("Kis tábla/Boundary.txt", b"1" * 300_000), ("Kis tábla/" + "h" * 120 + "/x", b""), ("B/f", b"22")):
+            path = f"{self.top}/from/{len(self.files)}"
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            pathlib.Path(path).write_bytes(data)
+            self.files.append((name, path))
+
+    def exchange(self, codes, files=None, room=10 ** 9, wait=10, sender=None):
+        """Returns what the receiver ended with, and what each sender got."""
+        listener = socket.create_server(("127.0.0.1", 0))
+        port, end, got = listener.getsockname()[1], [], []
+
+        def receiver():
+            try:
+                tls = share.receive("12345678", f"{self.top}/to", room, listener, lambda *_: None, wait)
+                share.finish(tls, {"added": 2, "kept": 0})
+                end.append("done")
+            except share.ShareError as e:
+                end.append(str(e))
+            finally:
+                listener.close()
+        t = threading.Thread(target=receiver)
+        t.start()
+        for code in codes:
+            try:
+                got.append((sender or share.send)(code, ["127.0.0.1"], files or self.files, lambda *_: None, port))
+            except share.ShareError as e:
+                got.append(str(e))
+        t.join(30)
+        return end, got
+
+    def test_goes_over(self):
+        self.assertEqual(self.exchange(["12345678"]), (["done"], [{"added": 2, "kept": 0}]))
+        for name, path in self.files:
+            self.assertEqual(pathlib.Path(f"{self.top}/to/Fields/{name}").read_bytes(), pathlib.Path(path).read_bytes())
+
+    def test_wrong_code(self):
+        end, got = self.exchange(["87654321", "12345678"])
+        self.assertEqual((end, got[0], got[1]), (["done"], "share-none", {"added": 2, "kept": 0}))
+
+    def test_not_for_ever(self):
+        end, got = self.exchange(["00000000"] * share.TRIES)
+        self.assertEqual((end, set(got)), (["share-tries"], {"share-none"}))
+        self.assertEqual(self.exchange([], wait=0.3)[0], ["share-time"])
+        self.assertFalse(os.path.exists(f"{self.top}/to/Fields"))
+
+    def test_no_room(self):
+        self.assertEqual(self.exchange(["12345678"], room=100), (["disk-full"], ["share-full"]))
+
+    def test_names_that_lead_elsewhere(self):
+        for name in ("../../evil", "A/../../../evil", "/tmp/evil", "evil", ".hidden/f", "A//f", "A/..\\evil"):
+            end, got = self.exchange(["12345678"], [(name, self.files[2][1])])
+            self.assertEqual((end, got), (["share-broken"], ["share-broken"]), name)
+        self.assertEqual([p for p in pathlib.Path(self.top).rglob("*evil*")], [])
+
+    def test_links_and_half_a_transfer(self):
+        def link(code, hosts, files, report, port):
+            tls = share.connect(code, hosts, port)
+            with tls.makefile("wb") as f:
+                f.write(b'{"files": 1, "size": 0}\n')
+                with tarfile.open(fileobj=f, mode="w|") as t:
+                    m = tarfile.TarInfo("A/passwd")
+                    m.type, m.linkname = tarfile.SYMTYPE, "/etc/passwd"
+                    t.addfile(m)
+            tls.close()
+
+        def half(code, hosts, files, report, port):
+            tls = share.connect(code, hosts, port)
+            tls.sendall(b'{"files": 2, "size": 9000}\n' + b"x" * 700)
+            tls.close()
+        for bad in (link, half):
+            self.assertEqual(self.exchange(["12345678"], sender=bad)[0], ["share-broken"])
+
+    def test_around(self):
+        hosts = share.around(["192.168.1.10", "192.168.1.11", "10.42.0.1"])
+        self.assertEqual((len(hosts), hosts[0], "192.168.1.10" in hosts), (252 + 253, "192.168.1.1", False))
 
 
 class Terse(unittest.TestCase):

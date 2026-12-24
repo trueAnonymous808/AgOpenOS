@@ -88,7 +88,7 @@ def job_state(name):
         "hotspot": {"on": args.get("on", True), "ssid": "AgOpenOS-4711", "password": "k3fw9ahm2x", "address": "http://10.42.0.1:5174"},
         "cable": {"state": "range", "use": "192.168.1.10", "heard": [{"ip": "192.168.1.123", "kinds": ["machine"], "same": False},
                   {"ip": "192.168.1.126", "kinds": ["gps", "imu", "steer"], "same": False}, {"ip": "192.168.5.1", "kinds": [], "same": True}]},
-        "fields-delete": {"deleted": 1},
+        "fields-delete": {"deleted": 1}, "fields-send": {"added": 2, "kept": 1}, "fields-receive": {"added": 2, "kept": 1},
         "usb-export": {"files": 214, "folder": "fields_2026-12-22_19-00-00"}, "usb-import": {"added": 3, "kept": 2},
         "usb-logs": {"folder": "AgOpenOS/logs.txt"}, "update": {"restart": True, "version": "27.1.5"},
         "remote-on": REMOTE, "service-on": {"user": "service", "password": "k3fw-9ahm-2xpt"}}.get(name, {})}
@@ -106,7 +106,7 @@ server.GET.update({
                                        disk("/dev/mmcblk1", 7948206080, "SD card", small=True, usb=True)]}})
 server.POST.update({"/api/wifi/scan": lambda q: (time.sleep(1), wifi())[1], "/api/wifi/connect": connect,
                     "/api/wired": lambda q: server.GET["/api/wired"](q), "/api/power": lambda q: {},
-                    "/api/restart-app": lambda q: {}, "/api/wifi/forget": lambda q: {}, "/api/wifi/radio": lambda q: {}})
+                    "/api/restart-app": lambda q: {}, "/api/receive-stop": lambda q: {}, "/api/wifi/forget": lambda q: {}, "/api/wifi/radio": lambda q: {}})
 server.start_job, server.job_state = start_job, job_state
 server.battery = lambda: {"percent": 76, "charging": True}
 server.storage = lambda: (21_400_000_000, 52_000_000_000)

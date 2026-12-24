@@ -17,7 +17,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
   system (only the logo on the screen, no lines of text), checks who can reach what over the network, module UDP both ways, crashes of the program and
   of the screen, a frozen screen, shutting down after the power is gone (with a made-up battery), WiFi with a simulated radio pair (scan, wrong password, connect, forget, the terminal's own WiFi with a phone on it, still on after a power cut, the cable check, also with a module that keeps another address range, WiFi for the
   internet with the modules on the cable), settings, a darker picture without a backlight, the page "Before work" with the simulator on, the list of what went wrong (after crashes, a lost signal, a disk error and the power cuts), service access, three power cuts while writing.
-- **update**: USB export and import, single fields copied, deleted and brought back (from the stick and from the kept copies), the daily copy, fields copied by themselves to a stick, the clock set by hand, forged, good and broken system updates, good and broken program
+- **update**: USB export and import, single fields copied, deleted and brought back (from the stick and from the kept copies), the daily copy, fields copied by themselves to a stick, fields sent to and got from another machine with a code, the clock set by hand, forged, good and broken system updates, good and broken program
   updates, a program update downloaded from GitHub; upright 800x1280 and 1366x768 screens.
 - **remote**: remote help switched on, another computer connects straight to it, sees the map and clicks; the
   number from RustDesk's servers is fetched, a connection through those servers is not tried.

@@ -18,6 +18,7 @@ import os
 import pwd
 import re
 import secrets
+import select
 import shutil
 import socket
 import stat
@@ -30,6 +31,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import report as faults
+import share
 from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SETTINGS, SHARE, SYSRUN,
                     LSBLK, ZONEINFO, clean_settings, is_live, load_settings, parent_disk, read_json,
                     valid_wired, wired_command, write_json)
@@ -393,8 +395,7 @@ table inet aow {{
 """
 
 
-def firewall(settings):
-    extra = ""
+def firewall(settings, extra=""):
     if settings["share"]:
         extra += '    iifname "wl*" udp dport { 2211, 2222, 9999 } accept\n'
         extra += '    iifname "wl*" tcp dport 5174 accept\n'
@@ -1006,6 +1007,112 @@ def job_fields_restore(req, report):
     return as_program("import-as-program", {"parts": parts})
 
 
+def in_steps(what, spec, report, stop=None):
+    """As as_program(), for work that takes long: it tells how far it is, one JSON line at a time."""
+    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), what, "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         user="agopenweb", group="agopenweb", extra_groups=[], umask=0o022)
+    try:
+        p.stdin.write(json.dumps(spec).encode())
+        p.stdin.close()
+        buf, last = b"", {}
+        while True:
+            if stop and os.path.exists(stop):
+                raise BadRequest("stopped")
+            if not select.select([p.stdout], [], [], 0.5)[0]:
+                continue
+            got = os.read(p.stdout.fileno(), 65536)
+            if not got:
+                break
+            *lines, buf = (buf + got).split(b"\n")
+            for line in lines:
+                last = json.loads(line)
+                if "step" in last:
+                    report(last["step"], last["part"])
+        if p.wait() or "step" in last or not last:
+            raise RuntimeError(f"{what} ended with {p.returncode}")
+        if "error" in last:
+            raise BadRequest(last["error"])
+        return last
+    finally:
+        p.kill()
+        p.wait()
+
+
+def tell(line):
+    print(json.dumps(line), flush=True)
+
+
+def told_steps():
+    last = [0]
+
+    def report(step, part):
+        if time.monotonic() - last[0] > 0.3:
+            last[0] = time.monotonic()
+            tell({"step": step, "part": part})
+    return report
+
+
+def valid_code(req):
+    code = str(req.get("code", ""))
+    if not re.fullmatch(r"[0-9]{8}", code):
+        raise BadRequest("share-none")
+    return code
+
+
+def job_fields_send(req, report):
+    names = field_names(APP_DATA, req.get("names") or [])
+    if not names:
+        raise BadRequest("bad-request")
+    here = [a["local"] for card in json.loads(run("ip", "-j", "-4", "addr", "show", "up", "scope", "global")) for a in card["addr_info"]]
+    if not here:
+        raise BadRequest("share-none")
+    return in_steps("send-as-program", {"code": valid_code(req), "names": names, "here": here}, report)
+
+
+def send_as_program(spec):
+    files = [(f"{n}/{f}", f"{APP_DATA}/Fields/{n}/{f}") for n in field_names(APP_DATA, spec["names"]) for f in plain_files(f"{APP_DATA}/Fields/{n}")]
+    try:
+        tell(share.send(spec["code"], share.around(spec["here"]), files, told_steps()))
+    except share.ShareError as e:
+        print(f"{e}: {e.__cause__!r}", file=sys.stderr)
+        tell({"error": str(e)})
+
+
+def job_fields_receive(req, report):
+    """Listens until the fields are here, the time is over or the page's service puts a stop file."""
+    stop = f"{SYSRUN}/receive-stop"
+    code = valid_code(req)
+    firewall(load_settings(), f"    tcp dport {share.PORT} accept\n")
+    try:
+        return in_steps("receive-as-program", {"code": code}, report, stop)
+    finally:
+        firewall(load_settings())
+
+
+def receive_as_program(spec):
+    """What comes is put aside first and becomes a field only when all of it is here."""
+    aside = f"{os.path.dirname(APP_DATA)}/incoming"
+    shutil.rmtree(aside, ignore_errors=True)
+    try:
+        os.makedirs(aside)
+        room = (shutil.disk_usage(aside).free - ROOM) // 2      # it is there twice for a moment
+        with socket.create_server(("", share.PORT)) as listener:
+            tls = share.receive(spec["code"], aside, room, listener, told_steps())
+        try:
+            added, kept = import_as_program(aside, False)
+        except OSError as e:
+            share.finish(tls, {"error": "disk-full" if e.errno == 28 else "internal"})
+            raise share.ShareError("disk-full" if e.errno == 28 else "internal") from e
+        os.sync()
+        share.finish(tls, {"added": added, "kept": kept})
+        tell({"added": added, "kept": kept})
+    except share.ShareError as e:
+        print(f"{e}: {e.__cause__!r}", file=sys.stderr)
+        tell({"error": str(e)})
+    finally:
+        shutil.rmtree(aside, ignore_errors=True)
+
+
 # What a full backup takes along of the system itself. Not what belongs to this very screen, nothing that
 # opens the machine to others, and no WiFi passwords: a stick gets lost.
 CARRIED = ("language", "timezone", "country", "volume", "poweroff", "stick", "look")
@@ -1478,6 +1585,10 @@ if __name__ == "__main__":
         job(sys.argv[2])
     elif what == "import-as-program":
         import_all_as_program(json.load(sys.stdin))
+    elif what == "send-as-program":
+        send_as_program(json.load(sys.stdin))
+    elif what == "receive-as-program":
+        receive_as_program(json.load(sys.stdin))
     elif what == "delete-as-program":
         delete_as_program(json.load(sys.stdin)["names"])
     elif what == "keep-as-program":
