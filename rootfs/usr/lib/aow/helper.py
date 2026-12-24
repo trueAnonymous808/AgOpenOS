@@ -809,6 +809,10 @@ def job_install(req, report):
         with mounted(dev["AOW-DATA"], "/run/aow/newdata"):
             os.makedirs("/run/aow/newdata/system", exist_ok=True)
             write_json("/run/aow/newdata/system/settings.json", load_settings())
+    else:
+        # The stick's system brings its own program: an older program update must not cover it.
+        with contextlib.suppress(OSError, subprocess.CalledProcessError), mounted(dev["AOW-DATA"], "/run/aow/newdata"):
+            os.unlink("/run/aow/newdata/apps/state.json")
     # Without this entry the firmware still finds EFI/BOOT/BOOTX64.EFI.
     if os.path.isdir("/sys/firmware/efi/efivars"):
         quiet("mount", "-t", "efivarfs", "efivarfs", "/sys/firmware/efi/efivars")

@@ -1140,7 +1140,7 @@ def scenario_repair(a, out, ports):
     vm.program_up()
     vm.confirmed()
     fills(vm, 0.75)
-    vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && sync")
+    vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && echo '{\"current\": \"1.0\"}' >/data/apps/state.json && sync")
     check("shuts down by itself", vm.off())
     with open(disk, "r+b") as f:        # the start partition and both slots are lost
         for mib in (1, 600, 3700):
@@ -1157,6 +1157,7 @@ def scenario_repair(a, out, ports):
     vm = boot(out, disk, ports, "after", memory=2048, screen=(2880, 1920))
     vm.program_up()
     check("repair: starts, the data is still there", vm.out_of("cat /data/agopenweb/AgOpenWeb/mine") == "kept")
+    check("repair: the stick's own program is used", "gone" in vm.out_of("test -e /data/apps/state.json || echo gone"))
     check("2 GB of memory is enough to start", vm.confirmed())
     fills(vm, 2.25)
     print("     memory:", vm.out_of("free -m | sed -n 2,3p"))

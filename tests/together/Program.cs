@@ -38,6 +38,15 @@ Check("secret: opened with its key only", Secret.Open(new byte[32], box) is [1, 
 box[14] ^= 1;
 Check("secret: a changed one is refused", Secret.Open(new byte[32], box) is null);
 
+var log = Path.Combine(top, "full.strips");
+var kept = new Strips(log);
+kept.Reset(5); kept.Rows.Add([0, 0, 1, 2, 3, 4]); kept.Save();
+kept.Rows.Add([0, 1, 1, 2, 3, 4]);
+var broke = false;
+using (File.Open(log, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) try { kept.Save(); } catch (IOException) { broke = true; }
+kept.Save();
+Check("strips: a storage that takes nothing for a while costs neither the link nor a strip", !broke && new Strips(log) is { Edition: 5, Rows.Count: 2 });
+
 var red = new Rig(top, "red", "Red");
 var blue = new Rig(top, "blue", "Blue") { Lat = 0.0002 };       // its field has an origin of its own
 // ---- the code

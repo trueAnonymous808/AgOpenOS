@@ -125,17 +125,25 @@ public sealed class Strips
     public void Save()
     {
         if (_saved == Rows.Count && File.Exists(_file)) return;
-        if (_saved == 0) { Rewrite(); return; }
-        File.AppendAllLines(_file, Rows.Skip(_saved).Select(Line));
-        _saved = Rows.Count;
+        if (_saved <= 0) { Rewrite(); return; }
+        Try(() => File.AppendAllLines(_file, Rows.Skip(_saved).Select(Line)));
     }
 
     private void Rewrite()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-        File.WriteAllLines(_file + ".new", [$"edition {Edition}", .. Origin is { } o ? new[] { FormattableString.Invariant($"origin {o.Lat:R} {o.Lon:R}") } : [], .. Rows.Select(Line)]);
-        File.Move(_file + ".new", _file, true);
-        _saved = Rows.Count;
+        Try(() =>
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            File.WriteAllLines(_file + ".new", [$"edition {Edition}", .. Origin is { } o ? new[] { FormattableString.Invariant($"origin {o.Lat:R} {o.Lon:R}") } : [], .. Rows.Select(Line)]);
+            File.Move(_file + ".new", _file, true);
+        });
+    }
+
+    /// <summary>With a full storage the work goes on in memory. The next time the whole file is written: this one may have half a line.</summary>
+    private void Try(Action write)
+    {
+        try { write(); _saved = Rows.Count; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _saved = -1; }
     }
 
     private static string Line(int[] row) => string.Join(' ', row) + " ;";
