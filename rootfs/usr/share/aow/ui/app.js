@@ -547,30 +547,35 @@ async function fieldsPane(box) {
     catch (e) { if (mine === turn) body.replaceChildren(h('div.note.bad', null, errText(e)), h('div.btns', null, h('button.btn', { onclick: fill }, t('wifi-scan')))); return; }
     if (mine !== turn || !here(box)) return;
     const have = new Set(r.here.map(f => f.name)), rows = [];
-    const row = (f, from) => {
+    // kind: names (a field), vehicles or tools
+    const row = (f, from, kind = 'names') => {
+      const got = other && from !== null && (kind === 'names' ? have.has(f.name) : f.same);
       const el = h('button.row.tick', { onclick: () => { el.classList.toggle('pick'); count(); } }, h('i'), h('div.name', null, own(f.name),
-        h('small', null, joined([other && from !== null && have.has(f.name) ? t('fi-have') : '', size(f.size), f.time ? new Date(f.time * 1000).toLocaleDateString('sv') : '']))));
-      el.disabled = other && from !== null && have.has(f.name);
-      rows.push({ el, name: f.name, from }); return el;
+        h('small', null, joined([got ? t('fi-have') : '', size(f.size), f.time ? new Date(f.time * 1000).toLocaleDateString('sv') : '']))));
+      el.disabled = got;
+      rows.push({ el, name: f.name, from, kind }); return el;
     };
     const picked = () => rows.filter(x => x.el.classList.contains('pick'));
     const button = (key, cls, act) => h('button.btn' + cls, { onclick: act }, t(key));
     const all = button('fi-all', '', () => { const on = picked().length < rows.filter(x => !x.el.disabled).length; for (const x of rows) x.el.classList.toggle('pick', on && !x.el.disabled); count(); });
     const run = fn => busy('', fn).then(() => { if (here(box)) fill(); });
-    const parts = p => [...new Set(p.map(x => x.from))].map(from => ({ from, names: p.filter(x => x.from === from).map(x => x.name) }));
+    const sorts = p => Object.fromEntries(['names', 'vehicles', 'tools'].map(k => [k, p.filter(x => x.kind === k).map(x => x.name)]));
+    const machines = (s, from) => ['vehicles', 'tools'].filter(k => (s[k] || []).length).map(k => [h(from ? 'p.hint' : 'h2', null, t('vt-' + k)), s[k].map(f => row(f, from, k))]);
+    const parts = p => [...new Set(p.map(x => x.from))].map(from => ({ from, ...sorts(p.filter(x => x.from === from)) }));
     const acts = kept ? [button('fi-back', '.main', () => run(async bar => t('usb-in-done', await job('fields-restore', { parts: parts(picked()) }, (_, f) => bar('', f)))))] : stick ? [button('fi-in', '.main', () => run(async bar => {
       const p = picked();
       return t('usb-in-done', await job('usb-import', { what: 'chosen', files: p.filter(x => x.from === null).map(x => x.name),
         parts: parts(p.filter(x => x.from !== null)) }, (_, f) => bar('', f)));
-    }))] : [button('sh-send', '', () => sendFields(picked().map(x => x.name))), button('fi-out', '.main', () => run(async bar => t('usb-out-done', await job('usb-export', { what: 'fields', names: picked().map(x => x.name) }, (_, f) => bar('', f))))),
+    }))] : [button('sh-send', '', () => sendFields(picked().map(x => x.name))), button('fi-out', '.main', () => run(async bar => t('usb-out-done', await job('usb-export', { what: 'fields', ...sorts(picked()) }, (_, f) => bar('', f))))),
       button('fi-del', '.danger', () => confirmDialog(t('fi-del'), t('fi-del-q'), t('fi-del'), true, () => run(async () => t('fi-del-done', await job('fields-delete', { names: picked().map(x => x.name) })))))];
-    function count() { const n = picked().length; for (const b of acts) b.disabled = !n; }
+    function count() { const n = picked().length; for (const b of acts) b.disabled = !n;
+      if (!other) for (const b of [acts[0], acts[2]]) b.disabled = !n || picked().some(x => x.kind !== 'names'); }     // to send and to delete: fields only
     const when = s => { const [kind, d, c] = s.split('_'); return t('fi-kept-' + kind, { when: d + ' ' + c.slice(0, 5).replace('-', ':') }); };
-    const lists = kept ? r.kept.filter(s => s.fields.length).map(s => [h('h2', null, when(s.from)), s.fields.map(f => row(f, s.from))]) : stick ? r.stick.filter(s => s.fields.length).map(s => [h('h2', null, s.from === '.' ? t('usb-fields') : s.from === 'AgOpenOS/auto' ? t('us-auto') : own(s.from.split('/').pop())), s.fields.map(f => row(f, s.from))]) : r.here.map(f => row(f, ''));
+    const lists = kept ? r.kept.filter(s => s.fields.length).map(s => [h('h2', null, when(s.from)), s.fields.map(f => row(f, s.from))]) : stick ? r.stick.filter(s => s.fields.length + s.vehicles.length + s.tools.length).map(s => [h('h2', null, s.from === '.' ? t('usb-fields') : s.from === 'AgOpenOS/auto' ? t('us-auto') : own(s.from.split('/').pop())), s.fields.map(f => row(f, s.from)), machines(s, s.from)]) : [r.here.map(f => row(f, '')), machines(r, '')];
     const files = stick && r.files.length ? [h('h2', null, t('fi-files')), h('p.hint', null, t('fi-files-hint')), r.files.map(f => row(f, null))] : [];
     const get = other ? '' : button('sh-get', '', async () => { await receiveFields(); if (here(box)) fill(); });
     if (!rows.length) return body.replaceChildren(h('p.hint', null, t(kept ? 'fi-kept-none' : 'fi-empty')), h('div.btns', null, get, h('button.btn', { onclick: fill }, t('wifi-scan'))));
-    body.replaceChildren(kept ? h('p.hint', null, t('fi-kept-hint')) : '', h('div.btns', null, all, acts, get), ...[lists, files].flat(3)); count();
+    body.replaceChildren(kept || stick ? h('p.hint', null, t(kept ? 'fi-kept-hint' : 'vt-hint')) : '', h('div.btns', null, all, acts, get), ...[lists, files].flat(5)); count();
   }
   await fill();
 }
@@ -583,9 +588,9 @@ async function usbPane(box) {
   auto.firstChild.append(told);
   const timer = setInterval(() => { if (!box.isConnected) return clearInterval(timer); told.textContent = last(); }, 1000);
   box.append(auto, h('p.hint', null, t('usb-intro')),
-    h('h2', null, t('usb-out')), h('div.btns', null, h('button.btn.main', { onclick: () => out('fields') }, t('usb-fields')), h('button.btn', { onclick: () => out('full') }, t('usb-full'))), h('p.hint', null, t('usb-full-hint')),
-    h('h2', null, t('usb-in')), h('div.btns', null, h('button.btn.main', { onclick: () => back('fields') }, t('usb-in-fields')),
-      h('button.btn', { onclick: () => confirmDialog(t('usb-in-full'), t('usb-full-q'), t('usb-in-full'), true, () => back('full')) }, t('usb-in-full'))), h('p.hint', null, t('usb-in-hint')));
+    h('h2', null, t('usb-out')), h('div.btns', null, h('button.btn.main', { onclick: () => out('fields') }, t('usb-fields')), h('button.btn', { onclick: () => out('machines') }, t('vt-title')), h('button.btn', { onclick: () => out('full') }, t('usb-full'))), h('p.hint', null, t('usb-full-hint')),
+    h('h2', null, t('usb-in')), h('div.btns', null, h('button.btn.main', { onclick: () => back('fields') }, t('usb-in-fields')), h('button.btn', { onclick: () => back('machines') }, t('vt-title')),
+      h('button.btn', { onclick: () => confirmDialog(t('usb-in-full'), t('usb-full-q'), t('usb-in-full'), true, () => back('full')) }, t('usb-in-full'))), h('p.hint', null, t('usb-in-hint') + ' ' + t('vt-hint')));
 }
 
 async function updatePane(box) {

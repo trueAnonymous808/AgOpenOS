@@ -892,6 +892,18 @@ def scenario_update(a, out, ports):
     check("fields: the chosen ones come back", r.get("result") == {"added": 2, "kept": 0}
           and vm.out_of("cat /data/agopenweb/AgOpenWeb/Fields/Kis*/a") == "2"
           and vm.out_of("stat -c %U /data/agopenweb/AgOpenWeb/Import/border.kml") == "agopenweb", r)
+    # Vehicles and tools the same way: beside the fields, never over one that is here.
+    app = "/data/agopenweb/AgOpenWeb"
+    vm.sh(f"runuser -u agopenweb -- sh -c 'mkdir -p {app}/Vehicles {app}/Tools; cd {app}/Vehicles && echo {{}} >Kek.json && echo {{}} >Kek.AutoSteer.json && echo {{}} >../Tools/Eke.json'")
+    r = vm.job("usb-export", {"what": "fields", "vehicles": ["Kek", "../../x"], "tools": ["Eke"]})
+    check("machines: one vehicle and one tool go to the stick", r["state"] == "done" and r["result"]["files"] == 3, r)
+    place = f"AgOpenOS/{r['result']['folder']}"
+    vm.sh(f"cd {app}/Vehicles && rm Kek.AutoSteer.json && echo '{{\"a\":1}}' >Kek.json")
+    r = vm.job("usb-import", {"what": "chosen", "parts": [{"from": place, "vehicles": ["Kek"], "tools": ["Eke"]}]})
+    check("machines: another one of the same name comes beside it", r.get("result") == {"added": 1, "kept": 1}
+          and vm.out_of(f"cat '{app}/Vehicles/Kek (2).json' '{app}/Vehicles/Kek (2).AutoSteer.json'").split() == ["{}", "{}"]
+          and vm.out_of(f"cat {app}/Vehicles/Kek.json") == '{"a":1}'
+          and vm.out_of(f"stat -c %U '{app}/Vehicles/Kek (2).json'") == "agopenweb", r)
     transfer(vm, out)
     # The same stick by itself: switched on, copied; pulled out and in again, only what changed.
     vm.job("settings", {"stick": True})

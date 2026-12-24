@@ -863,6 +863,84 @@ def field_names(top, wanted=None):
     return there if wanted is None else [n for n in there if n in set(map(str, wanted))]
 
 
+# Vehicles and tools of the program: one is <name>.json with the files that go with it (AgOpenWeb's
+# VehicleProfileService and ProfileNames; its StickTransfer reads and writes the same shape on a stick).
+PROFILES = {"vehicles": ("Vehicles", (".json", ".AutoSteer.json", ".RtkBridge.csv", ".Forward.csv")), "tools": ("Tools", (".json",))}
+PROFILE_MAX = 8 << 20
+NO_NAME = re.compile(r'[/\\:*?"<>|\x00-\x1f\x7f]|^[\s.]|[\s.]$|\.AutoSteer$|^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$', re.I)
+
+
+def profile_bytes(path):
+    """The file when it is one of ours: small enough, no link, and settings inside. Otherwise None."""
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                return None
+            data = f.read(PROFILE_MAX + 1)
+        return data if len(data) <= PROFILE_MAX and isinstance(json.loads(data.decode("utf-8-sig")), dict) else None
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def profile_names(top, kind, wanted=None):
+    """The vehicles or tools in top. With wanted: only those of its names that are really there."""
+    folder = f"{top}/{PROFILES[kind][0]}"
+    try:
+        there = [n[:-5] for n in sorted(os.listdir(folder), key=str.lower) if n.lower().endswith(".json")]
+    except OSError:
+        return []
+    return [n for n in there if len(n) <= 64 and not NO_NAME.search(n) and (wanted is None or n in set(map(str, wanted)))
+            and profile_bytes(f"{folder}/{n}.json") is not None]
+
+
+def profile_files(top, kind, name):
+    """(ending, path) of each file of one vehicle or tool, its own .json last."""
+    folder, endings = PROFILES[kind]
+    paths = [(e, f"{top}/{folder}/{name}{e}") for e in reversed(endings)]
+    return [(e, p) for e, p in paths if os.path.isfile(p) and not os.path.islink(p) and os.path.getsize(p) <= PROFILE_MAX]
+
+
+def describe_profiles(top, kind):
+    """For the page; same: a vehicle or tool with this name and these settings is here already."""
+    out = []
+    for n in profile_names(top, kind):
+        files = [os.lstat(p) for _, p in profile_files(top, kind, n)]
+        out.append({"name": n, "size": sum(s.st_size for s in files), "time": int(files[-1].st_mtime),
+                    "same": top != APP_DATA and profile_place(top, kind, n) is None})
+    return out
+
+
+def profile_place(top, kind, name):
+    """The name it gets here: its own, or "name (2)" beside another one. None when the same is here already."""
+    folder, data = f"{APP_DATA}/{PROFILES[kind][0]}", profile_bytes(f"{top}/{PROFILES[kind][0]}/{name}.json")
+    try:
+        here = {n.lower(): n for n in os.listdir(folder)}
+    except OSError:
+        return name
+    for i in range(1, 1000):
+        tail = f" ({i})" if i > 1 else ""
+        full = name[:64 - len(tail)].rstrip(" .") + tail if tail else name
+        old = here.get(f"{full}.json".lower())
+        if old is None:
+            return full
+        if profile_bytes(f"{folder}/{old}") == data:
+            return None
+    return None
+
+
+def bring_in_profile(top, kind, name):
+    """One vehicle or tool, whole or not at all: without its own .json, what goes with it is nothing the program shows."""
+    to = profile_place(top, kind, name)
+    if to is None:
+        return False
+    folder, endings = PROFILES[kind]
+    os.makedirs(f"{APP_DATA}/{folder}", exist_ok=True)
+    for e in endings[1:]:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(f"{APP_DATA}/{folder}/{to}{e}")       # left by a deleted one of this name
+    return all([bring_in(p, f"{APP_DATA}/{folder}/{to}{e}") for e, p in profile_files(top, kind, name)])
+
+
 def describe(path, name):
     """Size and age of one file or directory for the page."""
     files = [os.lstat(f"{path}/{f}") for f in plain_files(path)] if os.path.isdir(path) else [os.lstat(path)]
@@ -886,13 +964,15 @@ def map_files(usb):
 
 
 def job_fields_list(req, report):
-    out = {"here": [describe(f"{APP_DATA}/Fields/{n}", n) for n in field_names(APP_DATA)]}
+    out = {"here": [describe(f"{APP_DATA}/Fields/{n}", n) for n in field_names(APP_DATA)],
+           **{k: describe_profiles(APP_DATA, k) for k in PROFILES}}
     if req.get("kept"):
         out["kept"] = [{"from": n, "fields": [describe(f"{KEPT}/{n}/Fields/{f}", f) for f in field_names(f"{KEPT}/{n}")]}
                        for n in kept_copies()]
     if req.get("usb"):
         with usb_mounted(False) as usb:
-            out["stick"] = [{"from": os.path.relpath(e, usb), "fields": [describe(f"{e}/Fields/{n}", n) for n in field_names(e)]}
+            out["stick"] = [{"from": os.path.relpath(e, usb), "fields": [describe(f"{e}/Fields/{n}", n) for n in field_names(e)],
+                             **{k: describe_profiles(e, k) for k in PROFILES}}
                             for e in find_exports(usb)]
             out["files"] = [describe(f"{usb}/{f}", f) for f in map_files(usb)]
     return out
@@ -1151,8 +1231,11 @@ def carried_in(backup, report):
 
 def job_usb_export(req, report):
     full = req.get("what") == "full"
-    names = None if full or req.get("names") is None else field_names(APP_DATA, req["names"])
-    if names == []:
+    # All fields; all vehicles and tools; or the chosen ones of each.
+    chosen, machines = any(req.get(k) is not None for k in ("names", *PROFILES)), req.get("what") == "machines"
+    names = None if full or not chosen and not machines else field_names(APP_DATA, req.get("names") or [])
+    profiles = [] if full else [(k, n) for k in PROFILES for n in profile_names(APP_DATA, k, None if machines else req.get(k) or [])]
+    if names == [] and not profiles:
         raise BadRequest("bad-request")
     stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
     with usb_mounted(True) as usb:
@@ -1167,6 +1250,12 @@ def job_usb_export(req, report):
                 for i, n in enumerate(names):
                     report("copy", i / len(names))
                     count += copy_tree(f"{src}/{n}", f"{dst}/Fields/{n}")
+            for kind, n in profiles:
+                folder = f"{dst}/{PROFILES[kind][0]}"
+                os.makedirs(folder, exist_ok=True)
+                for e, p in profile_files(APP_DATA, kind, n):
+                    shutil.copyfile(p, f"{folder}/{n}{e}", follow_symlinks=False)
+                    count += 1
         except OSError as e:
             print(e, file=sys.stderr)
             raise BadRequest("usb-full" if e.errno == 28 else "usb-error") from None
@@ -1176,22 +1265,27 @@ def job_usb_export(req, report):
     return {"files": count, "folder": os.path.basename(dst)}
 
 
+def refresh_file(one, to):
+    a = os.lstat(one)
+    with contextlib.suppress(FileNotFoundError):
+        b = os.lstat(to)
+        if stat.S_ISREG(b.st_mode) and a.st_size == b.st_size and abs(a.st_mtime - b.st_mtime) <= 2:     # FAT counts in 2 s
+            return False
+    part = f"{os.path.dirname(to)}/.aow-part"
+    shutil.copyfile(one, part, follow_symlinks=False)
+    os.utime(part, (a.st_mtime, a.st_mtime))
+    os.replace(part, to)
+    return True
+
+
 def refresh_copy(src, dst, report=None):
     """Copies what is new or changed, each file whole or not at all. What was deleted here stays there."""
     names, new = list(plain_files(src)), 0
     for i, rel in enumerate(names):
-        a, to = os.lstat(f"{src}/{rel}"), f"{dst}/{rel}"
-        with contextlib.suppress(FileNotFoundError):
-            b = os.lstat(to)
-            if stat.S_ISREG(b.st_mode) and a.st_size == b.st_size and abs(a.st_mtime - b.st_mtime) <= 2:     # FAT counts in 2 s
-                continue
-        os.makedirs(os.path.dirname(to), exist_ok=True)
-        part = f"{os.path.dirname(to)}/.aow-part"
-        shutil.copyfile(f"{src}/{rel}", part, follow_symlinks=False)
-        os.utime(part, (a.st_mtime, a.st_mtime))
-        os.replace(part, to)
-        new += 1
-        if report:
+        os.makedirs(os.path.dirname(f"{dst}/{rel}"), exist_ok=True)
+        done = refresh_file(f"{src}/{rel}", f"{dst}/{rel}")
+        new += done
+        if done and report:
             report("copy", i / len(names))
     return new
 
@@ -1205,6 +1299,10 @@ def job_usb_keep(req, report):
         try:
             os.makedirs(f"{dst}/Fields", exist_ok=True)
             new = sum(refresh_copy(f"{APP_DATA}/Fields/{n}", f"{dst}/Fields/{n}", report) for n in field_names(APP_DATA))
+            for kind, (folder, _) in PROFILES.items():
+                for n in profile_names(APP_DATA, kind):
+                    os.makedirs(f"{dst}/{folder}", exist_ok=True)
+                    new += sum(refresh_file(p, f"{dst}/{folder}/{n}{e}") for e, p in profile_files(APP_DATA, kind, n))
             write_json(f"{dst}/export.json", {"type": "fields"})
         except OSError as e:
             print(e, file=sys.stderr)
@@ -1214,7 +1312,8 @@ def job_usb_keep(req, report):
 
 
 def find_exports(usb):
-    """Newest first: our own exports, then a plain Fields folder (also AgOpenGPS's own)."""
+    """Newest first: our own exports and those of AgOpenWeb on another system, then a plain folder of
+    fields, vehicles or tools (also AgOpenGPS's own fields)."""
     out = []
     base = f"{usb}/AgOpenOS"
     if os.path.isdir(base):
@@ -1223,8 +1322,12 @@ def find_exports(usb):
                 if n == "auto" else n.split("_", 1)[1]
         ours = [n for n in os.listdir(base) if re.fullmatch(r"(backup|fields)_[0-9_-]+|auto", n)
                 and os.path.isfile(f"{base}/{n}/export.json")]
-        out = [f"{base}/{n}" for n in sorted(ours, key=stamp, reverse=True)]
-    return out + [f"{usb}/{n}" for n in ("", "AgOpenGPS", "AgOpenWeb") if os.path.isdir(f"{usb}/{n}/Fields")]
+        out = [(stamp(n), f"{base}/{n}") for n in ours]
+    if os.path.isdir(f"{usb}/AgOpenWeb"):
+        out += [(n[7:], f"{usb}/AgOpenWeb/{n}") for n in os.listdir(f"{usb}/AgOpenWeb") if re.fullmatch(r"export_[0-9_-]+", n)
+                and os.path.isdir(f"{usb}/AgOpenWeb/{n}")]
+    return [e for _, e in sorted(out, reverse=True)] + [f"{usb}/{n}" for n in ("", "AgOpenGPS", "AgOpenWeb") if os.path.isdir(f"{usb}/{n}/Fields")
+                                                       or any(profile_names(f"{usb}/{n}", k) for k in PROFILES)]
 
 
 def bring_in(one, to):
@@ -1263,6 +1366,9 @@ def import_as_program(src, full, names=None):
 
 def import_all_as_program(spec):
     done = [import_as_program(p["src"], p.get("full"), p.get("names")) for p in spec["parts"]]
+    for p in spec["parts"]:
+        new = [bring_in_profile(p["src"], k, n) for k in PROFILES if p.get(k) for n in profile_names(p["src"], k, None if p[k] is True else p[k])]
+        done.append((new.count(True), new.count(False)))
     files = [bring_in(f, f"{APP_DATA}/Import/{os.path.basename(f)}") for f in spec.get("files", [])]
     print(json.dumps({"added": sum(d[0] for d in done) + files.count(True), "kept": sum(d[1] for d in done) + files.count(False)}))
 
@@ -1271,12 +1377,15 @@ def job_usb_import(req, report):
     full = req.get("what") == "full"
     with usb_mounted(False) as usb:
         found = [e for e in find_exports(usb) if not full or os.path.basename(e).startswith("backup_")]
-        spec = {"parts": [{"src": e, "full": full} for e in found[:1]]}
+        if req.get("what") == "machines":
+            spec = {"parts": [{"src": e, "names": [], **dict.fromkeys(PROFILES, True)} for e in found if any(profile_names(e, k) for k in PROFILES)][:1]}
+        else:
+            spec = {"parts": [{"src": e, "full": full} for e in found if full or field_names(e)][:1]}
         if req.get("what") == "chosen":
             # Only names that are really on the stick count: a request can not point anywhere else.
-            chosen = {str(p.get("from")): p.get("names") or [] for p in req.get("parts") or []}
+            chosen = {str(p.get("from")): {k: p.get(k) or [] for k in ("names", *PROFILES)} for p in req.get("parts") or []}
             offered = {os.path.relpath(e, usb): e for e in found}
-            spec = {"parts": [{"src": offered[k], "names": n} for k, n in chosen.items() if k in offered],
+            spec = {"parts": [{"src": offered[k], **n} for k, n in chosen.items() if k in offered],
                     "files": [f"{usb}/{f}" for f in map_files(usb) if f in (req.get("files") or [])]}
         if not spec["parts"] and not spec.get("files"):
             raise BadRequest("nothing-to-import")

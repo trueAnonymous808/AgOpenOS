@@ -80,9 +80,10 @@ def job_state(name):
     day = 1766000000
     names = ["Nagy tábla", "Kút mellett", "Dűlő 12", "Öreg szőlő alatti hosszú nevű tábla a patak mellett", "North 40"]
     fields = [{"name": n, "size": 41000 * (i * 90 + 1), "time": day + i * 400000} for i, n in enumerate(names)]
+    machines = [{"name": n, "size": 5200, "time": day, "same": False} for n in ("Fendt 724", "New Holland T7.270 AutoCommand", "Permetező 24 m", "Vetőgép 3 m")]
     return {"state": "done", "result": {
-        "fields-list": {"here": fields[:3] + fields[4:], "stick": [{"from": "AgOpenOS/fields_2026-12-22_19-00-00", "fields": fields[2:]},
-                                                                   {"from": ".", "fields": fields[:1]}],
+        "fields-list": {"here": fields[:3] + fields[4:], "vehicles": machines[:1], "tools": machines[2:], "stick": [{"from": "AgOpenOS/fields_2026-12-22_19-00-00", "fields": fields[2:], "vehicles": [{**machines[0], "same": True}, machines[1]], "tools": machines[2:3]},
+                                                                   {"from": ".", "fields": fields[:1], "vehicles": [], "tools": []}],
                         "kept": [{"from": "deleted_2026-12-23_08-15-00", "fields": fields[3:4]}, {"from": "auto_2026-12-22_06-31-10", "fields": fields[:3]}],
                         "files": [{"name": "hatarok.kml", "size": 8000, "time": day}, {"name": "TASKDATA", "size": 91000, "time": day}]},
         "hotspot": {"on": args.get("on", True), "ssid": "AgOpenOS-4711", "password": "k3fw9ahm2x", "address": "http://10.42.0.1:5174"},

@@ -1,4 +1,5 @@
 """Fast checks without a virtual machine: python3 -m unittest discover -s tests"""
+import contextlib
 import hashlib
 import http.client
 import http.server
@@ -615,6 +616,54 @@ class Helper(unittest.TestCase):
                 helper.carried_in(top, None)
             quiet.assert_not_called()
 
+    def test_vehicles_and_tools_on_a_stick(self):
+        usb, here = f"{TMP}/usb2", common.APP_DATA
+        ours, theirs = f"{usb}/AgOpenOS/fields_2026-12-24_10-00-00", f"{usb}/AgOpenWeb/export_2026-12-24_11-00-00"
+        def put(path, text="{}"):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            pathlib.Path(path).write_text(text)
+        def get(path):
+            return pathlib.Path(path).read_text()
+        for n in ("Blue.json", "Blue.AutoSteer.json", "Blue.Forward.csv", "Blue.json.bak", "Same.json", "Bad.json", ".x.json", "CON.json", "List.json"):
+            put(f"{theirs}/Vehicles/{n}", {"Bad.json": "{", "List.json": "[]"}.get(n, '{"new": 1}'))
+        put(f"{theirs}/Tools/Plough.json")
+        os.symlink("/etc/passwd", f"{theirs}/Tools/Link.json")
+        put(f"{ours}/export.json")
+        put(f"{ours}/Fields/OnStick/f")
+        put(f"{here}/Vehicles/blue.json", '{"old": 1}')
+        put(f"{here}/Vehicles/Same.json", '{"new": 1}')
+        put(f"{here}/Vehicles/Blue (2).RtkBridge.csv", "of a deleted one")
+        put(f"{here}/Tools/Drill.json")
+        self.assertEqual(helper.find_exports(usb), [theirs, ours])
+        self.assertEqual([(v["name"], v["same"]) for v in helper.describe_profiles(theirs, "vehicles")], [("Blue", False), ("Same", True)])
+        self.assertEqual(helper.profile_names(theirs, "tools"), ["Plough"])
+        self.assertEqual(helper.profile_names(theirs, "vehicles", ["../Tools/Plough", "Blue"]), ["Blue"])
+
+        @contextlib.contextmanager
+        def stick(write):
+            yield usb
+
+        def as_program(what, spec):
+            with mock.patch("builtins.print") as said:
+                helper.import_all_as_program(json.loads(json.dumps(spec)))
+            return json.loads(said.call_args.args[0])
+        with mock.patch.object(helper, "usb_mounted", stick), mock.patch.object(helper, "as_program", as_program), mock.patch.object(helper, "run"):
+            report = lambda *_: None      # noqa: E731
+            self.assertEqual(helper.job_usb_import({"what": "machines"}, report), {"added": 2, "kept": 1})
+            self.assertEqual((get(f"{here}/Vehicles/blue.json"), get(f"{here}/Vehicles/Blue (2).json")), ('{"old": 1}', '{"new": 1}'))
+            self.assertTrue(os.path.exists(f"{here}/Vehicles/Blue (2).Forward.csv") and not os.path.exists(f"{here}/Vehicles/Blue (2).RtkBridge.csv"))
+            self.assertEqual(helper.job_usb_import({"what": "machines"}, report), {"added": 0, "kept": 3})      # not a third one
+            self.assertFalse(os.path.exists(f"{here}/Fields/OnStick"))
+            self.assertEqual(helper.job_usb_import({"what": "fields"}, report)["added"], 1)
+            r = helper.job_usb_export({"what": "fields", "vehicles": ["Blue (2)", "../x"], "tools": []}, report)
+            self.assertEqual((r["files"], sorted(os.listdir(f"{usb}/AgOpenOS/{r['folder']}/Vehicles"))), (3, ["Blue (2).AutoSteer.json", "Blue (2).Forward.csv", "Blue (2).json"]))
+            with self.assertRaises(common.BadRequest):
+                helper.job_usb_export({"what": "fields", "names": [], "vehicles": ["none"]}, report)
+        self.assertEqual(len(helper.profile_place(theirs, "vehicles", "Blue") or ""), 0)
+        put(f"{theirs}/Vehicles/{'x' * 64}.json", '{"new": 2}')
+        put(f"{here}/Vehicles/{'x' * 64}.json")
+        self.assertEqual(helper.profile_place(theirs, "vehicles", "x" * 64), "x" * 60 + " (2)")
+
     def test_fields_one_by_one(self):
         fields = f"{common.APP_DATA}/Fields"
         for n in ("One", "Two", ".hidden"):
@@ -1000,8 +1049,14 @@ class Languages(unittest.TestCase):
     english = {k: v.replace("\\'", "'") for k, v in
                re.findall(r"'([\w-]+)': '((?:[^'\\]|\\.)*)'", source[source.index("en: {\n"):])}
 
+    def once(self, pairs):
+        keys = [k for k, _ in pairs]
+        self.assertEqual(sorted({k for k in keys if keys.count(k) > 1}), [], "two texts under one name")
+        return dict(pairs)
+
     def test_texts(self):
         self.assertGreater(len(self.english), 150)
+        self.once(re.findall(r"'([\w-]+)': '((?:[^'\\]|\\.)*)'", self.source[self.source.index("en: {\n"):]))
         codes = re.findall(r"[ {]'?([a-z]{2}(?:-[A-Za-z]+)?)'?: '", self.source[self.source.index("LANGS"):self.source.index("RTL")])
         files = {p.stem.removeprefix("lang-"): p for p in self.UI.glob("lang-*.json")}
         self.assertEqual({c.lower() for c in codes} - {"en"}, set(files))
@@ -1009,7 +1064,7 @@ class Languages(unittest.TestCase):
         def places(text):
             return sorted(re.findall(r"\{\w+\}", text))
         for code, path in files.items():
-            texts = json.loads(path.read_text(encoding="utf-8"))
+            texts = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=self.once)
             self.assertEqual(texts.keys(), self.english.keys(), code)
             for key, text in texts.items():
                 self.assertTrue(text.strip(), f"{code} {key}")

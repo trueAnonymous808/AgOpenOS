@@ -113,6 +113,13 @@ frissíts, inkább este az udvaron.
 A sorvezető program a saját AgOpenWeb repóból jön: ott a **Sync fork** után a GitHub éjjel megépíti és
 kipróbálja az újat, és ha minden teszt jó, kiadja. Másnap a **Frissítés keresése** gomb megtalálja.
 
+## Traktorok és munkagépek pendrive-on
+
+A traktorok és a munkagépek minden beállításukkal ugyanúgy átvihetők, mint a táblák: egyenként a **Rendszer → Táblák**
+oldalon, vagy mind egyszerre: **Rendszer → Pendrive → Traktorok és munkagépek**. Semmit nem ír felül: az azonos nevű, de más
+beállítású gép „Név (2)” néven jön be. A windowsos AgOpenWebbel írt pendrive itt is olvasható, és fordítva. Ha egy
+másik traktor beállításait töltöd be, elindulás előtt nézd át a méreteket és a kormányzást.
+
 ## Táblák átadása másik gépre, pendrive nélkül
 
 A két gép legyen ugyanazon a WiFin. Ha nincs router, az egyik gép csináljon WiFit (**Rendszer → WiFi →

@@ -110,6 +110,13 @@ The guidance program comes from the AgOpenWeb repository of the same owner: afte
 GitHub builds and tests the new one at night and publishes it when every test passes. The next day **Look
 for updates** finds it.
 
+## Vehicles and tools on a stick
+
+Vehicles and tools, with all their settings, go to a stick and back like the fields: one by one under
+**System > Fields**, or all in one under **System > USB stick > Vehicles and tools**. Nothing is written over: one of
+the same name with other settings comes in as "Name (2)". A stick written by AgOpenWeb on Windows can be read here, and
+the other way round. After another tractor's settings are loaded, check the measures and the steering before you drive.
+
 ## Fields to another terminal, without a stick
 
 Both terminals must be on the same WiFi. Without a router, one of them makes the WiFi (**System > WiFi >
