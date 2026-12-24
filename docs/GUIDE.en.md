@@ -92,7 +92,8 @@ arrows there tilt the map more or less; **2D** brings back the view from above. 
 
 The make of the machine and the kind of tool are read from the names you gave them in the guidance program, for
 example "Fendt 724" or "Sprayer 24 m". Other ones can be chosen in the program:
-touch the screen picture at the left, and choose them under the pictures of the views. Each vehicle and tool keeps its own, and the machines you work with see them too.
+touch the screen picture at the left, and choose them under the pictures of the views. The same choice is
+under **System > Screen and sound**. Each vehicle and tool keeps its own, and the machines you work with see them too.
 
 ## Updates
 

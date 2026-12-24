@@ -94,7 +94,8 @@ felülnézetet. A választás újraindítás után is megmarad.
 
 A gép márkáját és a munkagép fajtáját a program a nevükből találja ki, például „Fendt 724” vagy „Permetező 24 m”.
 Mást a programban választhatsz: koppints
-bal oldalt a képernyő képére, a választás a nézetek képei alatt van. Minden jármű és munkagép
+bal oldalt a képernyő képére, a választás a nézetek képei alatt van. Ugyanez
+megvan a **Rendszer > Képernyő és hang** oldalon is. Minden jármű és munkagép
 megjegyzi a sajátját, és a veled dolgozó gépek is így látják.
 
 ## Frissítés
