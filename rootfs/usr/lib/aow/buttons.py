@@ -7,6 +7,7 @@ import glob
 import os
 import select
 import struct
+import subprocess
 import sys
 import time
 
@@ -74,9 +75,11 @@ def devices(open_now):
 def apply(what, level):
     if what == "mute":
         sink = "@DEFAULT_AUDIO_SINK@"
-        helper.in_session("wpctl", "set-mute", sink, "toggle")
-        muted = helper.in_session("sh", "-c", f"wpctl get-volume {sink} | grep -v -q MUTED") is False
-        what, level = "volume", 0 if muted else load_settings()["volume"]
+        if not helper.in_session("wpctl", "set-mute", sink, "toggle"):
+            return              # no sound here
+        cmd, env = helper.session("wpctl", "get-volume", sink)
+        said = subprocess.run(cmd, env=env, text=True, capture_output=True, timeout=20).stdout
+        what, level = "volume", 0 if "MUTED" in said else load_settings()["volume"]
     elif what == "volume":
         helper.set_volume(level)
     else:

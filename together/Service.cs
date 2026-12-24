@@ -103,6 +103,13 @@ public sealed class Strips
 
     public void Reset(int edition) { Rows.Clear(); Edition = edition; Rewrite(); }
 
+    /// <summary>Another edition of the same rows: whoever has some of them asks for all again.</summary>
+    public void Renew()
+    {
+        Edition = RandomNumberGenerator.GetInt32(1, int.MaxValue - 1000);
+        if (Rows.Count > 0) Rewrite();
+    }
+
     public void Save()
     {
         if (_saved == Rows.Count && File.Exists(_file)) return;
@@ -114,7 +121,8 @@ public sealed class Strips
     private void Rewrite()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-        File.WriteAllLines(_file, Rows.Select(Line).Prepend($"edition {Edition}"));
+        File.WriteAllLines(_file + ".new", Rows.Select(Line).Prepend($"edition {Edition}"));
+        File.Move(_file + ".new", _file, true);
         _saved = Rows.Count;
     }
 
@@ -251,11 +259,13 @@ public sealed class Together : IDisposable
 
     private void Save()
     {
+        // The last fifty, and the open one in any case: a dictionary is not always in the order it was filled.
+        var jobs = _with.Where(j => j.Key != _place?.Job).TakeLast(49).Concat(_with.Where(j => j.Key == _place?.Job));
         var o = new JsonObject
         {
             ["id"] = _id, ["name"] = _name, ["look"] = _look, ["relay"] = _relay, ["on"] = _on, ["switch_off"] = _switchOff,
             ["friends"] = new JsonArray([.. _friends.Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["key"] = Convert.ToBase64String(f.Key) })]),
-            ["with"] = new JsonObject(_with.TakeLast(50).Select(j => KeyValuePair.Create(j.Key, (JsonNode?)new JsonObject(j.Value.Select(f => KeyValuePair.Create(f.Key, (JsonNode?)f.Value)))))),
+            ["with"] = new JsonObject(jobs.Select(j => KeyValuePair.Create(j.Key, (JsonNode?)new JsonObject(j.Value.Select(f => KeyValuePair.Create(f.Key, (JsonNode?)f.Value)))))),
         };
         var file = Path.Combine(_dir, "machines.json");
         try
@@ -332,7 +342,7 @@ public sealed class Together : IDisposable
             // The job is still open: its worked area was deleted by the driver, not closed.
             Interlocked.Exchange(ref _cleared, 0);
             _own!.Reset(_own.Edition + 1);
-            if (_with.Remove(place.Job)) Save();
+            if (_with.TryGetValue(place.Job, out var with) && with.Count > 0) { with.Clear(); Save(); }
             foreach (var f in _friends) { Leave(f); Tell(f); }
         }
         _place = place;
@@ -377,6 +387,9 @@ public sealed class Together : IDisposable
         Interlocked.Exchange(ref _cleared, 0);
         foreach (var f in _friends) Leave(f);
         _own = place is null ? null : StripsOf(place.Job, null);
+        // After a loss of power the others can have more of our strips than we have ourselves. Counted on
+        // from there, what we do now would never fit to what they have.
+        _own?.Renew();
         lock (_drawn) _drawn.Clear();
         _place = place;
         if (place is not null && _with.TryGetValue(place.Job, out var with))
@@ -548,7 +561,7 @@ public sealed class Together : IDisposable
         var before = f.Plane;
         SetPlane(f);
         (f.Line, f.LineSent) = ([], null);
-        if (before is null != f.Plane is null) (f.Painted, _) = (0, 0);
+        if (before is null != f.Plane is null) { f.Painted = 0; f.Open.Clear(); }
         // It takes part in ours: go on from what it has, or from the start when it knows an older edition.
         f.Sent = int.MaxValue;
         if (_own is null || m["with"] is not JsonObject w || (string?)w["job"] != _place?.Job) return;
@@ -599,6 +612,7 @@ public sealed class Together : IDisposable
     private void Paint()
     {
         var todo = new List<(Vec2, Vec2, Vec2, Vec2)>();
+        int version;
         lock (_gate)
         {
             if (_place is null || !_coverage.IsFieldBoundsSet) return;
@@ -608,6 +622,7 @@ public sealed class Together : IDisposable
                 foreach (var f in _friends) { f.Painted = 0; f.Open.Clear(); }
             }
             if (!_switchOff) return;
+            version = _version;
             var here = Here;
             foreach (var f in _friends)
             {
@@ -624,7 +639,11 @@ public sealed class Together : IDisposable
                 }
             }
         }
-        foreach (var (l0, r0, l1, r1) in todo) _coverage.PaintOther(l0, r0, l1, r1);
+        foreach (var (l0, r0, l1, r1) in todo)
+        {
+            if (_coverage.Version != version) return;       // another field meanwhile: all of it again, there
+            _coverage.PaintOther(l0, r0, l1, r1);
+        }
     }
 
     // ---------------------------------------------------------------- the first time: a code
@@ -744,7 +763,7 @@ public sealed class Together : IDisposable
             var name = Store(c.Name, c.Got.Values.SelectMany(x => x).ToArray());
             (f.Asking, f.HereAs) = ("done " + name, name);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException or InvalidDataException or NullReferenceException)
         { _log("the field was not stored: " + e.Message); f.Asking = "failed"; }
     }
 

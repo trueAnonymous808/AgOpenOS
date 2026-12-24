@@ -27,7 +27,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import report
 from common import (BadRequest, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
-                    LSBLK, is_live, load_settings, parent_disk, read_json, running_program,
+                    LSBLK, external_power, is_live, load_settings, parent_disk, read_json, running_program,
                     supplies, valid_wired, version_key, wired_command,
                     write_json)
 
@@ -40,7 +40,7 @@ MAX_UPDATE = 3 * 1000 ** 3
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml"}
 LOGS = {"program": ["-u", "agopenweb"], "screen": ["-u", "aow-kiosk"],
-        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-do@*"],
+        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-buttons", "-u", "aow-do@*"],
         "network": ["-u", "NetworkManager", "-u", "wpa_supplicant"], "kernel": ["-k"]}
 
 
@@ -112,9 +112,8 @@ def wifi_list():
         old = nets.get(ssid)
         if not old or (net["active"], net["signal"]) > (old["active"], old["signal"]):
             nets[ssid] = net
-    return {"radio": cmd("nmcli", "radio", "wifi").strip() == "enabled",
-            "adapter": any(d["type"] == "wifi" for d in devices().values()),
-            "adapters": sum(d["type"] == "wifi" for d in devices().values()),
+    adapters = sum(d["type"] == "wifi" for d in devices().values())
+    return {"radio": cmd("nmcli", "radio", "wifi").strip() == "enabled", "adapter": adapters > 0, "adapters": adapters,
             "networks": sorted(nets.values(), key=lambda n: (not n["active"], -n["signal"])),
             "saved": sorted(saved)}
 
@@ -323,7 +322,9 @@ def app_answers():
 def battery():
     for s in supplies():
         if s["type"] == "Battery" and s["capacity"].isdigit():
-            return {"percent": int(s["capacity"]), "charging": s["status"] in ("Charging", "Full", "Not charging")}
+            # Some say "Unknown" while they are full and plugged in.
+            return {"percent": int(s["capacity"]), "charging": s["status"] in ("Charging", "Full", "Not charging")
+                    or s["status"] != "Discharging" and external_power()[1]}
     return None
 
 
@@ -463,15 +464,19 @@ def start_job(name, args):
 def job_state(name):
     if name not in JOBS:
         raise BadRequest("bad-request")
+    # After a new start of this service the request still tells which one was asked for last.
+    job_id = JOB_IDS.get(name) or (read_json(f"{SYSRUN}/req/{name}.json") or {}).get("id")
+    if not job_id:
+        return {"state": "failed", "error": "internal"}
     res = read_json(f"{RUN}/result/{name}.json", {})
-    if res.get("id") != JOB_IDS.get(name):
+    if res.get("id") != job_id:
         res = {"state": "running", "step": "prepare", "progress": 0}
-    if res["state"] == "running" and JOB_IDS.get(name):
+    if res["state"] == "running":
         # The unit died without a last word (killed, out of memory).
         active = cmd("systemctl", "show", "-P", "ActiveState", f"aow-do@{name}.service").strip()
         if active in ("failed", "inactive"):
             again = read_json(f"{RUN}/result/{name}.json", {})
-            res = again if again.get("id") == JOB_IDS[name] and again.get("state") != "running" \
+            res = again if again.get("id") == job_id and again.get("state") != "running" \
                 else {"state": "failed", "error": "internal"}
     return res
 
@@ -680,9 +685,10 @@ class Download:
             os.replace(part, f"{DOWNLOAD}/update.bin")
             os.unlink(note)
             self.state = {"state": "done"}
-        except OSError as e:
-            print("download:", e, file=sys.stderr)
-            self.state = {"state": "failed", "error": "disk-full" if e.errno == errno.ENOSPC else "no-internet"}
+        except Exception as e:      # whatever it is: "running" for ever would take the button away
+            print(f"download: {type(e).__name__}: {e}", file=sys.stderr)
+            self.state = {"state": "failed", "error": "internal" if not isinstance(e, OSError)
+                          else "disk-full" if e.errno == errno.ENOSPC else "no-internet"}
 
     def fetch_rest(self, url, part, done, size):
         with self.open(url, 30, part=f"{done}-" if done else None) as r:
@@ -792,6 +798,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, call())
         except BadRequest as e:
             self.reply(400, {"error": str(e)})
+        except ConnectionError:         # the page was loaded again and does not wait any more
+            self.close_connection = True
         except Exception as e:
             print(f"{self.path.split('?')[0]}: {type(e).__name__}: {e}", file=sys.stderr)
             self.reply(500, {"error": "internal"})

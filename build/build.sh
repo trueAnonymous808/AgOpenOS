@@ -128,9 +128,9 @@ S
 
 echo "==> Checks"
 in_root visudo -cq
-in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import common, helper, server, dbus'
+in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import buttons, common, helper, server, watch, dbus'
 in_root systemd-analyze verify --man=no aow-boot.service aow-readahead.service agopenweb.service aow-system.service \
-	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-keep.service aow-keep.timer aow-do@settings.service
+	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-buttons.service aow-keep.service aow-keep.timer aow-do@settings.service
 missing=$(in_root sh -c 'find /opt/agopenweb -maxdepth 1 -name "*.so" -exec ldd {} + 2>/dev/null | grep "not found"' | sort -u || true)
 [ -z "$missing" ] || printf 'note, libraries the program does not find:\n%s\n' "$missing"
 in_root dpkg-query -W >"$OUT/packages-$VERSION.txt"

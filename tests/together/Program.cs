@@ -91,6 +91,12 @@ red.Drive(40, 80, 5);
 Check("restart: what was missed is made up for", await Until(() => blue.Covered(40, 40 - north), 30));
 Check("restart: the old strips are painted again", await Until(() => blue.Covered(0, 50 - north)));
 
+// ---- a loss of power: the end of what it did was not on its disk yet, but the other one has it
+red.Restart(lose: 6);
+await Until(() => (bool)red.Friend()!["joined"]!);        // its job is open
+red.Drive(-30, 20, 5);
+Check("loss of power: what comes after it arrives", await Until(() => blue.Covered(-30, 10 - north), 30));
+
 // ---- a broker that goes away, and one that passes nothing on any more
 if (servers.Count == 2)
 {
@@ -187,9 +193,14 @@ internal sealed class Rig : IGuidance
         ((ICoverageMapService)Ground).SetFieldBounds(-100, 100, -100, 150);
         _field = field;
     }
-    public void Restart()
+    public void Restart(int lose = 0)
     {
         _together.Dispose();
+        if (lose > 0)
+        {
+            var file = Path.Combine(_dir, "together", _job + ".strips");
+            File.WriteAllLines(file, File.ReadAllLines(file).SkipLast(lose));
+        }
         Ground = new SharedCoverage(new ConfigurationStore());
         ((ICoverageMapService)Ground).SetFieldBounds(-100, 100, -100, 150);
         _seen = new();

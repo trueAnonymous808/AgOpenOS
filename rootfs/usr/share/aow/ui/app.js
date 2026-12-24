@@ -11,7 +11,7 @@ const joined = parts => parts.filter(Boolean).map(own).join(' · ');
 
 function t(key, values) {
   let s = (STR[lang] && STR[lang][key]) || STR.en[key] || key;
-  for (const k in values) s = s.replace('{' + k + '}', own(values[k]));
+  for (const k in values) s = s.replace('{' + k + '}', () => own(values[k]));      // a function: a name may have a $ in it
   return s;
 }
 const errText = e => t('err-' + (STR.en['err-' + e] ? e : 'internal'));
@@ -347,17 +347,23 @@ async function openPane(name) {
 const here = box => box.isConnected && !$('system').hidden;
 const field = (label, hint, control) => h('div.field', null, h('div.lab', null, label, hint ? h('small', null, hint) : ''), control);
 const seg = (items, value, act) => {
-  const el = h('div.seg', null, items.map(([v, label]) => h('button' + (v === value ? '.on' : ''), { onclick: e => {
-    for (const b of el.children) b.classList.toggle('on', b === e.currentTarget); act(v); } }, label)));
+  // Shows what holds: when it could not be saved, that is the old one.
+  const mark = b => { for (const x of el.children) x.classList.toggle('on', x === b); };
+  const el = h('div.seg', null, items.map(([v, label]) => h('button' + (v === value ? '.on' : ''), { onclick: async e => {
+    const old = el.querySelector('.on'), b = e.currentTarget; mark(b); if (await act(v) === false && b.classList.contains('on')) mark(old); } }, label)));
   return el;
 };
 const toggle = (on, act) => {
-  const el = h('button.switch' + (on ? '.on' : ''), { role: 'switch', onclick: () => act(el.classList.toggle('on'), el) });
+  const el = h('button.switch' + (on ? '.on' : ''), { role: 'switch', onclick: async () => { const now = el.classList.toggle('on'); if (await act(now) === false) el.classList.toggle('on', !now); } });
   return el;
 };
 async function save(change) {
   try {
-    await job('settings', change); Object.assign(state.settings, change);
+    // Another job, such as a look at the network, is mostly over in a moment.
+    for (let n = 0; ; n++) {
+      try { await job('settings', change); break; } catch (e) { if (e !== 'busy' || n >= 8) throw e; await sleep(800); }
+    }
+    Object.assign(state.settings, change);
     if (change.language) tellProgram(change.language);
     return true;
   }
@@ -383,7 +389,7 @@ async function readyPane(box) {
 
 async function wifiPane(box) {
   const list = h('div'), again = h('button.btn', { onclick: () => fill(true) }, t('wifi-scan'));
-  const radio = toggle(true, async on => { try { await api('wifi/radio', { on }); await sleep(1500); fill(on); } catch (e) { message(errText(e), true); } });
+  const radio = toggle(true, async on => { try { await api('wifi/radio', { on }); await sleep(1500); fill(on); } catch (e) { message(errText(e), true); return false; } });
   const net = h('span'), online = async () => { net.textContent = '…'; let ok = false; try { ok = (await api('internet')).ok; } catch { /* none */ } net.textContent = t(ok ? 'net-ok' : 'net-none'); };
   const nets = h('div', null, h('div.btns', null, again, h('button.btn', { onclick: () => ask({ ssid: '', security: 'WPA2', hidden: true }) }, t('wifi-other'))), list);
   box.append(field(t('wifi-on'), '', radio), field(t('net-title'), '', net), nets,
@@ -480,14 +486,14 @@ function keepQuestion() {
   let old; try { old = JSON.parse(localStorage.getItem('aow-screen')); } catch { return; }
   if (!old) return;
   let left = 20, timer = 0;
-  const count = h('p', null), done = back => { clearInterval(timer); localStorage.removeItem('aow-screen'); closeDialog(); if (back) save(old); };
+  const count = h('p', null), done = back => { clearInterval(timer); localStorage.removeItem('aow-screen'); closeDialog(); if (back) save(old).then(ok => { if (!ok) localStorage.setItem('aow-screen', JSON.stringify(old)); }); };
   const tick = () => { count.textContent = t('keep-hint') + own(left); if (left-- <= 0) done(true); };
   dialog(h('h1', null, t('keep-q')), count, h('div.btns', null, h('button.btn', { onclick: () => done(true) }, t('back')), h('button.btn.main', { onclick: () => done(false) }, t('keep'))));
   tick(); timer = setInterval(tick, 1000);
 }
 async function screenPane(box) {
   const s = state.settings;
-  const redraw = (key, v) => { if (v === s[key]) return; localStorage.setItem('aow-screen', JSON.stringify({ rotate: s.rotate, scale: s.scale })); save({ [key]: v }).then(ok => { if (!ok) localStorage.removeItem('aow-screen'); }); };
+  const redraw = (key, v) => { if (v === s[key]) return; localStorage.setItem('aow-screen', JSON.stringify({ rotate: s.rotate, scale: s.scale })); return save({ [key]: v }).then(ok => { if (!ok) localStorage.removeItem('aow-screen'); return ok; }); };
   box.append(...sliders(),
     h('p.hint', null, t('screen-restart')),
     field(t('scale'), '', seg([['auto', t('scale-auto')], ['1', '100%'], ['1.25', '125%'], ['1.5', '150%'], ['2', '200%']], s.scale, v => redraw('scale', v))),
@@ -609,6 +615,7 @@ async function updatePane(box) {
     for (;;) {
       await sleep(800); const s = await api('update');
       if (s.state === 'failed') throw s.error;
+      if (s.state === 'idle') throw 'internal';       // the service was started anew: it knows nothing of it
       if (s.state === 'done') break;
       bar(t(s.waiting ? 'up-wait' : 'up-download'), s.progress || 0);
     }
@@ -660,6 +667,11 @@ async function servicePane(box) {
   }
   drawRemote();
   drawAccess();
+  let told = JSON.stringify(state.remote);
+  const timer = setInterval(() => {
+    if (!here(box)) return clearInterval(timer);
+    const now = JSON.stringify(state.remote); if (now !== told && $('cover').hidden) { told = now; drawRemote(); }
+  }, 1000);
   const faults = h('div', null, h('p.hint', null, '…'));
   box.append(h('h2', null, t('fr-title')), h('p.hint', null, t('fr-hint')), faults, h('h2', null, t('rh-title')), h('p.hint', null, t('rh-hint')), remote, h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('sv-logs')),
     seg(['program', 'system', 'network', 'screen', 'kernel'].map(k => [k, t('sv-' + k)]), 'program', load), text,
@@ -682,7 +694,7 @@ async function powerPane(box) {
 
 /* ---- machines that work one field together (docs/TOGETHER.md). The program knows and does it all; this page
    asks once a second, shows it, and hands the others' places and strips to the map in the program's page. */
-let team = null, seen = {}, joining = 0;
+let team = null, seen = {}, joining = 0, news = '';
 async function teamPoll() {
   for (;;) {
     let wait = team ? 10000 : 2000;         // soon again until the program answers
@@ -692,20 +704,21 @@ async function teamPoll() {
         team = r; tellLook();
         if (r.on && r.friends.length || r.pair || teamDraw.size) wait = 1000;
         if (frame && beats) frame.contentWindow.postMessage({ together: r.on ? r.friends : [] }, new URL(PROGRAM).origin);
-        if (r.news && $('cover').hidden) message(t('to-news', { name: r.news }));
-        for (const draw of teamDraw) draw();
+        news = r.news || news;
+        if (news && $('cover').hidden) { message(t('to-news', { name: news })); news = ''; }
       } catch { team = null; }
     }
+    for (const draw of teamDraw) draw();
     // A strip that waits for its rest is not kept waiting.
     await Promise.race([sleep(wait), new Promise(r => { joining = r; })]);
   }
 }
 const teamDraw = new Set();
 async function teamDo(what, args) {
-  team = { ...await api('together', { do: what, ...args }), news: null };
+  team = await api('together', { do: what, ...args }); news = team.news || news;
   joining(); for (const draw of teamDraw) draw();
 }
-const teamTry = async (what, args) => { try { await teamDo(what, args); } catch (e) { message(errText(e), true); } };
+const teamTry = async (what, args) => { try { await teamDo(what, args); return true; } catch (e) { message(errText(e), true); return false; } };
 
 async function togetherPane(box) {
   const first = await api('together', { do: 'status' }); team = first;
@@ -765,7 +778,13 @@ function enterCode() {
   const go = async () => {
     try { await teamDo('pair-enter', { code: code.value }); } catch (e) { return message(errText(e), true); }
     working(t('to-looking'));
-    const draw = () => { if ($('cover').hidden) return teamDraw.delete(draw); paired(draw); };
+    const began = performance.now();
+    const draw = () => {
+      if ($('cover').hidden) return teamDraw.delete(draw);
+      if (paired(draw)) return;
+      // The program was started anew and knows nothing of it, or it does not come back: no box without an end.
+      if (!(team && team.pair) && performance.now() - began > (team ? 5000 : 90000)) { teamDraw.delete(draw); message(t('to-late'), true); }
+    };
     teamDraw.add(draw);
   };
   code.addEventListener('enter', go);

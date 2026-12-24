@@ -23,11 +23,12 @@ export class Room {
     // A link that broke without a word is still listed: the one silent for longest makes place.
     const there = this.state.getWebSockets();
     if (there.length >= IN_ROOM) {
-      const last = w => this.state.getWebSocketAutoResponseTimestamp(w)?.getTime() ?? 0;
+      const last = w => this.state.getWebSocketAutoResponseTimestamp(w)?.getTime() ?? w.deserializeAttachment() ?? 0;
       there.sort((a, b) => last(a) - last(b))[0].close(1001, 'replaced');
     }
     const pair = new WebSocketPair();
     this.state.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment(Date.now());        // one that has just come has not said "ping" yet
     this.tell();
     return new Response(null, { status: 101, webSocket: pair[0] });
   }

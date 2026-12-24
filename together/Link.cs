@@ -196,6 +196,7 @@ public sealed class Way : IAsyncDisposable
         if (Place.Mqtt) Send(new JsonObject { ["t"] = "bye" });
         await _stop.CancelAsync();
         try { await _run; } catch (OperationCanceledException) { }
+        lock (_theirs) _send = null;        // nothing more is said here
         _stop.Dispose();
     }
 

@@ -418,12 +418,17 @@ def set_brightness(percent):
                 f.write(str(max(1, top * percent // 100)))
 
 
-def in_session(*cmd):
-    """Run a tool in the screen's session (sound and display live there)."""
+def session(*cmd):
+    """(command, environment) of a tool in the screen's session: sound and display live there."""
     uid = pwd.getpwnam("kiosk").pw_uid
     env = {"XDG_RUNTIME_DIR": f"/run/user/{uid}", "PATH": "/usr/bin:/bin", "HOME": "/data/kiosk",
            "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{uid}/bus"}
-    return quiet("setpriv", "--reuid=kiosk", "--regid=kiosk", "--init-groups", *cmd, env=env)
+    return ("setpriv", "--reuid=kiosk", "--regid=kiosk", "--init-groups", *cmd), env
+
+
+def in_session(*cmd):
+    cmd, env = session(*cmd)
+    return quiet(*cmd, env=env)
 
 
 def set_volume(percent):
@@ -840,25 +845,46 @@ def usb_mounted(write):
         raise BadRequest("usb-error") from None
 
 
-def plain_files(top):
-    """Relative paths of regular files under top; links and devices are left out."""
-    for root, dirs, names in os.walk(top, followlinks=False):
+def fail(error):
+    raise error
+
+
+def plain_files(top, moving=False):
+    """Relative paths of regular files under top; links and devices are left out. moving: the program may be
+    writing there, and it writes beside a file and renames, so what is gone meanwhile is no error. Anywhere
+    else it is: half a field must not pass for a whole one."""
+    for root, dirs, names in os.walk(top, followlinks=False, onerror=None if moving else fail):
         dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(root, d)))
         for n in sorted(names):
             p = os.path.join(root, n)
-            if stat.S_ISREG(os.lstat(p).st_mode):
+            regular = False
+            with still_there(p, moving):
+                regular = stat.S_ISREG(os.lstat(p).st_mode)
+            if regular:
                 yield os.path.relpath(p, top)
 
 
-def copy_tree(src, dst, report=None):
-    names = list(plain_files(src))
+@contextlib.contextmanager
+def still_there(path, moving=True):
+    """Leaves out what is done with a file that is gone meanwhile. That the other side is gone stays an error."""
+    try:
+        yield
+    except FileNotFoundError:
+        if not moving or os.path.lexists(path):
+            raise
+
+
+def copy_tree(src, dst, report=None, moving=False):
+    names, count = list(plain_files(src, moving)), 0
     for i, rel in enumerate(names):
         to = os.path.join(dst, rel)
         os.makedirs(os.path.dirname(to), exist_ok=True)
-        shutil.copyfile(os.path.join(src, rel), to, follow_symlinks=False)
+        with still_there(os.path.join(src, rel), moving):
+            shutil.copyfile(os.path.join(src, rel), to, follow_symlinks=False)
+            count += 1
         if report and i % 20 == 0:
             report("copy", i / len(names))
-    return len(names)
+    return count
 
 
 def field_names(top, wanted=None):
@@ -952,7 +978,10 @@ def bring_in_profile(top, kind, name):
 
 def describe(path, name):
     """Size and age of one file or directory for the page."""
-    files = [os.lstat(f"{path}/{f}") for f in plain_files(path)] if os.path.isdir(path) else [os.lstat(path)]
+    files = []
+    for f in plain_files(path, True) if os.path.isdir(path) else [""]:
+        with still_there(one := f"{path}/{f}" if f else path):
+            files.append(os.lstat(one))
     return {"name": name, "size": sum(s.st_size for s in files), "time": int(max((s.st_mtime for s in files), default=0))}
 
 
@@ -1062,8 +1091,10 @@ def keep_as_program():
     last = next((n for n in kept_copies() if n.startswith("auto")), "")
     if last.startswith(time.strftime("auto_%Y-%m-%d")) or not field_names(APP_DATA):
         return
-    here = {f"{n}/{f}": os.lstat(f"{APP_DATA}/Fields/{n}/{f}") for n in field_names(APP_DATA)
-            for f in plain_files(f"{APP_DATA}/Fields/{n}")}
+    here = {}
+    for f in [f"{n}/{f}" for n in field_names(APP_DATA) for f in plain_files(f"{APP_DATA}/Fields/{n}", True)]:
+        with still_there(f"{APP_DATA}/Fields/{f}"):
+            here[f] = os.lstat(f"{APP_DATA}/Fields/{f}")
     old = {f: os.lstat(f"{KEPT}/{last}/Fields/{f}") for f in plain_files(f"{KEPT}/{last}/Fields")} if last else {}
     same = {f for f, s in here.items() if f in old and (s.st_size, s.st_mtime_ns) == (old[f].st_size, old[f].st_mtime_ns)}
     if len(same) == len(here) == len(old):
@@ -1078,7 +1109,8 @@ def keep_as_program():
         if f in same:
             os.link(f"{KEPT}/{last}/Fields/{f}", to)
         else:
-            shutil.copy2(f"{APP_DATA}/Fields/{f}", to, follow_symlinks=False)
+            with still_there(f"{APP_DATA}/Fields/{f}"):
+                shutil.copy2(f"{APP_DATA}/Fields/{f}", to, follow_symlinks=False)
     os.sync()
     os.rename(part, new_kept("auto"))
     prune_kept()
@@ -1164,7 +1196,7 @@ def job_fields_send(req, report):
 
 
 def send_as_program(spec):
-    files = [(f"{n}/{f}", f"{APP_DATA}/Fields/{n}/{f}") for n in field_names(APP_DATA, spec["names"]) for f in plain_files(f"{APP_DATA}/Fields/{n}")]
+    files = [(f"{n}/{f}", f"{APP_DATA}/Fields/{n}/{f}") for n in field_names(APP_DATA, spec["names"]) for f in plain_files(f"{APP_DATA}/Fields/{n}", True)]
     try:
         tell(share.send(spec["code"], share.around(spec["here"]), files, told_steps()))
     except share.ShareError as e:
@@ -1253,12 +1285,12 @@ def job_usb_export(req, report):
         os.makedirs(f"{dst}/Fields", exist_ok=True)
         try:
             if names is None:
-                count = copy_tree(src, dst if full else f"{dst}/Fields", report)
+                count = copy_tree(src, dst if full else f"{dst}/Fields", report, moving=True)
             else:
                 count = 0
                 for i, n in enumerate(names):
                     report("copy", i / len(names))
-                    count += copy_tree(f"{src}/{n}", f"{dst}/Fields/{n}")
+                    count += copy_tree(f"{src}/{n}", f"{dst}/Fields/{n}", moving=True)
             for kind, n in profiles:
                 folder = f"{dst}/{PROFILES[kind][0]}"
                 os.makedirs(folder, exist_ok=True)
@@ -1289,10 +1321,12 @@ def refresh_file(one, to):
 
 def refresh_copy(src, dst, report=None):
     """Copies what is new or changed, each file whole or not at all. What was deleted here stays there."""
-    names, new = list(plain_files(src)), 0
+    names, new = list(plain_files(src, True)), 0
     for i, rel in enumerate(names):
         os.makedirs(os.path.dirname(f"{dst}/{rel}"), exist_ok=True)
-        done = refresh_file(f"{src}/{rel}", f"{dst}/{rel}")
+        done = False
+        with still_there(f"{src}/{rel}"):
+            done = refresh_file(f"{src}/{rel}", f"{dst}/{rel}")
         new += done
         if done and report:
             report("copy", i / len(names))
@@ -1369,7 +1403,9 @@ def import_as_program(src, full, names=None):
         for rel in plain_files(src):
             if rel.split(os.sep)[0] != "Fields" and rel != "export.json":
                 os.makedirs(os.path.dirname(f"{APP_DATA}/{rel}") or APP_DATA, exist_ok=True)
-                shutil.copyfile(f"{src}/{rel}", f"{APP_DATA}/{rel}", follow_symlinks=False)
+                part = f"{APP_DATA}/{rel}.aow-part"          # a power cut leaves the old one or the new one
+                shutil.copyfile(f"{src}/{rel}", part, follow_symlinks=False)
+                os.replace(part, f"{APP_DATA}/{rel}")
     return done.count(True), done.count(False)
 
 
@@ -1521,7 +1557,8 @@ def update_app(payload, report):
         os.rename(f"{new}/app", f"{APPS}/{version}")
     shutil.rmtree(new, ignore_errors=True)
     write_json(f"{APPS}/state.json",
-               {"current": version, "previous": state.get("current"), "trial": True, "tries": 0})
+               {"current": version, "previous": state.get("previous" if state.get("current") == version else "current"),
+                "trial": True, "tries": 0})
     run("systemctl", "restart", "--no-block", "agopenweb.service")
     run("systemctl", "restart", "--no-block", "aow-health.service")
     return {"restart": False, "version": version}
