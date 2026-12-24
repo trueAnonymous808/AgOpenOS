@@ -659,7 +659,11 @@ class Helper(unittest.TestCase):
             self.assertEqual((r["files"], sorted(os.listdir(f"{usb}/AgOpenOS/{r['folder']}/Vehicles"))), (3, ["Blue (2).AutoSteer.json", "Blue (2).Forward.csv", "Blue (2).json"]))
             with self.assertRaises(common.BadRequest):
                 helper.job_usb_export({"what": "fields", "names": [], "vehicles": ["none"]}, report)
-        self.assertEqual(len(helper.profile_place(theirs, "vehicles", "Blue") or ""), 0)
+        self.assertIsNone(helper.profile_place(theirs, "vehicles", "Blue"))
+        put(f"{here}/Vehicles/Blue (2).Forward.csv", "learnt since")
+        self.assertIsNone(helper.profile_place(theirs, "vehicles", "Blue"))
+        put(f"{theirs}/Vehicles/Blue.AutoSteer.json", '{"tuned": 1}')       # the same tractor, steering tuned on the other one
+        self.assertEqual(helper.profile_place(theirs, "vehicles", "Blue"), "Blue (3)")
         put(f"{theirs}/Vehicles/{'x' * 64}.json", '{"new": 2}')
         put(f"{here}/Vehicles/{'x' * 64}.json")
         self.assertEqual(helper.profile_place(theirs, "vehicles", "x" * 64), "x" * 60 + " (2)")

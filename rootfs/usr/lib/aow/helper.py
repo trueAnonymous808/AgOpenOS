@@ -912,7 +912,8 @@ def describe_profiles(top, kind):
 
 def profile_place(top, kind, name):
     """The name it gets here: its own, or "name (2)" beside another one. None when the same is here already."""
-    folder, data = f"{APP_DATA}/{PROFILES[kind][0]}", profile_bytes(f"{top}/{PROFILES[kind][0]}/{name}.json")
+    # The steering tuned on the other tractor counts too; what was learnt (.csv) changes with every drive.
+    folder, data = f"{APP_DATA}/{PROFILES[kind][0]}", {e: profile_bytes(p) for e, p in profile_files(top, kind, name) if e.endswith(".json")}
     try:
         here = {n.lower(): n for n in os.listdir(folder)}
     except OSError:
@@ -923,7 +924,7 @@ def profile_place(top, kind, name):
         old = here.get(f"{full}.json".lower())
         if old is None:
             return full
-        if profile_bytes(f"{folder}/{old}") == data:
+        if all(profile_bytes(f"{folder}/{old[:-5]}{e}") == d for e, d in data.items()):
             return None
     return None
 
