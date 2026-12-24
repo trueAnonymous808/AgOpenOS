@@ -17,6 +17,9 @@ for name in simEnabled gpsLost fixQuality fixText sats autoSteerConf autoSteerOk
 done
 grep -q '^let statusBar ' "$www/js/core.js" && grep -q '^let connState ' "$www/js/core.js" || { echo "AgOpenWeb's page keeps its state elsewhere: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
+# An AgOpenWeb that draws the machines in 3D itself: with ours as well they would be there twice.
+[ ! -e "$www/js/machines.js" ] ||
+	{ echo "AgOpenWeb has its own 3D machines now: take build/agopenweb-aow-solid.js and the setting machines out" >&2; exit 1; }
 # Machines that work together (docs/TOGETHER.md) draw on the map...
 grep -q '^function drawCoverageEdgeSk(canvas)' "$www/js/map-layers.js" && grep -q '^  drawCoverageEdgeSk(canvas);' "$www/js/frame.js" &&
 	grep -q '^  toolFootprintSk(canvas);' "$www/js/frame.js" && grep -q '^function w2s(e, n)' "$www/js/projection.js" &&
