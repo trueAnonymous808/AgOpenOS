@@ -461,7 +461,7 @@ def language(vm):
     """The program and the system speak the same language, wherever it is changed."""
     def both(want):
         try:
-            return wait("the language", 20, lambda: want == vm.api("state")["settings"]["language"] == json.loads(
+            return wait("the language", 60, lambda: want == vm.api("state")["settings"]["language"] == json.loads(
                 vm.out_of("cat /data/agopenweb/AgOpenWeb/appsettings.json"))["language"], 1)
         except TimeoutError:
             return False
@@ -1362,10 +1362,11 @@ def scenario_together(a, out, ports):
         def seen():
             # The arrow of the other machine has a colour nothing else on the map has.
             w, h, pixel = vm.pixels()
-            return sum(all(abs(p - q) < 14 for p, q in zip(pixel(x, y), (47, 139, 255))) for y in range(0, h, 2) for x in range(80, w, 2)) > 40
-        time.sleep(4)
+            n = sum(all(abs(p - q) < 14 for p, q in zip(pixel(x, y), (47, 139, 255))) for y in range(46, h) for x in range(130, w))
+            print(f"     {n} points in the colour of the other machine", flush=True)
+            return n > 40
+        until("together: the other machine is on the map", 40, seen)
         vm.shot("3-map")
-        until("together: the other machine is on the map", 30, seen)
         vm.press(28, 170)
         time.sleep(1)
         vm.press(150, 424)

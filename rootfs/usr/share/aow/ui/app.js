@@ -638,7 +638,7 @@ async function powerPane(box) {
 let team = null, seen = {}, joining = 0;
 async function teamPoll() {
   for (;;) {
-    let wait = 10000;
+    let wait = team ? 10000 : 2000;         // soon again until the program answers
     if (state && state.app && !state.live) {
       try {
         const r = await api('together', { do: 'status', seen });
