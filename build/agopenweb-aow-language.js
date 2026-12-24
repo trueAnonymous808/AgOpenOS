@@ -28,6 +28,12 @@
     told = now;
     parent.postMessage({ language: now }, SYSTEM);
   }, 300);
+  // The stick belongs to the system here, where the program does not see it: its buttons open the system's page.
+  for (const type of ['pointerdown', 'click']) document.addEventListener(type, e => {
+    if (!e.target.closest || !e.target.closest('.stk-open')) return;
+    e.preventDefault(); e.stopPropagation();
+    if (type === 'click') parent.postMessage({ open: 'usb' }, SYSTEM);
+  }, true);
   addEventListener('message', e => {
     if (e.origin !== SYSTEM || e.source !== parent) return;
     const code = e.data && e.data.language;

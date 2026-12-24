@@ -339,20 +339,5 @@
 "err-disk-in-use": "Ổ đĩa đang được dùng.",
 "err-disk-small": "Ổ đĩa quá nhỏ.",
 "err-write-error": "Ổ đĩa không ghi đúng dữ liệu. Có thể nó đã quá mòn.",
-"err-not-agopenos": "Trên ổ đĩa này không có AgOpenOS.",
-"mc-title": "Máy trên bản đồ 3D",
-"mc-hint": "Chỉ thay đổi cách vẽ. Được ghi nhớ riêng cho từng xe và nông cụ của chương trình dẫn đường.",
-"mc-make": "Hãng máy",
-"mc-tool": "Loại nông cụ",
-"mc-auto": "Tự động, theo tên",
-"mc-general": "Chung",
-"mc-seeder": "Máy gieo hạt",
-"mc-planter": "Máy gieo theo hàng",
-"mc-sprayer": "Máy phun thuốc",
-"mc-plough": "Cày",
-"mc-cultivator": "Máy xới",
-"mc-disc": "Bừa đĩa",
-"mc-spreader": "Máy rải phân",
-"mc-mower": "Máy cắt cỏ",
-"mc-header": "Đầu cắt máy gặt đập"
+"err-not-agopenos": "Trên ổ đĩa này không có AgOpenOS."
 }

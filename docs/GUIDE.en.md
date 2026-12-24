@@ -92,8 +92,7 @@ arrows there tilt the map more or less; **2D** brings back the view from above. 
 
 The make of the machine and the kind of tool are read from the names you gave them in the guidance program, for
 example "Fendt 724" or "Sprayer 24 m". Other ones can be chosen in the program:
-touch the screen picture at the left, and choose them under the pictures of the views. The same choice is
-under **System > Screen and sound**. Each vehicle and tool keeps its own, and the machines you work with see them too.
+touch the screen picture at the left, and choose them under the pictures of the views. Each vehicle and tool keeps its own, and the machines you work with see them too.
 
 ## Updates
 
@@ -113,7 +112,7 @@ for updates** finds it.
 ## Vehicles and tools on a stick
 
 Vehicles and tools, with all their settings, go to a stick and back like the fields: one by one under
-**System > Fields**, or all in one under **System > USB stick > Vehicles and tools**. Nothing is written over: one of
+**System > Fields**, or all in one under **System > USB stick > Vehicles and tools**. The program's own button "USB stick" leads there too. Nothing is written over: one of
 the same name with other settings comes in as "Name (2)". A stick written by AgOpenWeb on Windows can be read here, and
 the other way round. After another tractor's settings are loaded, check the measures and the steering before you drive.
 

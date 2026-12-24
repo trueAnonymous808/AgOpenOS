@@ -94,8 +94,7 @@ felülnézetet. A választás újraindítás után is megmarad.
 
 A gép márkáját és a munkagép fajtáját a program a nevükből találja ki, például „Fendt 724” vagy „Permetező 24 m”.
 Mást a programban választhatsz: koppints
-bal oldalt a képernyő képére, a választás a nézetek képei alatt van. Ugyanez
-megvan a **Rendszer > Képernyő és hang** oldalon is. Minden jármű és munkagép
+bal oldalt a képernyő képére, a választás a nézetek képei alatt van. Minden jármű és munkagép
 megjegyzi a sajátját, és a veled dolgozó gépek is így látják.
 
 ## Frissítés
@@ -116,7 +115,8 @@ kipróbálja az újat, és ha minden teszt jó, kiadja. Másnap a **Frissítés 
 ## Traktorok és munkagépek pendrive-on
 
 A traktorok és a munkagépek minden beállításukkal ugyanúgy átvihetők, mint a táblák: egyenként a **Rendszer → Táblák**
-oldalon, vagy mind egyszerre: **Rendszer → Pendrive → Traktorok és munkagépek**. Semmit nem ír felül: az azonos nevű, de más
+oldalon, vagy mind egyszerre: **Rendszer → Pendrive → Traktorok és munkagépek**. A program saját „USB stick” gombja
+is ide hoz. Semmit nem ír felül: az azonos nevű, de más
 beállítású gép „Név (2)” néven jön be. A windowsos AgOpenWebbel írt pendrive itt is olvasható, és fordítva. Ha egy
 másik traktor beállításait töltöd be, elindulás előtt nézd át a méreteket és a kormányzást.
 

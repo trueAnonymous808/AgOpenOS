@@ -1400,15 +1400,14 @@ def scenario_together(a, out, ports):
         vm.press(197, 250)
         until("tilted: the field ends in a sky", 20, lambda: before < 0.2 and sky() > 0.6)
         until("tilted: the other machine is on it", 20, seen)
-        # The make is chosen where 3D is switched on, and the page keeps it and tells the other machine.
+        # The make is chosen where 3D is switched on: the program keeps it, and the other machine is told.
         vm.shot("3-map-views")
         vm.press(250, 531)
         time.sleep(1)
         vm.keys("c")
         time.sleep(0.5)
         vm.keys("ret")
-        until("3D map: the make is chosen in the menu of the views", 20, lambda: list(vm.api("state")["settings"]["machines"]["vehicle"].values()) == ["case"])
-        until("3D map: this machine tells its make", 20, lambda: terminal("status")["look"] == "case,general")
+        until("3D map: this machine tells the make chosen in the menu of the views", 30, lambda: terminal("status")["look"] == "case,general")
         vm.shot("3-map-views-chosen")
         vm.press(299, 250)      # flat again
         time.sleep(0.5)

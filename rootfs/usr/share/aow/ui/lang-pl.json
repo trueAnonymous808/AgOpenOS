@@ -339,20 +339,5 @@
 "err-disk-in-use": "Dysk jest w użyciu.",
 "err-disk-small": "Dysk jest za mały.",
 "err-write-error": "Dysk źle zapisał dane. Może być zużyty.",
-"err-not-agopenos": "Na tym dysku nie ma AgOpenOS.",
-"mc-title": "Maszyny na mapie 3D",
-"mc-hint": "Zmienia się tylko ich rysunek. Wybór jest pamiętany dla każdego pojazdu i narzędzia programu prowadzenia.",
-"mc-make": "Marka maszyny",
-"mc-tool": "Rodzaj narzędzia",
-"mc-auto": "Automatycznie, według nazwy",
-"mc-general": "Ogólne",
-"mc-seeder": "Siewnik",
-"mc-planter": "Siewnik punktowy",
-"mc-sprayer": "Opryskiwacz",
-"mc-plough": "Pług",
-"mc-cultivator": "Kultywator",
-"mc-disc": "Brona talerzowa",
-"mc-spreader": "Rozsiewacz nawozów",
-"mc-mower": "Kosiarka",
-"mc-header": "Heder kombajnu"
+"err-not-agopenos": "Na tym dysku nie ma AgOpenOS."
 }

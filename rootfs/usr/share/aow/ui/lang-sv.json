@@ -339,20 +339,5 @@
 "err-disk-in-use": "Disken används.",
 "err-disk-small": "Disken är för liten.",
 "err-write-error": "Disken tog inte emot data rätt. Den kan vara utsliten.",
-"err-not-agopenos": "Det finns ingen AgOpenOS på den här disken.",
-"mc-title": "Maskiner på 3D-kartan",
-"mc-hint": "Det ändrar bara hur de ritas. Valet sparas för varje fordon och redskap i styrprogrammet.",
-"mc-make": "Maskinens märke",
-"mc-tool": "Typ av redskap",
-"mc-auto": "Automatiskt, efter namnet",
-"mc-general": "Allmänt",
-"mc-seeder": "Såmaskin",
-"mc-planter": "Precisionssåmaskin",
-"mc-sprayer": "Växtskyddsspruta",
-"mc-plough": "Plog",
-"mc-cultivator": "Kultivator",
-"mc-disc": "Tallriksredskap",
-"mc-spreader": "Gödselspridare",
-"mc-mower": "Slåttermaskin",
-"mc-header": "Skärbord till tröska"
+"err-not-agopenos": "Det finns ingen AgOpenOS på den här disken."
 }

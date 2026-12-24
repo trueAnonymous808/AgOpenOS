@@ -339,20 +339,5 @@
 "err-disk-in-use": "Discul este în uz.",
 "err-disk-small": "Discul este prea mic.",
 "err-write-error": "Discul nu a înregistrat corect datele. Poate fi uzat.",
-"err-not-agopenos": "Pe acest disc nu există AgOpenOS.",
-"mc-title": "Mașini pe harta 3D",
-"mc-hint": "Se schimbă doar felul în care sunt desenate. Se reține pentru fiecare vehicul și utilaj din programul de ghidare.",
-"mc-make": "Marca mașinii",
-"mc-tool": "Tipul utilajului",
-"mc-auto": "Automat, după nume",
-"mc-general": "General",
-"mc-seeder": "Semănătoare de păioase",
-"mc-planter": "Semănătoare de prășitoare",
-"mc-sprayer": "Mașină de erbicidat",
-"mc-plough": "Plug",
-"mc-cultivator": "Cultivator",
-"mc-disc": "Grapă cu discuri",
-"mc-spreader": "Distribuitor de îngrășăminte",
-"mc-mower": "Cositoare",
-"mc-header": "Heder de combină"
+"err-not-agopenos": "Pe acest disc nu există AgOpenOS."
 }

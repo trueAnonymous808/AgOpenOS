@@ -29,7 +29,6 @@ switch their sections off there. It goes over the internet, for everybody, witho
 | `/run/agopenweb/together.sock` | group `agopenweb` | one JSON line in, one out; only our own page's service uses it |
 | `rootfs/usr/lib/aow/server.py` | `/api/together` | passes the page's requests on |
 | `build/agopenweb-aow-together.js` | in AgOpenWeb's page | draws the machines and strips it is given by our page |
-| `build/agopenweb-aow-solid.js` | in AgOpenWeb's page | draws the machines, this one and the others, with body in the tilted view |
 | `together/Broker.cs` | compiled in as well | one connection to each public MQTT broker, for all friends |
 | `relay/relay.py`, `relay/worker.js` | a server, or Cloudflare | passes messages on, stores nothing |
 

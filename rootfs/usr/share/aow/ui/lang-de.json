@@ -339,20 +339,5 @@
 "err-disk-in-use": "Die Festplatte wird gerade benutzt.",
 "err-disk-small": "Die Festplatte ist zu klein.",
 "err-write-error": "Die Festplatte hat die Daten nicht richtig gespeichert. Vielleicht ist sie verschlissen.",
-"err-not-agopenos": "Auf dieser Festplatte ist kein AgOpenOS.",
-"mc-title": "Maschinen auf der 3D-Karte",
-"mc-hint": "Das ändert nur, wie sie gezeichnet werden. Es wird für jedes Fahrzeug und Gerät des Lenkprogramms gemerkt.",
-"mc-make": "Marke der Maschine",
-"mc-tool": "Art des Geräts",
-"mc-auto": "Automatisch, nach dem Namen",
-"mc-general": "Allgemein",
-"mc-seeder": "Sämaschine",
-"mc-planter": "Einzelkornsägerät",
-"mc-sprayer": "Feldspritze",
-"mc-plough": "Pflug",
-"mc-cultivator": "Grubber",
-"mc-disc": "Scheibenegge",
-"mc-spreader": "Düngerstreuer",
-"mc-mower": "Mähwerk",
-"mc-header": "Mähdrescher-Schneidwerk"
+"err-not-agopenos": "Auf dieser Festplatte ist kein AgOpenOS."
 }

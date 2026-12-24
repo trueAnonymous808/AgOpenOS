@@ -48,7 +48,6 @@ en: {
  'cc-steer': 'Steering', 'cc-machine': 'Machine', 'cc-imu': 'IMU', 'cc-gps': 'GPS', 'cc-other': 'Other device',
  'brightness': 'Brightness',
  'volume': 'Volume', 'rotate': 'Turn the picture', 'scale': 'Size of everything', 'scale-auto': 'Auto', 'screen-restart': 'The screen goes dark for a moment when you change these two.',
- 'mc-title': 'Machines on the 3D map', 'mc-hint': 'This only changes how they are drawn. It is kept for each vehicle and tool of the guidance program.', 'mc-make': 'Make of the machine', 'mc-tool': 'Kind of tool', 'mc-auto': 'Automatic, by its name', 'mc-general': 'General', 'mc-seeder': 'Seed drill', 'mc-planter': 'Row crop planter', 'mc-sprayer': 'Sprayer', 'mc-plough': 'Plough', 'mc-cultivator': 'Cultivator', 'mc-disc': 'Disc harrow', 'mc-spreader': 'Fertiliser spreader', 'mc-mower': 'Mower', 'mc-header': 'Combine header',
  'keep-q': 'Is the picture good?', 'keep': 'Yes, keep it', 'keep-hint': 'Without an answer it goes back by itself: ',
  'language': 'Language', 'language-hint': 'The guidance program uses the same language.', 'timezone': 'Time zone', 'country': 'WiFi region', 'country-hint': 'Your country, so that the WiFi uses the allowed channels.',
  'time-hint': 'The clock is set from the internet.', 'ck-title': 'Set the clock by hand', 'ck-hint': 'Only needed without internet. Year, month, day, then hour and minute. Do it standing still.', 'ck-set': 'Set',

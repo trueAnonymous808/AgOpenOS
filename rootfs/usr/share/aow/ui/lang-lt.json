@@ -339,20 +339,5 @@
 "err-disk-in-use": "Diskas naudojamas.",
 "err-disk-small": "Diskas per mažas.",
 "err-write-error": "Diskas neteisingai įrašė duomenis. Galbūt jis susidėvėjo.",
-"err-not-agopenos": "Šiame diske nėra AgOpenOS.",
-"mc-title": "Mašinos 3D žemėlapyje",
-"mc-hint": "Tai keičia tik jų vaizdą. Įsimenama kiekvienai vairavimo programos transporto priemonei ir padargui.",
-"mc-make": "Mašinos markė",
-"mc-tool": "Padargo rūšis",
-"mc-auto": "Automatiškai, pagal pavadinimą",
-"mc-general": "Bendras",
-"mc-seeder": "Sėjamoji",
-"mc-planter": "Tiksliosios sėjos sėjamoji",
-"mc-sprayer": "Purkštuvas",
-"mc-plough": "Plūgas",
-"mc-cultivator": "Kultivatorius",
-"mc-disc": "Diskinės akėčios",
-"mc-spreader": "Trąšų barstytuvas",
-"mc-mower": "Šienapjovė",
-"mc-header": "Kombaino pjaunamoji"
+"err-not-agopenos": "Šiame diske nėra AgOpenOS."
 }

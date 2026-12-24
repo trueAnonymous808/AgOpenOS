@@ -869,93 +869,12 @@ class Helper(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "needs node")
-class Solid(unittest.TestCase):
-    """build/agopenweb-aow-solid.js: machines with body in the tilted view, the program's own pictures otherwise."""
-    JS = """
-const fs = require('fs'), id = () => [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
-const mul = (...m) => m.reduce((a, b) => a.map((_, i) => [0,1,2,3].reduce((s, k) => s + a[(i >> 2) * 4 + k] * b[k * 4 + i % 4], 0)));
-let CK = { M44: { multiply: mul, translated: t => { const m = id(); m[3] = t[0]; m[7] = t[1]; m[11] = t[2]; return m; } }, Color: (...c) => c, BlendMode: {}, VertexMode: {},
-  Paint: class { setAntiAlias() {} setColor() {} setShader() {} }, Shader: { MakeLinearGradient: () => ({ delete() {} }) }, TileMode: {}, LTRBRect: (...r) => r,
-  Path: { MakeFromCmds: c => (shadows.push(c), { delete() {} }) }, MakeVertices: (_, xy, t, rgb) => { if (broken) throw new Error('broken'); mesh = [xy, rgb]; return { delete() {} }; } };
-let vw = 1280, vh = 800, pxPerM = 20, camE = 5, camN = 7, pitch = 1.1, mapIsDay = true, perspM = null, perspMInv = null, mesh, shadows = [], calls = [], broken = false;
-let profiles = null; const parent = { postMessage() {} }, window = parent, setInterval = () => {};
-let config, tick, scene, pose, toolAt, SKP = { sectionFill: Array(6).fill({ getColor: () => new Float32Array([0, 1, 0, 1]) }) };
-let buildScreenMatrix = () => {
-  const d = vh / (2 * Math.tan(0.35) * pxPerM), f = 1 / Math.tan(0.35), c = Math.cos(-pitch), s = Math.sin(-pitch);
-  return mul([vw / 2,0,0,vw / 2, 0,-vh / 2,0,vh / 2, 0,0,1,0, 0,0,0,1], [f * vh / vw,0,0,0, 0,f,0,0, 0,0,-1,-1, 0,0,-1,0], [1,0,0,0, 0,1,0,0, 0,0,1,-d, 0,0,0,1], [1,0,0,0, 0,c,-s,0, 0,s,c,0, 0,0,0,1]); };
-const [, invert] = fs.readFileSync(process.argv[1], 'utf8') && [0, m => { const a = [0,1,2,3].map(r => [...m.slice(r * 4, r * 4 + 4), ...[0,1,2,3].map(c => +(c === r))]);
-  for (let c = 0; c < 4; c++) { let p = c; for (let r = c; r < 4; r++) if (Math.abs(a[r][c]) > Math.abs(a[p][c])) p = r; [a[c], a[p]] = [a[p], a[c]]; const v = a[c][c]; a[c] = a[c].map(x => x / v);
-    for (let r = 0; r < 4; r++) if (r !== c) { const f = a[r][c]; a[r] = a[r].map((x, i) => x - f * a[c][i]); } } return a.flatMap(r => r.slice(4)); }];
-let pw = (e, n) => perspM[12] * (e - camE) + perspM[13] * (n - camN) + perspM[15];
-let w2s = (e, n) => { const x = e - camE, y = n - camN, w = pw(e, n); return [(perspM[0] * x + perspM[1] * y + perspM[3]) / w, (perspM[4] * x + perspM[5] * y + perspM[7]) / w]; };
-let s2w = () => ({ e: 5, n: 7 }), renderPose = () => pose, renderTool = () => toolAt;
-let [drawGroundTextureSk, drawTramLinesSk, drawHitchSk, toolFootprintSk, vehicleSk, svennArrowSk] = ['ground', 'tram', 'hitch', 'foot', 'vehicle', 'arrow'].map(n => () => { calls.push(n); });
-const canvas = { getSaveCount: () => 1, restoreToCount() {}, drawPath() {}, drawRect() { calls.push('sky'); }, drawVertices() { calls.push('solid'); } };
-eval(fs.readFileSync(process.argv[1], 'utf8').replace(/\\}\\)\\(\\);\\s*$/, 'globalThis.made = { tractor, harvester, articulated, bar, wheel, tool, MAKES, KINDS, looks: (v, t, type, front) => { profiles = { activeVehicle: v, activeTool: t }; config = { vehicle: { type }, tool: { type: front ? 0 : 1 } }; choose(); return looks.join(); } }; })();'));
-const draw = () => { calls = []; mesh = null; shadows = []; perspM = buildScreenMatrix(); perspMInv = invert(perspM); drawTramLinesSk(canvas); drawHitchSk(canvas); toolFootprintSk(canvas); vehicleSk(canvas, pose); svennArrowSk(canvas, pose); return calls.join(); };
-const set = (type, mount, h) => { pose = { e: 5, n: 7, heading: h }; config = { vehicle: { type, trackWidth: 1.9, wheelbase: 2.7 }, tool: { type: mount } };
-  const d = mount ? -5 : 5; toolAt = { e: 5 + Math.sin(h) * d, n: 7 + Math.cos(h) * d, heading: h }; tick = { vehicleSteerAngle: 12, hitchE: 5 - Math.sin(h), hitchN: 7 - Math.cos(h), sections: [1, 2, 0, 5] };
-  scene = { toolSections: [0, 1, 2, 3].map(i => ({ left: i - 2, right: i - 1 })) }; };
-const bad = [], ways = new Set(); let least = 1e9;
-console.warn = (...a) => bad.push(a.join(' '));
-for (let type = 0; type < 3; type++) for (let mount = 0; mount < 4; mount++) for (let h = 0; h < 6.3; h += 0.3) {
-  set(type, mount, h); ways.add(draw());
-  if (!mesh || !mesh[0].every(Number.isFinite) || mesh[0].length !== mesh[1].length * 2) { bad.push([type, mount, h].join()); continue; }
-  least = Math.min(least, mesh[1].length / 3);
-  // It stands where the flat picture lies: the middle of the machine is inside what is painted.
-  const [x, y] = w2s(5, 7), xs = mesh[0].filter((_, i) => i % 2 === 0), ys = mesh[0].filter((_, i) => i % 2);
-  if (!(Math.min(...xs) < x && Math.max(...xs) > x && Math.min(...ys) < y && Math.max(...ys) > y - 1)) bad.push('place ' + [type, mount, h]);
-}
-// Every side of a piece looks away from its middle: otherwise the far sides are painted in place of the near ones.
-const inside = pieces => pieces.reduce((n, p) => n + p.faces.filter(f => { const [a, b] = f.at, d = f.at[f.at.length - 1], u = b.map((v, i) => v - a[i]), v = d.map((w, i) => w - a[i]), k = p.box;
-  return [0, 1, 2].reduce((s, i) => s + (u[(i + 1) % 3] * v[(i + 2) % 3] - u[(i + 2) % 3] * v[(i + 1) % 3]) * (a[i] - (k[i * 2] + k[i * 2 + 1]) / 2), 0) <= 0; }).length, 0);
-for (const name of ['tractor', 'harvester', 'articulated']) for (const g of made[name](1.9, 2.7, 0.4, 0.3)) if (inside(g.pieces)) bad.push('inside out: ' + name);
-for (const make of Object.keys(made.MAKES)) for (const name of ['tractor', 'harvester', 'articulated']) for (const g of made[name](1.9, 2.7, 0, 0, made.MAKES[make])) if (inside(g.pieces)) bad.push('inside out: ' + make + ' ' + name);
-// Pieces of more than six sides (with feet, or three beams) are no single block.
-for (const kind of made.KINDS) for (let mount = 0; mount < 4; mount++) for (const [n, w] of [[1, 2.5], [6, 6], [64, 48]]) {
-  const spans = Array.from({ length: n }, (_, i) => ({ left: -w / 2 + i * w / n, right: -w / 2 + (i + 1) * w / n })), green = Array(n).fill([0, 255, 0]); green[-1] = [9, 9, 9];
-  const pieces = made.tool(mount, spans, green, [0, mount ? 5 : -2], [[-0.4, mount ? 5 : -2, 0.8], [0.4, mount ? 5 : -2, 0.8]], 0.3, kind), flat = pieces.flatMap(p => p.faces.flatMap(f => f.at.flat()));
-  if (!flat.every(Number.isFinite) || inside(pieces.filter(p => !(p.bright && p.faces.length > 6)))) bad.push('tool: ' + [kind, mount, n]);
-  if (pieces.length > 230) bad.push('too many pieces: ' + [kind, mount, n, pieces.length]);
-  if (!pieces.some(p => p.bright && p.faces.some(f => f.colour === green[0]))) bad.push('no colour: ' + [kind, mount, n]);
-}
-if (inside([made.bar([0, 0, 1], [1, 3, 1], 0.2, [0, 0, 0]), made.bar([0, 0, 1], [-2, -3, 1], 0.2, [0, 0, 0])])) bad.push('inside out: bar');
-// Going forward, the top of a wheel goes forward.
-const top = way => made.wheel(0, 0, 1, 0.5, 0, way).faces[0].at[0][1];
-if (!(top(0.1) > top(0))) bad.push('rolls backwards');
-const names = [['Fendt 724', 'Kverneland plough'], ['John_Deere 6R', 'permetező 24m'], ['Kék New Holland', 'Vetogep 3m'], ['Piros', 'Szélesség 6'], ['Case IH Puma', 'Tárcsa']].map(n => made.looks(...n, 0, false));
-names.push(made.looks('Claas Lexion', '6m', 1, true));
-const out = { bad, names, makes: Object.keys(made.MAKES), kinds: made.KINDS, ways: [...ways], many: least > 100 };
-pitch = 0; out.flat = draw(); pitch = 1.1;
-config = { vehicle: { trackWidth: 0, wheelbase: 0 } }; out.unknown = draw();
-set(0, 3, 1); broken = true; draw(); broken = false; out.after = draw();
-console.log(JSON.stringify(out));
-"""
-
-    def test_drawn(self):
-        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-solid.js")], capture_output=True, text=True)
-        flat = "hitch,foot,vehicle,arrow"
-        self.assertEqual(json.loads(r.stdout or "null"), {"bad": ["solid Error: broken"], "ways": ["tram,sky,arrow,solid"], "many": True,
-                                                          "names": ["fendt,plough", "johndeere,sprayer", "newholland,seeder", "aog,general", "case,disc", "claas,header"],
-                                                          "makes": list(common.MAKES), "kinds": list(common.KINDS), "flat": "tram," + flat, "unknown": "tram,sky," + flat, "after": "tram," + flat}, r.stderr)
-
-
-class Machines(unittest.TestCase):
-    def test_setting(self):
-        good = {"vehicle": {"Fendt 724": "fendt"}, "tool": {"Eke": "plough"}}
-        self.assertEqual(common.clean_settings({"machines": good})["machines"], good)
-        for bad in (None, [], {"vehicle": {}}, {"vehicle": {"a": "tesla"}, "tool": {}}, {"vehicle": {"a": []}, "tool": {}}, {"vehicle": {"": "fendt"}, "tool": {}},
-                    {"vehicle": {}, "tool": {str(i): "plough" for i in range(201)}}):
-            self.assertEqual(common.clean_settings({"machines": bad}, {**common.DEFAULTS, "machines": good})["machines"], good, bad)
-
-
-@unittest.skipUnless(shutil.which("node"), "needs node")
 class ProgramLanguage(unittest.TestCase):
     """build/agopenweb-aow-language.js: a wish is repeated until the program has taken it."""
     JS = """
 const fs = require('fs'), sent = [], told = [], timers = []; let onMessage;
-const parent = { postMessage: m => { if (m.language) told.push(m.language); if (m.alive) signs.push(m.ready); } };
-const signs = []; let alive, statusBar = null, connState = 'connecting';
+const parent = { postMessage: m => { if (m.language) told.push(m.language); if (m.alive) signs.push(m.ready); if (m.open) opened.push(m.open); } };
+const signs = [], opened = [], heard = {}, document = { addEventListener: (type, f, early) => { if (early) heard[type] = f; } }; let alive, statusBar = null, connState = 'connecting';
 let appInfo = { currentLanguage: 'en' };
 const transport = { send: c => sent.push(c) }, window = {};
 const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else alive = f; }, addEventListener = (_, f) => { onMessage = f; };
@@ -970,13 +889,20 @@ wish('it'); run(2000); note();                  // it ends some time
 alive(); connState = 'connected'; statusBar = { fixQuality: 4, fixText: 'RTK Fixed', sats: 19, autoSteerConf: true, autoSteerOk: false,
   machineConf: false, machineOk: false, imuConf: true, imuOk: true, ntripEnabled: true, ntripSession: { state: 3 } }; alive();
 statusBar.ntripSession.state = 4; alive(); connState = 'quiet'; alive();
-console.log(process.argv[2] ? JSON.stringify(signs) : JSON.stringify(out));
+// A press on the program's button for the stick never reaches the program, any other one does.
+let kept = 0; const press = stick => { for (const type of ['pointerdown', 'click']) heard[type]({ type, target: { closest: s => stick && s === '.stk-open' }, preventDefault() {}, stopPropagation() { kept++; } }); };
+press(false); press(true);
+console.log(JSON.stringify({ ready: signs, stick: [opened, kept] }[process.argv[2]] || out));
 """
 
     def test_ready(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "ready"], capture_output=True, text=True)
         good = {"sim": False, "lost": False, "fix": 4, "text": "RTK Fixed", "sats": 19, "modules": {"steer": False, "imu": True}, "ntrip": True, "data": True}
         self.assertEqual(json.loads(r.stdout or "null"), [None, good, {**good, "data": False}, None], r.stderr)
+
+    def test_stick(self):
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "stick"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), [["usb"], 2], r.stderr)
 
     def test_repeats(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js")], capture_output=True, text=True)

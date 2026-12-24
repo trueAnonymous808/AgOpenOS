@@ -153,7 +153,7 @@
       const l = label(f.id); shown.add(f.id);
       if (l.textContent !== f.name) l.textContent = f.name;
       l.style.borderColor = `rgb(${k.colour})`;
-      // Under the machine on the flat map, over its roof where it has body (agopenweb-aow-solid.js).
+      // Under the machine on the flat map, over its roof where it has body.
       const m = perspM, de = p.e - camE, dn = p.n - camN, z = 4.2, roof = (m[4] * de + m[5] * dn + m[6] * z + m[7]) / (m[12] * de + m[13] * dn + m[14] * z + m[15]);
       const under = pitch > 0.15 ? Math.min(roof, y - size) - 36 : y + Math.max(size, length * 0.6) + 6;
       l.style.transform = `translate(${x}px,${under}px) translateX(-50%)`; l.style.opacity = old ? 0.5 : 1;
@@ -174,6 +174,9 @@
     try { then(canvas); } catch (e) { console.warn('together', e); }
     finally { canvas.restoreToCount(saves); }
   };
+  // Make and tool as the program draws them here, for the machines that see this one.
+  let look = '';
+  setInterval(() => { const now = Machines.looks().join(); if (config && now !== look) parent.postMessage({ look: look = now }, SYSTEM); }, 1000);
   const footprint = toolFootprintSk;
   drawCoverageEdgeSk = after(drawCoverageEdgeSk, strips);
   toolFootprintSk = after(toolFootprintSk, machines);
