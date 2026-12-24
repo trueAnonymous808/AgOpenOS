@@ -1645,6 +1645,14 @@ def job_remote_off(req, report):
     with contextlib.suppress(FileNotFoundError):
         os.unlink(f"{RUN}/remote.json")
     run("systemctl", "stop", "aow-remote.service")
+    # RustDesk starts its part in the screen's session through sudo, which can take it out of the service's
+    # reach. Off means that nothing of it runs any more, and is only said when that is so.
+    end = time.time() + 10
+    while subprocess.run(["pidof", "rustdesk"], capture_output=True).returncode == 0:
+        if time.time() > end:
+            raise BadRequest("remote-failed")
+        subprocess.run(["killall", "-q", "-KILL", "rustdesk"] if shutil.which("killall") else ["pkill", "-KILL", "-x", "rustdesk"], capture_output=True)
+        time.sleep(0.2)
     return {}
 
 
