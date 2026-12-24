@@ -20,6 +20,7 @@ import re
 import secrets
 import select
 import shutil
+import signal
 import socket
 import stat
 import struct
@@ -1034,8 +1035,12 @@ def in_steps(what, spec, report, stop=None):
             raise BadRequest(last["error"])
         return last
     finally:
-        p.kill()
-        p.wait()
+        p.terminate()       # it tidies up after itself
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
 
 
 def tell(line):
@@ -1092,6 +1097,7 @@ def job_fields_receive(req, report):
 def receive_as_program(spec):
     """What comes is put aside first and becomes a field only when all of it is here."""
     aside = f"{os.path.dirname(APP_DATA)}/incoming"
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))       # called off: what is below as "finally" still runs
     shutil.rmtree(aside, ignore_errors=True)
     try:
         os.makedirs(aside)

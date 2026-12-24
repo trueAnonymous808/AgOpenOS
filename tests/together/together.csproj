@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Two machines with the real worked area of AgOpenWeb and a relay:
+       dotnet run -c Release -p:App=(AgOpenWeb with together/*.cs in it), and the address of the relay behind it -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(App)/Shared/AgOpenWeb.RemoteWiring/AgOpenWeb.RemoteWiring.csproj" />
+  </ItemGroup>
+</Project>

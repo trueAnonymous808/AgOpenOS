@@ -1,0 +1,197 @@
+// Two machines that work together, through a real relay. Prints [ok] and [FAIL] lines, ends with 1 after a failure.
+using System.Text.Json.Nodes;
+using AgOpenOS.Together;
+using AgOpenWeb.Models.Base;
+using AgOpenWeb.Models.Configuration;
+using AgOpenWeb.Services.Interfaces;
+
+// Its own relay, on a port that is free: Program <python> <relay.py>
+using var relayProcess = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(args[0], [args[1], "--port", "0"]) { RedirectStandardOutput = true })!;
+AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { relayProcess.Kill(true); } catch (InvalidOperationException) { } };
+var relay = "ws://127.0.0.1:" + relayProcess.StandardOutput.ReadLine()!.Split(' ')[^1];
+Environment.SetEnvironmentVariable("AOW_RELAY", relay);
+var top = Directory.CreateTempSubdirectory("aow-together-").FullName;
+var failed = 0;
+
+void Check(string what, bool good, object? seen = null)
+{
+    Console.WriteLine($"[{(good ? "ok" : "FAIL")}] {what}{(good ? "" : " " + seen)}");
+    if (!good) failed++;
+}
+async Task<bool> Until(Func<bool> what, int seconds = 15)
+{
+    for (var end = Environment.TickCount64 + seconds * 1000; Environment.TickCount64 < end; await Task.Delay(100)) if (what()) return true;
+    return false;
+}
+
+// The parts that need no link.
+Check("code: read as it is typed", Secret.Clean(" abcd-efgh 2345 ") == "ABCDEFGH2345" && Secret.Clean("ABCD-EFGH-1230") is null && Secret.Clean("ABC") is null);
+var box = Secret.Seal(new byte[32], [1, 2, 3]);
+Check("secret: opened with its key only", Secret.Open(new byte[32], box) is [1, 2, 3] && Secret.Open(Secret.Derive(new byte[32], "x"), box) is null);
+box[14] ^= 1;
+Check("secret: a changed one is refused", Secret.Open(new byte[32], box) is null);
+
+var red = new Rig(top, "red", "Red");
+var blue = new Rig(top, "blue", "Blue") { Lat = 0.0002 };       // its field has an origin of its own
+// ---- the code
+red.Do("set", ("on", true)); blue.Do("set", ("on", true));
+var code = (string)red.Do("pair-show")["pair"]!["code"]!;
+Check("pairing: a wrong code is refused at once", (string?)blue.Do("pair-enter", ("code", "nonsense"))["error"] == "code");
+blue.Do("pair-enter", ("code", code.ToLowerInvariant().Insert(4, "-").Insert(9, " ")));
+Check("pairing: both know each other", await Until(() => red.Friend() is not null && blue.Friend() is not null));
+Check("pairing: by name", (string?)red.Friend()?["name"] == "Blue" && (string?)blue.Friend()?["name"] == "Red");
+Check("pairing: the code is used up", red.Do("status")["pair"]?["code"] is null);
+Check("friends: both online", await Until(() => (bool)red.Friend()!["online"]! && (bool)blue.Friend()!["online"]!));
+
+// ---- nobody tells where he is before there is a field
+Check("open: nothing is told without a field", red.Friend()!["field"] is null && red.Friend()!["machine"] is null);
+red.Open("North"); blue.Open("Nord");
+Check("open: the other's field and work", await Until(() => (string?)red.Friend()!["field"] == "Nord" && (string?)blue.Friend()!["work"] == "work red"));
+red.At(10, 20);
+Check("position: seen by the other, in its own coordinates", await Until(() => blue.Friend()!["machine"] is JsonArray m
+    && Math.Abs((double)m[0]! - 10) < 0.02 && Math.Abs((double)m[1]! - (20 - 0.0002 * 110574.4)) < 0.1), blue.Friend()?.ToJsonString());
+
+// ---- work done before joining, and after
+var north = blue.Lat * 110574.4;       // metres between the two origins
+red.Drive(0, 100, 5);
+Check("before joining: the other's ground is untouched", !blue.Covered(0, 50 - north));
+Check("joining", blue.Do("join", ("id", blue.FriendId))["error"] is null);
+Check("joining: both take part", await Until(() => (bool)red.Friend()!["joined"]! && (bool)blue.Friend()!["joined"]!));
+Check("joining: the driver is told who came", red.News == "Blue", red.News);
+Check("strips: what was done before arrives", await Until(() => blue.Covered(0, 50 - north)));
+Check("strips: all of it, and nothing beside it", blue.Covered(-2.9, 2 - north) && blue.Covered(2.9, 98 - north) && !blue.Covered(-3.3, 50 - north) && !blue.Covered(3.3, 50 - north) && !blue.Covered(0, 101 - north) && !blue.Covered(0, -1.5 - north));
+blue.Drive(20, 60, 5);
+Check("strips: the other way too", await Until(() => red.Covered(20, 30 + north)));
+var (_, on, _) = ((ICoverageMapService)blue.Ground).GetSegmentCoverageMulti(new Vec2(0, 40 - north), 0, 1.4, 1, 1);
+Check("sections: section control finds the ground worked", on.CoveragePercent > 0.99, on);
+Check("area: another's work is not counted as ours", Math.Abs(((ICoverageMapService)blue.Ground).TotalWorkedArea - 60 * 6) < 12, ((ICoverageMapService)blue.Ground).TotalWorkedArea);
+var strips = blue.Seen();
+Check("map: the page gets the strips", strips > 5, strips);
+
+// ---- no link, and a restart
+blue.Restart();
+red.Drive(40, 80, 5);
+Check("restart: what was missed is made up for", await Until(() => blue.Covered(40, 40 - north), 30));
+Check("restart: the old strips are painted again", await Until(() => blue.Covered(0, 50 - north)));
+
+// ---- sections stay on when that is wished
+blue.Do("set", ("switch_off", false));
+red.Drive(60, 80, 5);
+await Task.Delay(3000);
+Check("only drawn: the ground is not marked", !blue.Covered(60, 40 - north) && blue.Seen() > 0);
+blue.Do("set", ("switch_off", true));
+Check("only drawn: marked once it is switched on", await Until(() => blue.Covered(60, 40 - north)));
+
+// ---- deleting
+((ICoverageMapService)red.Ground).ClearAll();
+Check("deleted worked area: the joint work ends there", await Until(() => !(bool)red.Friend()!["joined"]!));
+Check("deleted worked area: stays with the other", blue.Covered(0, 50 - north));
+
+// ---- a field for the other one
+red.Do("set", ("name", "Red 2"));
+Check("name: a new one is told", await Until(() => (string?)blue.Friend()!["name"] == "Red 2"));
+blue.Do("field", ("id", blue.FriendId));
+Check("field: arrives", await Until(() => ((string?)blue.Friend()!["asking"] ?? "").StartsWith("done ")), blue.Friend()?.ToJsonString());
+Check("field: as it was, without old work", File.ReadAllText(Path.Combine(blue.Fields, "North", "field.txt")) == "North of red" && !Directory.Exists(Path.Combine(blue.Fields, "North", "jobs")));
+blue.Do("field", ("id", blue.FriendId));
+Check("field: never over one that is here", await Until(() => Directory.Exists(Path.Combine(blue.Fields, "North (2)"))));
+
+// ---- off, and gone
+red.Do("set", ("on", false));
+Check("off: the other sees it", await Until(() => !(bool)blue.Friend()!["online"]!));
+Check("off: the position is gone", blue.Friend()!["machine"] is null);
+red.Do("set", ("on", true));
+Check("on again", await Until(() => (bool)blue.Friend()!["online"]!, 30));
+blue.Do("forget", ("id", blue.FriendId));
+Check("forgotten: nothing comes any more", await Until(() => !(bool)red.Friend()!["online"]!) && blue.Friend() is null);
+
+red.Stop(); blue.Stop();
+try { Directory.Delete(top, true); } catch (IOException) { }
+Console.WriteLine(failed == 0 ? "all good" : $"{failed} failed");
+return failed == 0 ? 0 : 1;
+
+internal sealed class Rig : IGuidance
+{
+    private readonly string _dir, _name;
+    private Machine _machine = new(0, 0, 0, 0, 0, 0, 0, 6, 1.8, 2.5, 0, false);
+    private string? _field;
+    private readonly string _job;
+    private Together _together;
+    private JsonObject _seen = new();
+    public SharedCoverage Ground { get; private set; }
+    public double Lat { get; init; }
+    public string FriendId => (string)Friend()!["id"]!;
+    public string? News { get; private set; }
+
+    public Rig(string top, string dir, string name)
+    {
+        (_dir, _name, _job) = (Path.Combine(top, dir), name, Guid.NewGuid().ToString("N"));
+        Ground = new SharedCoverage(new ConfigurationStore());
+        _together = Begin();
+    }
+    private Together Begin() => new(this, Ground, Path.Combine(_dir, "together"), l => Console.WriteLine($"     {_name}: {l}"));
+
+    public string VehicleName => _name;
+    public string Fields => Path.Combine(_dir, "Fields");
+    public Place? Now() => _field is null ? null : new Place(_field, Path.Combine(Fields, _field), 0 + Lat, 19, _job, "work " + _name.ToLowerInvariant(), _machine);
+
+    public void Open(string field)
+    {
+        Directory.CreateDirectory(Path.Combine(Fields, field, "jobs"));
+        File.WriteAllText(Path.Combine(Fields, field, "field.txt"), $"{field} of {_name.ToLowerInvariant()}");
+        File.WriteAllText(Path.Combine(Fields, field, "jobs", "old.txt"), "old");
+        ((ICoverageMapService)Ground).SetFieldBounds(-100, 100, -100, 150);
+        _field = field;
+    }
+    public void Restart()
+    {
+        _together.Dispose();
+        Ground = new SharedCoverage(new ConfigurationStore());
+        ((ICoverageMapService)Ground).SetFieldBounds(-100, 100, -100, 150);
+        _seen = new();
+        _together = Begin();
+    }
+    public void Stop() => _together.Dispose();
+    public void At(double e, double n) => _machine = _machine with { E = e, N = n, ToolE = e, ToolN = n - 3 };
+
+    // North from 0, with two sections of 3 m, as section control paints: 10 times a second.
+    public void Drive(double e, double metres, double speed)
+    {
+        ICoverageMapService g = Ground;
+        Vec2 P(double x, double y) => new(e + x, y);
+        g.StartMapping(0, P(-3, 0), P(0, 0)); g.StartMapping(1, P(0, 0), P(3, 0));
+        for (var y = 0.0; y <= metres; y += speed / 10 * 4)
+        {
+            g.AddCoveragePoint(0, P(-3, y), P(0, y)); g.AddCoveragePoint(1, P(0, y), P(3, y));
+            g.FlushCoverageUpdate();
+            Thread.Sleep(20);
+        }
+        g.StopMapping(0); g.StopMapping(1);
+        g.FlushCoverageUpdate(); g.FlushCoverageUpdate();
+    }
+    public bool Covered(double e, double n) => Ground.IsPointCovered(e, n);
+
+    public JsonObject Do(string what, params (string, JsonNode?)[] with)
+    {
+        var ask = new JsonObject { ["do"] = what };
+        foreach (var (k, v) in with) ask[k] = v;
+        var o = _together.Do(ask);
+        if ((string?)o["news"] is { } news) News = news;
+        return o;
+    }
+    public JsonNode? Friend() => Do("status")["friends"]!.AsArray().FirstOrDefault();
+    // As the page: tells what it has, and takes the rest.
+    public int Seen()
+    {
+        for (var total = 0; ;)
+        {
+            var o = Do("status", ("seen", _seen.DeepClone()));
+            if (o["friends"]!.AsArray().FirstOrDefault() is not { } f || f["strips"] is not { } s) return total;
+            var more = s["rows"]!.AsArray().Count / 6;
+            total = (int)s["from"]! + more;
+            _seen[(string)f["id"]!] = new JsonArray((string)s["key"]!, total);
+            if (more == 0) return total;
+        }
+    }
+}
+
