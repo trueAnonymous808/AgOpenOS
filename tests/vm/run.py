@@ -586,9 +586,10 @@ def scenario_main(a, out, ports):
     vm.sh("pkill -KILL -o chromium; rm -f /run/aow-system/page-alive")
     check("crash: the screen starts again by itself",
           wait("the page again", 60, lambda: "y" in vm.out_of("test -e /run/aow-system/page-alive && echo y || true"), 0.5))
-    time.sleep(6)
+    begun = time.time()         # a busy test machine takes its time to load the page
+    drawn = wait("the map", 60, vm.map_drawn)
+    check("crash: the map is drawn again", drawn, f"{time.time() - begun:.0f} s")
     vm.shot("3-after-crashes")
-    check("crash: the map is drawn again", vm.map_drawn())
 
     # Frozen, not ended: the browser's processes stand still and nothing ends by itself.
     old, begun = vm.out_of("systemctl show -P InvocationID aow-kiosk"), time.time()
