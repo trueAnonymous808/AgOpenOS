@@ -74,6 +74,8 @@ gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB
   lesz sötétebb; a monitor saját gombjai több áramot spórolnak.
 - Ha piros **!** van a szélső sávon, koppints rá: megírja, ha mindjárt megtelik a tárhely, lemerül az
   akkumulátor, vagy nagyon meleg a gép.
+- Akkuról a gép magától spórol. Ha áll, és öt percig senki nem nyúlt hozzá, a képernyő sötétebb lesz; érintésre
+  vagy az első mozdulásra újra világos.
 - Az akkumulátoros gép, ami a gyújtásról kap áramot, magától is kikapcsolhat pár perccel az áram elvétele után:
   **Rendszer → Újraindítás, kikapcsolás**. Alapból ez ki van kapcsolva.
 - Véletlenül töröltél egy táblát? A **Rendszer → Táblák** oldalon a megőrzött másolatok közül visszahozhatod. Ott van

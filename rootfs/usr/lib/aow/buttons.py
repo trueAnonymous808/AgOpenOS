@@ -1,4 +1,4 @@
-"""The machine's own buttons for volume and brightness (aow-buttons.service).
+"""The machine's own buttons for volume and brightness, and a darker screen while it rests (aow-buttons.service).
 
 Nothing else here listens to them: cage has no such keys, and Chromium leaves them alone. The step goes to
 the sound or the backlight at once, to the page through level.json, and to the settings once it is quiet.
@@ -12,15 +12,16 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helper
-from common import RUN, load_settings, write_json
+from common import RUN, SYSRUN, load_settings, write_json
 
 KEYS = {113: ("mute", 0), 114: ("volume", -1), 115: ("volume", 1), 224: ("brightness", -1), 225: ("brightness", 1)}
 EVENT = struct.Struct("llHHi")      # struct input_event
-LEVEL = f"{RUN}/level.json"
+LEVEL, REST = f"{RUN}/level.json", f"{SYSRUN}/rest"
 STEP, LOWEST = 5, {"volume": 0, "brightness": 5}
 HELD = 0.12         # seconds between two steps of a button that is held
 TWICE = 0.05        # some machines tell one press through two devices
 QUIET = 1.0         # seconds without a press until the setting is written
+DARK = 15           # percent of brightness while the machine rests on its battery
 
 
 def reports(bits):
@@ -83,14 +84,25 @@ def apply(what, level):
     write_json(LEVEL, {"what": what, "level": level})
 
 
+def resting():
+    """The page says so again and again: when it stops, for whatever reason, the screen is bright again."""
+    try:
+        return abs(time.time() - os.stat(REST).st_mtime) < 25
+    except OSError:
+        return False
+
+
 def main():
-    buttons, open_now, looked, pressed = Buttons(), {}, float("-inf"), 0
+    buttons, open_now, looked, pressed, dark = Buttons(), {}, float("-inf"), 0, None
     while True:
+        if (now := resting()) != dark:
+            dark, full = now, buttons.now.get("brightness", load_settings()["brightness"])
+            helper.set_brightness(min(DARK, full) if dark else full)
         if time.monotonic() - looked > 3:
             devices(open_now)
             looked = time.monotonic()
         todo = {}
-        for fd in select.select(list(open_now), [], [], 0.5 if buttons.now else 3)[0]:
+        for fd in select.select(list(open_now), [], [], 0.25 if dark else 0.5 if buttons.now else 3)[0]:
             try:
                 data = os.read(fd, EVENT.size * 64)
             except BlockingIOError:

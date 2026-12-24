@@ -253,6 +253,20 @@ class Watch(unittest.TestCase):
         self.assertIsNone(p.step(1000, True, 5, False))     # the power is back
         self.assertEqual(p.step(1010, False, 5, False), 300)
 
+    def test_thrift(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(watch, "CPUS", d):
+            files = [pathlib.Path(f"{d}/cpu{i}/cpufreq/energy_performance_preference") for i in range(2)]
+            for f, was in zip(files, ("balance_performance", "power")):
+                f.parent.mkdir(parents=True)
+                f.write_text(was + "\n")
+            state = {}
+            got = []
+            for on in (True, False, True):
+                watch.look_after_thrift(on, state)
+                got.append([f.read_text().strip() for f in files])
+            # The other one was set on purpose.
+            self.assertEqual(got, [["balance_performance", "power"], ["balance_power", "power"], ["balance_performance", "power"]])
+
     def test_started_on_battery(self):
         p = watch.Power()
         self.assertFalse(any(p.step(t, False, 2, False) is not None for t in range(0, 1000, 5)))
@@ -897,6 +911,18 @@ class Buttons(unittest.TestCase):
         got = [b.event(t, d, 115, 1, self.saved) for t, d in ((0, "a"), (0.01, "b"), (0.5, "a"), (0.51, "b"))]
         self.assertEqual(got, [("volume", 75), None, ("volume", 80), None])
 
+    def test_rests_only_while_it_is_told(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(buttons, "REST", f"{d}/rest"), mock.patch.object(server, "SYSRUN", d):
+            self.assertFalse(buttons.resting())
+            server.rest({"on": True})
+            self.assertTrue(buttons.resting())
+            os.utime(f"{d}/rest", (1, 1))       # the page is gone
+            self.assertFalse(buttons.resting())
+            server.rest({"on": True})
+            server.rest({"on": False})
+            server.rest({})
+            self.assertFalse(buttons.resting())
+
     def test_which_devices(self):
         word = 8 * buttons.struct.calcsize("l")
         bits = lambda *codes: " ".join(f"{sum(1 << c % word for c in codes if c // word == w):x}" for w in range(255 // word, -1, -1))      # noqa: E731
@@ -923,6 +949,7 @@ class ProgramLanguage(unittest.TestCase):
     JS = """
 const fs = require('fs'), sent = [], told = [], timers = []; let onMessage;
 const parent = { postMessage: m => { if (m.language) told.push(m.language); if (m.alive) signs.push(m.ready); if (m.open) opened.push(m.open); } };
+let drawn = 0, renderSkia = () => { drawn++; }, lastTick = null;
 const signs = [], opened = [], heard = {}, document = { addEventListener: (type, f, early) => { if (early) heard[type] = f; } }; let alive, statusBar = null, connState = 'connecting';
 let appInfo = { currentLanguage: 'en' };
 const transport = { send: c => sent.push(c) }, window = {};
@@ -941,7 +968,7 @@ statusBar.ntripSession.state = 4; alive(); connState = 'quiet'; alive();
 // A press on the program's button for the stick never reaches the program, any other one does.
 let kept = 0; const press = stick => { for (const type of ['pointerdown', 'click']) heard[type]({ type, target: { closest: s => stick && s === '.stk-open' }, preventDefault() {}, stopPropagation() { kept++; } }); };
 press(false); press(true);
-console.log(JSON.stringify({ ready: signs, stick: [opened, kept] }[process.argv[2]] || out));
+console.log(JSON.stringify({ ready: signs, stick: [opened, kept], covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
 """
 
     def test_ready(self):
@@ -952,6 +979,10 @@ console.log(JSON.stringify({ ready: signs, stick: [opened, kept] }[process.argv[
     def test_stick(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "stick"], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), [["usb"], 2], r.stderr)
+
+    def test_covered(self):
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "covered"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), [1, 1, 2], r.stderr)
 
     def test_repeats(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js")], capture_output=True, text=True)

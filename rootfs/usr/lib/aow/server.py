@@ -389,6 +389,17 @@ def stay_on(_):
     return {}
 
 
+def rest(req):
+    """The page tells every 10 s that nobody needs the screen now; buttons.py makes it darker."""
+    if req.get("on") is True:
+        with open(f"{SYSRUN}/rest", "w"):
+            pass
+    else:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(f"{SYSRUN}/rest")
+    return {}
+
+
 def receive_stop(_):
     """The person closed the box with the code: the helper that waits for the other machine looks for this."""
     with open(f"{SYSRUN}/receive-stop", "w"):
@@ -745,7 +756,7 @@ GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": intern
        "/api/update": lambda q: DL.state, "/api/level": level}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
-        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/receive-stop": receive_stop, "/api/restart-app": restart_app, "/api/update/check": DL.check,
+        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/rest": rest, "/api/receive-stop": receive_stop, "/api/restart-app": restart_app, "/api/update/check": DL.check,
         "/api/update/download": DL.start}
 
 

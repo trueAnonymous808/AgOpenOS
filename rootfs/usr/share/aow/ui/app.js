@@ -124,6 +124,7 @@ function show(what) {
   const sys = what === 'system';
   $('system').hidden = !sys;
   $('tab-system').classList.toggle('on', sys); $('tab-program').classList.toggle('on', !sys);
+  tellCovered();
   if (sys) openPane(pane || 'wifi'); else { osk.close(); pane = pane.split('!')[0]; if (frame) frame.focus(); }
 }
 function strip() {
@@ -213,7 +214,8 @@ addEventListener('message', async e => {
   if (e.data && e.data.seen && typeof e.data.seen === 'object') { seen = e.data.seen; return; }
   if (e.data && typeof e.data.look === 'string') { drawn = e.data.look; tellLook(); return; }
   if (e.data && e.data.open === 'usb') { pane = 'usb'; show('system'); return; }
-  if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); }
+  if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); tellCovered(); if (!e.data.still) awake(); }
+  if (e.data && e.data.touched) return awake();
   const l = e.data && e.data.language, loaded = !programLang;
   if (typeof l !== 'string' || !l) return;
   programLang = l;
@@ -296,6 +298,7 @@ async function levels() {
       const r = await api('level?seen=' + seen), news = seen && r.seen !== seen;
       seen = r.seen;
       if (!news || !['volume', 'brightness'].includes(r.what) || !state) continue;
+      awake();
       if (r.what === 'brightness') shade(r.level);
       state.settings[r.what] = r.level;
       for (const el of document.querySelectorAll('input[data-level=' + r.what + ']')) el.value = r.level;
@@ -305,6 +308,20 @@ async function levels() {
     } catch { await sleep(3000); }
   }
 }
+
+/* On its battery, standing still, and nobody touched it for five minutes: the screen gets darker until it is
+   touched or the machine moves. When the program does not tell that it stands, nothing gets dark. */
+const REST_AFTER = 300000;
+let awakeAt = performance.now(), resting = false, restTold = 0;
+function rest(on) { resting = on; restTold = performance.now(); api('rest', { on }).catch(() => { /* it ends by itself */ }); }
+function awake() { awakeAt = performance.now(); if (resting) rest(false); }
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, awake, { capture: true, passive: true });
+setInterval(() => {
+  const may = state && state.battery && !state.battery.charging && !state.power && beats && performance.now() - heard < 10000;
+  if (!may) awake();
+  else if (performance.now() - awakeAt > REST_AFTER && (!resting || performance.now() - restTold > 10000)) rest(true);
+}, 1000);
+function tellCovered() { if (frame) frame.contentWindow.postMessage({ covered: !$('system').hidden }, new URL(PROGRAM).origin); }
 
 /* The clock opens what is needed while driving, without leaving the map for long. */
 function quick() {

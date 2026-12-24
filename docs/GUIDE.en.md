@@ -73,6 +73,8 @@ no other WiFi: NTRIP then needs another way to the internet, such as a phone or 
   picture itself gets darker; its own buttons save more power.
 - A red **!** in the strip: touch it. It tells of a nearly full storage, a nearly empty battery or a machine that
   is too hot.
+- On its battery the machine saves power by itself. When it stands still and nobody touched it for five minutes, the
+  screen gets darker; a touch or the first movement makes it bright again.
 - A machine with a battery that gets its power from the ignition can shut down by itself some minutes after the
   power is gone: **System > Restart, shut down**. It is off as it comes.
 - Deleted a field by mistake? **System > Fields > Kept copies** brings it back. There is a copy of all fields there
