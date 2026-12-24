@@ -1524,6 +1524,19 @@ def scenario_start(a, out, ports):
             vm.journal(5000)
         if i == 2:
             at_rest(vm)
+            for spin in ("0", "", "0", ""):
+                vm.sh("mkdir -p /run/systemd/system/agopenweb.service.d; printf '[Service]\\nEnvironment=%s\\n' "
+                      + (f"DOTNET_ThreadPool_UnfairSemaphoreSpinLimit={spin}" if spin else "NOTHING=1")
+                      + " >/run/systemd/system/agopenweb.service.d/x.conf; systemctl daemon-reload; systemctl restart agopenweb", 60)
+                time.sleep(30)
+                pid = vm.out_of("systemctl show -P MainPID agopenweb")
+                look = lambda: [int(x) for x in vm.out_of(f"awk '{{print $14+$15}}' /proc/{pid}/stat; cat /proc/{pid}/task/*/status | awk '/ctxt/{{n+=$2}} END{{print n}}'").split()]     # noqa: E731
+                a = look()
+                time.sleep(40)
+                b = look()
+                print(f"SPIN {spin or 'as it comes'}: {(b[0] - a[0]) / 40:.2f} % of a core, {(b[1] - a[1]) / 40:.0f} switches a second; "
+                      + vm.out_of(f"tr '\\0' '\\n' </proc/{pid}/environ | grep -c Spin || true"), flush=True)
+            print(vm.out_of("top -b -d 20 -n 2 -w 140 | awk '/^top/{n++} n==2' | head -22", 60), flush=True)
         vm.off()
     check("start: measured", True)
     print(f"START best: {min(times):.1f} s")
