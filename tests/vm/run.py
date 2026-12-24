@@ -1239,6 +1239,9 @@ class Page:
 
     def close(self):
         self.open = False
+        with contextlib.suppress(OSError), self.lock:
+            self.sock.sendall(b"\x88\x82" + bytes(4) + b"\x03\xe8")       # leaves as a page does
+        time.sleep(1)
         self.sock.close()
 
 
@@ -1308,6 +1311,7 @@ def scenario_together(a, out, ports):
         friend("pair-enter", code=code)
         until("together: a code makes them known to each other", 40, lambda: one(terminal("status")).get("name") == "Blue tractor" and one(friend("status")).get("name") == "Red")
         until("together: both see the other online", 30, lambda: one(terminal("status")).get("online") and one(friend("status")).get("online"))
+        time.sleep(2)
         vm.shot("2-known")
 
         # The one in the virtual machine makes a field and works a strip to the north.
@@ -1336,7 +1340,7 @@ def scenario_together(a, out, ports):
         until("together: it opens there", 20, lambda: friend("status")["place"])
         check("together: joining", "error" not in friend("join", id=one(friend("status"))["id"]))
         until("together: both work together", 20, lambda: one(terminal("status")).get("joined") and one(friend("status")).get("joined"))
-        until("together: the strip comes over", 20, lambda: len(one(friend("status")).get("strips", {}).get("rows", [])) >= 24)
+        until("together: the strip comes over", 20, lambda: len(one(friend("status", seen={})).get("strips", {}).get("rows", [])) >= 24)
 
         # Over the strip that was done: the sections stay off by themselves, and come on behind its end.
         blue.send("section.master", *["sim.speedUp"] * 30)
@@ -1349,10 +1353,11 @@ def scenario_together(a, out, ports):
         time.sleep(2)
         blue.send("section.manual", *["sim.speedUp"] * 30)
         time.sleep(18)
+        blue.send("sim.stop")       # not far from the other one, so the map shows both
         red.close()
         vm.sh("systemctl start aow-kiosk", 60)
         wait("the map", 60, vm.map_drawn)
-        until("together: the driver sees strips of the other", 20, lambda: len(one(terminal("status")).get("strips", {}).get("rows", [])) >= 24)
+        until("together: the driver sees strips of the other", 20, lambda: len(one(terminal("status", seen={})).get("strips", {}).get("rows", [])) >= 24)
 
         def seen():
             # The arrow of the other machine has a colour nothing else on the map has.
@@ -1361,11 +1366,11 @@ def scenario_together(a, out, ports):
         time.sleep(4)
         vm.shot("3-map")
         until("together: the other machine is on the map", 30, seen)
-        blue.send("sim.stop")
-        vm.shot("4-map")
         vm.press(28, 170)
+        time.sleep(1)
+        vm.press(150, 424)
         time.sleep(2)
-        vm.shot("5-page-working")
+        vm.shot("4-page-working")
 
         # The relay stops, and guidance does not care.
         server.kill()

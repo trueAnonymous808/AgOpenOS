@@ -65,6 +65,7 @@ Check("strips: the other way too", await Until(() => red.Covered(20, 30 + north)
 var (_, on, _) = ((ICoverageMapService)blue.Ground).GetSegmentCoverageMulti(new Vec2(0, 40 - north), 0, 1.4, 1, 1);
 Check("sections: section control finds the ground worked", on.CoveragePercent > 0.99, on);
 Check("area: another's work is not counted as ours", Math.Abs(((ICoverageMapService)blue.Ground).TotalWorkedArea - 60 * 6) < 12, ((ICoverageMapService)blue.Ground).TotalWorkedArea);
+Check("map: the other's ground is not in our own colour", !blue.Pictured(0) && blue.Pictured(20));
 var strips = blue.Seen();
 Check("map: the page gets the strips", strips > 5, strips);
 
@@ -169,6 +170,13 @@ internal sealed class Rig : IGuidance
         }
         g.StopMapping(0); g.StopMapping(1);
         g.FlushCoverageUpdate(); g.FlushCoverageUpdate();
+    }
+    public bool Pictured(double e)
+    {
+        ICoverageMapService g = Ground;
+        var (cell, west) = (g.DisplayDimensions!.Value.CellSize, g.DisplayBoundsWorld!.Value.MinE);
+        bool At(int x) => Math.Abs(west + (x + 0.5) * cell - e) < 2;
+        return g.GetPaintedDisplayCells().Any(c => At(c.X)) | g.GetNewCoverageBitmapCellsServer(cell).Any(c => At(c.CellX));
     }
     public bool Covered(double e, double n) => Ground.IsPointCovered(e, n);
 

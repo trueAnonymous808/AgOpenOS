@@ -643,7 +643,7 @@ async function teamPoll() {
       try {
         const r = await api('together', { do: 'status', seen });
         team = r;
-        if (r.on && r.friends.length || r.pair) wait = 1000;
+        if (r.on && r.friends.length || r.pair || teamDraw.size) wait = 1000;
         if (frame && beats) frame.contentWindow.postMessage({ together: r.on ? r.friends : [] }, new URL(PROGRAM).origin);
         if (r.news && $('cover').hidden) message(t('to-news', { name: r.news }));
         for (const draw of teamDraw) draw();

@@ -36,6 +36,12 @@ public sealed class SharedCoverage(ConfigurationStore config) : CoverageMapServi
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_coverageLock")]
     private static extern ref object LockOf(CoverageMapService service);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_displayPixels")]
+    private static extern ref ushort[]? PictureOf(CoverageMapService service);
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_newCellsServer")]
+    private static extern ref HashSet<(int CellE, int CellN, int Zone)> NewOf(CoverageMapService service);
+    private const int OtherZone = 1000;
+
     private void Changed() => Interlocked.Increment(ref _version);
 
     public new void StartMapping(int zoneIndex, Vec2 leftEdge, Vec2 rightEdge, CoverageColor? color = null)
@@ -129,7 +135,8 @@ public sealed class SharedCoverage(ConfigurationStore config) : CoverageMapServi
         return size > 1e-6 && Math.Abs(ax * by - ay * bx) / size > Turned;
     }
 
-    /// <summary>Ground worked by another machine, between two places of its tool. Not counted as this machine's work.</summary>
+    /// <summary>Ground worked by another machine, between two places of its tool. Not counted as this machine's work,
+    /// and not in the picture of it: the page draws the others' strips in their own colour.</summary>
     public void PaintOther(Vec2 l0, Vec2 r0, Vec2 l1, Vec2 r1)
     {
         if (!IsFieldBoundsSet || BitmapDimensions is not { } grid) return;
@@ -141,11 +148,21 @@ public sealed class SharedCoverage(ConfigurationStore config) : CoverageMapServi
         for (var row = first; row <= last;)
         {
             lock (LockOf(this))
-                for (var n = 0; n < 40 && row <= last; n++, row++)
+            {
+                ref var picture = ref PictureOf(this);
+                var kept = picture;
+                picture = null;
+                try
                 {
-                    Row(row, l0, r0, r1, grid);     // two triangles, as the program's own strips
-                    Row(row, l0, r1, l1, grid);
+                    for (var n = 0; n < 40 && row <= last; n++, row++)
+                    {
+                        Row(row, l0, r0, r1, grid);     // two triangles, as the program's own strips
+                        Row(row, l0, r1, l1, grid);
+                    }
                 }
+                finally { picture = kept; }
+                NewOf(this).RemoveWhere(c => c.Zone == OtherZone);
+            }
         }
     }
 
@@ -163,6 +180,6 @@ public sealed class SharedCoverage(ConfigurationStore config) : CoverageMapServi
         // Cells whose middle is inside.
         int from = Math.Max((int)Math.Ceiling(min / Cell - 0.5), grid.OriginE), to = Math.Min((int)Math.Floor(max / Cell - 0.5), grid.OriginE + grid.Width - 1);
         // It takes the cells floor(min) to ceil(max), both included.
-        if (from <= to) MarkRectangleCovered((from + 0.5) * Cell, (to - 0.5) * Cell, (row + 0.5) * Cell, (row - 0.5) * Cell);
+        if (from <= to) MarkRectangleCovered((from + 0.5) * Cell, (to - 0.5) * Cell, (row + 0.5) * Cell, (row - 0.5) * Cell, OtherZone);
     }
 }
