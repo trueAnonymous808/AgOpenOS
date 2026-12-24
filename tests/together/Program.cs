@@ -133,6 +133,7 @@ internal sealed class Rig : IGuidance
 
     public string VehicleName => _name;
     public string Fields => Path.Combine(_dir, "Fields");
+    public string? Find(double lat, double lon) => null;
     public Place? Now() => _field is null ? null : new Place(_field, Path.Combine(Fields, _field), 0 + Lat, 19, _job, "work " + _name.ToLowerInvariant(), _machine);
 
     public void Open(string field)

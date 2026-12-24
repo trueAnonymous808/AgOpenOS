@@ -8,7 +8,8 @@ StartLimitIntervalSec=0
 ExecStart=/usr/bin/python3 /usr/lib/aow/server.py
 User=aowsys
 Group=aowsys
-SupplementaryGroups=aowui systemd-journal
+# agopenweb: for /run/agopenweb/together.sock; its data stays out of reach, see below.
+SupplementaryGroups=aowui systemd-journal agopenweb
 RuntimeDirectory=aow-system
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes

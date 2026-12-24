@@ -37,6 +37,49 @@ helper = importlib.import_module("helper") if os.name == "posix" else None
 HAS_OPENSSL = shutil.which("openssl") is not None
 
 
+@unittest.skipUnless(hasattr(socket, "AF_UNIX"), "no such sockets here")
+class Together(unittest.TestCase):
+    def ask(self, req, answer=None):
+        path = f"{TMP}/t.sock"
+        with mock.patch.object(server, "TOGETHER", path):
+            if answer is None:
+                return server.together(req)
+            with socket.socket(socket.AF_UNIX) as s:
+                s.bind(path)
+                s.listen()
+
+                def once():
+                    c = s.accept()[0]
+                    self.heard = c.recv(9999)
+                    c.sendall(answer)
+                    c.close()
+                t = threading.Thread(target=once)
+                t.start()
+                try:
+                    return server.together(req)
+                finally:
+                    t.join()
+                    os.unlink(path)
+
+    def test_passes_on(self):
+        self.assertEqual(self.ask({"do": "status"}, b'{"on": true}\n'), {"on": True})
+        self.assertEqual(self.heard, b'{"do": "status"}\n')
+
+    def test_errors(self):
+        for req, answer, code in (({"do": "status"}, b'{"error": "many"}\n', "together-many"), ({"do": "status"}, b"", "together-off"),
+                                  ({"do": "status"}, None, "together-off"), ({"do": "steer"}, None, "bad-request"), ({}, None, "bad-request")):
+            with self.assertRaises(common.BadRequest) as e:
+                self.ask(req, answer)
+            self.assertEqual(e.exception.args[0], code)
+
+    def test_every_error_has_a_text(self):
+        texts = (TOP / "rootfs/usr/share/aow/ui/i18n.js").read_text(encoding="utf-8")
+        source = (TOP / "together/Service.cs").read_text(encoding="utf-8")
+        for code in ("relay", "many", "code", "gone", "closed"):
+            self.assertIn(f'"{code}"', source)
+            self.assertIn(f"'err-together-{code}'", texts)
+
+
 class Settings(unittest.TestCase):
     def test_bad_values_keep_the_old(self):
         old = {**common.DEFAULTS, "volume": 33}

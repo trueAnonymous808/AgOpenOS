@@ -705,12 +705,33 @@ def scan(_):
     return wifi_list()
 
 
+TOGETHER = "/run/agopenweb/together.sock"
+
+
+def together(req):
+    """Machines that work together (docs/TOGETHER.md): the program itself answers."""
+    if req.get("do") not in ("status", "set", "pair-show", "pair-enter", "pair-end", "forget", "join", "leave", "field", "field-seen"):
+        raise BadRequest("bad-request")
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(8)
+            s.connect(TOGETHER)
+            s.sendall(json.dumps(req).encode() + b"\n")
+            with s.makefile("rb") as f:
+                answer = json.loads(f.readline(16 * 1024 * 1024))
+    except (OSError, ValueError):
+        raise BadRequest("together-off") from None      # it starts, or is a version without this
+    if "error" in answer:
+        raise BadRequest("together-" + str(answer["error"]))
+    return answer
+
+
 GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": internet, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(),
        "/api/disks": disks, "/api/logs": logs, "/api/report": lambda q: {"rows": report.summary(report.gather())}, "/api/timezones": timezones,
        "/api/update": lambda q: DL.state}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
-        "/api/power": power, "/api/links": LINKS.log, "/api/stay-on": stay_on, "/api/receive-stop": receive_stop, "/api/restart-app": restart_app, "/api/update/check": DL.check,
+        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/receive-stop": receive_stop, "/api/restart-app": restart_app, "/api/update/check": DL.check,
         "/api/update/download": DL.start}
 
 

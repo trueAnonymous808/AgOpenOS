@@ -110,6 +110,25 @@ WiFi of this machine**) and the other joins it.
 
 A field that is already there is left alone. The way between the two is encrypted, and nobody gets in without the code.
 
+## Several machines on one field
+
+Two or more tractors with AgOpenOS can work one field at the same time. Each shows the others on its map, with their names and the strips they have done, and its sections switch off where another one has worked. No machine ever steers another one.
+
+Once for every two machines (both need internet):
+
+1. On both: **System > Work together**, and switch on **Connect with my machines**. Give each a name, such as "Red tractor".
+2. On one press **Show a code**, on the other **Type a code**. From then on they know each other.
+
+For the work:
+
+1. The first machine opens the field and starts a job.
+2. If the other one does not have the field yet, press **Get this field** there. Then open it on the Guidance page and start a job.
+3. Press **Work together** on either one.
+
+When the connection breaks off, both go on working. What was done meanwhile is sent as soon as there is a connection again; until then the sections do not know about it. Stay apart by eye: the picture of the other machine is a second or more behind.
+
+What the machines tell each other is encrypted between them. The relay that passes it on can not read it. Whoever wants can run a relay of his own: [relay/README.md](../relay/README.md).
+
 ## Remote help
 
 Someone far away can look at your machine and use it:

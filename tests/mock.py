@@ -108,6 +108,38 @@ server.POST.update({"/api/wifi/scan": lambda q: (time.sleep(1), wifi())[1], "/ap
                     "/api/wired": lambda q: server.GET["/api/wired"](q), "/api/power": lambda q: {},
                     "/api/restart-app": lambda q: {}, "/api/receive-stop": lambda q: {}, "/api/wifi/forget": lambda q: {}, "/api/wifi/radio": lambda q: {}})
 server.start_job, server.job_state = start_job, job_state
+
+
+TEAM = {"on": True, "name": "Piros John Deere", "switch_off": True, "relay": "", "has_relay": True, "linked": True, "news": None,
+        "place": {"field": "Nagy tábla", "work": "2026-12-24 vetés"}, "pair": None, "friends": [
+            {"id": str(i), "name": n, "online": f != 0, "joined": i == 0, "asking": a, "progress": 40, "here": None, "near": i != 2,
+             **({"field": f, "work": "2026-12-24 vetés"} if f else {})}
+            for i, (n, f, a) in enumerate([("Kék New Holland", "Nagy tábla", None), ("Öreg szomszéd nagyon hosszú nevű traktora 8R", "Dűlő 12", None),
+                                           ("Zöld Fendt", "Öreg szőlő alatti hosszú nevű tábla", None), ("Kombájn", None, None), ("MTZ", 0, None)])]}
+
+
+def together(req):
+    what, f = req.get("do"), next((f for f in TEAM["friends"] if f["id"] == req.get("id")), None)
+    if what == "set":
+        TEAM.update({k: v for k, v in req.items() if k != "do"})
+    if what in ("pair-show", "pair-enter"):
+        if what == "pair-enter" and len(req["code"]) < 12:
+            raise common.BadRequest("together-code")
+        TEAM["pair"] = {"state": "wait", "code": "K7QMX2TPB9WR", "left": 590, "with": None, "begun": time.time()}
+    if TEAM["pair"] and time.time() - TEAM["pair"]["begun"] > 8:
+        TEAM["pair"].update(state="done", **{"with": "Kék New Holland"})
+    if what == "pair-end":
+        TEAM["pair"] = None
+    if what in ("join", "leave"):
+        f["joined"] = what == "join"
+    if what == "forget":
+        TEAM["friends"].remove(f)
+    return TEAM
+
+
+if "alone" in sys.argv:
+    TEAM.update(on=False, friends=[], place=None, has_relay=False, linked=False)
+server.POST["/api/together"] = together
 server.battery = lambda: {"percent": 76, "charging": True}
 server.storage = lambda: (21_400_000_000, 52_000_000_000)
 server.GET["/api/machine"] = lambda q: {"model": "Dell Inc. Latitude 7220 Rugged Extreme Tablet", "cpu": "Intel(R) Core(TM) i5-8365U CPU @ 1.60GHz",

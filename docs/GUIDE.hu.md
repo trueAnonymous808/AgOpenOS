@@ -112,6 +112,25 @@ Ennek a gépnek a WiFije**), a másik pedig csatlakozzon rá.
 
 Ami tábla már megvan a másik gépen, ahhoz nem nyúl. Az átvitel titkosított, kód nélkül senki nem fér hozzá.
 
+## Több gép egy táblán
+
+Két vagy több AgOpenOS-es traktor dolgozhat egyszerre ugyanazon a táblán. Mindegyik térképén látszik a többi gép a nevével és a megművelt sávjaival, és a szakaszok lekapcsolnak ott, ahol másik gép már dolgozott. Egyik gép sem kormányozza a másikat.
+
+Két-két géppel csak egyszer kell megcsinálni (mindkettőhöz internet kell):
+
+1. Mindkettőn: **Rendszer > Közös munka**, és kapcsold be a **Kapcsolat a gépeimmel** kapcsolót. Adj nevet mindkettőnek, például „Piros traktor”.
+2. Az egyiken nyomd meg a **Kód mutatása**, a másikon a **Kód beírása** gombot. Ettől kezdve ismerik egymást.
+
+A munkához:
+
+1. Az első gépen nyisd meg a táblát, és kezdj munkát.
+2. Ha a másikon még nincs meg a tábla, ott nyomd meg a **Tábla átvétele** gombot. Utána nyisd meg a Vezetés oldalon, és kezdj munkát.
+3. Bármelyiken nyomd meg a **Közös munka** gombot.
+
+Ha megszakad a kapcsolat, mindkettő dolgozik tovább. Amit közben megműveltek, azt pótolják, amint újra van kapcsolat; addig a szakaszok nem tudnak róla. Egymásra szemmel figyeljetek: a másik gép képe egy másodpercet vagy többet is késhet.
+
+Amit a gépek egymásnak küldenek, az titkosítva megy. A közvetítő, amely továbbadja, nem tudja elolvasni. Aki akar, sajátot is üzemeltethet: [relay/README.md](../relay/README.md).
+
 ## Távsegítség
 
 Ha elakadsz, valaki messziről is beléphet a gépedre:

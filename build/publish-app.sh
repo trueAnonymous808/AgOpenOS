@@ -17,12 +17,27 @@ for name in simEnabled gpsLost fixQuality fixText sats autoSteerConf autoSteerOk
 done
 grep -q '^let statusBar ' "$www/js/core.js" && grep -q '^let connState ' "$www/js/core.js" || { echo "AgOpenWeb's page keeps its state elsewhere: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
-sed -i 's|^\( *\)<script src="/js/frame.js"></script>|&\n\1<script src="/js/aow-language.js"></script>|' "$www/index.html"
-grep -q 'js/aow-language.js' "$www/index.html" || { echo "no place for the language script in index.html" >&2; exit 1; }
+# Machines that work together (docs/TOGETHER.md) draw on the map...
+grep -q '^function drawCoverageEdgeSk(canvas)' "$www/js/map-layers.js" && grep -q '^  drawCoverageEdgeSk(canvas);' "$www/js/frame.js" &&
+	grep -q '^  toolFootprintSk(canvas);' "$www/js/frame.js" && grep -q '^function w2s(e, n)' "$www/js/projection.js" ||
+	{ echo "AgOpenWeb draws its map in another way: look at build/agopenweb-aow-together.js" >&2; exit 1; }
+cp "$here/agopenweb-aow-together.js" "$www/js/aow-together.js"
+# ...and share their worked area. Two lines of the program change, in this copy only.
+wiring=$tmp/app/Shared/AgOpenWeb.RemoteWiring
+mkdir "$wiring/Together" && cp "$here"/../together/*.cs "$wiring/Together/"
+sed -i 's|<ICoverageMapService, CoverageMapService>()|<ICoverageMapService, AgOpenOS.Together.SharedCoverage>()|' "$wiring/BackendServices.cs"
+sed -i 's|^\( *\)return new WebBackend { Server = server, ViewModel = vm };|\1AgOpenOS.Together.Together.Start(sp);\n&|' "$wiring/WebBackend.cs"
+grep -q 'Together.SharedCoverage>()' "$wiring/BackendServices.cs" && grep -q 'Together.Together.Start(sp);' "$wiring/WebBackend.cs" &&
+	grep -q 'readonly object _coverageLock' "$tmp/app/Shared/AgOpenWeb.Services/Coverage/CoverageMapService.cs" ||
+	{ echo "AgOpenWeb is put together in another way: look at together/ and docs/TOGETHER.md" >&2; exit 1; }
+sed -i 's|^\( *\)<script src="/js/frame.js"></script>|&\n\1<script src="/js/aow-language.js"></script>\n\1<script src="/js/aow-together.js"></script>|' "$www/index.html"
+grep -q 'js/aow-together.js' "$www/index.html" || { echo "no place for the language script in index.html" >&2; exit 1; }
 
 # The version the program shows stays that of its commit, without "-dirty".
-echo /Shared/AgOpenWeb.RemoteServer/wwwroot/js/aow-language.js >>"$tmp/app/.git/info/exclude"
-git -C "$tmp/app" update-index --assume-unchanged Shared/AgOpenWeb.RemoteServer/wwwroot/index.html
+printf '%s\n' '/Shared/AgOpenWeb.RemoteServer/wwwroot/js/aow-*.js' /Shared/AgOpenWeb.RemoteWiring/Together/ >>"$tmp/app/.git/info/exclude"
+git -C "$tmp/app" update-index --assume-unchanged Shared/AgOpenWeb.RemoteServer/wwwroot/index.html \
+	Shared/AgOpenWeb.RemoteWiring/BackendServices.cs Shared/AgOpenWeb.RemoteWiring/WebBackend.cs
+test -z "$(git -C "$tmp/app" status --porcelain)"
 
 # ReadyToRun: compiled ahead, so a slow processor has less to do at every start.
 dotnet publish "$tmp/app/Platforms/AgOpenWeb.Desktop/AgOpenWeb.Desktop.csproj" -c Release -r linux-x64 \

@@ -20,15 +20,30 @@ public interface IGuidance
     Place? Now();
     string VehicleName { get; }
     string Fields { get; }
+    /// <summary>The name of a field with this origin, when there is one. May take a while.</summary>
+    string? Find(double lat, double lon);
 }
 public sealed record Place(string Field, string Folder, double Lat, double Lon, string Job, string JobName, Machine Machine);
 public sealed record Machine(double E, double N, double Heading, double Speed, double ToolE, double ToolN, double ToolHeading,
     double Width, double Track, double Wheelbase, int Type, bool On);
 
-public sealed class Guidance(ApplicationState state, ConfigurationStore config, IJobService jobs, ICoverageMapService coverage) : IGuidance
+public sealed class Guidance(ApplicationState state, ConfigurationStore config, IJobService jobs, ICoverageMapService coverage, IFieldService fields) : IGuidance
 {
     public string VehicleName => config.Vehicle.Name;
     public string Fields => state.Field.FieldsRootDirectory is { Length: > 0 } f ? f : Path.Combine(AppDataRoot.Documents, "Fields");
+
+    public string? Find(double lat, double lon)
+    {
+        if (!Directory.Exists(Fields)) return null;
+        foreach (var name in fields.GetAvailableFields(Fields))
+            try
+            {
+                var o = fields.PeekField(Path.Combine(Fields, name)).Origin;
+                if (Math.Abs(o.Latitude - lat) < 1e-7 && Math.Abs(o.Longitude - lon) < 1e-7) return name;
+            }
+            catch (Exception) { }       // one that can not be read is not the one
+        return null;
+    }
 
     public Place? Now()
     {
@@ -95,6 +110,7 @@ public sealed class Friend
     // Not kept:
     public Link? Link;
     public JsonObject? Field;               // what it has open: name, lat, lon, job, work
+    public string? HereAs;                  // our name for that field
     public JsonObject? Machine;
     public long MachineAt;
     public int Sent;                        // of our strips, on this connection
@@ -161,7 +177,7 @@ public sealed class Together : IDisposable
         {
             if (Get<ICoverageMapService>() is not SharedCoverage coverage) return;
             void Log(string line) => Console.WriteLine("[together] " + line);
-            var guidance = new Guidance(Get<ApplicationState>(), Get<ConfigurationStore>(), Get<IJobService>(), coverage);
+            var guidance = new Guidance(Get<ApplicationState>(), Get<ConfigurationStore>(), Get<IJobService>(), coverage, Get<IFieldService>());
             var dir = Path.Combine(Path.GetDirectoryName(AppDataRoot.Documents)!, "together");
             var together = new Together(guidance, coverage, dir, Log);
             if (Environment.GetEnvironmentVariable("AOW_TOGETHER") is { Length: > 0 } socket) _ = Task.Run(() => together.Listen(socket));
@@ -237,6 +253,11 @@ public sealed class Together : IDisposable
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 4096 };
         try { _found = ValidRelay((string?)JsonNode.Parse(await http.GetStringAsync(Address, _stop.Token))?["relay"] ?? ""); }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { _found = null; }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        {
+            // No internet yet: what was found before stays, and it is looked up again soon.
+            _relayAt = Environment.TickCount64 - (_found is null ? 280_000 : 3_580_000);
+        }
         return _found;
     }
 
@@ -417,6 +438,10 @@ public sealed class Together : IDisposable
         f.Field = null;
         if (m["field"] is JsonObject o && IsJob((string?)o["job"]) && Math.Abs((double)o["lat"]!) <= 90 && Math.Abs((double)o["lon"]!) <= 180)
             f.Field = new JsonObject { ["name"] = Short((string?)o["name"]), ["lat"] = (double)o["lat"]!, ["lon"] = (double)o["lon"]!, ["job"] = (string)o["job"]!, ["work"] = Short((string?)o["work"]) };
+        var found = f.Field;
+        f.HereAs = null;
+        if (found is not null)
+            _ = Task.Run(() => { var name = _guidance.Find((double)found["lat"]!, (double)found["lon"]!); lock (_gate) if (f.Field == found) f.HereAs = name; });
         var before = f.Plane;
         SetPlane(f);
         if (before is null != f.Plane is null) (f.Painted, _) = (0, 0);
@@ -608,7 +633,11 @@ public sealed class Together : IDisposable
         f.Progress = 100 * c.Got.Count / of;
         if (c.Got.Count < of) return;
         _coming.Remove(f.Id);
-        try { f.Asking = "done " + Store(c.Name, c.Got.Values.SelectMany(x => x).ToArray()); }
+        try
+        {
+            var name = Store(c.Name, c.Got.Values.SelectMany(x => x).ToArray());
+            (f.Asking, f.HereAs) = ("done " + name, name);
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException)
         { _log("the field was not stored: " + e.Message); f.Asking = "failed"; }
     }
@@ -715,7 +744,7 @@ public sealed class Together : IDisposable
                 ["asking"] = f.Asking, ["progress"] = f.Progress,
             };
             if (f.Field is { } field)
-                (o["field"], o["work"], o["near"], o["here"]) = ((string)field["name"]!, (string)field["work"]!, Near(f), HasField((double)field["lat"]!, (double)field["lon"]!));
+                (o["field"], o["work"], o["near"], o["here"]) = ((string)field["name"]!, (string)field["work"]!, Near(f), f.HereAs);
             if (here is not null && f.Machine is not null && Environment.TickCount64 - f.MachineAt < 60_000)
             {
                 var x = f.Machine["m"]!.AsArray().Select(v => (double)v!).ToArray();
@@ -755,8 +784,6 @@ public sealed class Together : IDisposable
             },
         };
     }
-
-    private bool HasField(double lat, double lon) => _place is { } p && p.Lat == lat && p.Lon == lon;
 
     /// <summary>One JSON line in, one out. The directory and the group decide who may ask.</summary>
     public async Task Listen(string path)

@@ -164,7 +164,7 @@ function clock() {
 }
 function newFrame() {
   if (frame) frame.remove();
-  programLang = ''; beats = false; told = null; heard = performance.now();
+  programLang = ''; seen = {}; beats = false; told = null; heard = performance.now();
   frame = h('iframe', { allow: 'autoplay' });
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
   frame.src = PROGRAM;
@@ -207,6 +207,7 @@ function tellProgram(l) { if (frame && programLang) frame.contentWindow.postMess
 addEventListener('message', async e => {
   if (!frame || e.source !== frame.contentWindow || e.origin !== new URL(PROGRAM).origin) return;
   heard = performance.now();
+  if (e.data && e.data.seen && typeof e.data.seen === 'object') { seen = e.data.seen; return; }
   if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); }
   const l = e.data && e.data.language, loaded = !programLang;
   if (typeof l !== 'string' || !l) return;
@@ -295,7 +296,7 @@ function sliders() {
 }
 
 /* ---- System tab */
-const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, fields: fieldsPane, usb: usbPane, update: updatePane, service: servicePane, power: powerPane };
+const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, fields: fieldsPane, together: togetherPane, usb: usbPane, update: updatePane, service: servicePane, power: powerPane };
 async function openPane(name) {
   pane = name; osk.close();
   $('menu').replaceChildren(...Object.keys(PANES).map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k), k === 'update' ? h('i.dot', { hidden: !state.newer }) : '')));
@@ -632,6 +633,107 @@ async function powerPane(box) {
     state.battery ? field(t('po-set'), t('po-hint'), seg([[0, t('never')], ...[2, 5, 15, 30].map(n => [n, t('po-min', { n })])], state.settings.poweroff, poweroff => save({ poweroff }))) : '');
 }
 
+/* ---- machines that work one field together (docs/TOGETHER.md). The program knows and does it all; this page
+   asks once a second, shows it, and hands the others' places and strips to the map in the program's page. */
+let team = null, seen = {}, joining = 0;
+async function teamPoll() {
+  for (;;) {
+    let wait = 10000;
+    if (state && state.app && !state.live) {
+      try {
+        const r = await api('together', { do: 'status', seen });
+        team = r;
+        if (r.on && r.friends.length || r.pair) wait = 1000;
+        if (frame && beats) frame.contentWindow.postMessage({ together: r.on ? r.friends : [] }, new URL(PROGRAM).origin);
+        if (r.news && $('cover').hidden) message(t('to-news', { name: r.news }));
+        for (const draw of teamDraw) draw();
+      } catch { team = null; }
+    }
+    // A strip that waits for its rest is not kept waiting.
+    await Promise.race([sleep(wait), new Promise(r => { joining = r; })]);
+  }
+}
+const teamDraw = new Set();
+async function teamDo(what, args) {
+  team = { ...await api('together', { do: what, ...args }), news: null };
+  joining(); for (const draw of teamDraw) draw();
+}
+const teamTry = async (what, args) => { try { await teamDo(what, args); } catch (e) { message(errText(e), true); } };
+
+async function togetherPane(box) {
+  const first = await api('together', { do: 'status' }); team = first;
+  const list = h('div'), name = h('input', { type: 'text', maxLength: 40, value: first.name, autocomplete: 'off' });
+  const relay = h('input', { type: 'text', maxLength: 200, value: first.relay, autocomplete: 'off', placeholder: 'wss://', dir: 'ltr' });
+  const keep = (el, key) => { const go = async () => { if (el.value.trim() !== team[key]) await teamTry('set', { [key]: el.value }); }; el.addEventListener('enter', go); el.addEventListener('change', go); return el; };
+  const on = toggle(first.on, v => teamTry('set', { on: v })), note = h('div.note', { hidden: true });
+  box.append(h('p.hint', null, t('to-hint')), field(t('to-on'), t('to-on-hint'), on), field(t('to-name'), t('to-name-hint'), keep(name, 'name')),
+    h('h2', null, t('to-machines')), note, list,
+    h('div.btns', null, h('button.btn', { onclick: showCode }, t('to-show')), h('button.btn', { onclick: enterCode }, t('to-enter'))),
+    h('h2', null, t('to-more')), field(t('to-off'), t('to-off-hint'), toggle(first.switch_off, v => teamTry('set', { switch_off: v }))),
+    field(t('to-relay'), t('to-relay-hint'), keep(relay, 'relay')));
+  let shown = '';
+  const draw = () => {
+    if (!box.isConnected) return teamDraw.delete(draw);
+    if (!team || !team.friends) return;
+    on.classList.toggle('on', team.on);
+    note.hidden = !team.on || team.has_relay && (team.linked || !team.friends.length);
+    note.textContent = t(team.has_relay ? 'to-no-link' : 'to-no-relay');
+    const now = JSON.stringify([team.on, team.place, team.friends.map(f => ({ ...f, machine: 0, age: 0, strips: 0 }))]);
+    if (now === shown) return;
+    shown = now;
+    list.replaceChildren(...team.friends.length ? team.friends.map(friendRow) : [h('p.hint', null, t('to-nobody'))]);
+  };
+  teamDraw.add(draw); draw(); joining && joining();
+}
+function friendRow(f) {
+  const btn = (key, act, cls) => h('button.btn' + (cls || ''), { onclick: act }, t(key)), acts = []; let extra = '';
+  if (f.online && f.field) {
+    if (f.joined) acts.push(btn('to-leave', () => teamTry('leave', { id: f.id })));
+    else if (team.place && f.near) acts.push(btn('to-join', () => teamTry('join', { id: f.id }), '.main'));
+    if (f.asking === 'busy') extra = t('to-getting', { percent: f.progress });
+    else if (!team.place && f.here) extra = t('to-open', { field: f.here });
+    else if (!team.place) acts.push(btn('to-get', () => teamTry('field', { id: f.id }), '.main'));
+    else if (!f.near) extra = t('to-far');
+  }
+  if (f.asking === 'failed') extra = t('to-get-failed');
+  const what = !team.on ? '' : !f.online ? t('to-offline') : !f.field ? t('to-no-field') : t(f.joined ? 'to-with' : 'to-works', { field: f.field });
+  return h('div.row.lit' + (f.joined && f.online ? '' : '.warn'), null, h('div.name', null, own(f.name), h('small', null, what), f.online && f.field ? h('small', null, own(f.work)) : '', extra ? h('small.told', null, extra) : ''),
+    ...acts, btn('to-forget', () => confirmDialog(t('to-forget'), t('to-forget-q', { name: f.name }), t('to-forget'), true, () => teamTry('forget', { id: f.id }))));
+}
+/* One shows a code, the other types it, once and for all. */
+async function showCode() {
+  try { await teamDo('pair-show'); } catch (e) { return message(errText(e), true); }
+  const code = team.pair.code.replace(/(.{4})(?=.)/g, '$1\u00a0'), left = h('p.hint');
+  dialog(h('h1', null, t('to-show')), h('p', null, t('to-show-hint')), h('p.big', { dir: 'ltr' }, code), left,
+    h('div.btns', null, h('button.btn', { onclick: () => { teamDraw.delete(draw); closeDialog(); teamTry('pair-end'); } }, t('cancel'))));
+  const draw = () => {
+    if (!left.isConnected) return teamDraw.delete(draw);
+    if (paired(draw)) return;
+    left.textContent = team && team.pair ? t(team.linked ? 'to-waiting' : 'to-no-link') + ' ' + minutes(team.pair.left) : '';
+  };
+  teamDraw.add(draw); draw();
+}
+function enterCode() {
+  const code = h('input', { type: 'text', maxLength: 16, autocomplete: 'off', dir: 'ltr' });
+  const go = async () => {
+    try { await teamDo('pair-enter', { code: code.value }); } catch (e) { return message(errText(e), true); }
+    working(t('to-looking'));
+    const draw = () => { if ($('cover').hidden) return teamDraw.delete(draw); paired(draw); };
+    teamDraw.add(draw);
+  };
+  code.addEventListener('enter', go);
+  dialog(h('h1', null, t('to-enter')), h('p', null, t('to-enter-hint')), field(t('sh-code'), '', code),
+    h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('cancel')), h('button.btn.main', { onclick: go }, t('ok'))));
+  code.focus();
+}
+function paired(draw) {
+  const p = team && team.pair;
+  if (!p || p.state === 'wait') return false;
+  teamDraw.delete(draw); api('together', { do: 'pair-end' }).catch(() => {});
+  message(p.state === 'done' ? t('to-paired', { name: p.with }) : t('to-late'), p.state !== 'done');
+  return true;
+}
+
 /* ---- installer */
 function installer() {
   const root = $('install'); root.hidden = false; $('strip').hidden = true; $('system').hidden = true;
@@ -690,3 +792,4 @@ function installer() {
 document.addEventListener('contextmenu', e => e.preventDefault());
 setInterval(clock, 5000);
 poll();
+teamPoll();

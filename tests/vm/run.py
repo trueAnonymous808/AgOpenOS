@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Boots the built stick in QEMU, installs it to an empty virtual disk and tries the result.
 
-  tests/vm/run.py --scenario main|update|repair|remote|start --image out/agopenos-V.img.gz --key keys/update.key --out DIR
+  tests/vm/run.py --scenario main|update|repair|remote|together|start --image out/agopenos-V.img.gz --key keys/update.key --out DIR
 
 The image is the one that ships. Only its kernel command line gets a shell on the serial port
 (systemd.debug_shell), through which the checks look inside. Needs qemu-system-x86, ovmf, mtools,
 openssl. Everything happens on files in --out; no real disk is touched.
 """
 import argparse
+import base64
 import contextlib
 import gzip
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
@@ -609,7 +611,7 @@ def scenario_main(a, out, ports):
     check("report: how long the signal was away", 8 <= rows.get(("lost", "gps"), {"seconds": 0})["seconds"] <= 25, rows)
     vm.press(28, 170)
     time.sleep(2)
-    vm.press(150, 551)      # Service in the menu
+    vm.press(150, 616)      # Service in the menu
     time.sleep(6)
     vm.shot("4-went-wrong")
     vm.press(28, 60)        # back to the map: how bright it is is looked at next
@@ -1202,6 +1204,184 @@ def scenario_remote(a, out, ports):
     vm.off()
 
 
+class Page:
+    """A page of the guidance program without a screen: takes control and sends its commands."""
+
+    def __init__(self, port):
+        self.sock = socket.create_connection(("127.0.0.1", port), 10)
+        self.sock.sendall(f"GET /ws HTTP/1.1\r\nHost: localhost:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                          f"Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
+        head = self.sock.recv(4096)
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise RuntimeError(f"no WebSocket: {head[:200]}")
+        self.lock, self.open = threading.Lock(), True
+        for work in (self._drain, self._present):
+            threading.Thread(target=work, daemon=True).start()
+
+    def _drain(self):
+        with contextlib.suppress(OSError):
+            self.sock.settimeout(None)
+            while self.sock.recv(1 << 20):
+                pass
+
+    def _present(self):
+        with contextlib.suppress(OSError):
+            while self.open:
+                self.send("control.presence")
+                time.sleep(0.5)
+
+    def send(self, *commands):
+        for text in commands:
+            data = text.encode()
+            head = bytes([0x81, 0x80 | len(data)]) if len(data) < 126 else b"\x81\xfe" + len(data).to_bytes(2, "big")
+            with self.lock:
+                self.sock.sendall(head + bytes(4) + data)
+
+    def close(self):
+        self.open = False
+        self.sock.close()
+
+
+def scenario_together(a, out, ports):
+    """Two machines on one field: this image in a virtual machine, and the same program again on this
+    computer. They find each other through the relay only, with made-up places."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    here = pathlib.Path(__file__).resolve().parents[2]
+    where, relay_port, place = f"{out}/friend", ports[0] + 20, (52.3, 10.2)
+    os.makedirs(f"{where}/app")
+    os.makedirs(f"{where}/data")
+    with tarfile.open(a.app) as t, tarfile.open(fileobj=t.extractfile("app.tar.gz"), mode="r|gz") as inner:
+        inner.extractall(f"{where}/app", filter="data")
+    program = next(pathlib.Path(where, "app").rglob("AgOpenWeb.Desktop"))
+    pipe = f"/tmp/aow-friend-{os.getpid()}.sock"
+    running = []
+
+    def start(args, log, **kw):
+        p = subprocess.Popen(args, stdout=open(f"{out}/{log}.log", "a"), stderr=subprocess.STDOUT, **kw)
+        running.append(p)
+        return p
+
+    def relay():
+        return start([sys.executable, str(here / "relay/relay.py"), "--host", "127.0.0.1", "--port", str(relay_port)], "relay")
+
+    def friend(what, **more):
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(10)
+            s.connect(pipe)
+            s.sendall(json.dumps({"do": what, **more}).encode() + b"\n")
+            with s.makefile("rb") as f:
+                return json.loads(f.readline())
+
+    def terminal(what, **more):
+        return vm.api("together", {"do": what, **more})
+
+    def one(state):
+        return (state.get("friends") or [{}])[0]
+
+    def until(what, seconds, fn):
+        got = {}
+        try:
+            check(what, wait(what, seconds, lambda: got.update(v=fn()) or got["v"], 1))
+        except TimeoutError:
+            check(what, False, f"terminal {json.dumps(one(terminal('status')))[:700]} friend {json.dumps(one(friend('status')))[:700]}")
+
+    try:
+        server = relay()
+        start([str(program), "--headless"], "friend", cwd=program.parent, env={
+            **os.environ, "AGOPENWEB_DATA": f"{where}/data", "HOME": f"{where}/data", "AOW_TOGETHER": pipe, "DOTNET_EnableDiagnostics": "0"})
+        vm = boot(out, disk, ports, "together")
+        vm.program_up()
+        wait("the map", 60, vm.map_drawn)
+        wait("the second program", 90, lambda: os.path.exists(pipe) and fetch(5174) == 200)
+        check("together: off by itself", not terminal("status")["on"] and not friend("status")["on"])
+        terminal("set", on=True, name="Red", relay=f"ws://192.168.5.2:{relay_port}")
+        friend("set", on=True, name="Blue tractor", relay=f"ws://127.0.0.1:{relay_port}")
+
+        # Known to each other once and for all, by a code.
+        vm.press(28, 170)
+        time.sleep(2)
+        vm.press(150, 424)
+        time.sleep(2)
+        vm.shot("1-page")
+        code = terminal("pair-show")["pair"]["code"]
+        friend("pair-enter", code=code)
+        until("together: a code makes them known to each other", 40, lambda: one(terminal("status")).get("name") == "Blue tractor" and one(friend("status")).get("name") == "Red")
+        until("together: both see the other online", 30, lambda: one(terminal("status")).get("online") and one(friend("status")).get("online"))
+        vm.shot("2-known")
+
+        # The one in the virtual machine makes a field and works a strip to the north.
+        vm.sh("systemctl stop aow-kiosk", 60)
+        time.sleep(2)
+        red = Page(ports[0])
+        time.sleep(1)
+        red.send("sim.stop", f"sim.setCoords|{place[0]},{place[1]}")
+        time.sleep(1)
+        red.send("field.new|North 40")
+        time.sleep(3)
+        red.send("field.startJob|North 40\tseeding\t\tseeding")
+        until("together: the field is open", 20, lambda: terminal("status")["place"])
+        red.send("section.manual", *["sim.speedUp"] * 30)
+        time.sleep(25)
+        red.send("sim.stop")
+
+        # The other one is near, has no such field, and gets it.
+        blue = Page(5174)
+        time.sleep(1)
+        blue.send("sim.stop", f"sim.setCoords|{place[0]},{place[1]}")
+        until("together: the other sees the field", 30, lambda: one(friend("status")).get("field") == "North 40")
+        friend("field", id=one(friend("status"))["id"])
+        until("together: the field comes over", 60, lambda: one(friend("status")).get("here") == "North 40")
+        blue.send("lists.refresh", "field.startJob|North 40\tseeding\t\tseeding")
+        until("together: it opens there", 20, lambda: friend("status")["place"])
+        check("together: joining", "error" not in friend("join", id=one(friend("status"))["id"]))
+        until("together: both work together", 20, lambda: one(terminal("status")).get("joined") and one(friend("status")).get("joined"))
+        until("together: the strip comes over", 20, lambda: len(one(friend("status")).get("strips", {}).get("rows", [])) >= 24)
+
+        # Over the strip that was done: the sections stay off by themselves, and come on behind its end.
+        blue.send("section.master", *["sim.speedUp"] * 30)
+        time.sleep(6)
+        off = [one(terminal("status"))["machine"] for _ in range(4) if not time.sleep(1)]
+        check("together: sections are off where the other has worked", all(not m[-1] for m in off) and off[-1][1] > off[0][1] + 5, off)
+        until("together: and on again behind it", 60, lambda: one(terminal("status"))["machine"][-1])
+        # Then a strip of its own beside it.
+        blue.send("section.master", "sim.stop", f"sim.setCoords|{place[0]},{place[1] + 14 / (111320 * math.cos(math.radians(place[0])))}")
+        time.sleep(2)
+        blue.send("section.manual", *["sim.speedUp"] * 30)
+        time.sleep(18)
+        red.close()
+        vm.sh("systemctl start aow-kiosk", 60)
+        wait("the map", 60, vm.map_drawn)
+        until("together: the driver sees strips of the other", 20, lambda: len(one(terminal("status")).get("strips", {}).get("rows", [])) >= 24)
+
+        def seen():
+            # The arrow of the other machine has a colour nothing else on the map has.
+            w, h, pixel = vm.pixels()
+            return sum(all(abs(p - q) < 14 for p, q in zip(pixel(x, y), (47, 139, 255))) for y in range(0, h, 2) for x in range(80, w, 2)) > 40
+        time.sleep(4)
+        vm.shot("3-map")
+        until("together: the other machine is on the map", 30, seen)
+        blue.send("sim.stop")
+        vm.shot("4-map")
+        vm.press(28, 170)
+        time.sleep(2)
+        vm.shot("5-page-working")
+
+        # The relay stops, and guidance does not care.
+        server.kill()
+        until("together: a lost link is told", 90, lambda: not one(terminal("status"))["online"])
+        check("together: guidance goes on without it", vm.api("state").get("app") and terminal("status")["place"])
+        relay()
+        until("together: it comes back by itself", 90, lambda: one(terminal("status"))["online"] and one(terminal("status"))["joined"])
+        print(vm.out_of("journalctl -b -u agopenweb --no-pager | grep -i together | tail -n 20 | cut -c1-240"), flush=True)
+        check("together: nothing went wrong in the program", vm.out_of("journalctl -b -u agopenweb --no-pager | grep -c 'Exception' || true") == "0",
+              vm.out_of("journalctl -b -u agopenweb --no-pager | grep -A6 'Exception' | tail -n 20 | cut -c1-240"))
+        vm.off()
+    finally:
+        for p in running:
+            p.kill()
+
+
 def scenario_start(a, out, ports):
     """How long a start takes, on a disk as slow as the eMMC of a cheap tablet. Not part of the usual run."""
     stick = prepare_stick(a.image, out)
@@ -1233,7 +1413,7 @@ def scenario_start(a, out, ports):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "start"), required=True)
+    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start"), required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
@@ -1242,7 +1422,7 @@ def main():
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000}[a.scenario]
+    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000}[a.scenario]
     try:
         globals()["scenario_" + a.scenario](a, out, tuple(range(base, base + 5)))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing

@@ -10,7 +10,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 
 ## In the virtual machine
 
-`tests/vm/run.py`, five scenarios:
+`tests/vm/run.py`, six scenarios:
 
 - **main** (Secure Boot on): a 1920x1280 screen; starts the stick, tries touch, mouse and
   keyboard, installs by touch and mouse, starts the installed
@@ -21,6 +21,8 @@ summary page. The records (`vm-records`) hold screenshots and logs.
   updates, a program update downloaded from GitHub; upright 800x1280 and 1366x768 screens.
 - **remote**: remote help switched on, another computer connects straight to it, sees the map and clicks; the
   number from RustDesk's servers is fetched, a connection through those servers is not tried.
+- **together**: this system in the virtual machine and the same program again beside it work one field through the relay:
+  the code, the field handed over, strips both ways, sections off and on again, the picture on the map, the relay gone and back.
 - **start**: how long it takes from switching on to the map, on a disk as slow as a cheap tablet's
   (9 s in the virtual machine; it was 14 s in 26.12.22.1).
 - **repair**: start partition and system overwritten, repaired with the data kept, 2 GB of memory,
@@ -41,4 +43,5 @@ No virtual machine can show these. They need a real machine:
 - the cable check with real modules
 - a phone or LTE stick as the way to the internet
 - start-up time and smoothness on a slow processor
+- two real tractors on one field, a relay on Cloudflare, and a poor mobile network between them
 - a stick written with Rufus or balenaEtcher

@@ -10,7 +10,7 @@ machine itself (WiFi, cable network, screen, sound, updates, USB) is on a separa
 | Base | Debian 13 (trixie), amd64 | Signed shim, GRUB and kernel, so Secure Boot works without own keys. Chromium is a normal package. Long support and wide firmware. | Ubuntu: Chromium only as a snap. Yocto/Buildroot: own drivers and own signing. |
 | Image | `mmdebstrap` and one script, a compressed read-only root (squashfs) | One root file serves the stick, the installed system and the updates. | live-build with debian-installer: many screens, not touch friendly, a writable system. mkosi with systemd-boot: needs own Secure Boot keys on every tablet. |
 | Kiosk | `cage` and Chromium on Wayland | Smallest stack with working touch and GPU; the client needs WebGL and WebAssembly. | WebKitGTK (`--launcher`): slower WebGL, and the host would die with its window. |
-| Program | AgOpenWeb's own headless host and web client, unmodified | "Sync fork" keeps working. | Patching a System panel into the client: a conflict at every sync, and no System tab when the program is down. |
+| Program | AgOpenWeb's own headless host and web client. Its repository stays as it is; the language link and [Work together](TOGETHER.md) are added when the image is built | "Sync fork" keeps working. | Patching a System panel into the client: a conflict at every sync, and no System tab when the program is down. |
 | System tab | A page around the program: a narrow strip with *Guidance* and *System* | Works while the program is stopped or broken, which is when WiFi and updates are needed most. | An add-on card: switched off upstream for now. |
 
 ## Disk
