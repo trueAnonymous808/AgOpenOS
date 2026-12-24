@@ -592,6 +592,8 @@ def scenario_main(a, out, ports):
     vm.shot("3-after-crashes")
 
     # Frozen, not ended: the browser's processes stand still and nothing ends by itself.
+    # The watch looks every 5 s; a screen it has not yet seen alive would get two minutes to start.
+    time.sleep(12)
     old, begun = vm.out_of("systemctl show -P InvocationID aow-kiosk"), time.time()
     vm.sh("pkill -STOP chromium; rm -f /run/aow-system/page-alive")
     check("freeze: a frozen screen is started again",
