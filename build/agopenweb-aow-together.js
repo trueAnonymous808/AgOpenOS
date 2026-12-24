@@ -128,7 +128,9 @@
   let faint = null;
   function machines(canvas) {
     const now = performance.now(), shown = new Set();
-    friends.forEach(f => {
+    // The far ones first, so that a near one stands before them.
+    const deep = f => { const k = kept.get(f.id); return k && k.m ? pw(k.m[0], k.m[1]) : 0; };
+    [...friends].sort((a, b) => deep(b) - deep(a)).forEach(f => {
       const k = kept.get(f.id);
       if (!k || !k.m) return;
       const p = goes(k, now), old = now - k.when > 10000, wheelbase = k.m[9], length = Math.max(wheelbase, 1) * 2 * pxPerM;
@@ -151,7 +153,10 @@
       const l = label(f.id); shown.add(f.id);
       if (l.textContent !== f.name) l.textContent = f.name;
       l.style.borderColor = `rgb(${k.colour})`;
-      l.style.transform = `translate(${x}px,${y + Math.max(size, length * 0.6) + 6}px) translateX(-50%)`; l.style.opacity = old ? 0.5 : 1;
+      // Under the machine on the flat map, over its roof where it has body (agopenweb-aow-solid.js).
+      const m = perspM, de = p.e - camE, dn = p.n - camN, z = 4.2, roof = (m[4] * de + m[5] * dn + m[6] * z + m[7]) / (m[12] * de + m[13] * dn + m[14] * z + m[15]);
+      const under = pitch > 0.15 ? Math.min(roof, y - size) - 36 : y + Math.max(size, length * 0.6) + 6;
+      l.style.transform = `translate(${x}px,${under}px) translateX(-50%)`; l.style.opacity = old ? 0.5 : 1;
     });
     for (const l of labels.children) l.hidden = !shown.has(l.dataset.id);
   }

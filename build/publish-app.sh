@@ -19,12 +19,20 @@ grep -q '^let statusBar ' "$www/js/core.js" && grep -q '^let connState ' "$www/j
 cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
 # Machines that work together (docs/TOGETHER.md) draw on the map...
 grep -q '^function drawCoverageEdgeSk(canvas)' "$www/js/map-layers.js" && grep -q '^  drawCoverageEdgeSk(canvas);' "$www/js/frame.js" &&
-	grep -q '^  toolFootprintSk(canvas);' "$www/js/frame.js" && grep -q '^function w2s(e, n)' "$www/js/projection.js" ||
+	grep -q '^  toolFootprintSk(canvas);' "$www/js/frame.js" && grep -q '^function w2s(e, n)' "$www/js/projection.js" &&
 	grep -q '^  if (rp) { vehicleSk(canvas, rp);' "$www/js/frame.js" && grep -q '^function drawHitchSk(canvas)' "$www/js/map-draw.js" &&
 	grep -q '^function vehicleSk(canvas, p)' "$www/js/map-draw.js" && grep -q '^function renderTool()' "$www/js/overlays.js" &&
 	grep -q '^function renderPose()' "$www/js/overlays.js" && grep -q '^let scene ' "$www/js/core.js" && grep -q '^let tick ' "$www/js/core.js" && grep -q '^let config ' "$www/js/core.js" ||
 	{ echo "AgOpenWeb draws its map in another way: look at build/agopenweb-aow-together.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-together.js" "$www/js/aow-together.js"
+# The machines and the field with body in the tilted view.
+for name in drawTramLinesSk drawHitchSk toolFootprintSk vehicleSk svennArrowSk drawGroundTextureSk buildScreenMatrix s2w pw w2s; do
+	grep -qE "^function $name\(" "$www"/js/{map-draw,map-layers,projection}.js || { echo "AgOpenWeb has no $name any more: look at build/agopenweb-aow-solid.js" >&2; exit 1; }
+done
+grep -q '^let perspMInv ' "$www/js/core.js" && grep -q '^let pitch ' "$www/js/core.js" && grep -q 'SKP.sectionFill = ' "$www/js/skia-setup.js" &&
+	grep -q '^  if (rp) { vehicleSk(canvas, rp); svennArrowSk(canvas, rp); }' "$www/js/frame.js" ||
+	{ echo "AgOpenWeb draws its map in another way: look at build/agopenweb-aow-solid.js" >&2; exit 1; }
+cp "$here/agopenweb-aow-solid.js" "$www/js/aow-solid.js"
 # ...and share their worked area. Two lines of the program change, in this copy only.
 wiring=$tmp/app/Shared/AgOpenWeb.RemoteWiring
 mkdir "$wiring/Together" && cp "$here"/../together/*.cs "$wiring/Together/"
@@ -33,7 +41,7 @@ sed -i 's|^\( *\)return new WebBackend { Server = server, ViewModel = vm };|\1Ag
 grep -q 'Together.SharedCoverage>()' "$wiring/BackendServices.cs" && grep -q 'Together.Together.Start(sp);' "$wiring/WebBackend.cs" &&
 	grep -q 'readonly object _coverageLock' "$tmp/app/Shared/AgOpenWeb.Services/Coverage/CoverageMapService.cs" ||
 	{ echo "AgOpenWeb is put together in another way: look at together/ and docs/TOGETHER.md" >&2; exit 1; }
-sed -i 's|^\( *\)<script src="/js/frame.js"></script>|&\n\1<script src="/js/aow-language.js"></script>\n\1<script src="/js/aow-together.js"></script>|' "$www/index.html"
+sed -i 's|^\( *\)<script src="/js/frame.js"></script>|&\n\1<script src="/js/aow-language.js"></script>\n\1<script src="/js/aow-solid.js"></script>\n\1<script src="/js/aow-together.js"></script>|' "$www/index.html"
 grep -q 'js/aow-together.js' "$www/index.html" || { echo "no place for the language script in index.html" >&2; exit 1; }
 
 # The version the program shows stays that of its commit, without "-dirty".

@@ -84,6 +84,12 @@ no other WiFi: NTRIP then needs another way to the internet, such as a phone or 
   language, time zone and cable address of the system. The WiFi passwords are not in it.
 - Without internet some tablets lose the time: set it in **System > Language and time**.
 
+### The map in 3D
+
+Press the screen picture at the left, then **3D**. The machine then stands on the field with wheels, cab and
+shadow, and the field ends in a sky. The tool has the colours of the sections, as on the flat map. The
+arrows there tilt the map more or less; **2D** brings back the view from above. The choice stays after a restart.
+
 ## Updates
 
 A green dot on **System** shows that there is a new version. The machine looks once a day and installs nothing

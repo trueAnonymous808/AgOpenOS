@@ -85,6 +85,13 @@ gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB
   kábelcíme is. A WiFi-jelszavak nincsenek benne.
 - Internet nélkül egyes tabletek elfelejtik az időt: a **Rendszer → Nyelv és idő** oldalon beállíthatod.
 
+### 3D-s térkép
+
+Nyomd meg bal oldalon a képernyőt ábrázoló képet, majd a **3D** gombot. Ekkor a gép kerekekkel, fülkével és
+árnyékkal áll a táblán, a távolban pedig az ég látszik. A munkagépen ugyanazok a szakaszszínek vannak, mint
+felülnézetben. Az ottani nyilakkal jobban vagy kevésbé döntheted a térképet, a **2D** visszahozza a
+felülnézetet. A választás újraindítás után is megmarad.
+
 ## Frissítés
 
 Ha van új verzió, zöld pötty van a **Rendszer** fülön. A gép naponta egyszer megnézi, de magától semmit nem

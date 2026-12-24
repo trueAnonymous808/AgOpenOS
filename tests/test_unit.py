@@ -816,6 +816,57 @@ class Helper(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "needs node")
+class Solid(unittest.TestCase):
+    """build/agopenweb-aow-solid.js: machines with body in the tilted view, the program's own pictures otherwise."""
+    JS = """
+const fs = require('fs'), id = () => [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+const mul = (...m) => m.reduce((a, b) => a.map((_, i) => [0,1,2,3].reduce((s, k) => s + a[(i >> 2) * 4 + k] * b[k * 4 + i % 4], 0)));
+let CK = { M44: { multiply: mul, translated: t => { const m = id(); m[3] = t[0]; m[7] = t[1]; m[11] = t[2]; return m; } }, Color: (...c) => c, BlendMode: {}, VertexMode: {},
+  Paint: class { setAntiAlias() {} setColor() {} setShader() {} }, Shader: { MakeLinearGradient: () => ({ delete() {} }) }, TileMode: {}, LTRBRect: (...r) => r,
+  Path: { MakeFromCmds: c => (shadows.push(c), { delete() {} }) }, MakeVertices: (_, xy, t, rgb) => { if (broken) throw new Error('broken'); mesh = [xy, rgb]; return { delete() {} }; } };
+let vw = 1280, vh = 800, pxPerM = 20, camE = 5, camN = 7, pitch = 1.1, mapIsDay = true, perspM = null, perspMInv = null, mesh, shadows = [], calls = [], broken = false;
+let config, tick, scene, pose, toolAt, SKP = { sectionFill: Array(6).fill({ getColor: () => new Float32Array([0, 1, 0, 1]) }) };
+let buildScreenMatrix = () => {
+  const d = vh / (2 * Math.tan(0.35) * pxPerM), f = 1 / Math.tan(0.35), c = Math.cos(-pitch), s = Math.sin(-pitch);
+  return mul([vw / 2,0,0,vw / 2, 0,-vh / 2,0,vh / 2, 0,0,1,0, 0,0,0,1], [f * vh / vw,0,0,0, 0,f,0,0, 0,0,-1,-1, 0,0,-1,0], [1,0,0,0, 0,1,0,0, 0,0,1,-d, 0,0,0,1], [1,0,0,0, 0,c,-s,0, 0,s,c,0, 0,0,0,1]); };
+const [, invert] = fs.readFileSync(process.argv[1], 'utf8') && [0, m => { const a = [0,1,2,3].map(r => [...m.slice(r * 4, r * 4 + 4), ...[0,1,2,3].map(c => +(c === r))]);
+  for (let c = 0; c < 4; c++) { let p = c; for (let r = c; r < 4; r++) if (Math.abs(a[r][c]) > Math.abs(a[p][c])) p = r; [a[c], a[p]] = [a[p], a[c]]; const v = a[c][c]; a[c] = a[c].map(x => x / v);
+    for (let r = 0; r < 4; r++) if (r !== c) { const f = a[r][c]; a[r] = a[r].map((x, i) => x - f * a[c][i]); } } return a.flatMap(r => r.slice(4)); }];
+let pw = (e, n) => perspM[12] * (e - camE) + perspM[13] * (n - camN) + perspM[15];
+let w2s = (e, n) => { const x = e - camE, y = n - camN, w = pw(e, n); return [(perspM[0] * x + perspM[1] * y + perspM[3]) / w, (perspM[4] * x + perspM[5] * y + perspM[7]) / w]; };
+let s2w = () => ({ e: 5, n: 7 }), renderPose = () => pose, renderTool = () => toolAt;
+let [drawGroundTextureSk, drawTramLinesSk, drawHitchSk, toolFootprintSk, vehicleSk, svennArrowSk] = ['ground', 'tram', 'hitch', 'foot', 'vehicle', 'arrow'].map(n => () => { calls.push(n); });
+const canvas = { getSaveCount: () => 1, restoreToCount() {}, drawPath() {}, drawRect() { calls.push('sky'); }, drawVertices() { calls.push('solid'); } };
+eval(fs.readFileSync(process.argv[1], 'utf8'));
+const draw = () => { calls = []; mesh = null; shadows = []; perspM = buildScreenMatrix(); perspMInv = invert(perspM); drawTramLinesSk(canvas); drawHitchSk(canvas); toolFootprintSk(canvas); vehicleSk(canvas, pose); svennArrowSk(canvas, pose); return calls.join(); };
+const set = (type, mount, h) => { pose = { e: 5, n: 7, heading: h }; config = { vehicle: { type, trackWidth: 1.9, wheelbase: 2.7 }, tool: { type: mount } };
+  const d = mount ? -5 : 5; toolAt = { e: 5 + Math.sin(h) * d, n: 7 + Math.cos(h) * d, heading: h }; tick = { vehicleSteerAngle: 12, hitchE: 5 - Math.sin(h), hitchN: 7 - Math.cos(h), sections: [1, 2, 0, 5] };
+  scene = { toolSections: [0, 1, 2, 3].map(i => ({ left: i - 2, right: i - 1 })) }; };
+const bad = [], ways = new Set(); let least = 1e9;
+console.warn = (...a) => bad.push(a.join(' '));
+for (let type = 0; type < 3; type++) for (let mount = 0; mount < 4; mount++) for (let h = 0; h < 6.3; h += 0.3) {
+  set(type, mount, h); ways.add(draw());
+  if (!mesh || !mesh[0].every(Number.isFinite) || mesh[0].length !== mesh[1].length * 2) { bad.push([type, mount, h].join()); continue; }
+  least = Math.min(least, mesh[1].length / 3);
+  // It stands where the flat picture lies: the middle of the machine is inside what is painted.
+  const [x, y] = w2s(5, 7), xs = mesh[0].filter((_, i) => i % 2 === 0), ys = mesh[0].filter((_, i) => i % 2);
+  if (!(Math.min(...xs) < x && Math.max(...xs) > x && Math.min(...ys) < y && Math.max(...ys) > y - 1)) bad.push('place ' + [type, mount, h]);
+}
+const out = { bad, ways: [...ways], many: least > 100 };
+pitch = 0; out.flat = draw(); pitch = 1.1;
+config = { vehicle: { trackWidth: 0, wheelbase: 0 } }; out.unknown = draw();
+set(0, 3, 1); broken = true; draw(); broken = false; out.after = draw();
+console.log(JSON.stringify(out));
+"""
+
+    def test_drawn(self):
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-solid.js")], capture_output=True, text=True)
+        flat = "hitch,foot,vehicle,arrow"
+        self.assertEqual(json.loads(r.stdout or "null"), {"bad": ["solid Error: broken"], "ways": ["tram,sky,arrow,solid"], "many": True,
+                                                          "flat": "tram," + flat, "unknown": "tram,sky," + flat, "after": "tram," + flat}, r.stderr)
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
 class ProgramLanguage(unittest.TestCase):
     """build/agopenweb-aow-language.js: a wish is repeated until the program has taken it."""
     JS = """

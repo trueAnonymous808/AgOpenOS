@@ -1370,6 +1370,19 @@ def scenario_together(a, out, ports):
             return n > 40
         until("together: the other machine is on the map", 40, seen)
         vm.shot("3-map")
+
+        # The tilted view: the field ends in a sky, and the machines have body (keys 3 and ] of the program).
+        def sky():
+            w, h, pixel = vm.pixels()
+            return sum((lambda c: c[2] > c[0] + 12 and c[2] >= c[1])(pixel(x, y)) for x in range(200, w - 200, 20) for y in range(50, 70, 5)) / len(range(200, w - 200, 20)) / 4
+        before = sky()
+        vm.press(560, 250)
+        vm.keys("3", "bracket_right")
+        until("tilted: the field ends in a sky", 20, lambda: before < 0.2 and sky() > 0.6)
+        until("tilted: the other machine is on it", 20, seen)
+        time.sleep(1)
+        vm.shot("3-map-tilted")
+        vm.keys("3")
         vm.press(28, 170)
         time.sleep(1)
         vm.press(150, 424)
