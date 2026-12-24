@@ -90,6 +90,10 @@ Press the screen picture at the left, then **3D**. The machine then stands on th
 shadow, and the field ends in a sky. The tool has the colours of the sections, as on the flat map. The
 arrows there tilt the map more or less; **2D** brings back the view from above. The choice stays after a restart.
 
+The make of the machine and the kind of tool are read from the names you gave them in the guidance program, for
+example "Fendt 724" or "Sprayer 24 m". Other ones can be chosen under **System > Screen and sound > Machines on
+the 3D map**. Each vehicle and tool keeps its own, and the machines you work with see them too.
+
 ## Updates
 
 A green dot on **System** shows that there is a new version. The machine looks once a day and installs nothing

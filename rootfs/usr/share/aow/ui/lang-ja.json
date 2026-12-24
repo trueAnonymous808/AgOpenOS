@@ -335,5 +335,20 @@
 "err-disk-in-use": "ディスクは使用中です。",
 "err-disk-small": "ディスクの容量が足りません。",
 "err-write-error": "ディスクにデータが正しく書き込めませんでした。寿命の可能性があります。",
-"err-not-agopenos": "このディスクにAgOpenOSはありません。"
+"err-not-agopenos": "このディスクにAgOpenOSはありません。",
+"mc-title": "3D地図上の機械",
+"mc-hint": "変わるのは描き方だけです。ガイダンスプログラムの車両と作業機ごとに記憶されます。",
+"mc-make": "機械のメーカー",
+"mc-tool": "作業機の種類",
+"mc-auto": "自動(名前から)",
+"mc-general": "汎用",
+"mc-seeder": "条播機",
+"mc-planter": "点播プランター",
+"mc-sprayer": "スプレーヤー",
+"mc-plough": "プラウ",
+"mc-cultivator": "カルチベーター",
+"mc-disc": "ディスクハロー",
+"mc-spreader": "肥料散布機",
+"mc-mower": "モア",
+"mc-header": "コンバインヘッダー"
 }

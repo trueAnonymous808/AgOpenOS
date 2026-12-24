@@ -335,5 +335,20 @@
 "err-disk-in-use": "Disk kullanımda.",
 "err-disk-small": "Disk çok küçük.",
 "err-write-error": "Disk verileri doğru kaydedemedi. Yıpranmış olabilir.",
-"err-not-agopenos": "Bu diskte AgOpenOS yok."
+"err-not-agopenos": "Bu diskte AgOpenOS yok.",
+"mc-title": "3D haritadaki makineler",
+"mc-hint": "Yalnızca çizimleri değişir. Yönlendirme programının her aracı ve ekipmanı için ayrı saklanır.",
+"mc-make": "Makinenin markası",
+"mc-tool": "Ekipman türü",
+"mc-auto": "Otomatik, adına göre",
+"mc-general": "Genel",
+"mc-seeder": "Hububat ekim makinesi",
+"mc-planter": "Pnömatik ekim makinesi",
+"mc-sprayer": "İlaçlama makinesi",
+"mc-plough": "Pulluk",
+"mc-cultivator": "Kültivatör",
+"mc-disc": "Diskli tırmık",
+"mc-spreader": "Gübre serpme makinesi",
+"mc-mower": "Çayır biçme makinesi",
+"mc-header": "Biçerdöver tablası"
 }

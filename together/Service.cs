@@ -123,7 +123,7 @@ public sealed class Strips
 
 public sealed class Friend
 {
-    public string Id = "", Name = "";
+    public string Id = "", Name = "", Look = "";     // how it is drawn: "make,kind of tool"
     public byte[] Key = [];
     // Not kept:
     public Link? Link;
@@ -157,7 +157,7 @@ public sealed class Together : IDisposable
     private readonly Dictionary<string, Dictionary<string, string>> _with = new();       // our job: friend: its job
     private readonly List<int[]> _drawn = new();
     private readonly string? _fixedRelay = Environment.GetEnvironmentVariable("AOW_RELAY");
-    private string _id = "", _name = "", _relay = "";
+    private string _id = "", _name = "", _relay = "", _look = "";
     private bool _on, _switchOff = true;
     private Place? _place;
     private Strips? _own;
@@ -226,6 +226,7 @@ public sealed class Together : IDisposable
         catch (Exception e) when (e is IOException or JsonException) { }
         _id = (string?)o?["id"] ?? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         _name = (string?)o?["name"] ?? "";
+        _look = Look((string?)o?["look"]);
         _relay = (string?)o?["relay"] ?? "";
         _on = (bool?)o?["on"] ?? false;
         _switchOff = (bool?)o?["switch_off"] ?? true;
@@ -245,7 +246,7 @@ public sealed class Together : IDisposable
     {
         var o = new JsonObject
         {
-            ["id"] = _id, ["name"] = _name, ["relay"] = _relay, ["on"] = _on, ["switch_off"] = _switchOff,
+            ["id"] = _id, ["name"] = _name, ["look"] = _look, ["relay"] = _relay, ["on"] = _on, ["switch_off"] = _switchOff,
             ["friends"] = new JsonArray([.. _friends.Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["key"] = Convert.ToBase64String(f.Key) })]),
             ["with"] = new JsonObject(_with.TakeLast(50).Select(j => KeyValuePair.Create(j.Key, (JsonNode?)new JsonObject(j.Value.Select(f => KeyValuePair.Create(f.Key, (JsonNode?)f.Value)))))),
         };
@@ -445,7 +446,7 @@ public sealed class Together : IDisposable
     /// <summary>Who we are, what is open here, whose work we take part in and how much of it we have.</summary>
     private void Tell(Friend f)
     {
-        var o = new JsonObject { ["t"] = "open", ["name"] = MyName };
+        var o = new JsonObject { ["t"] = "open", ["name"] = MyName, ["look"] = _look };
         if (_place is { } p)
         {
             o["field"] = new JsonObject { ["name"] = p.Field, ["lat"] = p.Lat, ["lon"] = p.Lon, ["job"] = p.Job, ["work"] = p.JobName };
@@ -503,6 +504,7 @@ public sealed class Together : IDisposable
 
     private void Opened(Friend f, JsonObject m)
     {
+        f.Look = Look((string?)m["look"]);
         if (Short((string?)m["name"]) is { Length: > 0 } name && name != f.Name) { f.Name = name; Save(); }
         f.Field = null;
         if (m["field"] is JsonObject o && IsJob((string?)o["job"]) && Math.Abs((double)o["lat"]!) <= 90 && Math.Abs((double)o["lon"]!) <= 180)
@@ -750,6 +752,7 @@ public sealed class Together : IDisposable
                     if (ask["on"] is { } on) _on = (bool)on;
                     if (ask["switch_off"] is { } off) { _switchOff = (bool)off; _version = -1; }
                     if (ask["name"] is { } name) _name = Short((string?)name).Trim();
+                    if (ask["look"] is { } look) _look = Look((string?)look);
                     if (ask["relay"] is { } relay)
                     {
                         var address = ((string?)relay ?? "").Trim();
@@ -800,6 +803,9 @@ public sealed class Together : IDisposable
         }
     }
 
+    /// <summary>Two words and a comma, or nothing.</summary>
+    private static string Look(string? s) => s is { Length: < 40 } && s.Split(',') is { Length: 2 } p && p.All(w => w.Length > 0 && w.All(char.IsAsciiLetterLower)) ? s : "";
+
     private static JsonObject Error(string what) => new() { ["error"] = what };
 
     private JsonObject Status(JsonObject? seen)
@@ -810,7 +816,7 @@ public sealed class Together : IDisposable
         {
             var o = new JsonObject
             {
-                ["id"] = f.Id, ["name"] = f.Name, ["online"] = f.Link?.Ready ?? false, ["joined"] = f.Strips is not null,
+                ["id"] = f.Id, ["name"] = f.Name, ["look"] = f.Look, ["online"] = f.Link?.Ready ?? false, ["joined"] = f.Strips is not null,
                 ["asking"] = f.Asking, ["progress"] = f.Progress,
             };
             if (f.Field is { } field)
@@ -848,7 +854,7 @@ public sealed class Together : IDisposable
         var p = _pairing;
         return new JsonObject
         {
-            ["on"] = _on, ["name"] = MyName, ["switch_off"] = _switchOff, ["relay"] = _relay, ["has_relay"] = (_fixedRelay ?? "") != "" || _relay != "" || _found is not null,
+            ["on"] = _on, ["name"] = MyName, ["look"] = _look, ["switch_off"] = _switchOff, ["relay"] = _relay, ["has_relay"] = (_fixedRelay ?? "") != "" || _relay != "" || _found is not null,
             ["linked"] = _friends.Any(f => f.Link?.Connected ?? false) || (p?.Link?.Connected ?? false), ["friends"] = friends, ["news"] = news,
             ["place"] = _place is null ? null : new JsonObject { ["field"] = _place.Field, ["work"] = _place.JobName },
             ["pair"] = p is null ? null : new JsonObject

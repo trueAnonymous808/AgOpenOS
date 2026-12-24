@@ -335,5 +335,20 @@
 "err-disk-in-use": "De schijf is in gebruik.",
 "err-disk-small": "De schijf is te klein.",
 "err-write-error": "De schijf heeft de gegevens niet goed opgeslagen. Misschien is hij versleten.",
-"err-not-agopenos": "Op deze schijf staat geen AgOpenOS."
+"err-not-agopenos": "Op deze schijf staat geen AgOpenOS.",
+"mc-title": "Machines op de 3D-kaart",
+"mc-hint": "Dit verandert alleen hoe ze getekend worden. Het wordt onthouden voor elk voertuig en werktuig van het stuurprogramma.",
+"mc-make": "Merk van de machine",
+"mc-tool": "Soort werktuig",
+"mc-auto": "Automatisch, op naam",
+"mc-general": "Algemeen",
+"mc-seeder": "Zaaimachine",
+"mc-planter": "Precisiezaaimachine",
+"mc-sprayer": "Veldspuit",
+"mc-plough": "Ploeg",
+"mc-cultivator": "Cultivator",
+"mc-disc": "Schijveneg",
+"mc-spreader": "Kunstmeststrooier",
+"mc-mower": "Maaier",
+"mc-header": "Maaibord van combine"
 }

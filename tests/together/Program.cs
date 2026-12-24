@@ -99,6 +99,10 @@ Check("deleted worked area: stays with the other", blue.Covered(0, 50 - north));
 
 // ---- a field for the other one
 red.Do("set", ("name", "Red 2"));
+red.Do("set", ("look", "fendt,plough"));
+Check("look: make and tool are told", await Until(() => (string?)blue.Friend()!["look"] == "fendt,plough"));
+red.Do("set", ("look", "<b>,plough"));
+Check("look: only words", await Until(() => (string?)blue.Friend()!["look"] == ""));
 Check("name: a new one is told", await Until(() => (string?)blue.Friend()!["name"] == "Red 2"));
 blue.Do("field", ("id", blue.FriendId));
 Check("field: arrives", await Until(() => ((string?)blue.Friend()!["asking"] ?? "").StartsWith("done ")), blue.Friend()?.ToJsonString());

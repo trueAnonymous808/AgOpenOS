@@ -335,5 +335,20 @@
 "err-disk-in-use": "Levy on käytössä.",
 "err-disk-small": "Levy on liian pieni.",
 "err-write-error": "Levy ei tallentanut tietoja oikein. Se voi olla kulunut loppuun.",
-"err-not-agopenos": "Tällä levyllä ei ole AgOpenOSia."
+"err-not-agopenos": "Tällä levyllä ei ole AgOpenOSia.",
+"mc-title": "Koneet 3D-kartalla",
+"mc-hint": "Tämä muuttaa vain piirtotapaa. Valinta muistetaan jokaiselle ajo-opastusohjelman ajoneuvolle ja työkoneelle.",
+"mc-make": "Koneen merkki",
+"mc-tool": "Työkoneen laji",
+"mc-auto": "Automaattinen, nimen mukaan",
+"mc-general": "Yleinen",
+"mc-seeder": "Kylvökone",
+"mc-planter": "Tarkkuuskylvökone",
+"mc-sprayer": "Kasvinsuojeluruisku",
+"mc-plough": "Aura",
+"mc-cultivator": "Kultivaattori",
+"mc-disc": "Lautasmuokkain",
+"mc-spreader": "Lannoitteenlevitin",
+"mc-mower": "Niittokone",
+"mc-header": "Puimurin leikkuupöytä"
 }

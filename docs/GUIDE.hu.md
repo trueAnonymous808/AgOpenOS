@@ -92,6 +92,10 @@ Nyomd meg bal oldalon a képernyőt ábrázoló képet, majd a **3D** gombot. Ek
 felülnézetben. Az ottani nyilakkal jobban vagy kevésbé döntheted a térképet, a **2D** visszahozza a
 felülnézetet. A választás újraindítás után is megmarad.
 
+A gép márkáját és a munkagép fajtáját a program a nevükből találja ki, például „Fendt 724” vagy „Permetező 24 m”.
+Mást a **Rendszer > Képernyő és hang > Gépek a 3D-s térképen** részben választhatsz. Minden jármű és munkagép
+megjegyzi a sajátját, és a veled dolgozó gépek is így látják.
+
 ## Frissítés
 
 Ha van új verzió, zöld pötty van a **Rendszer** fülön. A gép naponta egyszer megnézi, de magától semmit nem

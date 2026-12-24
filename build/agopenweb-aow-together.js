@@ -98,7 +98,7 @@
   function told(k, f, now) {
     if (!f.machine) { k.m = null; return; }
     const text = f.machine.join(), when = now - f.age * 1000;
-    k.sections = f.sections;
+    k.sections = f.sections; k.look = String(f.look || '').split(',');
     // The same message again, or a machine that stands: its age still counts.
     if (k.m && k.text === text) { k.when = when; if (!f.machine[3]) k.yaw = k.toolYaw = 0; return; }
     const was = k.m && goes(k, now), old = k.m, gap = (when - k.when) / 1000, rate = i => old && gap > 0.3 && gap < 3 ? Math.max(-1, Math.min(1, turn(f.machine[i] - old[i]) / gap)) : 0;
@@ -115,7 +115,7 @@
   function asOwn(k, at, draw) {
     const mine = [config, tick, scene, renderPose, renderTool], [, , , , , , , , trackWidth, wheelbase, type, , steer, , , mount] = k.m;
     if (!config0) config0 = { vehicle: {}, tool: {} };
-    Object.assign(config0.vehicle, { type, trackWidth, wheelbase }); config0.tool.type = mount;
+    Object.assign(config0.vehicle, { type, trackWidth, wheelbase }); config0.tool.type = mount; config0.look = k.look;
     const s = k.sections, toolSections = [], colours = [];
     for (let i = 0; i < s.length; i += 3) { toolSections.push({ left: s[i], right: s[i + 1] }); colours.push(s[i + 2]); }
     try {

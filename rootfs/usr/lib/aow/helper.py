@@ -1121,7 +1121,7 @@ def receive_as_program(spec):
 
 # What a full backup takes along of the system itself. Not what belongs to this very screen, nothing that
 # opens the machine to others, and no WiFi passwords: a stick gets lost.
-CARRIED = ("language", "timezone", "country", "volume", "poweroff", "stick", "look")
+CARRIED = ("language", "timezone", "country", "volume", "poweroff", "stick", "look", "machines")
 
 
 def carried_out():

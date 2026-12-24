@@ -335,5 +335,20 @@
 "err-disk-in-use": "Disk je u upotrebi.",
 "err-disk-small": "Disk je premali.",
 "err-write-error": "Disk nije pravilno upisao podatke. Možda je dotrajao.",
-"err-not-agopenos": "Na ovom disku nema AgOpenOS."
+"err-not-agopenos": "Na ovom disku nema AgOpenOS.",
+"mc-title": "Машине на 3D мапи",
+"mc-hint": "Мења се само начин цртања. Памти се за свако возило и прикључак у програму за навођење.",
+"mc-make": "Марка машине",
+"mc-tool": "Врста прикључка",
+"mc-auto": "Аутоматски, према називу",
+"mc-general": "Опште",
+"mc-seeder": "Житна сејалица",
+"mc-planter": "Сејалица за окопавине",
+"mc-sprayer": "Прскалица",
+"mc-plough": "Плуг",
+"mc-cultivator": "Култиватор",
+"mc-disc": "Тањирача",
+"mc-spreader": "Растурач ђубрива",
+"mc-mower": "Косачица",
+"mc-header": "Хедер комбајна"
 }

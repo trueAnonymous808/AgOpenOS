@@ -335,5 +335,20 @@
 "err-disk-in-use": "El disco está en uso.",
 "err-disk-small": "El disco es demasiado pequeño.",
 "err-write-error": "El disco no ha guardado bien los datos. Puede que esté gastado.",
-"err-not-agopenos": "En este disco no hay AgOpenOS."
+"err-not-agopenos": "En este disco no hay AgOpenOS.",
+"mc-title": "Máquinas en el mapa 3D",
+"mc-hint": "Solo cambia cómo se dibujan. Se guarda para cada vehículo y apero del programa de guiado.",
+"mc-make": "Marca de la máquina",
+"mc-tool": "Tipo de apero",
+"mc-auto": "Automático, por su nombre",
+"mc-general": "General",
+"mc-seeder": "Sembradora",
+"mc-planter": "Sembradora monograno",
+"mc-sprayer": "Pulverizador",
+"mc-plough": "Arado",
+"mc-cultivator": "Cultivador",
+"mc-disc": "Grada de discos",
+"mc-spreader": "Abonadora",
+"mc-mower": "Segadora",
+"mc-header": "Cabezal de cosechadora"
 }

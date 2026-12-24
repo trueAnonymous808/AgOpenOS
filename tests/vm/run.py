@@ -1358,8 +1358,11 @@ def scenario_together(a, out, ports):
         until("together: the kind of the other machine and its sections", 15, lambda: (lambda f: f["machine"][10] == 2 and f["sections"] and set(f["sections"][2::3]) == {1})(one(terminal("status"))))
         blue.send("sim.stop")       # not far from the other one, so the map shows both
         red.close()
+        friend("set", look="claas,sprayer")
         vm.sh("systemctl start aow-kiosk", 60)
         wait("the map", 60, vm.map_drawn)
+        until("together: how the other machine looks", 20, lambda: one(terminal("status"))["look"] == "claas,sprayer")
+        until("together: how this one looks", 40, lambda: terminal("status")["look"] == "aog,general")
         until("together: the driver sees strips of the other", 20, lambda: len(one(terminal("status", seen={})).get("strips", {}).get("rows", [])) >= 24)
 
         def seen():

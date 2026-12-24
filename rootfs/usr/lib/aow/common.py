@@ -26,9 +26,13 @@ DEFAULTS = {
     "poweroff": 0,          # minutes after the machine's power is gone until it shuts down; 0 = never
     "stick": False,         # copy the fields to a plugged in USB stick by itself
     "look": True,           # look for a new version once a day
+    "machines": {"vehicle": {}, "tool": {}},     # how each vehicle and tool of the program is drawn; not listed = by its name
 }
 # The machine's own WiFi, see job_hotspot in helper.py.
 HOTSPOT_UUID = "6b8e6a52-7f0a-4b7e-9a55-0a6f3f1c0003"
+# How the machines are drawn on the tilted map (build/agopenweb-aow-solid.js knows the same names).
+MAKES = ("aog", "case", "challenger", "claas", "deutz", "fendt", "holder", "jcb", "johndeere", "kubota", "massey", "newholland", "same", "steyr", "ursus", "valtra")
+KINDS = ("general", "seeder", "planter", "sprayer", "plough", "cultivator", "disc", "spreader", "mower", "header")
 SCALES = ("auto", "1", "1.25", "1.5", "1.75", "2", "2.5", "3")
 
 # Every privileged job, and whether it may run on the installer stick / on an installed system.
@@ -83,6 +87,13 @@ def write_json(path, value, mode=0o644):
     os.replace(tmp, path)
 
 
+def valid_machines(v):
+    """{"vehicle": {its name in the program: make}, "tool": {its name: kind}}"""
+    return isinstance(v, dict) and set(v) == {"vehicle", "tool"} and all(
+        isinstance(v[part], dict) and len(v[part]) <= 200 and all(0 < len(name) <= 200 and look in known for name, look in v[part].items())
+        for part, known in (("vehicle", MAKES), ("tool", KINDS)))
+
+
 def clean_settings(raw, base=None):
     """Settings with every value checked. A bad value keeps the one in base."""
     out = dict(base or DEFAULTS)
@@ -106,6 +117,7 @@ def clean_settings(raw, base=None):
     take("poweroff", lambda v: type(v) is int and v in (0, 2, 5, 15, 30))
     take("stick", lambda v: type(v) is bool)
     take("look", lambda v: type(v) is bool)
+    take("machines", valid_machines)
     return out
 
 

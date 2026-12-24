@@ -335,5 +335,20 @@
 "err-disk-in-use": "Disk je zauzet.",
 "err-disk-small": "Disk je premalen.",
 "err-write-error": "Disk nije ispravno zapisao podatke. Možda je istrošen.",
-"err-not-agopenos": "Na ovom disku nema AgOpenOS-a."
+"err-not-agopenos": "Na ovom disku nema AgOpenOS-a.",
+"mc-title": "Strojevi na 3D karti",
+"mc-hint": "Mijenja se samo način crtanja. Pamti se za svako vozilo i priključak u programu za navođenje.",
+"mc-make": "Marka stroja",
+"mc-tool": "Vrsta priključka",
+"mc-auto": "Automatski, prema nazivu",
+"mc-general": "Općenito",
+"mc-seeder": "Žitna sijačica",
+"mc-planter": "Sijačica za okopavine",
+"mc-sprayer": "Prskalica",
+"mc-plough": "Plug",
+"mc-cultivator": "Kultivator",
+"mc-disc": "Tanjurača",
+"mc-spreader": "Rasipač gnojiva",
+"mc-mower": "Kosilica",
+"mc-header": "Heder kombajna"
 }
