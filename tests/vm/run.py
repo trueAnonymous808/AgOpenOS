@@ -51,6 +51,18 @@ def wait(what, seconds, fn, every=2.0):
     raise TimeoutError(what)
 
 
+def near(w, h, pixel, colour, left, top):
+    """How many points right of left and below top have nearly this colour. Whole rows at once: point by
+    point it takes most of a minute on a busy computer."""
+    tables = [bytes(abs(v - c) < 14 for v in range(256)) for c in colour]
+    n = 0
+    for y in range(top, h):
+        row = pixel(left, y, w - left)
+        both = [int.from_bytes(row[i::3].translate(t)) for i, t in enumerate(tables)]
+        n += (both[0] & both[1] & both[2]).bit_count()
+    return n
+
+
 class VM:
     last = None
 
@@ -160,7 +172,11 @@ class VM:
         os.unlink(path)
         head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", raw)
         w, h, start = int(head.group(1)), int(head.group(2)), head.end()
-        return w, h, lambda x, y: raw[start + (y * w + x) * 3:][:3]
+
+        def pixel(x, y, n=1):
+            at = start + (y * w + x) * 3
+            return raw[at:at + 3 * n]
+        return w, h, pixel
 
     def press(self, x, y, seconds=0.1):
         pos = [{"type": "abs", "data": {"axis": a, "value": v}} for a, v in self.at(x, y)]
@@ -1383,7 +1399,7 @@ def scenario_together(a, out, ports):
         def seen():
             # Its name has a frame in a colour nothing else on the map has.
             w, h, pixel = vm.pixels()
-            n = sum(all(abs(p - q) < 14 for p, q in zip(pixel(x, y), (47, 139, 255))) for y in range(46, h) for x in range(130, w))
+            n = near(w, h, pixel, (47, 139, 255), 130, 46)
             print(f"     {n} points in the colour of the other machine", flush=True)
             return n > 40
         until("together: the other machine is on the map", 40, seen)
