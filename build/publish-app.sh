@@ -43,7 +43,7 @@ grep -q 'js/aow-together.js' "$www/index.html" || { echo "no place for the langu
 
 # The version the program shows stays that of its commit, without "-dirty".
 printf '%s\n' '/Shared/AgOpenWeb.RemoteServer/wwwroot/js/aow-*.js' /Shared/AgOpenWeb.RemoteWiring/Together/ >>"$tmp/app/.git/info/exclude"
-git -C "$tmp/app" update-index --assume-unchanged Shared/AgOpenWeb.RemoteServer/wwwroot/index.html \
+git -C "$tmp/app" update-index --assume-unchanged Shared/AgOpenWeb.RemoteServer/wwwroot/{index.html,js/machines.js} \
 	Shared/AgOpenWeb.RemoteWiring/BackendServices.cs Shared/AgOpenWeb.RemoteWiring/WebBackend.cs
 test -z "$(git -C "$tmp/app" status --porcelain)"
 
