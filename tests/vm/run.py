@@ -471,7 +471,7 @@ def language(vm):
     time.sleep(3)
     vm.press(83, 93)
     time.sleep(1.5)
-    vm.press(234, 154)
+    vm.press(234, 196)
     time.sleep(1.5)
     vm.shot("lang-1-list")
     vm.press(234, 135)
@@ -1386,20 +1386,18 @@ def scenario_together(a, out, ports):
         until("together: the other machine is on the map", 40, seen)
         vm.shot("3-map")
 
-        # The tilted view: the field ends in a sky, and the machines have body (keys 3 and ] of the program).
+        # The tilted view: the field ends in a sky, and the machines have body (the 3D button in the
+        # menu of the views; the key 3 is the program's third section).
         def sky():
             w, h, pixel = vm.pixels()
             return sum((lambda c: c[2] > c[0] + 12 and c[2] >= c[1])(pixel(x, y)) for x in range(200, w - 200, 20) for y in range(50, 70, 5)) / len(range(200, w - 200, 20)) / 4
         before = sky()
-        vm.press(560, 250)
-        vm.keys("3", "bracket_right")
-        until("tilted: the field ends in a sky", 20, lambda: before < 0.2 and sky() > 0.6)
-        until("tilted: the other machine is on it", 20, seen)
-        time.sleep(1)
-        vm.shot("3-map-tilted")
-        # The make is chosen where 3D is switched on, and the page keeps it and tells the other machine.
         vm.press(94, 188)
         time.sleep(1)
+        vm.press(197, 250)
+        until("tilted: the field ends in a sky", 20, lambda: before < 0.2 and sky() > 0.6)
+        until("tilted: the other machine is on it", 20, seen)
+        # The make is chosen where 3D is switched on, and the page keeps it and tells the other machine.
         vm.shot("3-map-views")
         vm.press(250, 531)
         time.sleep(1)
@@ -1409,8 +1407,9 @@ def scenario_together(a, out, ports):
         until("3D map: the make is chosen in the menu of the views", 20, lambda: list(vm.api("state")["settings"]["machines"]["vehicle"].values()) == ["case"])
         until("3D map: this machine tells its make", 20, lambda: terminal("status")["look"] == "case,general")
         vm.shot("3-map-views-chosen")
+        vm.press(299, 250)      # flat again
+        time.sleep(0.5)
         vm.press(94, 188)
-        vm.keys("3")
         vm.press(28, 170)
         time.sleep(1)
         vm.press(150, 424)
