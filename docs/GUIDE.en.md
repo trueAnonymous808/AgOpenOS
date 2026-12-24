@@ -130,6 +130,8 @@ A field that is already there is left alone. The way between the two is encrypte
 
 ## Several machines on one field
 
+**There is no common relay yet.** Until there is one, this works only with a relay of your own, see the end of this chapter.
+
 Two or more tractors with AgOpenOS can work one field at the same time. Each shows the others on its map, as you see your own (kind of machine, implement, sections on and off) with their names, the line they follow and the strips they have done, and its sections switch off where another one has worked. No machine ever steers another one.
 
 Once for every two machines (both need internet):
