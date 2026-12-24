@@ -262,20 +262,42 @@
   const TOOLS = { sprayer: /spray|permetez|spritze|pulv[eé]ris|pulveriz|opryskiwacz|post[rř]ikova/, planter: /planter|szemenk|kukoric|einzelkorn|monosem|optima|tempo/, spreader: /spread|m[uű]tr[aá]gya|streuer|[eé]pandeur|rozsiewacz/, seeder: /seed|drill|vet[oő]|s[aä]e?mas|semoir|siewnik|sembrad|semin/,
     plough: /plou?gh?\b|plow|\beke|pflug|charrue|p[lł]ug|arado|aratro/, disc: /\bdis[ck]|t[aá]rcs|scheiben|disque|talerz/, cultivator: /cultiv|kultiv|grubber|chisel|g?ruber|lazit/, mower: /mow|kasza|m[aä]h|fauch|kosiark/, header: /header|v[aá]g[oó]asztal|schneidwerk/ };
   const named = (words, name) => Object.keys(words).find(k => words[k].test(String(name || '').toLowerCase().replace(/_/g, ' ')));
-  let chosen = { vehicle: {}, tool: {} }, looks = ['aog', 'general'], said = '';
+  let chosen = { vehicle: {}, tool: {} }, looks = ['aog', 'general'], said = '', auto = looks;
   function choose() {
     const p = typeof profiles !== 'undefined' && profiles || {}, vehicle = String(p.activeVehicle || ''), tool = String(p.activeTool || ''), type = config && config.vehicle ? config.vehicle.type | 0 : 0;
     const of = (list, key, all) => all.includes(list && Object.hasOwn(list, key) ? list[key] : '') ? list[key] : null;
-    const auto = [named(WORDS, vehicle) || 'aog', named(TOOLS, tool) || (type === 1 && config.tool && !(config.tool.type | 0) ? 'header' : 'general')];
+    auto = [named(WORDS, vehicle) || 'aog', named(TOOLS, tool) || (type === 1 && config.tool && !(config.tool.type | 0) ? 'header' : 'general')];
     looks = [of(chosen.vehicle, vehicle, Object.keys(MAKES)) || auto[0], of(chosen.tool, tool, KINDS) || auto[1]];
     // AgOpenOS's page shows it, and gives it to the machines that work together with this one.
     const text = JSON.stringify([vehicle, tool, looks]);
-    if (parent !== window && vehicle && text !== said) { said = text; parent.postMessage({ machine: { vehicle, tool, look: looks } }, 'http://localhost:5180'); }
+    if (parent !== window && vehicle && text !== said) { said = text; menu(); parent.postMessage({ machine: { vehicle, tool, look: looks } }, 'http://localhost:5180'); }
+  }
+  // The choice stands under the pictures of the views, where 3D is switched on. AgOpenOS keeps it, and gives the words.
+  let words = null;
+  const boxes = [];
+  function menu() {
+    if (!words) return;
+    if (!boxes.length) for (const id of ['viewmenu', 'screenalerts']) {
+      const panel = document.getElementById(id); if (!panel) continue;
+      const box = panel.appendChild(document.createElement('div'));
+      box.style.cssText = 'display:grid;gap:4px;margin-top:12px;font-size:13px'; boxes.push(box);
+    }
+    const names = { vehicle: String(profiles && profiles.activeVehicle || ''), tool: String(profiles && profiles.activeTool || '') };
+    for (const box of boxes) box.replaceChildren(...['vehicle', 'tool'].filter(part => names[part]).map(part => {
+      const [title, list] = words[part], label = document.createElement('label'), select = document.createElement('select');
+      label.textContent = title; label.title = names[part];
+      select.style.cssText = 'display:block;width:100%;height:44px;margin:3px 0 4px;padding:0 6px;font-size:15px;color:var(--text);background:var(--btn, var(--win, #222630));border:1px solid var(--btn-line, #4e5260);border-radius:4px';
+      select.append(new Option('Auto: ' + (list.find(([v]) => v === auto[part === 'tool' ? 1 : 0]) || ['', ''])[1], ''), ...list.map(([v, l]) => new Option(l, v)));
+      select.value = chosen[part] && Object.hasOwn(chosen[part], names[part]) ? chosen[part][names[part]] : '';
+      select.onkeydown = e => e.stopPropagation();     // a letter that looks for a make is no hotkey of the program
+      select.onchange = () => parent.postMessage({ pick: { part, name: names[part], look: select.value } }, 'http://localhost:5180');
+      label.append(select); return label;
+    }));
   }
   if (parent !== window) {
     addEventListener('message', e => {
       if (e.origin !== 'http://localhost:5180' || e.source !== parent || !e.data || !e.data.machines) return;
-      chosen = e.data.machines; choose();
+      chosen = e.data.machines; words = e.data.words || null; choose(); menu();
     });
     parent.postMessage({ machine: null }, 'http://localhost:5180');       // tell me what is chosen
   }

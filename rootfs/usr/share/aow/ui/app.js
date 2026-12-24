@@ -205,15 +205,32 @@ function frameAlive() {
    counts; after that, a change in the program is taken over here. */
 /* How the machines look on the tilted map (build/agopenweb-aow-solid.js): what is chosen here goes to the map,
    and what the map makes of it, with the names of vehicle and tool, comes back and goes to the machines we work with. */
-let drawn = null; const drawnShow = new Set();
-function tellMachines() { if (frame) frame.contentWindow.postMessage({ machines: state.settings.machines || { vehicle: {}, tool: {} } }, new URL(PROGRAM).origin); }
+let drawn = null;
+/* Names of makes are the same in every language. */
+const MAKES = { aog: 'AgOpenGPS', case: 'Case IH', challenger: 'Challenger', claas: 'Claas', deutz: 'Deutz-Fahr', fendt: 'Fendt', holder: 'Holder', jcb: 'JCB', johndeere: 'John Deere', kubota: 'Kubota',
+  massey: 'Massey Ferguson', newholland: 'New Holland', same: 'Same', steyr: 'Steyr', ursus: 'Ursus', valtra: 'Valtra' };
+const KINDS = ['general', 'seeder', 'planter', 'sprayer', 'plough', 'cultivator', 'disc', 'spreader', 'mower', 'header'];
+const machinesNow = () => state.settings.machines || { vehicle: {}, tool: {} };
+/* The map shows the choice under its 3D button, in the words of this page. */
+function tellMachines() {
+  if (frame) frame.contentWindow.postMessage({ machines: machinesNow(), words: {
+    vehicle: [t('mc-make'), Object.entries(MAKES)], tool: [t('mc-tool'), KINDS.map(k => [k, t('mc-' + k)])] } }, new URL(PROGRAM).origin);
+}
+async function pickMachine({ part, name, look }) {
+  const known = { vehicle: Object.keys(MAKES), tool: KINDS }[part];
+  if (!known || typeof name !== 'string' || !name || look && !known.includes(look)) return;
+  const rest = Object.entries(machinesNow()[part]).filter(([k]) => k !== name);
+  await save({ machines: { ...machinesNow(), [part]: Object.fromEntries(look ? [...rest, [name, look]] : rest) } });
+  tellMachines();      // when it was not saved, the map shows the old one again
+}
 function tellLook() { if (team && drawn && team.look !== drawn.look.join() && 'look' in team) teamDo('set', { look: drawn.look.join() }).catch(() => { /* asked again at the next poll */ }); }
 function tellProgram(l) { if (frame && programLang) frame.contentWindow.postMessage({ language: l }, new URL(PROGRAM).origin); }
 addEventListener('message', async e => {
   if (!frame || e.source !== frame.contentWindow || e.origin !== new URL(PROGRAM).origin) return;
   heard = performance.now();
   if (e.data && e.data.seen && typeof e.data.seen === 'object') { seen = e.data.seen; return; }
-  if (e.data && 'machine' in e.data) { if (e.data.machine) { drawn = e.data.machine; tellLook(); for (const f of drawnShow) f(); } tellMachines(); return; }
+  if (e.data && 'machine' in e.data) { if (e.data.machine) { drawn = e.data.machine; tellLook(); } tellMachines(); return; }
+  if (e.data && e.data.pick) return pickMachine(e.data.pick);
   if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); }
   const l = e.data && e.data.language, loaded = !programLang;
   if (typeof l !== 'string' || !l) return;
@@ -234,6 +251,7 @@ async function language(l) {
   document.documentElement.lang = lang;
   for (const id of ['program', 'system', 'install', 'dialog']) $(id).dir = RTL.includes(lang) ? 'rtl' : 'ltr';
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  if (frame && drawn) tellMachines();
 }
 /* The button shows the language in use; it opens the list, every language under its own name. */
 const languageButton = act => h('button.btn.lang', { onclick: () => {
@@ -456,28 +474,7 @@ async function screenPane(box) {
   box.append(...sliders(),
     h('p.hint', null, t('screen-restart')),
     field(t('scale'), '', seg([['auto', t('scale-auto')], ['1', '100%'], ['1.25', '125%'], ['1.5', '150%'], ['2', '200%']], s.scale, v => redraw('scale', v))),
-    field(t('rotate'), '', seg([[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']], s.rotate, v => redraw('rotate', v))), machineLooks());
-}
-/* Names of makes are the same in every language. */
-const MAKES = { aog: 'AgOpenGPS', case: 'Case IH', challenger: 'Challenger', claas: 'Claas', deutz: 'Deutz-Fahr', fendt: 'Fendt', holder: 'Holder', jcb: 'JCB', johndeere: 'John Deere', kubota: 'Kubota',
-  massey: 'Massey Ferguson', newholland: 'New Holland', same: 'Same', steyr: 'Steyr', ursus: 'Ursus', valtra: 'Valtra' };
-const KINDS = ['general', 'seeder', 'planter', 'sprayer', 'plough', 'cultivator', 'disc', 'spreader', 'mower', 'header'];
-function machineLooks() {
-  const out = h('div');
-  const show = () => {
-    if (!out.isConnected && out.childElementCount) { drawnShow.delete(show); return; }
-    if (!drawn) return;
-    const now = () => state.settings.machines || { vehicle: {}, tool: {} };
-    const pick = (part, options) => { const name = drawn[part], own = Object.hasOwn(now()[part], name) ? now()[part][name] : '';
-      return h('select', { onchange: async e => {
-        const rest = Object.fromEntries(Object.entries(now()[part]).filter(([k]) => k !== name)); if (e.target.value) rest[name] = e.target.value;
-        await save({ machines: { ...now(), [part]: rest } }); tellMachines();
-      } }, [['', t('mc-auto')], ...options].map(([v, l]) => h('option', { value: v, selected: v === own }, l))); };
-    out.replaceChildren(h('h2', null, t('mc-title')), h('p.hint', null, t('mc-hint')),
-      field(t('mc-make'), own(drawn.vehicle), pick('vehicle', Object.entries(MAKES))), field(t('mc-tool'), own(drawn.tool || '-'), drawn.tool ? pick('tool', KINDS.map(k => [k, t('mc-' + k)])) : ''));
-  };
-  drawnShow.add(show); show();
-  return out;
+    field(t('rotate'), '', seg([[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']], s.rotate, v => redraw('rotate', v))));
 }
 
 const COUNTRIES = 'AR AT AU BA BE BG BR CA CH CL CN CZ DE DK EE ES FI FR GB GR HR HU IE IN IT JP KZ LT LU LV MD ME MK MX NL NO NZ PK PL PT RO RS RU SE SI SK TR UA US UY VN ZA'.split(' ');
