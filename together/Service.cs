@@ -1,4 +1,5 @@
 // Part of AgOpenOS, compiled into AgOpenWeb by build/publish-app.sh. See docs/TOGETHER.md.
+using System.Globalization;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -83,39 +84,66 @@ public sealed class Strips
     private int _saved;
     public List<int[]> Rows { get; } = new();
     public int Edition { get; private set; }
+    /// <summary>Of the field they were made in. Another machine's can be another than ours, and than the one it has open now.</summary>
+    public (double Lat, double Lon)? Origin { get; private set; }
 
     public Strips(string file)
     {
         _file = file;
         if (!File.Exists(file)) return;
+        var head = 1;
         foreach (var line in File.ReadLines(file))
         {
             var row = new int[6];
             var part = line.Split(' ');
             if (part is ["edition", var e] && int.TryParse(e, out var edition)) { Edition = edition; continue; }
+            if (part is ["origin", var a, var o] && double.TryParse(a, CultureInfo.InvariantCulture, out var lat) && double.TryParse(o, CultureInfo.InvariantCulture, out var lon)) { (Origin, head) = ((lat, lon), 2); continue; }
             // A line cut off by a power cut ends what is trusted.
             if (part.Length != 7 || part[6] != ";" || !Enumerable.Range(0, 6).All(i => int.TryParse(part[i], out row[i]))) break;
             Rows.Add(row);
         }
         _saved = Rows.Count;
-        if (File.ReadLines(file).Count() != _saved + 1) Rewrite();
+        if (File.ReadLines(file).Count() != _saved + head) Rewrite();
+    }
+
+    public void MadeIn(double lat, double lon)
+    {
+        if (Origin == (lat, lon)) return;
+        Origin = (lat, lon);
+        Rewrite();
     }
 
     public void Reset(int edition) { Rows.Clear(); Edition = edition; Rewrite(); }
 
+    /// <summary>Another edition of the same rows: whoever has some of them asks for all again.</summary>
+    public void Renew()
+    {
+        Edition = RandomNumberGenerator.GetInt32(1, int.MaxValue - 1000);
+        if (Rows.Count > 0) Rewrite();
+    }
+
     public void Save()
     {
         if (_saved == Rows.Count && File.Exists(_file)) return;
-        if (_saved == 0) { Rewrite(); return; }
-        File.AppendAllLines(_file, Rows.Skip(_saved).Select(Line));
-        _saved = Rows.Count;
+        if (_saved <= 0) { Rewrite(); return; }
+        Try(() => File.AppendAllLines(_file, Rows.Skip(_saved).Select(Line)));
     }
 
     private void Rewrite()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-        File.WriteAllLines(_file, Rows.Select(Line).Prepend($"edition {Edition}"));
-        _saved = Rows.Count;
+        Try(() =>
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            File.WriteAllLines(_file + ".new", [$"edition {Edition}", .. Origin is { } o ? new[] { FormattableString.Invariant($"origin {o.Lat:R} {o.Lon:R}") } : [], .. Rows.Select(Line)]);
+            File.Move(_file + ".new", _file, true);
+        });
+    }
+
+    /// <summary>With a full storage the work goes on in memory. The next time the whole file is written: this one may have half a line.</summary>
+    private void Try(Action write)
+    {
+        try { write(); _saved = Rows.Count; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _saved = -1; }
     }
 
     private static string Line(int[] row) => string.Join(' ', row) + " ;";
@@ -137,7 +165,8 @@ public sealed class Friend
     public Strips? Strips;                  // its work, while we work together
     public Dictionary<int, int[]> Open = new();
     public int Painted;
-    public LocalPlane? Plane;               // of its field, when that is not ours
+    public LocalPlane? Plane;               // of the field it has open, when that is not ours
+    public LocalPlane? StripsPlane;         // the same for its strips
     public string? Asking;                  // the field it is sending us, or why not
     public int Progress;
     public long AskedAt, Missed, AskedAgain;
@@ -251,11 +280,13 @@ public sealed class Together : IDisposable
 
     private void Save()
     {
+        // The last fifty, and the open one in any case: a dictionary is not always in the order it was filled.
+        var jobs = _with.Where(j => j.Key != _place?.Job).TakeLast(49).Concat(_with.Where(j => j.Key == _place?.Job));
         var o = new JsonObject
         {
             ["id"] = _id, ["name"] = _name, ["look"] = _look, ["relay"] = _relay, ["on"] = _on, ["switch_off"] = _switchOff,
             ["friends"] = new JsonArray([.. _friends.Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["key"] = Convert.ToBase64String(f.Key) })]),
-            ["with"] = new JsonObject(_with.TakeLast(50).Select(j => KeyValuePair.Create(j.Key, (JsonNode?)new JsonObject(j.Value.Select(f => KeyValuePair.Create(f.Key, (JsonNode?)f.Value)))))),
+            ["with"] = new JsonObject(jobs.Select(j => KeyValuePair.Create(j.Key, (JsonNode?)new JsonObject(j.Value.Select(f => KeyValuePair.Create(f.Key, (JsonNode?)f.Value)))))),
         };
         var file = Path.Combine(_dir, "machines.json");
         try
@@ -332,7 +363,7 @@ public sealed class Together : IDisposable
             // The job is still open: its worked area was deleted by the driver, not closed.
             Interlocked.Exchange(ref _cleared, 0);
             _own!.Reset(_own.Edition + 1);
-            if (_with.Remove(place.Job)) Save();
+            if (_with.TryGetValue(place.Job, out var with) && with.Count > 0) { with.Clear(); Save(); }
             foreach (var f in _friends) { Leave(f); Tell(f); }
         }
         _place = place;
@@ -377,6 +408,9 @@ public sealed class Together : IDisposable
         Interlocked.Exchange(ref _cleared, 0);
         foreach (var f in _friends) Leave(f);
         _own = place is null ? null : StripsOf(place.Job, null);
+        // After a loss of power the others can have more of our strips than we have ourselves. Counted on
+        // from there, what we do now would never fit to what they have.
+        _own?.Renew();
         lock (_drawn) _drawn.Clear();
         _place = place;
         if (place is not null && _with.TryGetValue(place.Job, out var with))
@@ -414,14 +448,21 @@ public sealed class Together : IDisposable
 
     private void SetPlane(Friend f)
     {
-        f.Plane = _place is { } p && f.Field is { } o && ((double)o["lat"]! != p.Lat || (double)o["lon"]! != p.Lon)
-            ? new LocalPlane(new Wgs84((double)o["lat"]!, (double)o["lon"]!), new SharedFieldProperties()) : null;
+        LocalPlane? Of((double Lat, double Lon)? o) => _place is { } p && o is { } x && x != (p.Lat, p.Lon) ? new LocalPlane(new Wgs84(x.Lat, x.Lon), new SharedFieldProperties()) : null;
+        (double, double)? open = f.Field is { } field ? ((double)field["lat"]!, (double)field["lon"]!) : null;
+        f.Plane = Of(open);
+        // It may have another field open than the one its strips are from, or none.
+        if (f.Strips is { } s && open is { } here && (string?)f.Field!["job"] == JobOf(f) && s.Origin != here) { s.MadeIn(here.Item1, here.Item2); f.Painted = 0; f.Open.Clear(); }
+        f.StripsPlane = Of(f.Strips?.Origin);
     }
+
+    /// <summary>Its job that belongs to our open one.</summary>
+    private string? JobOf(Friend f) => _place is { } p && _with.TryGetValue(p.Job, out var with) ? with.GetValueOrDefault(f.Id) : null;
 
     private LocalPlane Here => new(new Wgs84(_place!.Lat, _place.Lon), new SharedFieldProperties());
 
-    private static Vec2 Convert2(Friend f, LocalPlane here, double e, double n) =>
-        f.Plane is null ? new Vec2(e, n) : new Vec2(here.ConvertWgs84ToGeoCoord(f.Plane.ConvertGeoCoordToWgs84(new GeoCoord(n, e))));
+    private static Vec2 Convert2(LocalPlane? from, LocalPlane here, double e, double n) =>
+        from is null ? new Vec2(e, n) : new Vec2(here.ConvertWgs84ToGeoCoord(from.ConvertGeoCoordToWgs84(new GeoCoord(n, e))));
 
     // ---------------------------------------------------------------- what is said
 
@@ -538,6 +579,7 @@ public sealed class Together : IDisposable
     {
         f.Look = Look((string?)m["look"]);
         if (Short((string?)m["name"]) is { Length: > 0 } name && name != f.Name) { f.Name = name; Save(); }
+        var had = (string?)f.Field?["job"];
         f.Field = null;
         if (m["field"] is JsonObject o && IsJob((string?)o["job"]) && Math.Abs((double)o["lat"]!) <= 90 && Math.Abs((double)o["lon"]!) <= 180)
             f.Field = new JsonObject { ["name"] = Short((string?)o["name"]), ["lat"] = (double)o["lat"]!, ["lon"] = (double)o["lon"]!, ["job"] = (string)o["job"]!, ["work"] = Short((string?)o["work"]) };
@@ -545,10 +587,10 @@ public sealed class Together : IDisposable
         f.HereAs = null;
         if (found is not null)
             _ = Task.Run(() => { var name = _guidance.Find((double)found["lat"]!, (double)found["lon"]!); lock (_gate) if (f.Field == found) f.HereAs = name; });
-        var before = f.Plane;
         SetPlane(f);
         (f.Line, f.LineSent) = ([], null);
-        if (before is null != f.Plane is null) (f.Painted, _) = (0, 0);
+        // It has just opened the job we take part in: only now it can hear that, and how much of it we have.
+        if (f.Strips is not null && found is not null && (string?)found["job"] is { } job && job != had && job == JobOf(f)) Tell(f);
         // It takes part in ours: go on from what it has, or from the start when it knows an older edition.
         f.Sent = int.MaxValue;
         if (_own is null || m["with"] is not JsonObject w || (string?)w["job"] != _place?.Job) return;
@@ -599,6 +641,7 @@ public sealed class Together : IDisposable
     private void Paint()
     {
         var todo = new List<(Vec2, Vec2, Vec2, Vec2)>();
+        int version;
         lock (_gate)
         {
             if (_place is null || !_coverage.IsFieldBoundsSet) return;
@@ -608,23 +651,28 @@ public sealed class Together : IDisposable
                 foreach (var f in _friends) { f.Painted = 0; f.Open.Clear(); }
             }
             if (!_switchOff) return;
+            version = _version;
             var here = Here;
             foreach (var f in _friends)
             {
-                if (f.Strips is not { } s) continue;
+                if (f.Strips is not { Origin: not null } s) continue;
                 for (; f.Painted < s.Rows.Count && todo.Count < 400; f.Painted++)
                 {
                     var row = s.Rows[f.Painted];
                     if (row[1] == 1 && f.Open.TryGetValue(row[0], out var b))
                     {
-                        Vec2 P(int[] r, int i) => Convert2(f, here, r[i] / 100.0, r[i + 1] / 100.0);
+                        Vec2 P(int[] r, int i) => Convert2(f.StripsPlane, here, r[i] / 100.0, r[i + 1] / 100.0);
                         todo.Add((P(b, 2), P(b, 4), P(row, 2), P(row, 4)));
                     }
                     f.Open[row[0]] = row;
                 }
             }
         }
-        foreach (var (l0, r0, l1, r1) in todo) _coverage.PaintOther(l0, r0, l1, r1);
+        foreach (var (l0, r0, l1, r1) in todo)
+        {
+            if (_coverage.Version != version) return;       // another field meanwhile: all of it again, there
+            _coverage.PaintOther(l0, r0, l1, r1);
+        }
     }
 
     // ---------------------------------------------------------------- the first time: a code
@@ -744,7 +792,7 @@ public sealed class Together : IDisposable
             var name = Store(c.Name, c.Got.Values.SelectMany(x => x).ToArray());
             (f.Asking, f.HereAs) = ("done " + name, name);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException or InvalidDataException or NullReferenceException)
         { _log("the field was not stored: " + e.Message); f.Asking = "failed"; }
     }
 
@@ -859,24 +907,24 @@ public sealed class Together : IDisposable
             if (here is not null && f.Machine is not null && Environment.TickCount64 - f.MachineAt < 60_000)
             {
                 var x = f.Machine["m"]!.AsArray().Select(v => (double)v!).ToArray();
-                var (at, tool) = (Convert2(f, here, x[0], x[1]), Convert2(f, here, x[4], x[5]));
-                var hitch = Convert2(f, here, x[13], x[14]);
+                var (at, tool) = (Convert2(f.Plane, here, x[0], x[1]), Convert2(f.Plane, here, x[4], x[5]));
+                var hitch = Convert2(f.Plane, here, x[13], x[14]);
                 (x[0], x[1], x[4], x[5], x[13], x[14]) = (at.Easting, at.Northing, tool.Easting, tool.Northing, hitch.Easting, hitch.Northing);
                 o["machine"] = new JsonArray([.. x.Select(v => (JsonNode)Math.Round(v, 3))]);
                 o["sections"] = f.Machine["parts"]!.DeepClone();
                 if (seen is not null)
-                    o["line"] = new JsonArray([.. f.Line.Chunk(2).Select(p => Convert2(f, here, p[0], p[1])).SelectMany(p => new[] { Number(p.Easting), Number(p.Northing) })]);
+                    o["line"] = new JsonArray([.. f.Line.Chunk(2).Select(p => Convert2(f.Plane, here, p[0], p[1])).SelectMany(p => new[] { Number(p.Easting), Number(p.Northing) })]);
                 o["age"] = (Environment.TickCount64 - f.MachineAt) / 1000.0;
             }
-            if (here is not null && f.Strips is { } s && seen is not null)
+            if (here is not null && f.Strips is { Origin: not null } s && seen is not null)
             {
                 // From where the page has it; another job or edition begins anew.
-                var key = $"{_place!.Job} {_with[_place.Job][f.Id]} {s.Edition} {(f.Plane is null ? 0 : 1)}";
+                var key = $"{_place!.Job} {_with[_place.Job][f.Id]} {s.Edition} {(f.StripsPlane is null ? 0 : 1)}";
                 var from = seen[f.Id] is JsonArray { Count: 2 } a && (string?)a[0] == key ? Math.Clamp((int)a[1]!, 0, s.Rows.Count) : 0;
                 var rows = new JsonArray();
                 foreach (var row in s.Rows.Skip(from).Take(3000))
                 {
-                    var (l, r) = (Convert2(f, here, row[2] / 100.0, row[3] / 100.0), Convert2(f, here, row[4] / 100.0, row[5] / 100.0));
+                    var (l, r) = (Convert2(f.StripsPlane, here, row[2] / 100.0, row[3] / 100.0), Convert2(f.StripsPlane, here, row[4] / 100.0, row[5] / 100.0));
                     rows.Add(row[0]); rows.Add(row[1]);
                     foreach (var v in new[] { l.Easting, l.Northing, r.Easting, r.Northing }) rows.Add(Math.Round(v, 2));
                 }

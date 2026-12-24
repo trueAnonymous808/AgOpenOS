@@ -20,6 +20,7 @@ NEVER = 120         # seconds for a new screen to come alive at all
 HUNG = f"{RUN}/kiosk-hung"
 POWER = f"{RUN}/power.json"
 STAY = f"{SYSRUN}/stay-on"
+CPUS = os.environ.get("AOW_CPUS", "/sys/devices/system/cpu")
 
 
 class Screen:
@@ -110,6 +111,7 @@ def look_after_screen(screen, state):
 
 def look_after_power(power, state):
     battery, on = external_power()
+    look_after_thrift(on, state)
     if on:
         remove(STAY)
     left = power.step(time.monotonic(), on, load_settings()["poweroff"] if battery else 0, os.path.exists(STAY))
@@ -125,6 +127,23 @@ def look_after_power(power, state):
             return          # an update or a copy is being written: that comes first
         print("the power is gone: shutting down", flush=True)
         out("systemctl", "poweroff", "--no-block")
+
+
+def look_after_thrift(on, state):
+    """On its battery the processor weighs saving more than speed; with power from outside as it came."""
+    if on == state.get("thrift_on"):
+        return
+    state["thrift_on"] = on
+    for path in glob.glob(f"{CPUS}/cpu[0-9]*/cpufreq/energy_performance_preference"):
+        try:
+            with open(path, encoding="ascii") as f:
+                now = f.read().strip()
+            want = "balance_performance" if on else "balance_power"
+            if {now, want} == {"balance_performance", "balance_power"}:     # anything else was set on purpose
+                with open(path, "w", encoding="ascii") as f:
+                    f.write(want)
+        except OSError:
+            pass        # not every processor can
 
 
 def main():

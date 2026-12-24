@@ -11,7 +11,7 @@ const joined = parts => parts.filter(Boolean).map(own).join(' · ');
 
 function t(key, values) {
   let s = (STR[lang] && STR[lang][key]) || STR.en[key] || key;
-  for (const k in values) s = s.replace('{' + k + '}', own(values[k]));
+  for (const k in values) s = s.replace('{' + k + '}', () => own(values[k]));      // a function: a name may have a $ in it
   return s;
 }
 const errText = e => t('err-' + (STR.en['err-' + e] ? e : 'internal'));
@@ -124,6 +124,7 @@ function show(what) {
   const sys = what === 'system';
   $('system').hidden = !sys;
   $('tab-system').classList.toggle('on', sys); $('tab-program').classList.toggle('on', !sys);
+  tellCovered();
   if (sys) openPane(pane || 'wifi'); else { osk.close(); pane = pane.split('!')[0]; if (frame) frame.focus(); }
 }
 function strip() {
@@ -213,7 +214,8 @@ addEventListener('message', async e => {
   if (e.data && e.data.seen && typeof e.data.seen === 'object') { seen = e.data.seen; return; }
   if (e.data && typeof e.data.look === 'string') { drawn = e.data.look; tellLook(); return; }
   if (e.data && e.data.open === 'usb') { pane = 'usb'; show('system'); return; }
-  if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); }
+  if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); tellCovered(); if (!e.data.still) awake(); }
+  if (e.data && e.data.touched) return awake();
   const l = e.data && e.data.language, loaded = !programLang;
   if (typeof l !== 'string' || !l) return;
   programLang = l;
@@ -287,6 +289,40 @@ function shade(percent) {
   el.hidden = !dark; el.style.opacity = dark;
 }
 
+/* The machine's own buttons for volume and brightness: the system has done it already, here it is shown. */
+async function levels() {
+  let seen = '', hide = 0;
+  await sleep(6000);        // the first seconds belong to the map
+  for (;;) {
+    try {
+      const r = await api('level?seen=' + seen), news = seen && r.seen !== seen;
+      seen = r.seen;
+      if (!news || !['volume', 'brightness'].includes(r.what) || !state) continue;
+      awake();
+      if (r.what === 'brightness') shade(r.level);
+      state.settings[r.what] = r.level;
+      for (const el of document.querySelectorAll('input[data-level=' + r.what + ']')) el.value = r.level;
+      const bar = h('i'); bar.style.width = r.level + '%';
+      $('level').replaceChildren(h('div', null, h('span', null, t(r.what)), h('b', null, own(r.level + '%'))), bar);
+      $('level').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('level').hidden = true; }, 1500);
+    } catch { await sleep(3000); }
+  }
+}
+
+/* On its battery, standing still, and nobody touched it for five minutes: the screen gets darker until it is
+   touched or the machine moves. When the program does not tell that it stands, nothing gets dark. */
+const REST_AFTER = 300000;
+let awakeAt = performance.now(), resting = false, restTold = 0;
+function rest(on) { resting = on; restTold = performance.now(); api('rest', { on }).catch(() => { /* it ends by itself */ }); }
+function awake() { awakeAt = performance.now(); if (resting) rest(false); }
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, awake, { capture: true, passive: true });
+setInterval(() => {
+  const may = state && state.battery && !state.battery.charging && !state.power && beats && performance.now() - heard < 10000;
+  if (!may) awake();
+  else if (performance.now() - awakeAt > REST_AFTER && (!resting || performance.now() - restTold > 10000)) rest(true);
+}, 1000);
+function tellCovered() { if (frame) frame.contentWindow.postMessage({ covered: !$('system').hidden }, new URL(PROGRAM).origin); }
+
 /* The clock opens what is needed while driving, without leaving the map for long. */
 function quick() {
   dialog(h('h1', null, own($('st-clock').textContent)), ...sliders(), h('div.btns', null,
@@ -296,7 +332,7 @@ function quick() {
 }
 for (const id of ['st-clock', 'st-battery']) $(id).addEventListener('click', quick);
 function sliders() {
-  const range = (key, min, live) => { let wait = 0; return h('input', { type: 'range', min, max: 100, step: 5, value: state.settings[key], oninput: e => live && live(+e.target.value), onchange: e => { clearTimeout(wait); const v = +e.target.value; wait = setTimeout(() => save({ [key]: v }), 100); } }); };
+  const range = (key, min, live) => { let wait = 0; return h('input', { type: 'range', 'data-level': key, min, max: 100, step: 5, value: state.settings[key], oninput: e => live && live(+e.target.value), onchange: e => { clearTimeout(wait); const v = +e.target.value; wait = setTimeout(() => save({ [key]: v }), 100); } }); };
   return [field(t('brightness'), '', range('brightness', 5, shade)), field(t('volume'), '', range('volume', 0))];
 }
 
@@ -311,17 +347,23 @@ async function openPane(name) {
 const here = box => box.isConnected && !$('system').hidden;
 const field = (label, hint, control) => h('div.field', null, h('div.lab', null, label, hint ? h('small', null, hint) : ''), control);
 const seg = (items, value, act) => {
-  const el = h('div.seg', null, items.map(([v, label]) => h('button' + (v === value ? '.on' : ''), { onclick: e => {
-    for (const b of el.children) b.classList.toggle('on', b === e.currentTarget); act(v); } }, label)));
+  // Shows what holds: when it could not be saved, that is the old one.
+  const mark = b => { for (const x of el.children) x.classList.toggle('on', x === b); };
+  const el = h('div.seg', null, items.map(([v, label]) => h('button' + (v === value ? '.on' : ''), { onclick: async e => {
+    const old = el.querySelector('.on'), b = e.currentTarget; mark(b); if (await act(v) === false && b.classList.contains('on')) mark(old); } }, label)));
   return el;
 };
 const toggle = (on, act) => {
-  const el = h('button.switch' + (on ? '.on' : ''), { role: 'switch', onclick: () => act(el.classList.toggle('on'), el) });
+  const el = h('button.switch' + (on ? '.on' : ''), { role: 'switch', onclick: async () => { const now = el.classList.toggle('on'); if (await act(now) === false) el.classList.toggle('on', !now); } });
   return el;
 };
 async function save(change) {
   try {
-    await job('settings', change); Object.assign(state.settings, change);
+    // Another job, such as a look at the network, is mostly over in a moment.
+    for (let n = 0; ; n++) {
+      try { await job('settings', change); break; } catch (e) { if (e !== 'busy' || n >= 8) throw e; await sleep(800); }
+    }
+    Object.assign(state.settings, change);
     if (change.language) tellProgram(change.language);
     return true;
   }
@@ -347,7 +389,7 @@ async function readyPane(box) {
 
 async function wifiPane(box) {
   const list = h('div'), again = h('button.btn', { onclick: () => fill(true) }, t('wifi-scan'));
-  const radio = toggle(true, async on => { try { await api('wifi/radio', { on }); await sleep(1500); fill(on); } catch (e) { message(errText(e), true); } });
+  const radio = toggle(true, async on => { try { await api('wifi/radio', { on }); await sleep(1500); fill(on); } catch (e) { message(errText(e), true); return false; } });
   const net = h('span'), online = async () => { net.textContent = '…'; let ok = false; try { ok = (await api('internet')).ok; } catch { /* none */ } net.textContent = t(ok ? 'net-ok' : 'net-none'); };
   const nets = h('div', null, h('div.btns', null, again, h('button.btn', { onclick: () => ask({ ssid: '', security: 'WPA2', hidden: true }) }, t('wifi-other'))), list);
   box.append(field(t('wifi-on'), '', radio), field(t('net-title'), '', net), nets,
@@ -400,7 +442,7 @@ function ownWifi(changed) {
       h('div', null, h('p', null, t('hs-join')), qrPicture(`WIFI:T:WPA;S:${r.ssid};P:${r.password};;`), h('p', null, own(r.ssid)), h('p', null, own(r.password))),
       h('div', null, h('p', null, t('hs-open')), qrPicture(r.address), h('p', null, own(r.address)))), h('p.hint', null, t('hs-note'))]));
   };
-  const turn = on => busy(t(on ? 'hs-busy' : 'working'), async () => { let r = { on: !on }; try { r = await job('hotspot', { on }); } finally { if (r.ssid || !on) draw(r); else sw.classList.remove('on'); } });
+  const turn = on => busy(t(on ? 'hs-busy' : 'working'), async () => { try { draw(await job('hotspot', { on })); } catch (e) { sw.classList.toggle('on', !on); throw e; } });
   job('hotspot', {}).then(r => { if (r.on) draw(r); }).catch(() => { /* a job is running: it shows as off until the page is opened again */ });
   return [field(t('hs-title'), t('hs-hint'), sw), out];
 }
@@ -444,14 +486,14 @@ function keepQuestion() {
   let old; try { old = JSON.parse(localStorage.getItem('aow-screen')); } catch { return; }
   if (!old) return;
   let left = 20, timer = 0;
-  const count = h('p', null), done = back => { clearInterval(timer); localStorage.removeItem('aow-screen'); closeDialog(); if (back) save(old); };
+  const count = h('p', null), done = back => { clearInterval(timer); localStorage.removeItem('aow-screen'); closeDialog(); if (back) save(old).then(ok => { if (!ok) localStorage.setItem('aow-screen', JSON.stringify(old)); }); };
   const tick = () => { count.textContent = t('keep-hint') + own(left); if (left-- <= 0) done(true); };
   dialog(h('h1', null, t('keep-q')), count, h('div.btns', null, h('button.btn', { onclick: () => done(true) }, t('back')), h('button.btn.main', { onclick: () => done(false) }, t('keep'))));
   tick(); timer = setInterval(tick, 1000);
 }
 async function screenPane(box) {
   const s = state.settings;
-  const redraw = (key, v) => { if (v === s[key]) return; localStorage.setItem('aow-screen', JSON.stringify({ rotate: s.rotate, scale: s.scale })); save({ [key]: v }).then(ok => { if (!ok) localStorage.removeItem('aow-screen'); }); };
+  const redraw = (key, v) => { if (v === s[key]) return; localStorage.setItem('aow-screen', JSON.stringify({ rotate: s.rotate, scale: s.scale })); return save({ [key]: v }).then(ok => { if (!ok) localStorage.removeItem('aow-screen'); return ok; }); };
   box.append(...sliders(),
     h('p.hint', null, t('screen-restart')),
     field(t('scale'), '', seg([['auto', t('scale-auto')], ['1', '100%'], ['1.25', '125%'], ['1.5', '150%'], ['2', '200%']], s.scale, v => redraw('scale', v))),
@@ -573,6 +615,7 @@ async function updatePane(box) {
     for (;;) {
       await sleep(800); const s = await api('update');
       if (s.state === 'failed') throw s.error;
+      if (s.state === 'idle') throw 'internal';       // the service was started anew: it knows nothing of it
       if (s.state === 'done') break;
       bar(t(s.waiting ? 'up-wait' : 'up-download'), s.progress || 0);
     }
@@ -624,6 +667,11 @@ async function servicePane(box) {
   }
   drawRemote();
   drawAccess();
+  let told = JSON.stringify(state.remote);
+  const timer = setInterval(() => {
+    if (!here(box)) return clearInterval(timer);
+    const now = JSON.stringify(state.remote); if (now !== told && $('cover').hidden) { told = now; drawRemote(); }
+  }, 1000);
   const faults = h('div', null, h('p.hint', null, '…'));
   box.append(h('h2', null, t('fr-title')), h('p.hint', null, t('fr-hint')), faults, h('h2', null, t('rh-title')), h('p.hint', null, t('rh-hint')), remote, h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('sv-logs')),
     seg(['program', 'system', 'network', 'screen', 'kernel'].map(k => [k, t('sv-' + k)]), 'program', load), text,
@@ -646,7 +694,7 @@ async function powerPane(box) {
 
 /* ---- machines that work one field together (docs/TOGETHER.md). The program knows and does it all; this page
    asks once a second, shows it, and hands the others' places and strips to the map in the program's page. */
-let team = null, seen = {}, joining = 0;
+let team = null, seen = {}, joining = 0, news = '';
 async function teamPoll() {
   for (;;) {
     let wait = team ? 10000 : 2000;         // soon again until the program answers
@@ -656,20 +704,21 @@ async function teamPoll() {
         team = r; tellLook();
         if (r.on && r.friends.length || r.pair || teamDraw.size) wait = 1000;
         if (frame && beats) frame.contentWindow.postMessage({ together: r.on ? r.friends : [] }, new URL(PROGRAM).origin);
-        if (r.news && $('cover').hidden) message(t('to-news', { name: r.news }));
-        for (const draw of teamDraw) draw();
+        news = r.news || news;
+        if (news && $('cover').hidden) { message(t('to-news', { name: news })); news = ''; }
       } catch { team = null; }
     }
+    for (const draw of teamDraw) draw();
     // A strip that waits for its rest is not kept waiting.
     await Promise.race([sleep(wait), new Promise(r => { joining = r; })]);
   }
 }
 const teamDraw = new Set();
 async function teamDo(what, args) {
-  team = { ...await api('together', { do: what, ...args }), news: null };
-  joining(); for (const draw of teamDraw) draw();
+  team = await api('together', { do: what, ...args }); news = team.news || news;
+  if (joining) joining(); for (const draw of teamDraw) draw();
 }
-const teamTry = async (what, args) => { try { await teamDo(what, args); } catch (e) { message(errText(e), true); } };
+const teamTry = async (what, args) => { try { await teamDo(what, args); return true; } catch (e) { message(errText(e), true); return false; } };
 
 async function togetherPane(box) {
   const first = await api('together', { do: 'status' }); team = first;
@@ -729,7 +778,13 @@ function enterCode() {
   const go = async () => {
     try { await teamDo('pair-enter', { code: code.value }); } catch (e) { return message(errText(e), true); }
     working(t('to-looking'));
-    const draw = () => { if ($('cover').hidden) return teamDraw.delete(draw); paired(draw); };
+    const began = performance.now();
+    const draw = () => {
+      if ($('cover').hidden) return teamDraw.delete(draw);
+      if (paired(draw)) return;
+      // The program was started anew and knows nothing of it, or it does not come back: no box without an end.
+      if (!(team && team.pair) && performance.now() - began > (team ? 5000 : 90000)) { teamDraw.delete(draw); message(t('to-late'), true); }
+    };
     teamDraw.add(draw);
   };
   code.addEventListener('enter', go);
@@ -804,3 +859,4 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 setInterval(clock, 5000);
 poll();
 teamPoll();
+levels();

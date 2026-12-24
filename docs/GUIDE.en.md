@@ -68,10 +68,13 @@ no other WiFi: NTRIP then needs another way to the internet, such as a phone or 
 - A power cut does no harm to the system. The last few seconds of work can be missing.
 - If the program or the screen freezes or stops, it starts again by itself, a frozen screen after about half a
   minute. AutoSteer is off after that.
+- The volume and brightness buttons of the tablet work, and a bar shows the level.
 - Touch the **clock** at the bottom left for brightness, volume and shutting down. With a monitor on a cable the
   picture itself gets darker; its own buttons save more power.
 - A red **!** in the strip: touch it. It tells of a nearly full storage, a nearly empty battery or a machine that
   is too hot.
+- On its battery the machine saves power by itself. When it stands still and nobody touched it for five minutes, the
+  screen gets darker; a touch or the first movement makes it bright again.
 - A machine with a battery that gets its power from the ignition can shut down by itself some minutes after the
   power is gone: **System > Restart, shut down**. It is off as it comes.
 - Deleted a field by mistake? **System > Fields > Kept copies** brings it back. There is a copy of all fields there

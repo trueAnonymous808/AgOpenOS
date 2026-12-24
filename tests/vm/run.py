@@ -659,6 +659,7 @@ def scenario_main(a, out, ports):
     vm.sh("systemctl restart aow-kiosk")
     wait("the page", 60, vm.map_drawn)
 
+    hardware_buttons(vm)
     wifi(vm)
 
     # Settings that survive, then the plug is pulled in the middle of writing
@@ -691,6 +692,34 @@ def scenario_main(a, out, ports):
     print("     fsck:", vm.out_of("cat /run/aow/fsck.log")[-300:])
     check("log: earlier starts are kept", int(vm.out_of("journalctl --list-boots --no-pager | grep -c .")) >= 4)
     power_gone(vm)
+
+
+def hardware_buttons(vm):
+    """The volume buttons of a tablet: here those of the keyboard."""
+    def sound():
+        return vm.out_of("setpriv --reuid=kiosk --regid=kiosk --init-groups env XDG_RUNTIME_DIR=/run/user/901 wpctl get-volume @DEFAULT_AUDIO_SINK@")
+    vm.job("settings", {"volume": 70})
+    vm.keys("volumedown", "volumedown", "volumedown")
+    check("buttons: the volume goes down", wait("less volume", 10, lambda: "0.55" in sound(), 0.5), sound())
+
+    def bar():
+        """The panel with the level lies on the map: its own colour (--panel) at both ends. Dark is not enough: the map is, at night."""
+        w, _, pixel = vm.pixels()
+        return all(abs(a - b) < 4 for x in (500, 640, 780) for a, b in zip(pixel(x * w // 1280, 72 * w // 1280), (22, 27, 36)))
+    time.sleep(8)       # a page that was just loaded listens after 6 s (levels() in app.js)
+    wait("no bar", 8, lambda: not bar(), 0.3)       # that of the steps before is gone
+    vm.keys("volumeup")
+    shown = False
+    with contextlib.suppress(TimeoutError):
+        shown = wait("the bar", 5, bar, 0.1)
+    vm.shot("volume")
+    check("buttons: a bar shows the level, and goes again", shown and wait("no bar", 8, lambda: not bar(), 0.3),
+          vm.out_of("ls -l /run/aow/level.json; cat /run/aow/level.json; journalctl -u aow-buttons -u aow-system -n 8 --no-pager"))
+    check("buttons: and up, and it is kept", wait("the setting", 10, lambda: vm.api("state")["settings"]["volume"] == 60, 0.5) and "0.60" in sound(), sound())
+    vm.keys("audiomute")
+    muted = wait("no sound", 10, lambda: "MUTED" in sound(), 0.5)
+    vm.keys("audiomute")
+    check("buttons: mute, and back", muted and wait("sound again", 10, lambda: "MUTED" not in sound() and "0.60" in sound(), 0.5), sound())
 
 
 def other_range(vm, wires):
@@ -1013,12 +1042,15 @@ def scenario_update(a, out, ports):
     os.chmod(f"{broken}/AgOpenWeb.Desktop", 0o755)
     with tarfile.open(f"{out}/broken.tar.gz", "w:gz") as t:
         t.add(broken, ".")
+    before = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
     p = signed(out, "broken.aowapp", a.key, "app", "app-3", {"app.tar.gz": f"{out}/broken.tar.gz"})
     s = make_stick(out, "brk", 100, [p])
     vm.plug(s, "brk")
     vm.job("update", {"source": "usb"})
     wait("the fallback", 60, lambda: "app-3" not in vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe || true"))
     check("program update: a broken one falls back by itself", vm.program_up())
+    now = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
+    check("program update: to the one that ran before", now == before and "/data/apps/" in now, (before, now))
     vm.unplug("brk")
     vm.off()
 
@@ -1112,7 +1144,7 @@ def scenario_repair(a, out, ports):
     vm.program_up()
     vm.confirmed()
     fills(vm, 0.75)
-    vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && sync")
+    vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && echo '{\"current\": \"1.0\"}' >/data/apps/state.json && sync")
     check("shuts down by itself", vm.off())
     with open(disk, "r+b") as f:        # the start partition and both slots are lost
         for mib in (1, 600, 3700):
@@ -1129,6 +1161,7 @@ def scenario_repair(a, out, ports):
     vm = boot(out, disk, ports, "after", memory=2048, screen=(2880, 1920))
     vm.program_up()
     check("repair: starts, the data is still there", vm.out_of("cat /data/agopenweb/AgOpenWeb/mine") == "kept")
+    check("repair: the stick's own program is used", "gone" in vm.out_of("test -e /data/apps/state.json || echo gone"))
     check("2 GB of memory is enough to start", vm.confirmed())
     fills(vm, 2.25)
     print("     memory:", vm.out_of("free -m | sed -n 2,3p"))
@@ -1454,6 +1487,25 @@ def scenario_together(a, out, ports):
             p.kill()
 
 
+def at_rest(vm):
+    """What the machine does while nobody touches it: that empties the battery."""
+    def look():
+        got = {}
+        for line in vm.out_of("for u in $(systemctl list-units --type=service --state=running --plain --no-legend | cut -d' ' -f1) user@901.service; do "
+                              "echo $u $(systemctl show -P CPUUsageNSec $u); done; grep -E '^(ctxt|processes)' /proc/stat").splitlines():
+            name, _, value = line.partition(" ")
+            if value.strip().isdigit():
+                got[name] = int(value)
+        return time.time(), got
+    time.sleep(25)          # what belongs to the start is over
+    (t0, a), _, (t1, b) = look(), time.sleep(60), look()
+    print(f"AT REST for {t1 - t0:.0f} s: {(b['processes'] - a['processes']) / (t1 - t0) * 60:.0f} programs started a minute, "
+          f"{(b['ctxt'] - a['ctxt']) / (t1 - t0):.0f} switches a second", flush=True)
+    for name in sorted(a, key=lambda n: a[n] - b.get(n, a[n])):
+        if name.endswith(".service") and (used := (b.get(name, a[name]) - a[name]) / 1e9 / (t1 - t0) * 100) >= 0.05:
+            print(f"     {used:6.2f} % of a core  {name}", flush=True)
+
+
 def scenario_start(a, out, ports):
     """How long a start takes, on a disk as slow as the eMMC of a cheap tablet. Not part of the usual run."""
     stick = prepare_stick(a.image, out)
@@ -1478,6 +1530,8 @@ def scenario_start(a, out, ports):
                             "ls -l /usr/share/aow/efi /usr/lib/aow; find /usr/lib/python3 -name '*.pyc' | wc -l; "
                             "cat /usr/bin/chromium; ls /etc/chromium.d; ls -lL /usr/lib/chromium/chromium", 60))
             vm.journal(5000)
+        if i == 2:
+            at_rest(vm)
         vm.off()
     check("start: measured", True)
     print(f"START best: {min(times):.1f} s")

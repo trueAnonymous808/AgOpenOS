@@ -73,6 +73,8 @@ def events(entries, boots, now):
             if m := re.fullmatch(r"warning: (hot|full)", text):
                 add(when, m[1])
             elif m := re.fullmatch(r"link lost: (\w+)", text):
+                if (boot, m[1]) in lost:        # the page's service was started anew: nobody saw it come back
+                    out.remove(lost[boot, m[1]])
                 lost[boot, m[1]] = add(when - 5, "lost", m[1])
             elif (m := re.fullmatch(r"link back: (\w+) after (\d+) s", text)) and (boot, m[1]) in lost:
                 lost.pop((boot, m[1]))["seconds"] = int(m[2])

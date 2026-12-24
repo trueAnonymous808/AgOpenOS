@@ -36,6 +36,8 @@ in a row without a good one, the start menu is shown.
 its screen started again. The program's page gives one to ours, which loads it again when it stays away. The
 same service counts down and shuts the machine down after its power is gone, when that is switched on.
 
+`aow-buttons` (root) turns the volume and brightness buttons of the machine into steps; nothing else on the screen listens to them.
+
 ## Kept copies
 
 `/data/agopenweb/kept` holds `deleted_<time>/Fields/…` (deleting only moves) and `auto_<time>/Fields/…`, made by

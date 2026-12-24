@@ -57,12 +57,14 @@ go to the others in the room; `ping` is answered with `pong`; `peers N` tells ho
   number; a message carries the receiver's one and a counter, so an old message is refused.
 - **Strips.** Each terminal keeps a log of the strips of its job: `span, start or go on, left x y, right x y`
   in centimetres. A point is written every second, or when the tool has turned 1.5 degrees. The receiver says how
-  many it has, the sender goes on from there.
+  many it has, the sender goes on from there. Each time a job is opened its log gets a new number (`edition`) and is sent
+  from the start: after a loss of power a terminal may have less of its own log than the others have.
 - **Machine.** Once a second: place, speed, kind and size, angle of the wheels, hitch, tool, and each section with
   its colour. The page hands that to AgOpenWeb's own drawing functions, so another machine looks as it does on
   its own screen; between two messages it is moved on as it went. From far away an arrow takes its place.
   The line it follows is sent when it is another one, at most every three seconds.
 - **Fields with their own origin** at each terminal are converted, so they need not be copies of each other.
+  Strips keep the origin of the field they were made in: the other machine may have gone on to another field.
 
 ## Relay
 

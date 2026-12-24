@@ -203,6 +203,8 @@ def send(code, hosts, files, report, port=PORT):
                     report("copy", done / max(size, 1))
         answer = heard(tls)
         return {"added": int(answer["added"]), "kept": int(answer["kept"])}
+    except FileNotFoundError as e:      # the program has just replaced it
+        raise ShareError("share-changed") from e
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise ShareError("share-broken") from e
     finally:

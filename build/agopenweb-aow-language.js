@@ -6,7 +6,13 @@
   if (parent === window) return;
   let told = '', want = '', tries = 0;
   // A sign of life: AgOpenOS loads this page again when it stays away.
-  setInterval(() => parent.postMessage({ alive: true, ready: ready() }, SYSTEM), 2000);
+  setInterval(() => parent.postMessage({ alive: true, ready: ready(), still: still() }, SYSTEM), 2000);
+  // Standing still for long, with nobody at the screen: on its battery the machine makes the screen darker.
+  const still = () => typeof connState !== 'undefined' && connState === 'connected' && typeof lastTick !== 'undefined' && !!lastTick && Math.abs(lastTick.speed) < 0.1;
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => parent.postMessage({ touched: true }, SYSTEM), { capture: true, passive: true });
+  // The map is not drawn while the system's page covers it. All else goes on, the link to the program above all.
+  let covered = false;
+  if (typeof renderSkia === 'function') { const draw = renderSkia; renderSkia = (canvas, rp) => { if (!covered) draw(canvas, rp); }; }
   // From AgOpenWeb's own state; null when this page has no link to the program at the moment.
   function ready() {
     if (typeof statusBar === 'undefined' || !statusBar || typeof connState === 'undefined' || connState !== 'connected') return null;
@@ -36,6 +42,7 @@
   }, true);
   addEventListener('message', e => {
     if (e.origin !== SYSTEM || e.source !== parent) return;
+    if (e.data && typeof e.data.covered === 'boolean') { covered = e.data.covered; return; }
     const code = e.data && e.data.language;
     if (/^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(code)) { want = code; tries = 0; }
   });

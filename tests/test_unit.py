@@ -35,6 +35,7 @@ import share  # noqa: E402
 import watch  # noqa: E402
 
 helper = importlib.import_module("helper") if os.name == "posix" else None
+buttons = importlib.import_module("buttons") if helper else None
 HAS_OPENSSL = shutil.which("openssl") is not None
 
 
@@ -252,6 +253,20 @@ class Watch(unittest.TestCase):
         self.assertIsNone(p.step(1000, True, 5, False))     # the power is back
         self.assertEqual(p.step(1010, False, 5, False), 300)
 
+    def test_thrift(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(watch, "CPUS", d):
+            files = [pathlib.Path(f"{d}/cpu{i}/cpufreq/energy_performance_preference") for i in range(2)]
+            for f, was in zip(files, ("balance_performance", "power")):
+                f.parent.mkdir(parents=True)
+                f.write_text(was + "\n")
+            state = {}
+            got = []
+            for on in (True, False, True):
+                watch.look_after_thrift(on, state)
+                got.append([f.read_text().strip() for f in files])
+            # The other one was set on purpose.
+            self.assertEqual(got, [["balance_performance", "power"], ["balance_power", "power"], ["balance_performance", "power"]])
+
     def test_started_on_battery(self):
         p = watch.Power()
         self.assertFalse(any(p.step(t, False, 2, False) is not None for t in range(0, 1000, 5)))
@@ -274,6 +289,10 @@ class Watch(unittest.TestCase):
         self.assertEqual(machine(BAT0=flat), (True, False))
         self.assertEqual(machine(BAT0=full), (True, True))
         self.assertEqual(machine(MOUSE={**flat, "scope": "Device"}), (False, True))
+        for online in (0, 1):        # full and plugged in, some say "Unknown"
+            machine(BAT0={**full, "status": "Unknown"}, AC={"type": "Mains", "online": online})
+            with mock.patch.object(common, "SUPPLIES", max(pathlib.Path(TMP).glob("tmp*"), key=os.path.getctime)):
+                self.assertEqual(server.battery(), {"percent": 100, "charging": bool(online)})
 
     def test_warnings(self):
         ok = {"percent": 80, "charging": False}
@@ -309,6 +328,17 @@ class Stick(unittest.TestCase):
             self.assertEqual(s.last, {"error": "usb-full"})
             s.step(70 + s.EVERY, [], True)
             self.assertEqual(s.last, {})
+
+    def test_a_job_from_before_this_start(self):
+        """The page's service was started anew while a job ran, or never started one."""
+        with mock.patch.dict(server.JOB_IDS, clear=True), mock.patch.object(server, "cmd", return_value="inactive"):
+            self.assertEqual(server.job_state("clock")["state"], "failed")
+            os.makedirs(f"{TMP}/sysrun/req", exist_ok=True)
+            os.makedirs(f"{TMP}/run/result", exist_ok=True)
+            common.write_json(f"{TMP}/sysrun/req/clock.json", {"id": "x"})
+            self.assertEqual(server.job_state("clock")["state"], "failed")      # died without a word
+            common.write_json(f"{TMP}/run/result/clock.json", {"id": "x", "state": "done", "result": {}})
+            self.assertEqual(server.job_state("clock")["state"], "done")
 
     def test_waits_for_another_job(self):
         s = server.Stick()
@@ -393,6 +423,8 @@ class Report(unittest.TestCase):
                          [(4900, "ntrip", 100), (1100, "imu", 9000), (300, "gps", 12), (100, "gps", 42)])
         self.assertEqual([(r["name"], r["count"], r["time"], r["seconds"]) for r in report.summary(found)],
                          [("ntrip", 1, 4900, 100), ("gps", 2, 300, 42)])
+        twice = self.found(*(self.says("a", n, s, "link lost: gps") for n in (105, 205)), self.says("a", 212, s, "link back: gps after 12 s"), self.down("a", 990), self.down("b", 1990))
+        self.assertEqual([(r["time"], r["seconds"]) for r in report.summary(twice)], [(200, 12)])      # aow-system started anew between
         text = report.as_text(found)
         self.assertEqual(len(text.splitlines()), 5)
         self.assertIn("no signal: gps, 42 s", text)
@@ -451,6 +483,11 @@ class Share(unittest.TestCase):
 
     def test_no_room(self):
         self.assertEqual(self.exchange(["12345678"], room=100), (["disk-full"], ["share-full"]))
+
+    def test_a_file_that_is_gone_meanwhile(self):
+        def gone(code, hosts, files, report, port):
+            return share.send(code, hosts, [*files, ("B/gone", f"{self.top}/none")], report, port)
+        self.assertEqual(self.exchange(["12345678"], sender=gone), (["share-broken"], ["share-changed"]))
 
     def test_names_that_lead_elsewhere(self):
         for name in ("../../evil", "A/../../../evil", "/tmp/evil", "evil", ".hidden/f", "A//f", "A/..\\evil"):
@@ -577,6 +614,23 @@ class Helper(unittest.TestCase):
             helper.app_select()
             seen.append(pathlib.Path(f"{TMP}/run/app-dir").read_text())
         self.assertEqual(seen, [f"{TMP}/data/apps/v2"] * 3 + ["/opt/agopenweb"] * 2)
+
+    def test_way_back_to_the_program_before(self):
+        def chosen(slot="A"):
+            with mock.patch.object(helper, "cmdline", return_value=slot):
+                helper.app_select()
+            return pathlib.Path(f"{TMP}/run/app-dir").read_text().rpartition("/")[2]
+        for v in ("w1", "w2"):
+            os.makedirs(f"{TMP}/data/apps/{v}", exist_ok=True)
+            exe = pathlib.Path(f"{TMP}/data/apps/{v}/AgOpenWeb.Desktop")
+            exe.write_text("")
+            exe.chmod(0o755)
+        path = f"{TMP}/data/apps/state.json"
+        common.write_json(path, {"current": "w2", "previous": "w1", "trial": True, "tries": 0})
+        self.assertEqual([chosen() for _ in range(5)], ["w2"] * 3 + ["w1"] * 2)
+        # A new system in slot B is tried with its own program; back in A it is again the one of before.
+        common.write_json(path, {**common.read_json(path), "slot": "A"})
+        self.assertEqual([chosen("B"), chosen("B"), chosen("A")], ["agopenweb", "agopenweb", "w1"])
 
     def test_program_name_can_not_leave_its_directory(self):
         common.write_json(f"{TMP}/data/apps/state.json", {"current": "../../x"})
@@ -750,6 +804,55 @@ class Helper(unittest.TestCase):
         self.assertEqual(helper.refresh_copy(str(src), str(dst)), 1)
         self.assertEqual((sorted(os.listdir(dst)), (dst / "2").read_text(), (dst / "x/1").read_text()), (["2", "x"], "three", "one"))
 
+    def test_files_that_go_meanwhile(self):
+        """The program saves beside a file and renames: that is no error here, but it is one on a stick."""
+        top = tempfile.mkdtemp(dir=TMP)
+        src = pathlib.Path(f"{top}/F")
+        os.makedirs(src)
+        for n in "abc":
+            (src / n).write_text(n)
+        real = os.lstat
+
+        def lstat(p, *a, **k):
+            if str(p) == str(src / "b"):
+                raise FileNotFoundError(2, "gone", p)
+            return real(p, *a, **k)
+
+        def listed(*_a, **_k):
+            return iter(["a", "b", "c"])
+        os.unlink(src / "b")
+        with mock.patch.object(helper, "plain_files", listed):
+            self.assertEqual(helper.copy_tree(str(src), f"{top}/1", moving=True), 2)
+            self.assertEqual(helper.refresh_copy(str(src), f"{top}/2"), 2)
+            self.assertEqual(helper.describe(str(src), "F")["size"], 2)
+            self.assertRaises(FileNotFoundError, helper.copy_tree, str(src), f"{top}/3")
+            self.assertRaises(FileNotFoundError, helper.bring_in, str(src), f"{top}/4")
+        self.assertFalse(os.path.exists(f"{top}/4"))
+        (src / "b").write_text("b")
+        with mock.patch.object(helper.os, "lstat", lstat), mock.patch.object(helper.os.path, "lexists", lambda p: str(p) != str(src / "b")):
+            self.assertEqual(list(helper.plain_files(str(src), True)), ["a", "c"])
+        with self.assertRaises(OSError):
+            list(helper.plain_files(f"{top}/not there"))        # a stick that was pulled out
+        self.assertEqual(list(helper.plain_files(f"{top}/not there", True)), [])
+
+    def test_the_same_program_version_again(self):
+        """The way back still leads to the one before it."""
+        apps = tempfile.mkdtemp(dir=TMP)
+        payload = mock.Mock(manifest={"version": "v2"}, files=lambda: iter(()))
+        for d in ("v1", "v2"):
+            os.makedirs(f"{apps}/{d}")
+        with mock.patch.object(helper, "APPS", apps), mock.patch.object(helper, "run"), mock.patch.object(helper.tarfile, "open") as t:
+            t.return_value.__enter__.return_value.extractall.side_effect = \
+                lambda d, filter: (os.makedirs(d), pathlib.Path(f"{d}/AgOpenWeb.Desktop").write_text(""))       # noqa: A002
+            common.write_json(f"{apps}/state.json", {"current": "v1"})
+            for _ in range(2):
+                helper.update_app(payload, None)
+                state = common.read_json(f"{apps}/state.json")
+                self.assertEqual((state["current"], state["previous"]), ("v2", "v1"))
+            t.return_value.__enter__.return_value.extractall.side_effect = OSError(28, "full")
+            self.assertRaises(OSError, helper.update_app, payload, None)
+            self.assertFalse(os.path.exists(f"{apps}/new"))
+
     @staticmethod
     def packet(ip, data, proto=17):
         return bytes([0x45, 0, 0, 0, 0, 0, 0, 0, 64, proto, 0, 0, *map(int, ip.split(".")), 255, 255, 255, 255]) + bytes(8) + data
@@ -868,12 +971,80 @@ class Helper(unittest.TestCase):
                 helper.copy_checked(src, size, sha, [f"{TMP}/out2"])
 
 
+@unittest.skipUnless(helper, "needs Linux")
+class Buttons(unittest.TestCase):
+    """rootfs/usr/lib/aow/buttons.py: the machine's own buttons."""
+    def saved(self):
+        return {"volume": 70, "brightness": 10}
+
+    def test_steps(self):
+        b = buttons.Buttons()
+        self.assertEqual([b.event(t, "a", 114, 1, self.saved) for t in (0, 1)], [("volume", 65), ("volume", 60)])
+        self.assertIsNone(b.event(1.1, "a", 114, 0, self.saved))        # let go
+        self.assertIsNone(b.event(1.2, "a", 116, 1, self.saved))        # another key
+        self.assertEqual([b.event(t, "a", 224, 1, self.saved) for t in (2, 3)], [("brightness", 5), ("brightness", 5)])     # never dark
+        self.assertEqual([b.event(4 + t, "a", 115, 1, self.saved)[1] for t in range(10)][-3:], [100, 100, 100])
+        self.assertEqual(b.now, {"volume": 100, "brightness": 5})
+        self.assertEqual(b.event(20, "a", 113, 1, self.saved), ("mute", None))
+
+    def test_held(self):
+        b = buttons.Buttons()
+        got = [b.event(t / 100, "a", 114, 1 if not t else 2, self.saved) for t in range(0, 100, 3)]
+        self.assertTrue(6 <= sum(g is not None for g in got) <= 9, got)
+        self.assertIsNone(b.event(2, "a", 113, 2, self.saved))          # held: not on and off again
+        self.assertIsNotNone(b.event(-500, "a", 114, 2, self.saved))    # the clock was set back
+
+    def test_told_twice(self):
+        b = buttons.Buttons()
+        got = [b.event(t, d, 115, 1, self.saved) for t, d in ((0, "a"), (0.01, "b"), (0.5, "a"), (0.51, "b"))]
+        self.assertEqual(got, [("volume", 75), None, ("volume", 80), None])
+
+    def test_rests_only_while_it_is_told(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(buttons, "REST", f"{d}/rest"), mock.patch.object(server, "SYSRUN", d):
+            self.assertFalse(buttons.resting())
+            server.rest({"on": True})
+            self.assertTrue(buttons.resting())
+            os.utime(f"{d}/rest", (1, 1))       # the page is gone
+            self.assertFalse(buttons.resting())
+            server.rest({"on": True})
+            server.rest({"on": False})
+            server.rest({})
+            self.assertFalse(buttons.resting())
+
+    def test_mute(self):
+        for says, works, want in (("Volume: 0.70 [MUTED]", True, 0), ("Volume: 0.70", True, 70), ("", False, None)):
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(buttons, "LEVEL", f"{d}/l"), mock.patch.object(helper, "in_session", return_value=works), \
+                    mock.patch.object(helper, "session", return_value=(("echo", says), None)), mock.patch.object(buttons, "load_settings", lambda: {"volume": 70}):
+                buttons.apply("mute", None)
+                self.assertEqual((common.read_json(f"{d}/l") or {}).get("level"), want)
+
+    def test_which_devices(self):
+        word = 8 * buttons.struct.calcsize("l")
+        bits = lambda *codes: " ".join(f"{sum(1 << c % word for c in codes if c // word == w):x}" for w in range(255 // word, -1, -1))      # noqa: E731
+        self.assertTrue(buttons.reports(bits(114, 115)) and buttons.reports(bits(1, 225)))
+        self.assertFalse(buttons.reports(bits(1, 116, 172)) or buttons.reports("0"))
+
+
+class Level(unittest.TestCase):
+    def test_waits_for_news(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(server, "RUN", d):
+            first = server.level({})
+            self.assertEqual(first, {"seen": "none"})
+            threading.Timer(0.3, common.write_json, (f"{d}/level.json", {"what": "volume", "level": 45})).start()
+            start = time.monotonic()
+            r = server.level({"seen": ["none"]})
+            self.assertGreater(time.monotonic() - start, 0.2)
+            self.assertEqual((r["what"], r["level"]), ("volume", 45))
+            self.assertNotEqual(r["seen"], "none")
+
+
 @unittest.skipUnless(shutil.which("node"), "needs node")
 class ProgramLanguage(unittest.TestCase):
     """build/agopenweb-aow-language.js: a wish is repeated until the program has taken it."""
     JS = """
 const fs = require('fs'), sent = [], told = [], timers = []; let onMessage;
 const parent = { postMessage: m => { if (m.language) told.push(m.language); if (m.alive) signs.push(m.ready); if (m.open) opened.push(m.open); } };
+let drawn = 0, renderSkia = () => { drawn++; }, lastTick = null;
 const signs = [], opened = [], heard = {}, document = { addEventListener: (type, f, early) => { if (early) heard[type] = f; } }; let alive, statusBar = null, connState = 'connecting';
 let appInfo = { currentLanguage: 'en' };
 const transport = { send: c => sent.push(c) }, window = {};
@@ -892,7 +1063,7 @@ statusBar.ntripSession.state = 4; alive(); connState = 'quiet'; alive();
 // A press on the program's button for the stick never reaches the program, any other one does.
 let kept = 0; const press = stick => { for (const type of ['pointerdown', 'click']) heard[type]({ type, target: { closest: s => stick && s === '.stk-open' }, preventDefault() {}, stopPropagation() { kept++; } }); };
 press(false); press(true);
-console.log(JSON.stringify({ ready: signs, stick: [opened, kept] }[process.argv[2]] || out));
+console.log(JSON.stringify({ ready: signs, stick: [opened, kept], covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
 """
 
     def test_ready(self):
@@ -903,6 +1074,10 @@ console.log(JSON.stringify({ ready: signs, stick: [opened, kept] }[process.argv[
     def test_stick(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "stick"], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), [["usb"], 2], r.stderr)
+
+    def test_covered(self):
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "covered"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), [1, 1, 2], r.stderr)
 
     def test_repeats(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js")], capture_output=True, text=True)

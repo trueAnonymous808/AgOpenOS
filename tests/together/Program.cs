@@ -38,6 +38,15 @@ Check("secret: opened with its key only", Secret.Open(new byte[32], box) is [1, 
 box[14] ^= 1;
 Check("secret: a changed one is refused", Secret.Open(new byte[32], box) is null);
 
+var log = Path.Combine(top, "full.strips");
+var kept = new Strips(log);
+kept.Reset(5); kept.Rows.Add([0, 0, 1, 2, 3, 4]); kept.Save();
+kept.Rows.Add([0, 1, 1, 2, 3, 4]);
+var broke = false;
+using (File.Open(log, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) try { kept.Save(); } catch (IOException) { broke = true; }
+kept.Save();
+Check("strips: a storage that takes nothing for a while costs neither the link nor a strip", !broke && new Strips(log) is { Edition: 5, Rows.Count: 2 });
+
 var red = new Rig(top, "red", "Red");
 var blue = new Rig(top, "blue", "Blue") { Lat = 0.0002 };       // its field has an origin of its own
 // ---- the code
@@ -90,6 +99,29 @@ blue.Restart();
 red.Drive(40, 80, 5);
 Check("restart: what was missed is made up for", await Until(() => blue.Covered(40, 40 - north), 30));
 Check("restart: the old strips are painted again", await Until(() => blue.Covered(0, 50 - north)));
+
+// ---- it goes to another field, and comes back: its strips stay where they are, and go on
+red.Close();
+await Until(() => blue.Friend()!["field"] is null);
+await Task.Delay(1500);
+Check("closed field: its strips stay in their place", blue.Covered(0, 50 - north) && !blue.Covered(0, 95));
+red.Open("South", 0.0005);
+await Until(() => (string?)blue.Friend()!["field"] == "South");
+await Task.Delay(1500);
+Check("another field: the strips of before stay in their place", blue.Covered(0, 50 - north) && !blue.Covered(0, 95) && !blue.Covered(0, 115));
+blue.Restart();
+await Until(() => (string?)blue.Friend()?["field"] == "South");
+Check("another field: also after a restart", await Until(() => blue.Covered(0, 50 - north)) && !blue.Covered(0, 95) && !blue.Covered(0, 115));
+red.Open("North");
+await Until(() => (string?)blue.Friend()!["field"] == "North");
+red.Drive(-60, 20, 5);
+Check("back in the field: what comes now arrives", await Until(() => blue.Covered(-60, 10 - north)));
+
+// ---- a loss of power: the end of what it did was not on its disk yet, but the other one has it
+red.Restart(lose: 6);
+await Until(() => (bool)red.Friend()!["joined"]!);        // its job is open
+red.Drive(-30, 20, 5);
+Check("loss of power: what comes after it arrives", await Until(() => blue.Covered(-30, 10 - north), 30));
 
 // ---- a broker that goes away, and one that passes nothing on any more
 if (servers.Count == 2)
@@ -158,7 +190,9 @@ internal sealed class Rig : IGuidance
     private readonly string _dir, _name;
     private Machine _machine = new(0, 0, 0, 0, 0, 0, 0, 6, 1.8, 2.5, 2, false, -7.5, 0, 0, 3) { Sections = [-3, -0.5, 2, 0.5, 3, 0] };
     private string? _field;
-    private readonly string _job;
+    private readonly Dictionary<string, string> _jobs = new();
+    private double? _lat;
+    private string _job => _jobs.TryGetValue(_field!, out var j) ? j : _jobs[_field!] = Guid.NewGuid().ToString("N");
     private Together _together;
     private JsonObject _seen = new();
     public SharedCoverage Ground { get; private set; }
@@ -168,7 +202,7 @@ internal sealed class Rig : IGuidance
 
     public Rig(string top, string dir, string name)
     {
-        (_dir, _name, _job) = (Path.Combine(top, dir), name, Guid.NewGuid().ToString("N"));
+        (_dir, _name) = (Path.Combine(top, dir), name);
         Ground = new SharedCoverage(new ConfigurationStore());
         _together = Begin();
     }
@@ -177,19 +211,26 @@ internal sealed class Rig : IGuidance
     public string VehicleName => _name;
     public string Fields => Path.Combine(_dir, "Fields");
     public string? Find(double lat, double lon) => null;
-    public Place? Now() => _field is null ? null : new Place(_field, Path.Combine(Fields, _field), 0 + Lat, 19, _job, "work " + _name.ToLowerInvariant(), _machine);
+    public Place? Now() => _field is null ? null : new Place(_field, Path.Combine(Fields, _field), _lat ?? Lat, 19, _job, "work " + _name.ToLowerInvariant(), _machine);
 
-    public void Open(string field)
+    public void Close() => _field = null;
+    public void Open(string field, double? lat = null)
     {
+        (_field, _lat) = (null, lat);
         Directory.CreateDirectory(Path.Combine(Fields, field, "jobs"));
         File.WriteAllText(Path.Combine(Fields, field, "field.txt"), $"{field} of {_name.ToLowerInvariant()}");
         File.WriteAllText(Path.Combine(Fields, field, "jobs", "old.txt"), "old");
         ((ICoverageMapService)Ground).SetFieldBounds(-100, 100, -100, 150);
         _field = field;
     }
-    public void Restart()
+    public void Restart(int lose = 0)
     {
         _together.Dispose();
+        if (lose > 0)
+        {
+            var file = Path.Combine(_dir, "together", _job + ".strips");
+            File.WriteAllLines(file, File.ReadAllLines(file).SkipLast(lose));
+        }
         Ground = new SharedCoverage(new ConfigurationStore());
         ((ICoverageMapService)Ground).SetFieldBounds(-100, 100, -100, 150);
         _seen = new();

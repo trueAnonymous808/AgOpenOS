@@ -5,6 +5,7 @@ Who may call it: only the page this machine's own screen shows. Every API reques
 token made at this start (common.RUN/ui-token), a local Host (DNS rebinding) and no foreign
 Origin. The token is in the page's address, which only the kiosk browser is started with.
 """
+import contextlib
 import errno
 import glob
 import hmac
@@ -26,7 +27,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import report
 from common import (BadRequest, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
-                    LSBLK, is_live, load_settings, parent_disk, read_json, running_program,
+                    LSBLK, external_power, is_live, load_settings, parent_disk, read_json, running_program,
                     supplies, valid_wired, version_key, wired_command,
                     write_json)
 
@@ -39,7 +40,7 @@ MAX_UPDATE = 3 * 1000 ** 3
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml"}
 LOGS = {"program": ["-u", "agopenweb"], "screen": ["-u", "aow-kiosk"],
-        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-do@*"],
+        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-buttons", "-u", "aow-do@*"],
         "network": ["-u", "NetworkManager", "-u", "wpa_supplicant"], "kernel": ["-k"]}
 
 
@@ -111,9 +112,8 @@ def wifi_list():
         old = nets.get(ssid)
         if not old or (net["active"], net["signal"]) > (old["active"], old["signal"]):
             nets[ssid] = net
-    return {"radio": cmd("nmcli", "radio", "wifi").strip() == "enabled",
-            "adapter": any(d["type"] == "wifi" for d in devices().values()),
-            "adapters": sum(d["type"] == "wifi" for d in devices().values()),
+    adapters = sum(d["type"] == "wifi" for d in devices().values())
+    return {"radio": cmd("nmcli", "radio", "wifi").strip() == "enabled", "adapter": adapters > 0, "adapters": adapters,
             "networks": sorted(nets.values(), key=lambda n: (not n["active"], -n["signal"])),
             "saved": sorted(saved)}
 
@@ -322,7 +322,9 @@ def app_answers():
 def battery():
     for s in supplies():
         if s["type"] == "Battery" and s["capacity"].isdigit():
-            return {"percent": int(s["capacity"]), "charging": s["status"] in ("Charging", "Full", "Not charging")}
+            # Some say "Unknown" while they are full and plugged in.
+            return {"percent": int(s["capacity"]), "charging": s["status"] in ("Charging", "Full", "Not charging")
+                    or s["status"] != "Discharging" and external_power()[1]}
     return None
 
 
@@ -389,6 +391,17 @@ def stay_on(_):
     return {}
 
 
+def rest(req):
+    """The page tells every 10 s that nobody needs the screen now; buttons.py makes it darker."""
+    if req.get("on") is True:
+        with open(f"{SYSRUN}/rest", "w"):
+            pass
+    else:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(f"{SYSRUN}/rest")
+    return {}
+
+
 def receive_stop(_):
     """The person closed the box with the code: the helper that waits for the other machine looks for this."""
     with open(f"{SYSRUN}/receive-stop", "w"):
@@ -410,6 +423,20 @@ def api_state(_):
             "clockSet": os.path.exists("/run/systemd/timesync/synchronized"), "time": int(time.time())}
 
 
+def level(q):
+    """Waits until one of the machine's buttons changed volume or brightness (buttons.py), or for a while.
+    seen: what the page got the last time; empty: the first time, nothing is waited for."""
+    end = time.monotonic() + 25
+    while True:
+        try:
+            mark = str(os.stat(f"{RUN}/level.json").st_mtime_ns)
+        except OSError:
+            mark = "none"
+        if mark != q.get("seen", [""])[0] or time.monotonic() > end:
+            return {"seen": mark, **read_json(f"{RUN}/level.json", {})}
+        time.sleep(0.1)
+
+
 # ---------------------------------------------------------------- jobs
 
 JOB_LOCK = threading.Lock()
@@ -421,9 +448,8 @@ def start_job(name, args):
     if name not in JOBS or ("live" if is_live() else "disk") not in JOBS[name]:
         raise BadRequest("bad-request")
     with JOB_LOCK:
-        for other in JOBS:
-            if cmd("systemctl", "show", "-P", "ActiveState", f"aow-do@{other}.service").strip() == "activating":
-                raise BadRequest("busy")
+        if "activating" in cmd("systemctl", "show", "-P", "ActiveState", *(f"aow-do@{other}.service" for other in JOBS)).split():
+            raise BadRequest("busy")
         job_id = secrets.token_hex(8)
         os.makedirs(f"{SYSRUN}/req", mode=0o700, exist_ok=True)
         if name == "fields-receive" and os.path.exists(f"{SYSRUN}/receive-stop"):
@@ -437,15 +463,19 @@ def start_job(name, args):
 def job_state(name):
     if name not in JOBS:
         raise BadRequest("bad-request")
+    # After a new start of this service the request still tells which one was asked for last.
+    job_id = JOB_IDS.get(name) or (read_json(f"{SYSRUN}/req/{name}.json") or {}).get("id")
+    if not job_id:
+        return {"state": "failed", "error": "internal"}
     res = read_json(f"{RUN}/result/{name}.json", {})
-    if res.get("id") != JOB_IDS.get(name):
+    if res.get("id") != job_id:
         res = {"state": "running", "step": "prepare", "progress": 0}
-    if res["state"] == "running" and JOB_IDS.get(name):
+    if res["state"] == "running":
         # The unit died without a last word (killed, out of memory).
         active = cmd("systemctl", "show", "-P", "ActiveState", f"aow-do@{name}.service").strip()
         if active in ("failed", "inactive"):
             again = read_json(f"{RUN}/result/{name}.json", {})
-            res = again if again.get("id") == JOB_IDS[name] and again.get("state") != "running" \
+            res = again if again.get("id") == job_id and again.get("state") != "running" \
                 else {"state": "failed", "error": "internal"}
     return res
 
@@ -654,9 +684,10 @@ class Download:
             os.replace(part, f"{DOWNLOAD}/update.bin")
             os.unlink(note)
             self.state = {"state": "done"}
-        except OSError as e:
-            print("download:", e, file=sys.stderr)
-            self.state = {"state": "failed", "error": "disk-full" if e.errno == errno.ENOSPC else "no-internet"}
+        except Exception as e:      # whatever it is: "running" for ever would take the button away
+            print(f"download: {type(e).__name__}: {e}", file=sys.stderr)
+            self.state = {"state": "failed", "error": "internal" if not isinstance(e, OSError)
+                          else "disk-full" if e.errno == errno.ENOSPC else "no-internet"}
 
     def fetch_rest(self, url, part, done, size):
         with self.open(url, 30, part=f"{done}-" if done else None) as r:
@@ -728,10 +759,10 @@ def together(req):
 
 GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": internet, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(),
        "/api/disks": disks, "/api/logs": logs, "/api/report": lambda q: {"rows": report.summary(report.gather())}, "/api/timezones": timezones,
-       "/api/update": lambda q: DL.state}
+       "/api/update": lambda q: DL.state, "/api/level": level}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
-        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/receive-stop": receive_stop, "/api/restart-app": restart_app, "/api/update/check": DL.check,
+        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/rest": rest, "/api/receive-stop": receive_stop, "/api/restart-app": restart_app, "/api/update/check": DL.check,
         "/api/update/download": DL.start}
 
 
@@ -766,6 +797,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, call())
         except BadRequest as e:
             self.reply(400, {"error": str(e)})
+        except ConnectionError:         # the page was loaded again and does not wait any more
+            self.close_connection = True
         except Exception as e:
             print(f"{self.path.split('?')[0]}: {type(e).__name__}: {e}", file=sys.stderr)
             self.reply(500, {"error": "internal"})

@@ -1,0 +1,13 @@
+[Unit]
+Description=AgOpenOS: the machine's buttons for volume and brightness
+After=aow-boot.service
+StartLimitIntervalSec=0
+
+[Service]
+# Later than the map: the first seconds belong to the browser.
+ExecStart=/bin/sh -c 'sleep 8; exec /usr/bin/python3 /usr/lib/aow/buttons.py'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
