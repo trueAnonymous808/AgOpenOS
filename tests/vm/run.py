@@ -1466,6 +1466,25 @@ def scenario_together(a, out, ports):
             p.kill()
 
 
+def at_rest(vm):
+    """What the machine does while nobody touches it: that empties the battery."""
+    def look():
+        got = {}
+        for line in vm.out_of("for u in $(systemctl list-units --type=service --state=running --plain --no-legend | cut -d' ' -f1) user@901.service; do "
+                              "echo $u $(systemctl show -P CPUUsageNSec $u); done; grep -E '^(ctxt|processes)' /proc/stat").splitlines():
+            name, _, value = line.partition(" ")
+            if value.strip().isdigit():
+                got[name] = int(value)
+        return time.time(), got
+    time.sleep(25)          # what belongs to the start is over
+    (t0, a), _, (t1, b) = look(), time.sleep(60), look()
+    print(f"AT REST for {t1 - t0:.0f} s: {(b['processes'] - a['processes']) / (t1 - t0) * 60:.0f} programs started a minute, "
+          f"{(b['ctxt'] - a['ctxt']) / (t1 - t0):.0f} switches a second", flush=True)
+    for name in sorted(a, key=lambda n: a[n] - b.get(n, a[n])):
+        if name.endswith(".service") and (used := (b.get(name, a[name]) - a[name]) / 1e9 / (t1 - t0) * 100) >= 0.05:
+            print(f"     {used:6.2f} % of a core  {name}", flush=True)
+
+
 def scenario_start(a, out, ports):
     """How long a start takes, on a disk as slow as the eMMC of a cheap tablet. Not part of the usual run."""
     stick = prepare_stick(a.image, out)
@@ -1490,6 +1509,8 @@ def scenario_start(a, out, ports):
                             "ls -l /usr/share/aow/efi /usr/lib/aow; find /usr/lib/python3 -name '*.pyc' | wc -l; "
                             "cat /usr/bin/chromium; ls /etc/chromium.d; ls -lL /usr/lib/chromium/chromium", 60))
             vm.journal(5000)
+        if i == 2:
+            at_rest(vm)
         vm.off()
     check("start: measured", True)
     print(f"START best: {min(times):.1f} s")
