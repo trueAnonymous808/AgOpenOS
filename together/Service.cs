@@ -8,6 +8,7 @@ using AgOpenWeb.Models;
 using AgOpenWeb.Models.Base;
 using AgOpenWeb.Models.Configuration;
 using AgOpenWeb.Models.State;
+using AgOpenWeb.Models.Tool;
 using AgOpenWeb.Services;
 using AgOpenWeb.Services.Interfaces;
 
@@ -22,12 +23,19 @@ public interface IGuidance
     string Fields { get; }
     /// <summary>The name of a field with this origin, when there is one. May take a while.</summary>
     string? Find(double lat, double lon);
+    /// <summary>The line it follows now, or null.</summary>
+    IReadOnlyList<Vec3>? Line();
 }
 public sealed record Place(string Field, string Folder, double Lat, double Lon, string Job, string JobName, Machine Machine);
 public sealed record Machine(double E, double N, double Heading, double Speed, double ToolE, double ToolN, double ToolHeading,
-    double Width, double Track, double Wheelbase, int Type, bool On);
+    double Width, double Track, double Wheelbase, int Type, bool On, double Steer = 0, double HitchE = 0, double HitchN = 0, int Mount = 1)
+{
+    /// <summary>Of each section: left and right edge from the middle of the tool, and the colour code the map gives it.</summary>
+    public double[] Sections { get; init; } = [];
+}
 
-public sealed class Guidance(ApplicationState state, ConfigurationStore config, IJobService jobs, ICoverageMapService coverage, IFieldService fields) : IGuidance
+public sealed class Guidance(ApplicationState state, ConfigurationStore config, IJobService jobs, ICoverageMapService coverage, IFieldService fields,
+    ISectionControlService sections, IAutoSteerService steer) : IGuidance
 {
     public string VehicleName => config.Vehicle.Name;
     public string Fields => state.Field.FieldsRootDirectory is { Length: > 0 } f ? f : Path.Combine(AppDataRoot.Documents, "Fields");
@@ -45,16 +53,26 @@ public sealed class Guidance(ApplicationState state, ConfigurationStore config, 
         return null;
     }
 
+    public IReadOnlyList<Vec3>? Line() => state.Guidance.DisplayLine;
+
+    // The same places, angles and colours as the program's own map gets (SceneProjector.BuildTick).
     public Place? Now()
     {
         var (field, job) = (state.Field.ActiveField, jobs.ActiveJob);
         if (field is null || job is null || field.DirectoryPath.Length == 0) return null;
         var v = state.Vehicle;
-        var tool = v.RenderToolReady ? (v.RenderToolEasting, v.RenderToolNorthing, v.RenderToolHeading)
-            : (v.Easting, v.Northing, v.Heading * Math.PI / 180);
+        var (e, n, heading, speed) = v.RenderPoseValid ? (v.RenderEasting, v.RenderNorthing, v.RenderHeadingRad, v.RenderSpeed)
+            : (v.Easting, v.Northing, v.Heading * Math.PI / 180, v.Speed);
+        var tool = v.RenderToolReady ? (v.RenderToolEasting, v.RenderToolNorthing, v.RenderToolHeading) : (e, n, heading);
+        var spans = sections.SectionStates.Take(Math.Clamp(sections.NumSections, 0, ToolConfig.MaxSections))
+            .SelectMany(s => new[] { s.PositionLeft, s.PositionRight, (double)(int)s.ColorCode }).ToArray();
+        // As the page has it: 0 front, 1 rear, 2 behind a tank, 3 trailed.
+        var mount = RigGeometry.Mount(config.Tool) switch { ToolMount.FrontFixed => 0, ToolMount.RearFixed => 1, ToolMount.TBT => 2, _ => 3 };
         return new Place(field.Name, field.DirectoryPath, state.Field.OriginLatitude, state.Field.OriginLongitude, job.Id.ToString("N"), job.TaskName,
-            new Machine(v.Easting, v.Northing, v.Heading * Math.PI / 180, v.Speed, tool.Item1, tool.Item2, tool.Item3, config.ActualToolWidth,
-                config.Vehicle.TrackWidth, config.Vehicle.Wheelbase, (int)config.Vehicle.Type, coverage.IsAnyZoneMapping));
+            new Machine(e, n, heading, state.Guidance.IsReverse ? -Math.Abs(speed) : speed, tool.Item1, tool.Item2, tool.Item3, config.ActualToolWidth,
+                config.Vehicle.TrackWidth, config.Vehicle.Wheelbase, (int)config.Vehicle.Type, coverage.IsAnyZoneMapping,
+                state.Simulator.IsEnabled ? state.Simulator.SteerAngle : steer.LastSteerData.ActualSteerAngle,
+                v.RenderHitchEasting, v.RenderHitchNorthing, mount) { Sections = spans });
     }
 }
 
@@ -113,6 +131,8 @@ public sealed class Friend
     public string? HereAs;                  // our name for that field
     public JsonObject? Machine;
     public long MachineAt;
+    public double[] Line = [];               // that it follows: e n e n …, in its field
+    public string? LineSent;                 // our line, as it was last sent on this connection
     public int Sent;                        // of our strips, on this connection
     public Strips? Strips;                  // its work, while we work together
     public Dictionary<int, int[]> Open = new();
@@ -177,7 +197,8 @@ public sealed class Together : IDisposable
         {
             if (Get<ICoverageMapService>() is not SharedCoverage coverage) return;
             void Log(string line) => Console.WriteLine("[together] " + line);
-            var guidance = new Guidance(Get<ApplicationState>(), Get<ConfigurationStore>(), Get<IJobService>(), coverage, Get<IFieldService>());
+            var guidance = new Guidance(Get<ApplicationState>(), Get<ConfigurationStore>(), Get<IJobService>(), coverage, Get<IFieldService>(),
+                Get<ISectionControlService>(), Get<IAutoSteerService>());
             var dir = Path.Combine(Path.GetDirectoryName(AppDataRoot.Documents)!, "together");
             var together = new Together(guidance, coverage, dir, Log);
             if (Environment.GetEnvironmentVariable("AOW_TOGETHER") is { Length: > 0 } socket) _ = Task.Run(() => together.Listen(socket));
@@ -305,6 +326,7 @@ public sealed class Together : IDisposable
             if (!_on && f.Link is not null) Disconnect(f);
             if (turn % 4 != 0 || f.Link is not { Ready: true } || place is null || !Near(f)) continue;
             f.Link.Send(Position(place));
+            if (turn % 12 == 0) PushLine(f);
             Push(f);
         }
         if (_pairing is { } p)
@@ -329,7 +351,7 @@ public sealed class Together : IDisposable
         _place = place;
         if (place is not null && _with.TryGetValue(place.Job, out var with))
             foreach (var f in _friends) if (with.TryGetValue(f.Id, out var job)) f.Strips = StripsOf(job, f.Id);
-        foreach (var f in _friends) { SetPlane(f); Tell(f); }
+        foreach (var f in _friends) { SetPlane(f); f.LineSent = null; Tell(f); }
     }
 
     private static void Leave(Friend f)
@@ -343,7 +365,7 @@ public sealed class Together : IDisposable
     {
         lock (_gate)
         {
-            (f.Machine, f.Field, f.Sent) = (null, null, int.MaxValue);
+            (f.Machine, f.Field, f.Sent, f.Line, f.LineSent) = (null, null, int.MaxValue, [], null);
             if (f.Asking == "busy") f.Asking = "failed";     // the rest of the field does not come any more
             if (here) Tell(f);
         }
@@ -352,7 +374,7 @@ public sealed class Together : IDisposable
     private static void Disconnect(Friend f)
     {
         _ = f.Link?.DisposeAsync().AsTask();
-        (f.Link, f.Machine, f.Field) = (null, null, null);
+        (f.Link, f.Machine, f.Field, f.Line, f.LineSent) = (null, null, null, [], null);
     }
 
     // Close enough to be the same ground: only then does the machine tell where it is.
@@ -376,8 +398,49 @@ public sealed class Together : IDisposable
     {
         ["t"] = "at",
         ["m"] = new JsonArray([.. new[] { p.Machine.E, p.Machine.N, p.Machine.Heading, p.Machine.Speed, p.Machine.ToolE, p.Machine.ToolN, p.Machine.ToolHeading,
-            p.Machine.Width, p.Machine.Track, p.Machine.Wheelbase, p.Machine.Type, p.Machine.On ? 1 : 0 }.Select(x => (JsonNode)Math.Round(double.IsFinite(x) ? x : 0, 3))]),
+            p.Machine.Width, p.Machine.Track, p.Machine.Wheelbase, p.Machine.Type, p.Machine.On ? 1 : 0,
+            p.Machine.Steer, p.Machine.HitchE, p.Machine.HitchN, p.Machine.Mount }.Select(Number)]),
+        ["parts"] = new JsonArray([.. p.Machine.Sections.Select(Number)]),
     };
+    private static JsonNode Number(double x) => Math.Round(double.IsFinite(x) ? x : 0, 3);
+
+    /// <summary>The line we follow, when it is another one than was sent. At most every three seconds.</summary>
+    private void PushLine(Friend f)
+    {
+        var line = new JsonArray([.. Thin(_guidance.Line()?.ToArray() ?? []).SelectMany(p => new[] { Number(p.Easting), Number(p.Northing) })]);
+        var text = line.ToJsonString();
+        if (text != f.LineSent && f.Link!.Send(new JsonObject { ["t"] = "line", ["p"] = line })) f.LineSent = text;
+    }
+
+    /// <summary>The points that give the line its shape: none left out is more than 5 cm off, or more when there would be too many.</summary>
+    public static List<Vec3> Thin(Vec3[] line, int most = 500)
+    {
+        for (var off = 0.05; ; off *= 2)
+        {
+            var keep = new bool[line.Length];
+            var todo = new Stack<(int, int)>();
+            if (line.Length > 0) { keep[0] = keep[^1] = true; todo.Push((0, line.Length - 1)); }
+            while (todo.TryPop(out var part))
+            {
+                var (a, b) = part;
+                var (dx, dy, far, at) = (line[b].Easting - line[a].Easting, line[b].Northing - line[a].Northing, off, -1);
+                var length = Math.Sqrt(dx * dx + dy * dy);
+                for (var i = a + 1; i < b; i++)
+                {
+                    var (x, y) = (line[i].Easting - line[a].Easting, line[i].Northing - line[a].Northing);
+                    // Off the piece, not only off the line through it: a line may turn back.
+                    var along = length > 0 ? Math.Clamp((x * dx + y * dy) / length, 0, length) / length : 0;
+                    var d = Math.Sqrt((x - along * dx) * (x - along * dx) + (y - along * dy) * (y - along * dy));
+                    if (d > far) (far, at) = (d, i);
+                }
+                if (at < 0) continue;
+                keep[at] = true;
+                todo.Push((a, at)); todo.Push((at, b));
+            }
+            var left = line.Where((_, i) => keep[i]).ToList();
+            if (left.Count <= most) return left;
+        }
+    }
 
     /// <summary>Who we are, what is open here, whose work we take part in and how much of it we have.</summary>
     private void Tell(Friend f)
@@ -416,8 +479,13 @@ public sealed class Together : IDisposable
                     case "open": Opened(f, m); break;
                     case "at":
                         var x = m["m"]!.AsArray().Select(v => (double)v!).ToArray();
-                        if (x.Length != 12 || x.Any(v => !double.IsFinite(v) || Math.Abs(v) > 1e6)) break;
+                        var parts = m["parts"]!.AsArray().Select(v => (double)v!).ToArray();
+                        if (x.Length != 16 || parts.Length % 3 != 0 || parts.Length > 3 * ToolConfig.MaxSections || x.Concat(parts).Any(v => !double.IsFinite(v) || Math.Abs(v) > 1e6)) break;
                         (f.Machine, f.MachineAt) = (m, Environment.TickCount64);
+                        break;
+                    case "line":
+                        var line = m["p"]!.AsArray().Select(v => (double)v!).ToArray();
+                        if (line.Length % 2 == 0 && line.Length <= 1000 && line.All(v => double.IsFinite(v) && Math.Abs(v) < 1e6)) f.Line = line;
                         break;
                     case "strips": Take(f, m); break;
                     case "join":
@@ -445,6 +513,7 @@ public sealed class Together : IDisposable
             _ = Task.Run(() => { var name = _guidance.Find((double)found["lat"]!, (double)found["lon"]!); lock (_gate) if (f.Field == found) f.HereAs = name; });
         var before = f.Plane;
         SetPlane(f);
+        (f.Line, f.LineSent) = ([], null);
         if (before is null != f.Plane is null) (f.Painted, _) = (0, 0);
         // It takes part in ours: go on from what it has, or from the start when it knows an older edition.
         f.Sent = int.MaxValue;
@@ -750,8 +819,12 @@ public sealed class Together : IDisposable
             {
                 var x = f.Machine["m"]!.AsArray().Select(v => (double)v!).ToArray();
                 var (at, tool) = (Convert2(f, here, x[0], x[1]), Convert2(f, here, x[4], x[5]));
-                (x[0], x[1], x[4], x[5]) = (at.Easting, at.Northing, tool.Easting, tool.Northing);
+                var hitch = Convert2(f, here, x[13], x[14]);
+                (x[0], x[1], x[4], x[5], x[13], x[14]) = (at.Easting, at.Northing, tool.Easting, tool.Northing, hitch.Easting, hitch.Northing);
                 o["machine"] = new JsonArray([.. x.Select(v => (JsonNode)Math.Round(v, 3))]);
+                o["sections"] = f.Machine["parts"]!.DeepClone();
+                if (seen is not null)
+                    o["line"] = new JsonArray([.. f.Line.Chunk(2).Select(p => Convert2(f, here, p[0], p[1])).SelectMany(p => new[] { Number(p.Easting), Number(p.Northing) })]);
                 o["age"] = (Environment.TickCount64 - f.MachineAt) / 1000.0;
             }
             if (here is not null && f.Strips is { } s && seen is not null)

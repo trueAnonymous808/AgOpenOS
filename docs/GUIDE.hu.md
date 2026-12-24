@@ -114,7 +114,7 @@ Ami tábla már megvan a másik gépen, ahhoz nem nyúl. Az átvitel titkosítot
 
 ## Több gép egy táblán
 
-Két vagy több AgOpenOS-es traktor dolgozhat egyszerre ugyanazon a táblán. Mindegyik térképén látszik a többi gép a nevével és a megművelt sávjaival, és a szakaszok lekapcsolnak ott, ahol másik gép már dolgozott. Egyik gép sem kormányozza a másikat.
+Két vagy több AgOpenOS-es traktor dolgozhat egyszerre ugyanazon a táblán. Mindegyik térképén úgy látszik a többi gép, ahogy a sajátodat látod: a fajtája (traktor, kombájn, csuklós traktor), a munkagépe és a be- és kikapcsolt szakaszai. Mellette ott a neve, a vonal, amelyet követ, és a megművelt sávjai is, és a szakaszok lekapcsolnak ott, ahol másik gép már dolgozott. Egyik gép sem kormányozza a másikat.
 
 Két-két géppel csak egyszer kell megcsinálni (mindkettőhöz internet kell):
 

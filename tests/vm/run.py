@@ -1346,13 +1346,16 @@ def scenario_together(a, out, ports):
         blue.send("section.master", *["sim.speedUp"] * 30)
         time.sleep(6)
         off = [one(terminal("status"))["machine"] for _ in range(4) if not time.sleep(1)]
-        check("together: sections are off where the other has worked", all(not m[-1] for m in off) and off[-1][1] > off[0][1] + 5, off)
-        until("together: and on again behind it", 60, lambda: one(terminal("status"))["machine"][-1])
+        check("together: sections are off where the other has worked", all(not m[11] for m in off) and off[-1][1] > off[0][1] + 5, off)
+        until("together: and on again behind it", 60, lambda: one(terminal("status"))["machine"][11])
         # Then a strip of its own beside it.
         blue.send("section.master", "sim.stop", f"sim.setCoords|{place[0]},{place[1] + 14 / (111320 * math.cos(math.radians(place[0])))}")
         time.sleep(2)
         blue.send("section.manual", *["sim.speedUp"] * 30)
-        time.sleep(18)
+        time.sleep(16)
+        # As it works: its sections on (yellow, by hand), and another kind of machine than the one here.
+        blue.send("config.set|vehicle.type:2")
+        until("together: the kind of the other machine and its sections", 15, lambda: (lambda f: f["machine"][10] == 2 and f["sections"] and set(f["sections"][2::3]) == {1})(one(terminal("status"))))
         blue.send("sim.stop")       # not far from the other one, so the map shows both
         red.close()
         vm.sh("systemctl start aow-kiosk", 60)
@@ -1360,7 +1363,7 @@ def scenario_together(a, out, ports):
         until("together: the driver sees strips of the other", 20, lambda: len(one(terminal("status", seen={})).get("strips", {}).get("rows", [])) >= 24)
 
         def seen():
-            # The arrow of the other machine has a colour nothing else on the map has.
+            # Its name has a frame in a colour nothing else on the map has.
             w, h, pixel = vm.pixels()
             n = sum(all(abs(p - q) < 14 for p, q in zip(pixel(x, y), (47, 139, 255))) for y in range(46, h) for x in range(130, w))
             print(f"     {n} points in the colour of the other machine", flush=True)

@@ -51,6 +51,15 @@ red.At(10, 20);
 Check("position: seen by the other, in its own coordinates", await Until(() => blue.Friend()!["machine"] is JsonArray m
     && Math.Abs((double)m[0]! - 10) < 0.02 && Math.Abs((double)m[1]! - (20 - 0.0002 * 110574.4)) < 0.1), blue.Friend()?.ToJsonString());
 
+Check("position: kind, wheels, hitch and sections as they are", await Until(() => blue.Friend() is { } f && f["sections"] is JsonArray { Count: 6 } s && (double)s[2]! == 2 && (double)s[3]! == 0.5
+    && f["machine"]!.AsArray() is { Count: 16 } m && (double)m[10]! == 2 && (double)m[12]! == -7.5 && Math.Abs((double)m[14]! - (double)m[1]! + 1) < 0.02 && (double)m[15]! == 3), blue.Friend()?.ToJsonString());
+red.Follows = [new Vec3(5, 0, 0), new Vec3(5, 50, 0), new Vec3(5.01, 100, 0), new Vec3(40, 100, 0)];
+Check("line: the one it follows, without needless points", await Until(() => blue.Do("status", ("seen", new JsonObject()))["friends"]![0]!["line"] is JsonArray { Count: 6 } l
+    && Math.Abs((double)l[0]! - 5) < 0.02 && Math.Abs((double)l[4]! - 40) < 0.02), blue.Do("status", ("seen", new JsonObject()))["friends"]!.ToJsonString());
+red.Follows = null;
+Check("line: gone when it follows none", await Until(() => blue.Do("status", ("seen", new JsonObject()))["friends"]![0]!["line"] is JsonArray { Count: 0 }));
+Check("line: never too many points", Together.Thin([.. Enumerable.Range(0, 5000).Select(i => new Vec3(i, i % 2 * 3, 0))]).Count <= 500);
+
 // ---- work done before joining, and after
 var north = blue.Lat * 110574.4;       // metres between the two origins
 red.Drive(0, 100, 5);
@@ -114,7 +123,7 @@ return failed == 0 ? 0 : 1;
 internal sealed class Rig : IGuidance
 {
     private readonly string _dir, _name;
-    private Machine _machine = new(0, 0, 0, 0, 0, 0, 0, 6, 1.8, 2.5, 0, false);
+    private Machine _machine = new(0, 0, 0, 0, 0, 0, 0, 6, 1.8, 2.5, 2, false, -7.5, 0, 0, 3) { Sections = [-3, -0.5, 2, 0.5, 3, 0] };
     private string? _field;
     private readonly string _job;
     private Together _together;
@@ -154,7 +163,9 @@ internal sealed class Rig : IGuidance
         _together = Begin();
     }
     public void Stop() => _together.Dispose();
-    public void At(double e, double n) => _machine = _machine with { E = e, N = n, ToolE = e, ToolN = n - 3 };
+    public void At(double e, double n) => _machine = _machine with { E = e, N = n, ToolE = e, ToolN = n - 3, HitchE = e, HitchN = n - 1 };
+    public Vec3[]? Follows { get; set; }
+    public IReadOnlyList<Vec3>? Line() => Follows;
 
     // North from 0, with two sections of 3 m, as section control paints: 10 times a second.
     public void Drive(double e, double metres, double speed)

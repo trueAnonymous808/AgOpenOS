@@ -17,6 +17,9 @@
       let k = kept.get(f.id);
       if (!k) kept.set(f.id, k = { rows: [], chunks: [], from: 0 });
       k.colour = COLOURS[i % COLOURS.length];
+      told(k, f, at);
+      const l = String(f.line || '');
+      if (l !== k.lineText) { k.lineText = l; k.line = []; for (let j = 0; f.line && j < f.line.length; j += 2) k.line.push({ e: f.line[j], n: f.line[j + 1] }); k.line = extendAbLine(k.line); }
       if (!f.strips) { if (k.key) { drop(k); k.key = ''; k.rows = []; k.from = 0; } return; }
       if (k.key !== f.strips.key || f.strips.from < k.rows.length / 6) { drop(k); k.key = f.strips.key; k.rows = []; k.from = 0; }
       if (f.strips.from === k.rows.length / 6 && f.strips.rows.length) { for (const v of f.strips.rows) k.rows.push(v); k.changed = true; }
@@ -55,7 +58,10 @@
   let fill = null, line = null;
   function strips(canvas) {
     if (!kept.size || !perspM) return;
-    if (!fill) { fill = new CK.Paint(); fill.setStyle(CK.PaintStyle.Fill); fill.setAntiAlias(true); }
+    if (!fill) {
+      fill = new CK.Paint(); fill.setStyle(CK.PaintStyle.Fill); fill.setAntiAlias(true);
+      line = new CK.Paint(); line.setStyle(CK.PaintStyle.Stroke); line.setAntiAlias(true); line.setStrokeCap(CK.StrokeCap.Round);
+    }
     canvas.save();
     canvas.concat(perspM);
     canvas.translate(-camE, -camN);
@@ -72,39 +78,87 @@
       if (k.live) canvas.drawPath(k.live, fill);
     }
     canvas.restore();
+    // The line each one follows, as wide as our own, in its colour.
+    for (const k of kept.values()) if (k.m && k.line.length > 1) {
+      for (const [w, c] of [[3, [0, 0, 0]], [1, k.colour]]) { line.setStrokeWidth(SKP.guidance.getStrokeWidth() * w); line.setColor(CK.Color(...c, 0.8)); strokeFixedPtsSk(canvas, k.line, false, line); }
+    }
   }
 
+  // Where a machine is now. It is told once a second: between two times it goes on as it went (turning,
+  // too), and what that was wrong by is taken back softly, so it glides as our own one does.
+  const turn = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), about = (x, y, a) => [x * Math.cos(a) + y * Math.sin(a), y * Math.cos(a) - x * Math.sin(a)];
+  function goes(k, now) {
+    const [e, n, heading, speed, te, tn, th, , , , , , , he, hn, mount] = k.m;
+    const t = Math.max(0, Math.min((now - k.when) / 1000, 2)), by = k.yaw * t, left = Math.exp(-(now - k.since) / 300), h = heading + by / 2;
+    const p = { e: e + Math.sin(h) * speed * t + k.off[0] * left, n: n + Math.cos(h) * speed * t + k.off[1] * left, heading: heading + by + k.off[2] * left };
+    // What it pulls hangs on its hitch: a fixed tool turns with it, a trailed one in its own way.
+    const hitch = about(he - e, hn - n, p.heading - heading), fixed = mount < 2, bend = fixed ? p.heading - heading : k.toolYaw * t + k.off[3] * left, tool = about(te - he, tn - hn, bend);
+    return { ...p, hitchE: p.e + hitch[0], hitchN: p.n + hitch[1], tool: { e: p.e + hitch[0] + tool[0], n: p.n + hitch[1] + tool[1], heading: th + bend } };
+  }
+  function told(k, f, now) {
+    if (!f.machine) { k.m = null; return; }
+    const text = f.machine.join(), when = now - f.age * 1000;
+    k.sections = f.sections;
+    // The same message again, or a machine that stands: its age still counts.
+    if (k.m && k.text === text) { k.when = when; if (!f.machine[3]) k.yaw = k.toolYaw = 0; return; }
+    const was = k.m && goes(k, now), old = k.m, gap = (when - k.when) / 1000, rate = i => old && gap > 0.3 && gap < 3 ? Math.max(-1, Math.min(1, turn(f.machine[i] - old[i]) / gap)) : 0;
+    [k.yaw, k.toolYaw] = [rate(2), rate(6)];
+    Object.assign(k, { m: f.machine, text, when, since: now, off: [0, 0, 0, 0] });
+    if (!was) return;
+    const is = goes(k, now), off = [was.e - is.e, was.n - is.n, turn(was.heading - is.heading), turn(was.tool.heading - is.tool.heading)];
+    if (Math.hypot(off[0], off[1]) < 10) k.off = off;
+  }
+
+  // Drawn by the program's own functions, which for that moment are given the other machine instead of
+  // this one: so its kind, wheels, tool and sections look as they do on its own screen.
+  let config0 = null;
+  function asOwn(k, at, draw) {
+    const mine = [config, tick, scene, renderPose, renderTool], [, , , , , , , , trackWidth, wheelbase, type, , steer, , , mount] = k.m;
+    if (!config0) config0 = { vehicle: {}, tool: {} };
+    Object.assign(config0.vehicle, { type, trackWidth, wheelbase }); config0.tool.type = mount;
+    const s = k.sections, toolSections = [], colours = [];
+    for (let i = 0; i < s.length; i += 3) { toolSections.push({ left: s[i], right: s[i + 1] }); colours.push(s[i + 2]); }
+    try {
+      config = config0; tick = { vehicleSteerAngle: steer, hitchE: at.hitchE, hitchN: at.hitchN, sections: colours }; scene = { toolSections };
+      renderPose = () => at; renderTool = () => at.tool;
+      draw();
+    } finally { [config, tick, scene, renderPose, renderTool] = mine; }
+  }
+
+  let faint = null;
   function machines(canvas) {
     const now = performance.now(), shown = new Set();
     friends.forEach(f => {
-      const m = f.machine, k = kept.get(f.id);
-      if (!m || !k) return;
-      let [e, n, heading, speed, te, tn, th, width, track, base, , on] = m;
-      // Between two messages it goes on as it went, for a moment.
-      const age = f.age + (now - at) / 1000, go = Math.min(age, 2) * speed, old = age > 10;
-      e += Math.sin(heading) * go; n += Math.cos(heading) * go; te += Math.sin(th) * go; tn += Math.cos(th) * go;
-      if (pw(e, n) < 1 || pw(te, tn) < 1) return;
-      if (!line) { line = new CK.Paint(); line.setStyle(CK.PaintStyle.Stroke); line.setAntiAlias(true); line.setStrokeCap(CK.StrokeCap.Round); }
-      const [x0, y0] = w2s(te - Math.cos(th) * width / 2, tn + Math.sin(th) * width / 2), [x1, y1] = w2s(te + Math.cos(th) * width / 2, tn - Math.sin(th) * width / 2);
-      for (const [w, c] of [[8, [0, 0, 0]], [5, on ? k.colour : [150, 150, 150]]]) { line.setStrokeWidth(w); line.setColor(CK.Color(...c, old ? 0.4 : 1)); canvas.drawLine(x0, y0, x1, y1, line); }
-      // An arrow, at least as large as a finger can point at.
-      const size = Math.max(14, Math.max(track, base) * pxPerM * 0.8), [x, y] = w2s(e, n), [fx, fy] = w2s(e + Math.sin(heading) * 2, n + Math.cos(heading) * 2);
-      const a = Math.atan2(fy - y, fx - x), at2 = (r, d) => [x + Math.cos(a + d) * r, y + Math.sin(a + d) * r];
-      const path = CK.Path.MakeFromCmds([CK.MOVE_VERB, ...at2(size, 0), CK.LINE_VERB, ...at2(size * 0.85, 2.5), CK.LINE_VERB, ...at2(size * 0.4, Math.PI), CK.LINE_VERB, ...at2(size * 0.85, -2.5), CK.CLOSE_VERB]);
-      if (path) {
-        fill.setColor(CK.Color(...k.colour, old ? 0.4 : 1)); canvas.drawPath(path, fill);
-        line.setStrokeWidth(2); line.setColor(CK.Color(0, 0, 0, old ? 0.4 : 1)); canvas.drawPath(path, line); path.delete();
+      const k = kept.get(f.id);
+      if (!k || !k.m) return;
+      const p = goes(k, now), old = now - k.when > 10000, wheelbase = k.m[9], length = Math.max(wheelbase, 1) * 2 * pxPerM;
+      if (pw(p.e, p.n) < 1 || pw(p.tool.e, p.tool.n) < 1) return;
+      if (!faint) { faint = new CK.Paint(); faint.setAlphaf(0.4); }
+      if (old) canvas.saveLayer(faint);
+      const small = length < 18;
+      asOwn(k, p, () => { drawHitchSk(canvas); footprint(canvas); if (!small) vehicleSk(canvas, p); });
+      const [x, y] = w2s(p.e, p.n), size = 12;
+      if (small) {
+        // From far away the picture is too small to be seen: an arrow instead.
+        const [fx, fy] = w2s(p.e + Math.sin(p.heading) * 2, p.n + Math.cos(p.heading) * 2), a = Math.atan2(fy - y, fx - x), to = (r, d) => [x + Math.cos(a + d) * r, y + Math.sin(a + d) * r];
+        const path = CK.Path.MakeFromCmds([CK.MOVE_VERB, ...to(size, 0), CK.LINE_VERB, ...to(size * 0.85, 2.5), CK.LINE_VERB, ...to(size * 0.4, Math.PI), CK.LINE_VERB, ...to(size * 0.85, -2.5), CK.CLOSE_VERB]);
+        if (path) {
+          fill.setColor(CK.Color(...k.colour, 1)); canvas.drawPath(path, fill);
+          line.setStrokeWidth(1.5); line.setColor(CK.Color(0, 0, 0, 1)); canvas.drawPath(path, line); path.delete();
+        }
       }
+      if (old) canvas.restore();
       const l = label(f.id); shown.add(f.id);
       if (l.textContent !== f.name) l.textContent = f.name;
-      l.style.transform = `translate(${x}px,${y + size + 4}px) translateX(-50%)`; l.style.opacity = old ? 0.5 : 1;
+      l.style.borderColor = `rgb(${k.colour})`;
+      l.style.transform = `translate(${x}px,${y + Math.max(size, length * 0.6) + 6}px) translateX(-50%)`; l.style.opacity = old ? 0.5 : 1;
     });
     for (const l of labels.children) l.hidden = !shown.has(l.dataset.id);
   }
   function label(id) {
     for (const l of labels.children) if (l.dataset.id === id) return l;
     const l = document.createElement('div'); l.dataset.id = id; l.dir = 'auto';
-    l.style.cssText = 'position:absolute;left:0;top:0;padding:2px 8px;border-radius:6px;background:rgba(10,14,20,.8);color:#fff;font:600 15px sans-serif;white-space:nowrap';
+    l.style.cssText = 'position:absolute;left:0;top:0;padding:2px 8px;border:2px solid;border-radius:6px;background:rgba(10,14,20,.8);color:#fff;font:600 15px sans-serif;white-space:nowrap';
     labels.append(l); return l;
   }
 
@@ -115,6 +169,7 @@
     try { then(canvas); } catch (e) { console.warn('together', e); }
     finally { canvas.restoreToCount(saves); }
   };
+  const footprint = toolFootprintSk;
   drawCoverageEdgeSk = after(drawCoverageEdgeSk, strips);
   toolFootprintSk = after(toolFootprintSk, machines);
 })();

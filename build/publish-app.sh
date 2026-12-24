@@ -20,6 +20,9 @@ cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
 # Machines that work together (docs/TOGETHER.md) draw on the map...
 grep -q '^function drawCoverageEdgeSk(canvas)' "$www/js/map-layers.js" && grep -q '^  drawCoverageEdgeSk(canvas);' "$www/js/frame.js" &&
 	grep -q '^  toolFootprintSk(canvas);' "$www/js/frame.js" && grep -q '^function w2s(e, n)' "$www/js/projection.js" ||
+	grep -q '^  if (rp) { vehicleSk(canvas, rp);' "$www/js/frame.js" && grep -q '^function drawHitchSk(canvas)' "$www/js/map-draw.js" &&
+	grep -q '^function vehicleSk(canvas, p)' "$www/js/map-draw.js" && grep -q '^function renderTool()' "$www/js/overlays.js" &&
+	grep -q '^function renderPose()' "$www/js/overlays.js" && grep -q '^let scene ' "$www/js/core.js" && grep -q '^let tick ' "$www/js/core.js" && grep -q '^let config ' "$www/js/core.js" ||
 	{ echo "AgOpenWeb draws its map in another way: look at build/agopenweb-aow-together.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-together.js" "$www/js/aow-together.js"
 # ...and share their worked area. Two lines of the program change, in this copy only.
