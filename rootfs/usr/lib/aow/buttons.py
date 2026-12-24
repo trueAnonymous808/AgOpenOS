@@ -124,8 +124,12 @@ def main():
         for what, level in todo.items():
             apply(what, level)
         if buttons.now and time.monotonic() - pressed > QUIET:
-            helper.save_settings(buttons.now)
-            buttons.now = {}
+            try:
+                helper.save_settings(buttons.now)
+                buttons.now = {}
+            except OSError as e:        # the storage is full: the level holds, and is written later
+                print("settings:", e, file=sys.stderr, flush=True)
+                pressed = time.monotonic() + 30
 
 
 if __name__ == "__main__":
