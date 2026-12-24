@@ -703,15 +703,18 @@ def hardware_buttons(vm):
     check("buttons: the volume goes down", wait("less volume", 10, lambda: "0.55" in sound(), 0.5), sound())
 
     def bar():
-        """The panel with the level lies on the map: its dark ground at both ends."""
+        """The panel with the level lies on the map: its own colour (--panel) at both ends. Dark is not enough: the map is, at night."""
         w, _, pixel = vm.pixels()
-        return all(max(pixel(x * w // 1280, 72 * w // 1280)) < 60 for x in (500, 640, 780))
+        return all(abs(a - b) < 4 for x in (500, 640, 780) for a, b in zip(pixel(x * w // 1280, 72 * w // 1280), (22, 27, 36)))
     time.sleep(8)       # a page that was just loaded listens after 6 s (levels() in app.js)
-    before = bar()
+    wait("no bar", 8, lambda: not bar(), 0.3)       # that of the steps before is gone
     vm.keys("volumeup")
-    shown = wait("the bar", 5, bar, 0.1)
+    shown = False
+    with contextlib.suppress(TimeoutError):
+        shown = wait("the bar", 5, bar, 0.1)
     vm.shot("volume")
-    check("buttons: a bar shows the level, and goes again", not before and shown and wait("no bar", 8, lambda: not bar(), 0.3), f"{before} {shown}")
+    check("buttons: a bar shows the level, and goes again", shown and wait("no bar", 8, lambda: not bar(), 0.3),
+          vm.out_of("ls -l /run/aow/level.json; cat /run/aow/level.json; journalctl -u aow-buttons -u aow-system -n 8 --no-pager"))
     check("buttons: and up, and it is kept", wait("the setting", 10, lambda: vm.api("state")["settings"]["volume"] == 60, 0.5) and "0.60" in sound(), sound())
     vm.keys("audiomute")
     muted = wait("no sound", 10, lambda: "MUTED" in sound(), 0.5)
