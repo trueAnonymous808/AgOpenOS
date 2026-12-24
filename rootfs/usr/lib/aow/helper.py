@@ -467,10 +467,18 @@ def apply_settings(settings, early=False, before=None):
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def save_settings(change):
+    """Write what changed; the page's jobs and the machine's buttons both do. Returns the old and the new ones."""
+    with open(f"{RUN}/settings.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        old = load_settings()
+        new = clean_settings(change, old)
+        write_json(SETTINGS, new)
+    return old, new
+
+
 def job_settings(req, report):
-    old = load_settings()
-    new = clean_settings(req, old)
-    write_json(SETTINGS, new)
+    old, new = save_settings(req)
     apply_settings(new, before=old)
     return new
 
@@ -1415,7 +1423,7 @@ def job_usb_logs(req, report):
                 f.write(f"no summary: {type(e).__name__}: {e}\n")
             f.flush()
             for cmd in (["lspci", "-nnk"], ["lsusb"], ["lsblk", "-o", "NAME,SIZE,MODEL,PARTLABEL,FSTYPE"],
-                        ["nmcli", "device"], ["cat", f"{RUN}/fsck.log"],
+                        ["nmcli", "device"], ["cat", "/proc/bus/input/devices"], ["cat", f"{RUN}/fsck.log"],
                         ["journalctl", "--no-pager", "-o", "short-iso", "-n", "20000"]):
                 f.write(f"\n===== {' '.join(cmd)}\n")
                 f.flush()

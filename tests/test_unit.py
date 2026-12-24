@@ -35,6 +35,7 @@ import share  # noqa: E402
 import watch  # noqa: E402
 
 helper = importlib.import_module("helper") if os.name == "posix" else None
+buttons = importlib.import_module("buttons") if helper else None
 HAS_OPENSSL = shutil.which("openssl") is not None
 
 
@@ -866,6 +867,54 @@ class Helper(unittest.TestCase):
         with self.assertRaisesRegex(common.BadRequest, "bad-update"):
             for _, size, sha, src in helper.Payload(p).files():
                 helper.copy_checked(src, size, sha, [f"{TMP}/out2"])
+
+
+@unittest.skipUnless(helper, "needs Linux")
+class Buttons(unittest.TestCase):
+    """rootfs/usr/lib/aow/buttons.py: the machine's own buttons."""
+    def saved(self):
+        return {"volume": 70, "brightness": 10}
+
+    def test_steps(self):
+        b = buttons.Buttons()
+        self.assertEqual([b.event(t, "a", 114, 1, self.saved) for t in (0, 1)], [("volume", 65), ("volume", 60)])
+        self.assertIsNone(b.event(1.1, "a", 114, 0, self.saved))        # let go
+        self.assertIsNone(b.event(1.2, "a", 116, 1, self.saved))        # another key
+        self.assertEqual([b.event(t, "a", 224, 1, self.saved) for t in (2, 3)], [("brightness", 5), ("brightness", 5)])     # never dark
+        self.assertEqual([b.event(4 + t, "a", 115, 1, self.saved)[1] for t in range(10)][-3:], [100, 100, 100])
+        self.assertEqual(b.now, {"volume": 100, "brightness": 5})
+        self.assertEqual(b.event(20, "a", 113, 1, self.saved), ("mute", None))
+
+    def test_held(self):
+        b = buttons.Buttons()
+        got = [b.event(t / 100, "a", 114, 1 if not t else 2, self.saved) for t in range(0, 100, 3)]
+        self.assertTrue(6 <= sum(g is not None for g in got) <= 9, got)
+        self.assertIsNone(b.event(2, "a", 113, 2, self.saved))          # held: not on and off again
+        self.assertIsNotNone(b.event(-500, "a", 114, 2, self.saved))    # the clock was set back
+
+    def test_told_twice(self):
+        b = buttons.Buttons()
+        got = [b.event(t, d, 115, 1, self.saved) for t, d in ((0, "a"), (0.01, "b"), (0.5, "a"), (0.51, "b"))]
+        self.assertEqual(got, [("volume", 75), None, ("volume", 80), None])
+
+    def test_which_devices(self):
+        word = 8 * buttons.struct.calcsize("l")
+        bits = lambda *codes: " ".join(f"{sum(1 << c % word for c in codes if c // word == w):x}" for w in range(255 // word, -1, -1))      # noqa: E731
+        self.assertTrue(buttons.reports(bits(114, 115)) and buttons.reports(bits(1, 225)))
+        self.assertFalse(buttons.reports(bits(1, 116, 172)) or buttons.reports("0"))
+
+
+class Level(unittest.TestCase):
+    def test_waits_for_news(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(server, "RUN", d):
+            first = server.level({})
+            self.assertEqual(first, {"seen": "none"})
+            threading.Timer(0.3, common.write_json, (f"{d}/level.json", {"what": "volume", "level": 45})).start()
+            start = time.monotonic()
+            r = server.level({"seen": ["none"]})
+            self.assertGreater(time.monotonic() - start, 0.2)
+            self.assertEqual((r["what"], r["level"]), ("volume", 45))
+            self.assertNotEqual(r["seen"], "none")
 
 
 @unittest.skipUnless(shutil.which("node"), "needs node")

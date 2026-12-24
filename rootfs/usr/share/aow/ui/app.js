@@ -287,6 +287,25 @@ function shade(percent) {
   el.hidden = !dark; el.style.opacity = dark;
 }
 
+/* The machine's own buttons for volume and brightness: the system has done it already, here it is shown. */
+async function levels() {
+  let seen = '', hide = 0;
+  await sleep(6000);        // the first seconds belong to the map
+  for (;;) {
+    try {
+      const r = await api('level?seen=' + seen), news = seen && r.seen !== seen;
+      seen = r.seen;
+      if (!news || !['volume', 'brightness'].includes(r.what) || !state) continue;
+      if (r.what === 'brightness') shade(r.level);
+      state.settings[r.what] = r.level;
+      for (const el of document.querySelectorAll('input[data-level=' + r.what + ']')) el.value = r.level;
+      const bar = h('i'); bar.style.width = r.level + '%';
+      $('level').replaceChildren(h('div', null, h('span', null, t(r.what)), h('b', null, own(r.level + '%'))), bar);
+      $('level').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('level').hidden = true; }, 1500);
+    } catch { await sleep(3000); }
+  }
+}
+
 /* The clock opens what is needed while driving, without leaving the map for long. */
 function quick() {
   dialog(h('h1', null, own($('st-clock').textContent)), ...sliders(), h('div.btns', null,
@@ -296,7 +315,7 @@ function quick() {
 }
 for (const id of ['st-clock', 'st-battery']) $(id).addEventListener('click', quick);
 function sliders() {
-  const range = (key, min, live) => { let wait = 0; return h('input', { type: 'range', min, max: 100, step: 5, value: state.settings[key], oninput: e => live && live(+e.target.value), onchange: e => { clearTimeout(wait); const v = +e.target.value; wait = setTimeout(() => save({ [key]: v }), 100); } }); };
+  const range = (key, min, live) => { let wait = 0; return h('input', { type: 'range', 'data-level': key, min, max: 100, step: 5, value: state.settings[key], oninput: e => live && live(+e.target.value), onchange: e => { clearTimeout(wait); const v = +e.target.value; wait = setTimeout(() => save({ [key]: v }), 100); } }); };
   return [field(t('brightness'), '', range('brightness', 5, shade)), field(t('volume'), '', range('volume', 0))];
 }
 
@@ -804,3 +823,4 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 setInterval(clock, 5000);
 poll();
 teamPoll();
+levels();

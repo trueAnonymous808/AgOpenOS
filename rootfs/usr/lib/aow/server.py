@@ -410,6 +410,20 @@ def api_state(_):
             "clockSet": os.path.exists("/run/systemd/timesync/synchronized"), "time": int(time.time())}
 
 
+def level(q):
+    """Waits until one of the machine's buttons changed volume or brightness (buttons.py), or for a while.
+    seen: what the page got the last time; empty: the first time, nothing is waited for."""
+    end = time.monotonic() + 25
+    while True:
+        try:
+            mark = str(os.stat(f"{RUN}/level.json").st_mtime_ns)
+        except OSError:
+            mark = "none"
+        if mark != q.get("seen", [""])[0] or time.monotonic() > end:
+            return {"seen": mark, **read_json(f"{RUN}/level.json", {})}
+        time.sleep(0.1)
+
+
 # ---------------------------------------------------------------- jobs
 
 JOB_LOCK = threading.Lock()
@@ -728,7 +742,7 @@ def together(req):
 
 GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": internet, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(),
        "/api/disks": disks, "/api/logs": logs, "/api/report": lambda q: {"rows": report.summary(report.gather())}, "/api/timezones": timezones,
-       "/api/update": lambda q: DL.state}
+       "/api/update": lambda q: DL.state, "/api/level": level}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
         "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/receive-stop": receive_stop, "/api/restart-app": restart_app, "/api/update/check": DL.check,

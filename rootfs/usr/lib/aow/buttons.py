@@ -1,0 +1,117 @@
+"""The machine's own buttons for volume and brightness (aow-buttons.service).
+
+Nothing else here listens to them: cage has no such keys, and Chromium leaves them alone. The step goes to
+the sound or the backlight at once, to the page through level.json, and to the settings once it is quiet.
+"""
+import glob
+import os
+import select
+import struct
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import helper
+from common import RUN, load_settings, write_json
+
+KEYS = {113: ("mute", 0), 114: ("volume", -1), 115: ("volume", 1), 224: ("brightness", -1), 225: ("brightness", 1)}
+EVENT = struct.Struct("llHHi")      # struct input_event
+LEVEL = f"{RUN}/level.json"
+STEP, LOWEST = 5, {"volume": 0, "brightness": 5}
+HELD = 0.12         # seconds between two steps of a button that is held
+TWICE = 0.05        # some machines tell one press through two devices
+QUIET = 1.0         # seconds without a press until the setting is written
+
+
+def reports(bits):
+    """Whether a device has one of the keys. bits: its capabilities/key, words of the kernel's long, highest first."""
+    value = 0
+    for word in bits.split():
+        value = value << struct.calcsize("l") * 8 | int(word, 16)
+    return any(value >> code & 1 for code in KEYS)
+
+
+class Buttons:
+    """What a press does. Only the kernel's own repeats count while one is held: a device that is pulled
+    out, or never tells that a button was let go, can not run on by itself."""
+
+    def __init__(self):
+        self.last = {}          # key: (time of its last step, device)
+        self.now = {}           # what is not written yet
+
+    def event(self, now, device, code, value, saved):
+        """The new (what, level) after this event, ("mute", None), or None when it changes nothing."""
+        if code not in KEYS or value not in (1, 2):
+            return None
+        when, who = self.last.get(code, (float("-inf"), device))
+        since = now - when if now >= when else float("inf")     # the clock may be set back meanwhile
+        if value == 1 and who != device and since < TWICE or value == 2 and (who != device or since < HELD):
+            return None
+        self.last[code] = (now, device)
+        what, way = KEYS[code]
+        if what == "mute":
+            return None if value == 2 else ("mute", None)
+        level = self.now.get(what, saved()[what] if what not in self.now else 0) + way * STEP
+        self.now[what] = min(100, max(LOWEST[what], level))
+        return what, self.now[what]
+
+
+def devices(open_now):
+    """Open what has such keys and is new; what is gone is closed where it is read."""
+    for path in glob.glob("/sys/class/input/event*"):
+        name = os.path.basename(path)
+        if name in open_now.values():
+            continue
+        try:
+            with open(f"{path}/device/capabilities/key", encoding="ascii") as f:
+                if reports(f.read()):
+                    open_now[os.open(f"/dev/input/{name}", os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)] = name
+        except OSError:
+            pass        # pulled out meanwhile
+
+
+def apply(what, level):
+    if what == "mute":
+        sink = "@DEFAULT_AUDIO_SINK@"
+        helper.in_session("wpctl", "set-mute", sink, "toggle")
+        muted = helper.in_session("sh", "-c", f"wpctl get-volume {sink} | grep -v -q MUTED") is False
+        what, level = "volume", 0 if muted else load_settings()["volume"]
+    elif what == "volume":
+        helper.set_volume(level)
+    else:
+        helper.set_brightness(level)
+    write_json(LEVEL, {"what": what, "level": level})
+
+
+def main():
+    buttons, open_now, looked, pressed = Buttons(), {}, float("-inf"), 0
+    while True:
+        if time.monotonic() - looked > 3:
+            devices(open_now)
+            looked = time.monotonic()
+        todo = {}
+        for fd in select.select(list(open_now), [], [], 0.5 if buttons.now else 3)[0]:
+            try:
+                data = os.read(fd, EVENT.size * 64)
+            except BlockingIOError:
+                continue
+            except OSError:
+                data = b""
+            if not data:
+                os.close(fd)
+                del open_now[fd]
+                continue
+            for sec, usec, kind, code, value in EVENT.iter_unpack(data):
+                # The event's own time: what piled up while a step was applied counts as it was pressed.
+                if kind == 1 and (new := buttons.event(sec + usec / 1e6, open_now[fd], code, value, load_settings)):
+                    todo[new[0]] = new[1]
+                    pressed = time.monotonic()
+        for what, level in todo.items():
+            apply(what, level)
+        if buttons.now and time.monotonic() - pressed > QUIET:
+            helper.save_settings(buttons.now)
+            buttons.now = {}
+
+
+if __name__ == "__main__":
+    main()

@@ -654,6 +654,7 @@ def scenario_main(a, out, ports):
     vm.sh("systemctl restart aow-kiosk")
     wait("the page", 60, vm.map_drawn)
 
+    hardware_buttons(vm)
     wifi(vm)
 
     # Settings that survive, then the plug is pulled in the middle of writing
@@ -686,6 +687,22 @@ def scenario_main(a, out, ports):
     print("     fsck:", vm.out_of("cat /run/aow/fsck.log")[-300:])
     check("log: earlier starts are kept", int(vm.out_of("journalctl --list-boots --no-pager | grep -c .")) >= 4)
     power_gone(vm)
+
+
+def hardware_buttons(vm):
+    """The volume buttons of a tablet: here those of the keyboard."""
+    def sound():
+        return vm.out_of("setpriv --reuid=kiosk --regid=kiosk --init-groups env XDG_RUNTIME_DIR=/run/user/901 wpctl get-volume @DEFAULT_AUDIO_SINK@")
+    vm.job("settings", {"volume": 70})
+    vm.keys("volumedown", "volumedown", "volumedown")
+    check("buttons: the volume goes down", wait("less volume", 10, lambda: "0.55" in sound(), 0.5), sound())
+    vm.keys("volumeup")
+    vm.shot("volume")       # shows the bar
+    check("buttons: and up, and it is kept", wait("the setting", 10, lambda: vm.api("state")["settings"]["volume"] == 60, 0.5) and "0.60" in sound(), sound())
+    vm.keys("audiomute")
+    muted = wait("no sound", 10, lambda: "MUTED" in sound(), 0.5)
+    vm.keys("audiomute")
+    check("buttons: mute, and back", muted and wait("sound again", 10, lambda: "MUTED" not in sound() and "0.60" in sound(), 0.5), sound())
 
 
 def other_range(vm, wires):

@@ -107,7 +107,7 @@ printf '127.0.0.1 localhost\n127.0.1.1 agopen\n::1 localhost\n' >/etc/hosts
 echo 'LANG=C.UTF-8' >/etc/default/locale
 : >/etc/fstab
 systemctl set-default graphical.target
-systemctl enable aow-boot aow-readahead agopenweb aow-system aow-kiosk aow-health aow-watch aow-keep.timer NetworkManager systemd-timesyncd
+systemctl enable aow-boot aow-readahead agopenweb aow-system aow-kiosk aow-health aow-watch aow-buttons aow-keep.timer NetworkManager systemd-timesyncd
 systemctl disable ssh.service nftables.service || true
 systemctl mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer \
 	e2scrub_all.timer e2scrub_reap.service fstrim.timer systemd-networkd-wait-online.service \
