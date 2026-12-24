@@ -609,9 +609,11 @@ def scenario_main(a, out, ports):
     check("report: how long the signal was away", 8 <= rows.get(("lost", "gps"), {"seconds": 0})["seconds"] <= 25, rows)
     vm.press(28, 170)
     time.sleep(2)
-    vm.press(150, vm.screen[1] * 1280 / vm.screen[0] - 100)     # the last but one in the menu: Service
+    vm.press(150, 551)      # Service in the menu
     time.sleep(6)
     vm.shot("4-went-wrong")
+    vm.press(28, 60)        # back to the map: how bright it is is looked at next
+    time.sleep(3)
     m = vm.api("machine")
     check("service: the machine tells about itself", m["model"] and m["cpu"] and m["memory"] > 2e9 and m["size"] > m["free"] > 1e9, m)
 
