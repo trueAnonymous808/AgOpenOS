@@ -184,7 +184,7 @@
 "to-more": "Lisää",
 "to-off": "Kytke lohkot pois siellä, missä toinen kone on jo tehnyt",
 "to-off-hint": "Kun tämä on pois päältä, muiden kaistat vain piirretään tästä lähtien.",
-"to-relay": "Oman välityspalvelimen osoite",
+"to-relay": "Oman välityspalvelimen osoite (Cloudflare)",
 "to-relay-hint": "Vain niille, joilla on oma palvelin. Muuten jätä tyhjäksi. Kaikki koneet tarvitsevat saman osoitteen.",
 "to-no-link": "Ei yhteyttä. Onko internet käytössä?",
 "to-no-relay": "Koneita yhdistävään välityspalvelimeen ei saada yhteyttä. Onko internet käytössä?",

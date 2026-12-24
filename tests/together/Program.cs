@@ -6,10 +6,17 @@ using AgOpenWeb.Models.Configuration;
 using AgOpenWeb.Services.Interfaces;
 
 // Its own relay, on a port that is free: Program <python> <relay.py>
-using var relayProcess = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(args[0], [args[1], "--port", "0"]) { RedirectStandardOutput = true })!;
-AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { relayProcess.Kill(true); } catch (InvalidOperationException) { } };
-var relay = "ws://127.0.0.1:" + relayProcess.StandardOutput.ReadLine()!.Split(' ')[^1];
-Environment.SetEnvironmentVariable("AOW_RELAY", relay);
+// Over brokers as the public ones: Program <python> <broker.py>; over real ones: Program <address> <address>
+var servers = new List<System.Diagnostics.Process>();
+AppDomain.CurrentDomain.ProcessExit += (_, _) => { foreach (var s in servers) try { s.Kill(true); } catch (InvalidOperationException) { } };
+string Serve()
+{
+    servers.Add(System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(args[0], [args[1], .. args[1].EndsWith("relay.py") ? new[] { "--port", "0" } : []]) { RedirectStandardOutput = true })!);
+    return "ws://127.0.0.1:" + servers[^1].StandardOutput.ReadLine()!.Split(' ')[^1];
+}
+var brokers = !args[1].EndsWith("relay.py");
+if (!brokers) Environment.SetEnvironmentVariable("AOW_RELAY", Serve());
+else Environment.SetEnvironmentVariable("AOW_PUBLIC", args[0].StartsWith("ws") ? string.Join(' ', args) : $"{Serve()}/mqtt {Serve()}/mqtt");
 var top = Directory.CreateTempSubdirectory("aow-together-").FullName;
 var failed = 0;
 
@@ -83,6 +90,23 @@ blue.Restart();
 red.Drive(40, 80, 5);
 Check("restart: what was missed is made up for", await Until(() => blue.Covered(40, 40 - north), 30));
 Check("restart: the old strips are painted again", await Until(() => blue.Covered(0, 50 - north)));
+
+// ---- a broker that goes away, and one that passes nothing on any more
+if (servers.Count == 2)
+{
+    servers[0].Kill();
+    red.Drive(80, 80, 5);
+    Check("brokers: the other one takes over", await Until(() => blue.Covered(80, 40 - north)));
+    // A third takes the place of the first, then the second falls silent.
+    var port = int.Parse(Environment.GetEnvironmentVariable("AOW_PUBLIC")!.Split(' ')[1].Split(':')[2].Split('/')[0]);
+    Environment.SetEnvironmentVariable("AOW_PUBLIC", Environment.GetEnvironmentVariable("AOW_PUBLIC")!.Split(' ')[1] + $" {Serve()}/mqtt");
+    red.Restart(); blue.Restart();
+    Check("brokers: both online again", await Until(() => (bool)red.Friend()!["online"]! && (bool)blue.Friend()!["online"]!, 40));
+    await Task.Delay(8000);
+    using (var http = new HttpClient()) await http.GetAsync($"http://127.0.0.1:{port}/mute");
+    red.Drive(90, 80, 5);
+    Check("brokers: one that is silent is left", await Until(() => blue.Covered(90, 40 - north), 100));
+}
 
 // ---- sections stay on when that is wished
 blue.Do("set", ("switch_off", false));

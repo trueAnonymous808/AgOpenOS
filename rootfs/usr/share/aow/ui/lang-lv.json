@@ -184,7 +184,7 @@
 "to-more": "Vairāk",
 "to-off": "Izslēgt sekcijas tur, kur jau strādājusi cita iekārta",
 "to-off-hint": "Ja tas ir izslēgts, pārējo apstrādātās joslas no šī brīža tikai rāda.",
-"to-relay": "Sava starpniekservera adrese",
+"to-relay": "Sava starpniekservera adrese (Cloudflare)",
 "to-relay-hint": "Tikai tiem, kas paši tādu uztur. Citādi atstājiet tukšu. Visām iekārtām vajag vienu un to pašu adresi.",
 "to-no-link": "Nav savienojuma. Vai ir internets?",
 "to-no-relay": "Nav savienojuma ar starpniekserveri, kas savieno iekārtas. Vai ir internets?",

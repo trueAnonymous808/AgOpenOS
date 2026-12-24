@@ -184,7 +184,7 @@
 "to-more": "Altro",
 "to-off": "Chiudi le sezioni dove un'altra macchina ha già lavorato",
 "to-off-hint": "Se è spento, le strisce delle altre da ora vengono solo disegnate.",
-"to-relay": "Indirizzo di un server proprio",
+"to-relay": "Indirizzo di un server proprio (Cloudflare)",
 "to-relay-hint": "Solo per chi ne gestisce uno. Altrimenti lascia vuoto. Tutte le macchine devono avere lo stesso indirizzo.",
 "to-no-link": "Nessuna connessione. C'è internet?",
 "to-no-relay": "Nessuna connessione con il server che collega le macchine. C'è internet?",

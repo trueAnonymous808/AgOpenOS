@@ -130,7 +130,7 @@ A field that is already there is left alone. The way between the two is encrypte
 
 ## Several machines on one field
 
-**There is no common relay yet.** Until there is one, this works only with a relay of your own, see the end of this chapter.
+Nothing has to be set up or registered: the machines meet at free public servers on the internet. Those promise nothing. When they are slow or away, guidance goes on, but the others are not up to date on the map and **sections do not switch off where another one has just worked**. For steady work use a relay of your own, for example on Cloudflare, see the end of this chapter.
 
 Two or more tractors with AgOpenOS can work one field at the same time. Each shows the others on its map, as you see your own (kind of machine, implement, sections on and off) with their names, the line they follow and the strips they have done, and its sections switch off where another one has worked. No machine ever steers another one.
 
@@ -147,7 +147,7 @@ For the work:
 
 When the connection breaks off, both go on working. What was done meanwhile is sent as soon as there is a connection again; until then the sections do not know about it. Stay apart by eye: the picture of the other machine is a second or more behind.
 
-What the machines tell each other is encrypted between them. The relay that passes it on can not read it. Whoever wants can run a relay of his own: [relay/README.md](../relay/README.md).
+What the machines tell each other is encrypted between them. The servers that pass it on can not read it. A relay of your own is free on Cloudflare, with an account there: [relay/README.md](../relay/README.md). Enter its address on every machine under *System > Work together*.
 
 ## Remote help
 

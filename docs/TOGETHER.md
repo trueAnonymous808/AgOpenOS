@@ -17,7 +17,8 @@ switch their sections off there. It goes over the internet, for everybody, witho
 - **No link, no change:** guidance and sections go on. What was missed is sent when the link is back,
   also after a restart.
 - **Nothing is sent until it is switched on**, and then only to machines on the list.
-- Everything is encrypted between the two terminals. The relay sees neither names nor places.
+- Everything is encrypted between the two terminals. A relay or broker sees neither names nor places, only that
+  two internet addresses exchange something, and a random number for each machine.
 - The guidance program's source stays unmodified in its repository: this is added when the image is built.
 
 ## Parts
@@ -29,6 +30,7 @@ switch their sections off there. It goes over the internet, for everybody, witho
 | `rootfs/usr/lib/aow/server.py` | `/api/together` | passes the page's requests on |
 | `build/agopenweb-aow-together.js` | in AgOpenWeb's page | draws the machines and strips it is given by our page |
 | `build/agopenweb-aow-solid.js` | in AgOpenWeb's page | draws the machines, this one and the others, with body in the tilted view |
+| `together/Broker.cs` | compiled in as well | one connection to each public MQTT broker, for all friends |
 | `relay/relay.py`, `relay/worker.js` | a server, or Cloudflare | passes messages on, stores nothing |
 
 `SharedCoverage` takes the place of `CoverageMapService` in the program's service list (one line, checked
@@ -37,7 +39,16 @@ do not count into the own worked area.
 
 ## Link
 
-Each pair has its own room at the relay: `GET /v1/<32 hex>`, a WebSocket. Binary messages of up to 64 KiB
+The two terminals are at every meeting place they know at the same time, and each speaks through one that the other
+has answered at. When that one fails, the next is there already. There are two kinds:
+
+- **Public MQTT brokers** (the default, `public` in `relay/address.json`): free and without an account, so also without a
+  promise. Two are used at once. MQTT 5 over a secure WebSocket, topic `agopenos/v1/<32 hex>`, nothing retained, QoS 0.
+  Both greet every 20 seconds; who is silent for 55 is taken as gone. A position tells how many strips were sent,
+  so the other one notices when some were lost and asks for them.
+- **A relay of ours**, below. One entered by the driver is the only one used then.
+
+Each pair has its own room at a relay: `GET /v1/<32 hex>`, a WebSocket. Binary messages of up to 64 KiB
 go to the others in the room; `ping` is answered with `pong`; `peers N` tells how many are there.
 
 - **Pairing.** The code has 12 characters (60 bits), is valid for ten minutes and for one pair. Room and
@@ -62,7 +73,8 @@ terminals. A farm can run its own (`relay/README.md`) and enter its address.
 ## Considered instead
 
 - *Directly between the terminals*: mobile networks give no address that can be reached.
-- *A public MQTT broker*: no promise that it stays, and none meant for work.
+- *Only a relay of ours*: somebody has to have an account and keep it running before anybody can begin.
+- *One public broker*: no promise that it stays; hence two at once, and the way to a relay of one's own.
 - *Sending the picture of the worked area*: far more data, and nobody can tell whose work it is.
 - *One shared code for a group*: a machine that is sold would need a new code for all others.
 

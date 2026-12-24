@@ -184,7 +184,7 @@
 "to-more": "Więcej",
 "to-off": "Wyłączaj sekcje tam, gdzie pracował już inny komputer",
 "to-off-hint": "Gdy to jest wyłączone, przejechane pasy innych są od teraz tylko rysowane.",
-"to-relay": "Adres własnego serwera pośredniczącego",
+"to-relay": "Adres własnego serwera pośredniczącego (Cloudflare)",
 "to-relay-hint": "Tylko dla tych, którzy sami go prowadzą. W innym razie zostaw puste. Wszystkie komputery muszą mieć ten sam adres.",
 "to-no-link": "Brak połączenia. Czy jest internet?",
 "to-no-relay": "Brak połączenia z serwerem pośredniczącym, który łączy komputery. Czy jest internet?",

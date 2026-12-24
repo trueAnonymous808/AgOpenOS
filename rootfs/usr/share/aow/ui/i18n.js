@@ -71,7 +71,7 @@ en: {
  'to-join': 'Work together', 'to-leave': 'Stop working together', 'to-forget': 'Remove', 'to-forget-q': 'Remove {name} from the list? To work together again, a new code is needed.',
  'to-get': 'Get this field', 'to-getting': 'The field is coming: {percent}%', 'to-get-failed': 'The field could not be fetched. Try again.', 'to-open': 'The field is on this machine under the name {field}. Open it on the Guidance page and start a job.',
  'to-far': 'Its field is somewhere else.', 'to-news': '{name} now works with you on this field.', 'to-more': 'More', 'to-off': 'Switch sections off where another machine has worked',
- 'to-off-hint': 'When this is off, the strips of the others are only drawn from now on.', 'to-relay': 'Address of an own relay', 'to-relay-hint': 'Only for those who run one themselves. Otherwise leave it empty. All machines need the same address.', 'to-no-link': 'No connection. Is there internet?',
+ 'to-off-hint': 'When this is off, the strips of the others are only drawn from now on.', 'to-relay': 'Address of an own relay (Cloudflare)', 'to-relay-hint': 'Only for those who run one themselves. Otherwise leave it empty. All machines need the same address.', 'to-no-link': 'No connection. Is there internet?',
  'to-no-relay': 'There is no connection to the relay that links the machines. Is there internet?',
  'fi-files': 'KML and ISO-XML files', 'fi-files-hint': 'These go to the Import folder. In the guidance program you can then make a field from them.',
  'up-now': 'Installed', 'up-program': 'Guidance program', 'up-check': 'Look for updates', 'up-usb': 'Update from USB stick', 'up-newest': 'You have the newest version.',

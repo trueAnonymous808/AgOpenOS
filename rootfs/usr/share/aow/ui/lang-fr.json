@@ -184,7 +184,7 @@
 "to-more": "Plus",
 "to-off": "Couper les tronçons là où une autre machine a travaillé",
 "to-off-hint": "Quand c’est désactivé, les bandes des autres sont désormais seulement dessinées.",
-"to-relay": "Adresse de votre propre serveur relais",
+"to-relay": "Adresse de votre propre serveur relais (Cloudflare)",
 "to-relay-hint": "Seulement pour ceux qui en font tourner un. Sinon, laissez vide. Toutes les machines doivent avoir la même adresse.",
 "to-no-link": "Pas de connexion. Y a-t-il internet ?",
 "to-no-relay": "Pas de connexion au serveur relais qui relie les machines. Y a-t-il internet ?",

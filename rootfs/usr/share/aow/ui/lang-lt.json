@@ -184,7 +184,7 @@
 "to-more": "Daugiau",
 "to-off": "Išjungti sekcijas ten, kur jau dirbo kita mašina",
 "to-off-hint": "Kai išjungta, kitų apdirbtos juostos nuo šiol tik braižomos.",
-"to-relay": "Nuosavo tarpinio serverio adresas",
+"to-relay": "Nuosavo tarpinio serverio adresas (Cloudflare)",
 "to-relay-hint": "Tik tiems, kurie patys tokį laiko. Kitu atveju palikite tuščią. Visoms mašinoms reikia to paties adreso.",
 "to-no-link": "Nėra ryšio. Ar yra internetas?",
 "to-no-relay": "Nėra ryšio su mašinas jungiančiu serveriu. Ar yra internetas?",

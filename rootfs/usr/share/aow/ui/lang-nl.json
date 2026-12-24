@@ -184,7 +184,7 @@
 "to-more": "Meer",
 "to-off": "Secties uitschakelen waar een andere computer al gewerkt heeft",
 "to-off-hint": "Staat dit uit, dan worden de banen van de anderen vanaf nu alleen getekend.",
-"to-relay": "Adres van een eigen doorgeefserver",
+"to-relay": "Adres van een eigen doorgeefserver (Cloudflare)",
 "to-relay-hint": "Alleen voor wie er zelf een draait. Laat het anders leeg. Alle computers hebben hetzelfde adres nodig.",
 "to-no-link": "Geen verbinding. Is er internet?",
 "to-no-relay": "Er is geen verbinding met de doorgeefserver die de computers koppelt. Is er internet?",

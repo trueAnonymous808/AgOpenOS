@@ -184,7 +184,7 @@
 "to-more": "Više",
 "to-off": "Isključi sekcije tamo gdje je drugi stroj već radio",
 "to-off-hint": "Kad je ovo isključeno, tragovi ostalih od sada se samo crtaju.",
-"to-relay": "Adresa vlastitog poslužitelja",
+"to-relay": "Adresa vlastitog poslužitelja (Cloudflare)",
 "to-relay-hint": "Samo za one koji ga sami imaju. Inače ostavite prazno. Svi strojevi trebaju istu adresu.",
 "to-no-link": "Nema veze. Ima li interneta?",
 "to-no-relay": "Nema veze s poslužiteljem koji povezuje strojeve. Ima li interneta?",

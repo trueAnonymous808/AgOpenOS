@@ -184,7 +184,7 @@
 "to-more": "Mer",
 "to-off": "Stäng av sektioner där en annan dator har arbetat",
 "to-off-hint": "När detta är avstängt ritas de andras körda stråk bara ut från och med nu.",
-"to-relay": "Adress till egen reläserver",
+"to-relay": "Adress till egen reläserver (Cloudflare)",
 "to-relay-hint": "Bara för den som driver en själv. Lämna annars tomt. Alla datorer behöver samma adress.",
 "to-no-link": "Ingen anslutning. Finns det internet?",
 "to-no-relay": "Det finns ingen anslutning till reläservern som kopplar ihop datorerna. Finns det internet?",

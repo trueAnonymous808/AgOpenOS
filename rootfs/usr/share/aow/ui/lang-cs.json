@@ -184,7 +184,7 @@
 "to-more": "Více",
 "to-off": "Vypínat sekce tam, kde už pracoval jiný stroj",
 "to-off-hint": "Když je to vypnuté, pruhy ostatních se od teď jen kreslí.",
-"to-relay": "Adresa vlastního serveru",
+"to-relay": "Adresa vlastního serveru (Cloudflare)",
 "to-relay-hint": "Jen pro ty, kdo nějaký sami provozují. Jinak nechte prázdné. Všechny stroje potřebují stejnou adresu.",
 "to-no-link": "Není spojení. Je tu internet?",
 "to-no-relay": "Není spojení se serverem, který propojuje stroje. Je tu internet?",

@@ -184,7 +184,7 @@
 "to-more": "Továbbiak",
 "to-off": "Szakaszok lekapcsolása ott, ahol másik gép már dolgozott",
 "to-off-hint": "Kikapcsolva a többi gép nyoma ettől kezdve csak látszik.",
-"to-relay": "Saját közvetítő címe",
+"to-relay": "Saját közvetítő címe (Cloudflare)",
 "to-relay-hint": "Csak annak, aki maga üzemeltet egyet. Különben hagyd üresen. Minden gépen ugyanaz a cím kell.",
 "to-no-link": "Nincs kapcsolat. Van internet?",
 "to-no-relay": "Nincs kapcsolat a gépeket összekötő közvetítővel. Van internet?",

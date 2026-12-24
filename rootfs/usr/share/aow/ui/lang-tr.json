@@ -184,7 +184,7 @@
 "to-more": "Daha fazla",
 "to-off": "Başka cihazın işlediği yerlerde bölümleri kapat",
 "to-off-hint": "Bu kapalıyken, diğerlerinin işlediği şeritler bundan sonra yalnızca çizilir.",
-"to-relay": "Kendi aktarma sunucunuzun adresi",
+"to-relay": "Kendi aktarma sunucunuzun adresi (Cloudflare)",
 "to-relay-hint": "Yalnızca kendi sunucusunu işletenler için. Yoksa boş bırakın. Tüm cihazlarda aynı adres olmalı.",
 "to-no-link": "Bağlantı yok. İnternet var mı?",
 "to-no-relay": "Cihazları birbirine bağlayan aktarma sunucusuyla bağlantı yok. İnternet var mı?",

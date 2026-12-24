@@ -184,7 +184,7 @@
 "to-more": "Mehr",
 "to-off": "Teilbreiten abschalten, wo eine andere Maschine gearbeitet hat",
 "to-off-hint": "Wenn das aus ist, werden die Streifen der anderen ab jetzt nur noch gezeichnet.",
-"to-relay": "Adresse eines eigenen Servers",
+"to-relay": "Adresse eines eigenen Servers (Cloudflare)",
 "to-relay-hint": "Nur für alle, die selbst einen betreiben. Sonst leer lassen. Alle Maschinen brauchen dieselbe Adresse.",
 "to-no-link": "Keine Verbindung. Ist Internet da?",
 "to-no-relay": "Keine Verbindung zum Server, der die Maschinen verbindet. Ist Internet da?",

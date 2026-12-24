@@ -184,7 +184,7 @@
 "to-more": "Más",
 "to-off": "Cortar secciones donde otra máquina ya ha trabajado",
 "to-off-hint": "Si está apagado, las pasadas de las otras a partir de ahora solo se dibujan.",
-"to-relay": "Dirección de un servidor propio",
+"to-relay": "Dirección de un servidor propio (Cloudflare)",
 "to-relay-hint": "Solo para quien tenga uno propio. Si no, déjelo vacío. Todas las máquinas necesitan la misma dirección.",
 "to-no-link": "Sin conexión. ¿Hay internet?",
 "to-no-relay": "No hay conexión con el servidor que une las máquinas. ¿Hay internet?",

@@ -134,7 +134,7 @@ Ami tábla már megvan a másik gépen, ahhoz nem nyúl. Az átvitel titkosítot
 
 ## Több gép egy táblán
 
-**Közös közvetítő még nincs.** Amíg nem lesz, ez csak saját közvetítővel működik, lásd a fejezet végén.
+Semmit nem kell beállítani, és regisztrálni sem kell: a gépek ingyenes nyilvános szervereken találkoznak az interneten. Ezekre nincs garancia. Ha lassúak vagy nem elérhetők, a vezetés megy tovább, de a többi gép nem friss a térképen, és **a szakaszok nem kapcsolnak le ott, ahol egy másik gép épp az előbb dolgozott**. Rendszeres munkához jobb egy saját közvetítő, például a Cloudflare-en, lásd a fejezet végén.
 
 Két vagy több AgOpenOS-es traktor dolgozhat egyszerre ugyanazon a táblán. Mindegyik térképén úgy látszik a többi gép, ahogy a sajátodat látod: a fajtája (traktor, kombájn, csuklós traktor), a munkagépe és a be- és kikapcsolt szakaszai. Mellette ott a neve, a vonal, amelyet követ, és a megművelt sávjai is, és a szakaszok lekapcsolnak ott, ahol másik gép már dolgozott. Egyik gép sem kormányozza a másikat.
 
@@ -151,7 +151,7 @@ A munkához:
 
 Ha megszakad a kapcsolat, mindkettő dolgozik tovább. Amit közben megműveltek, azt pótolják, amint újra van kapcsolat; addig a szakaszok nem tudnak róla. Egymásra szemmel figyeljetek: a másik gép képe egy másodpercet vagy többet is késhet.
 
-Amit a gépek egymásnak küldenek, az titkosítva megy. A közvetítő, amely továbbadja, nem tudja elolvasni. Aki akar, sajátot is üzemeltethet: [relay/README.md](../relay/README.md).
+Amit a gépek egymásnak küldenek, az titkosítva megy. A szerverek, amelyek továbbadják, nem tudják elolvasni. Saját közvetítő ingyen csinálható a Cloudflare-en, ahhoz ott regisztrálni kell: [relay/README.md](../relay/README.md). A címét minden gépen be kell írni: **Rendszer → Közös munka**.
 
 ## Távsegítség
 

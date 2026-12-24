@@ -708,7 +708,7 @@ const teamTry = async (what, args) => { try { await teamDo(what, args); } catch 
 async function togetherPane(box) {
   const first = await api('together', { do: 'status' }); team = first;
   const list = h('div'), name = h('input', { type: 'text', maxLength: 40, value: first.name, autocomplete: 'off' });
-  const relay = h('input', { type: 'text', maxLength: 200, value: first.relay, autocomplete: 'off', placeholder: 'wss://', dir: 'ltr' });
+  const relay = h('input', { type: 'text', maxLength: 200, value: first.relay, autocomplete: 'off', placeholder: 'https://….workers.dev', dir: 'ltr' });
   const keep = (el, key) => { const go = async () => { if (el.value.trim() !== team[key]) await teamTry('set', { [key]: el.value }); }; el.addEventListener('enter', go); el.addEventListener('change', go); return el; };
   const on = toggle(first.on, v => teamTry('set', { on: v })), note = h('div.note', { hidden: true });
   box.append(h('p.hint', null, t('to-hint')), field(t('to-on'), t('to-on-hint'), on), field(t('to-name'), t('to-name-hint'), keep(name, 'name')),

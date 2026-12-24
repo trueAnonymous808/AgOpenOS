@@ -104,7 +104,11 @@ jobs:
           cp -r work/agopenweb /tmp/app && mkdir /tmp/app/Shared/AgOpenWeb.RemoteWiring/Together
           cp together/*.cs /tmp/app/Shared/AgOpenWeb.RemoteWiring/Together/
           dotnet build -c Release -p:App=/tmp/app -o /tmp/together tests/together
-          /tmp/together/together python3 relay/relay.py
+          # Through a relay of ours, and at the same time through brokers like the public ones.
+          /tmp/together/together python3 tests/together/broker.py > /tmp/brokers.log 2>&1 & brokers=$!
+          /tmp/together/together python3 relay/relay.py && relay=0 || relay=1
+          wait $brokers && brokers=0 || brokers=1
+          cat /tmp/brokers.log; exit $((relay + brokers))
       - name: Signing key
         env:
           UPDATE_KEY: ${{ secrets.UPDATE_KEY }}

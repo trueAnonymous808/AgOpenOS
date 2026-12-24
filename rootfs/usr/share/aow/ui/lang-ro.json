@@ -184,7 +184,7 @@
 "to-more": "Mai mult",
 "to-off": "Oprește secțiunile unde a lucrat deja alt calculator",
 "to-off-hint": "Când este oprit, fâșiile celorlalte sunt de acum doar desenate.",
-"to-relay": "Adresa unui server intermediar propriu",
+"to-relay": "Adresa unui server intermediar propriu (Cloudflare)",
 "to-relay-hint": "Doar pentru cine are unul al său. Altfel lăsați gol. Toate calculatoarele au nevoie de aceeași adresă.",
 "to-no-link": "Nu există conexiune. Este internet?",
 "to-no-relay": "Nu există conexiune cu serverul intermediar care leagă calculatoarele. Este internet?",

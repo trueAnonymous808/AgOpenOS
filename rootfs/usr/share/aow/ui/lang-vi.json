@@ -184,7 +184,7 @@
 "to-more": "Thêm",
 "to-off": "Tắt các đoạn ở chỗ máy khác đã làm",
 "to-off-hint": "Khi tắt mục này, từ giờ các vệt của máy khác chỉ được vẽ ra.",
-"to-relay": "Địa chỉ trạm chuyển tiếp riêng",
+"to-relay": "Địa chỉ trạm chuyển tiếp riêng (Cloudflare)",
 "to-relay-hint": "Chỉ dành cho người tự chạy trạm này. Nếu không thì để trống. Tất cả các máy phải dùng cùng một địa chỉ.",
 "to-no-link": "Không có kết nối. Có internet không?",
 "to-no-relay": "Không kết nối được với trạm chuyển tiếp nối các máy. Có internet không?",

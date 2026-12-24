@@ -140,12 +140,15 @@ public sealed class Friend
     public LocalPlane? Plane;               // of its field, when that is not ours
     public string? Asking;                  // the field it is sending us, or why not
     public int Progress;
+    public long AskedAt, Missed;
 }
 
 public sealed class Together : IDisposable
 {
     public const int MaxFriends = 8;
     private const string Address = "https://raw.githubusercontent.com/trueAnonymous808/AgOpenOS/main/relay/address.json";
+    // Used when the address list can not be read, or does not name any: public, free, for everybody.
+    private static readonly string[] Public = ["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt"];
 
     private readonly object _gate = new();
     private readonly IGuidance _guidance;
@@ -157,13 +160,15 @@ public sealed class Together : IDisposable
     private readonly Dictionary<string, Dictionary<string, string>> _with = new();       // our job: friend: its job
     private readonly List<int[]> _drawn = new();
     private readonly string? _fixedRelay = Environment.GetEnvironmentVariable("AOW_RELAY");
+    private readonly string? _fixedPublic = Environment.GetEnvironmentVariable("AOW_PUBLIC");         // both for tests
     private string _id = "", _name = "", _relay = "", _look = "";
     private bool _on, _switchOff = true;
     private Place? _place;
     private Strips? _own;
     private long _cleared, _savedAt, _relayAt = long.MinValue / 2;
     private int _version = -1;
-    private Uri? _found;
+    private Meeting[]? _found;
+    private readonly Brokers _brokers = new();
     private Pairing? _pairing;
     private string? _news;                  // who began to work with us, shown once
 
@@ -215,6 +220,7 @@ public sealed class Together : IDisposable
             foreach (var f in _friends) { f.Strips?.Save(); _ = f.Link?.DisposeAsync().AsTask(); }
             _ = _pairing?.Link?.DisposeAsync().AsTask();
         }
+        _ = Task.Delay(1000).ContinueWith(_ => _brokers.Dispose());      // after the last word
     }
 
     // ---------------------------------------------------------------- what is kept
@@ -264,27 +270,40 @@ public sealed class Together : IDisposable
     private static string Short(string? s) => new([.. (s ?? "").Where(c => !char.IsControl(c)).Take(40)]);
     private static bool IsJob(string? s) => s is { Length: 32 } && s.All(char.IsAsciiHexDigitLower);
 
-    // ---------------------------------------------------------------- the relay's address
+    // ---------------------------------------------------------------- where the terminals meet
 
-    private async Task<Uri?> Relay()
+    /// <summary>The driver's own relay and nothing else; or the common relay, when there is one, and the public brokers.</summary>
+    private async Task<Meeting[]> Where()
     {
         var own = _fixedRelay is { Length: > 0 } ? _fixedRelay : _relay;
-        if (own.Length > 0) return ValidRelay(own);
-        if (Environment.TickCount64 - _relayAt < (_found is null ? 300_000 : 3_600_000)) return _found;
+        if (own.Length > 0) return Places([own]);
+        if (_fixedPublic is { Length: > 0 }) return Places([], _fixedPublic.Split(' '));
+        var known = _found ?? Places([], Public);
+        if (Environment.TickCount64 - _relayAt < 3_600_000) return known;
         _relayAt = Environment.TickCount64;
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 4096 };
-        try { _found = ValidRelay((string?)JsonNode.Parse(await http.GetStringAsync(Address, _stop.Token))?["relay"] ?? ""); }
-        catch (Exception e) when (e is JsonException or InvalidOperationException) { _found = null; }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        try
         {
-            // No internet yet: what was found before stays, and it is looked up again soon.
-            _relayAt = Environment.TickCount64 - (_found is null ? 280_000 : 3_580_000);
+            var o = JsonNode.Parse(await http.GetStringAsync(Address, _stop.Token));
+            var brokers = (o?["public"] as JsonArray)?.Select(x => (string?)x ?? "").Take(4).ToArray();
+            _found = Places([(string?)o?["relay"] ?? ""], brokers ?? Public);
         }
-        return _found;
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { }
+        // No internet yet: what was found before stays, and it is looked up again soon.
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { _relayAt = Environment.TickCount64 - 3_580_000; }
+        return _found ?? known;
     }
 
-    private static Uri? ValidRelay(string address) =>
-        Uri.TryCreate(address, UriKind.Absolute, out var u) && u.Scheme is "wss" or "ws" && u is { UserInfo: "" } ? u : null;
+    private static Meeting[] Places(string[] relays, params string[] brokers) =>
+        [.. relays.Select(a => (a, false)).Concat(brokers.Select(a => (a, true))).Select(x => (Uri: ValidRelay(x.a), x.Item2)).Where(x => x.Uri is not null).Select(x => new Meeting(x.Uri!, x.Item2))];
+
+    /// <summary>Also as Cloudflare shows it: https://… or only the name.</summary>
+    private static Uri? ValidRelay(string address)
+    {
+        if (address.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) address = "wss" + address[5..];
+        else if (address.Contains('.') && !address.Contains("://")) address = "wss://" + address;
+        return Uri.TryCreate(address, UriKind.Absolute, out var u) && u.Scheme is "wss" or "ws" && u is { UserInfo: "" } ? u : null;
+    }
 
     // ---------------------------------------------------------------- all the time
 
@@ -325,8 +344,11 @@ public sealed class Together : IDisposable
         {
             if (_on && f.Link is null) Connect(f);
             if (!_on && f.Link is not null) Disconnect(f);
+            if (f.Asking == "busy" && Environment.TickCount64 - f.AskedAt > 40_000) f.Asking = "failed";      // a piece was lost
             if (turn % 4 != 0 || f.Link is not { Ready: true } || place is null || !Near(f)) continue;
-            f.Link.Send(Position(place));
+            var at = Position(place);
+            if (f.Sent < int.MaxValue) at["rows"] = f.Sent;
+            f.Link.Send(at);
             if (turn % 12 == 0) PushLine(f);
             Push(f);
         }
@@ -362,7 +384,7 @@ public sealed class Together : IDisposable
         f.Open.Clear();
     }
 
-    private void Connect(Friend f) => f.Link = new Link(Relay, f.Key, _id, (from, m) => Got(f, from, m), here =>
+    private void Connect(Friend f) => f.Link = new Link(Where, _brokers, f.Key, _id, (from, m) => Got(f, from, m), here =>
     {
         lock (_gate)
         {
@@ -370,10 +392,11 @@ public sealed class Together : IDisposable
             if (f.Asking == "busy") f.Asking = "failed";     // the rest of the field does not come any more
             if (here) Tell(f);
         }
-    });
+    }, () => { lock (_gate) { f.LineSent = null; Tell(f); } });
 
     private static void Disconnect(Friend f)
     {
+        if (f.Asking == "busy") f.Asking = "failed";
         _ = f.Link?.DisposeAsync().AsTask();
         (f.Link, f.Machine, f.Field, f.Line, f.LineSent) = (null, null, null, [], null);
     }
@@ -483,6 +506,8 @@ public sealed class Together : IDisposable
                         var parts = m["parts"]!.AsArray().Select(v => (double)v!).ToArray();
                         if (x.Length != 16 || parts.Length % 3 != 0 || parts.Length > 3 * ToolConfig.MaxSections || x.Concat(parts).Any(v => !double.IsFinite(v) || Math.Abs(v) > 1e6)) break;
                         (f.Machine, f.MachineAt) = (m, Environment.TickCount64);
+                        // It has sent more than we got: something was lost on the way, so it hears from where to go on.
+                        if (f.Strips is { } have && (int?)m["rows"] > have.Rows.Count && Environment.TickCount64 - f.Missed > 5000) { f.Missed = Environment.TickCount64; Tell(f); }
                         break;
                     case "line":
                         var line = m["p"]!.AsArray().Select(v => (double)v!).ToArray();
@@ -605,7 +630,7 @@ public sealed class Together : IDisposable
         _ = Task.Run(() =>
         {
             var key = Secret.FromCode(code);
-            lock (_gate) if (_pairing == p) p.Link = new Link(Relay, key, _id, (from, m) => Paired(p, key, from, m), _ => { lock (_gate) if (_pairing == p) AskPair(p); });
+            lock (_gate) if (_pairing == p) p.Link = new Link(Where, _brokers, key, _id, (from, m) => Paired(p, key, from, m), _ => { lock (_gate) if (_pairing == p) AskPair(p); });
         });
     }
 
@@ -702,7 +727,7 @@ public sealed class Together : IDisposable
         if (of is < 1 or > MaxField / Piece * 2 || i < 0 || i >= of) return;
         if (!_coming.TryGetValue(f.Id, out var c) || c.Of != of || i == 0) _coming[f.Id] = c = (Short((string?)m["name"]), new(), of);
         c.Got[i] = Convert.FromBase64String((string)m["data"]!);
-        f.Progress = 100 * c.Got.Count / of;
+        (f.Progress, f.AskedAt) = (100 * c.Got.Count / of, Environment.TickCount64);
         if (c.Got.Count < of) return;
         _coming.Remove(f.Id);
         try
@@ -794,7 +819,7 @@ public sealed class Together : IDisposable
                     break;
                 case "field":
                     if (f?.Field is null || f.Link?.Send(new JsonObject { ["t"] = "want" }) != true) return Error("gone");
-                    (f.Asking, f.Progress) = ("busy", 0);
+                    (f.Asking, f.Progress, f.AskedAt) = ("busy", 0, Environment.TickCount64);
                     break;
                 case "field-seen": if (f is not null) f.Asking = null; break;
                 default: return Error("unknown");
@@ -854,7 +879,7 @@ public sealed class Together : IDisposable
         var p = _pairing;
         return new JsonObject
         {
-            ["on"] = _on, ["name"] = MyName, ["look"] = _look, ["switch_off"] = _switchOff, ["relay"] = _relay, ["has_relay"] = (_fixedRelay ?? "") != "" || _relay != "" || _found is not null,
+            ["on"] = _on, ["name"] = MyName, ["look"] = _look, ["switch_off"] = _switchOff, ["relay"] = _relay, ["has_relay"] = (_fixedRelay ?? "") != "" || _relay != "" || _found is not { Length: 0 },
             ["linked"] = _friends.Any(f => f.Link?.Connected ?? false) || (p?.Link?.Connected ?? false), ["friends"] = friends, ["news"] = news,
             ["place"] = _place is null ? null : new JsonObject { ["field"] = _place.Field, ["work"] = _place.JobName },
             ["pair"] = p is null ? null : new JsonObject

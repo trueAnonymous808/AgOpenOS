@@ -184,7 +184,7 @@
 "to-more": "Mais",
 "to-off": "Desligar seções onde outro computador já trabalhou",
 "to-off-hint": "Com isto desligado, as faixas dos outros passam apenas a ser desenhadas.",
-"to-relay": "Endereço de um servidor de retransmissão próprio",
+"to-relay": "Endereço de um servidor de retransmissão próprio (Cloudflare)",
 "to-relay-hint": "Só para quem tem o seu próprio. Senão, deixe vazio. Todos os computadores precisam do mesmo endereço.",
 "to-no-link": "Sem conexão. Há internet?",
 "to-no-relay": "Não há conexão com o servidor de retransmissão que liga os computadores. Há internet?",

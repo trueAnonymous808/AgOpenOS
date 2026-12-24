@@ -4,18 +4,25 @@ Machines that work together reach each other through a relay, as a mobile networ
 their own. It passes on encrypted messages between two terminals, keeps nothing and can read nothing.
 How it is used: [docs/TOGETHER.md](../docs/TOGETHER.md).
 
-The terminals use the address in [address.json](address.json), unless another one is entered at
-*System > Work together*. An empty address means that there is no common relay yet.
+**Nobody needs one of these to begin.** Without any setting the terminals meet at free public MQTT brokers, named in
+[address.json](address.json) (`public`). Those promise nothing: they can be slow or away. A relay of your own is steadier.
+Its address is entered at *System > Work together* on every machine; then only that one is used.
+
+`relay` in address.json is for a common relay for everybody; empty means that there is none.
 
 ## On Cloudflare
 
-Works with the free plan. In this directory:
+Works with the free plan, and needs an account there. Either press
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/trueAnonymous808/AgOpenOS/tree/main/relay)
+
+or, in this directory:
 
     npx wrangler login
     npx wrangler deploy
 
-It prints an address `https://agopenos-relay.<name>.workers.dev`; the terminals take it as
-`wss://agopenos-relay.<name>.workers.dev`. Two machines that are only connected cost nothing; the time in which they
+It prints an address `https://agopenos-relay.<name>.workers.dev`; enter that on the
+terminals. Two machines that are only connected cost nothing; the time in which they
 work together counts, about 28 hours a day for all pairs together on the free plan. Beyond that no
 new messages pass until the next day (UTC).
 
