@@ -29,6 +29,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import report as faults
 from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SETTINGS, SHARE, SYSRUN,
                     LSBLK, ZONEINFO, clean_settings, is_live, load_settings, parent_disk, read_json,
                     valid_wired, wired_command, write_json)
@@ -1185,6 +1186,10 @@ def job_usb_logs(req, report):
         name = f"AgOpenOS/logs_{time.strftime('%Y-%m-%d_%H-%M-%S')}.txt"
         with open(f"{usb}/{name}", "w", encoding="utf-8") as f:
             f.write(json.dumps(read_json(f"{SHARE}/version.json"), indent=1) + "\n\n")
+            try:
+                f.write(faults.as_text(faults.gather()))
+            except Exception as e:      # the log itself matters more than its summary
+                f.write(f"no summary: {type(e).__name__}: {e}\n")
             f.flush()
             for cmd in (["lspci", "-nnk"], ["lsusb"], ["lsblk", "-o", "NAME,SIZE,MODEL,PARTLABEL,FSTYPE"],
                         ["nmcli", "device"], ["cat", f"{RUN}/fsck.log"],
@@ -1456,6 +1461,7 @@ def job(name):
     except Exception as e:
         if isinstance(e, subprocess.CalledProcessError):
             print(e.stderr, file=sys.stderr)
+        print(f"job broke off: {type(e).__name__}", file=sys.stderr, flush=True)     # report.py looks for this
         put({"id": req_id, "state": "failed", "error": "internal"})
         raise
 

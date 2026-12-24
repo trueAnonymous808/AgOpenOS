@@ -592,6 +592,23 @@ def scenario_main(a, out, ports):
           wait("the page again", 120, lambda: "y" in vm.out_of("test -e /run/aow-system/page-alive && echo y || true"), 1)
           and vm.out_of("systemctl show -P InvocationID aow-kiosk") != old, f"{time.time() - begun:.0f} s")
     check("freeze: the map is drawn again", wait("the map", 60, vm.map_drawn))
+
+    # What went wrong is told: the crashes above, and a signal that was there and went away.
+    vm.api("links", {"gps": True, "steer": True})
+    vm.api("links", {"gps": False, "steer": True})
+    time.sleep(12)
+    vm.api("links", {"gps": True, "steer": True})
+    vm.sh("echo '<3>I/O error, dev sdz, sector 8 op 0x0:(READ)' >/dev/kmsg")
+    begun = time.time()
+    rows = {(r["what"], r["name"]): r for r in vm.api("report")["rows"]}
+    print("     asking for the report took", f"{time.time() - begun:.1f} s")
+    check("report: names each fault, and no other", rows.keys() == {("program", ""), ("screen", ""), ("lost", "gps"), ("disk", "")}, rows)
+    check("report: how long the signal was away", 8 <= rows.get(("lost", "gps"), {"seconds": 0})["seconds"] <= 25, rows)
+    vm.press(28, 170)
+    time.sleep(2)
+    vm.press(150, vm.screen[1] * 1280 / vm.screen[0] - 100)     # the last but one in the menu: Service
+    time.sleep(6)
+    vm.shot("4-went-wrong")
     m = vm.api("machine")
     check("service: the machine tells about itself", m["model"] and m["cpu"] and m["memory"] > 2e9 and m["size"] > m["free"] > 1e9, m)
 
@@ -638,6 +655,8 @@ def scenario_main(a, out, ports):
     check("power cut x3: starts, data and settings are there",
           "kept" in vm.out_of("cat /data/agopenweb/AgOpenWeb/Fields/Test/note.txt") and not s["dataFailed"]
           and s["settings"]["timezone"] == "Europe/Budapest", s)
+    cuts = [r["count"] for r in vm.api("report")["rows"] if r["what"] == "cut"]
+    check("report: every loss of power is in it", cuts == [3], cuts)
     print("     fsck:", vm.out_of("cat /run/aow/fsck.log")[-300:])
     check("log: earlier starts are kept", int(vm.out_of("journalctl --list-boots --no-pager | grep -c .")) >= 4)
     power_gone(vm)
@@ -829,7 +848,11 @@ def scenario_update(a, out, ports):
     s, w = vm.api("state")["settings"], vm.api("wired")
     check("usb: and the system's settings with the cable address", (s["volume"], s["poweroff"], w["address"], w["mode"]) == (35, 5, "192.168.5.12", "static"), (s, w))
     vm.api("wired", {"mode": "static", "address": "192.168.5.10", "prefix": 24, "gateway": ""})
-    check("usb: logs", vm.job("usb-logs")["state"] == "done")
+    r = vm.job("usb-logs")
+    check("usb: logs", r["state"] == "done", r)
+    head = vm.out_of("mkdir -p /run/look && mount -o ro $(blkid -L DATA) /run/look && "
+                     f"head -n 30 '/run/look/{r['result']['folder']}'; umount /run/look")
+    check("usb: the logs begin with what went wrong", "What went wrong" in head and "no summary" not in head, head)
 
     # The fields page: single fields, a KML file
     vm.sh("runuser -u agopenweb -- sh -c 'cd /data/agopenweb/AgOpenWeb/Fields && N=$(printf \"Kis t\\303\\241bla\") && mkdir -p \"$N\" Marad && echo 2 >\"$N/a\" && echo 3 >Marad/a'")
@@ -900,6 +923,8 @@ def scenario_update(a, out, ports):
     vm = boot(out, disk, ports, "v2", screen=(1366, 768))
     vm.program_up()
     check("update: the new slot runs", vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=B")
+    rows = vm.api("report")["rows"]
+    check("report: a proper shutdown is no fault", "cut" not in [r["what"] for r in rows], rows)
     vm.confirmed()
     env = "mkdir -p /mnt; mount -o ro /dev/nvme0n1p1 /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
     fills(vm, 0.95)

@@ -27,6 +27,7 @@ os.makedirs(f"{TMP}/data/apps")
 shutil.copytree(TOP / "rootfs/usr/share/aow/ui", f"{TMP}/share/ui")
 sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
 import common  # noqa: E402
+import report  # noqa: E402
 import server  # noqa: E402
 import watch  # noqa: E402
 
@@ -269,6 +270,87 @@ class Stick(unittest.TestCase):
             for now in (0, 10, 13):
                 s.step(now, ["a"], True)
         self.assertEqual((start.call_count, s.busy), (2, False))
+
+
+class LostLinks(unittest.TestCase):
+    def test_lost_and_back(self):
+        x = server.Links()
+        self.assertEqual(x.step(0, {"gps": False, "steer": False}), [])         # never worked: not lost
+        self.assertEqual(x.step(1, {"gps": True, "steer": True, "root": False}) + x.step(9), [])
+        self.assertEqual(x.step(10, {"gps": False, "steer": True}) + x.step(13), [])
+        self.assertEqual(x.step(13.5, {"gps": True, "steer": True}) + x.step(30), [])       # a short gap is none
+        self.assertEqual(x.step(40, {"gps": False, "steer": True}), [])
+        self.assertEqual(x.step(46), ["link lost: gps"])
+        self.assertEqual(x.step(49) + x.step(50, {"gps": False, "steer": True}), [])
+        self.assertEqual(x.step(82, {"gps": True, "steer": True}), ["link back: gps after 42 s"])
+
+    def test_nobody_knows_any_more(self):
+        x = server.Links()
+        x.step(0, {"gps": True})
+        x.step(1, {"gps": False})
+        self.assertEqual(x.step(7), ["link lost: gps"])
+        self.assertEqual(x.step(11, {}), ["link back: gps after 10 s"])
+        self.assertEqual(x.step(20, {"gps": False}) + x.step(60), [])
+
+
+class Report(unittest.TestCase):
+    """What the log says went wrong. The entries are as journalctl -o json gives them."""
+    @staticmethod
+    def entry(boot, second, **fields):
+        return {"_BOOT_ID": boot, "__REALTIME_TIMESTAMP": str(second * 1000000), **fields}
+
+    def found(self, *entries, now=5000):
+        boots = [{"boot_id": b, "last_entry": last * 1000000} for b, last in (("a", 1000), ("b", 2000), ("c", 5000))]
+        return report.events(entries, boots, now)
+
+    def down(self, boot, second):
+        return self.entry(boot, second, MESSAGE_ID=report.STOPPING, UNIT="aow-watch.service")
+
+    def failed(self, boot, second, unit, result="exit-code"):
+        return self.entry(boot, second, MESSAGE_ID=report.FAILED, UNIT=unit, UNIT_RESULT=result)
+
+    def says(self, boot, second, unit, text):
+        return self.entry(boot, second, _SYSTEMD_UNIT=unit, MESSAGE=text)
+
+    def test_loss_of_power(self):
+        clean = self.entry("b", 1990, MESSAGE_ID=report.SHUTDOWN)
+        self.assertEqual([(e["what"], e["time"]) for e in self.found(clean)], [("cut", 1000)])
+        self.assertEqual(self.found(self.down("a", 990), clean), [])
+        self.assertEqual(self.found(now=5000 + 15 * 86400), [])         # too long ago
+
+    def test_parts(self):
+        ends = self.down("a", 990), self.down("b", 1990)
+        found = self.found(
+            self.failed("a", 100, "agopenweb.service", "watchdog"),
+            self.entry("a", 200, MESSAGE_ID=report.STOPPING, UNIT="agopenweb.service"), self.failed("a", 201, "agopenweb.service"),
+            self.failed("a", 300, "aow-do@update.service"), self.says("a", 400, "aow-do@update.service", "job broke off: OSError"),
+            self.failed("a", 500, "aow-do@install.service", "timeout"), self.failed("a", 600, "NetworkManager.service"),
+            ends[0], self.failed("a", 995, "NetworkManager.service"),
+            self.says("b", 1100, "aow-watch.service", "the page is silent for 31 s: starting the screen again (1)"),
+            self.says("b", 1200, "aow-system.service", "warning: hot"), self.says("b", 1201, "aow-system.service", "state: warning: hot"),
+            self.entry("b", 1300, _TRANSPORT="kernel", MESSAGE="Out of memory: Killed process 77 (chromium)"),
+            self.entry("b", 1400, _TRANSPORT="kernel", MESSAGE="I/O error, dev sda, sector 5 op 0x0:(READ)"),
+            self.entry("b", 1500, _TRANSPORT="kernel", MESSAGE=[1, 2]), ends[1])
+        self.assertEqual([(e["time"], e["what"], e["name"]) for e in reversed(found)], [
+            (100, "program", ""), (400, "part", "aow-do@update"), (500, "part", "aow-do@install"), (600, "part", "NetworkManager"),
+            (1100, "screen", ""), (1200, "hot", ""), (1300, "memory", ""), (1400, "disk", "")])
+
+    def test_links(self):
+        s = "aow-system.service"
+        found = self.found(
+            self.says("a", 105, s, "link lost: gps"), self.says("a", 142, s, "link back: gps after 42 s"),
+            self.says("a", 305, s, "link lost: gps"), self.says("a", 312, s, "link back: gps after 12 s"),
+            self.says("a", 905, s, "link lost: steer"), self.down("a", 990),            # switched off with the tractor
+            self.says("b", 1105, s, "link lost: imu"), self.says("b", 1990, s, "link back: imu after 9000 s"), self.down("b", 1995),
+            self.says("c", 4905, s, "link lost: ntrip"))
+        self.assertEqual([(e["time"], e["name"], e["seconds"]) for e in found],
+                         [(4900, "ntrip", 100), (1100, "imu", 9000), (300, "gps", 12), (100, "gps", 42)])
+        self.assertEqual([(r["name"], r["count"], r["time"], r["seconds"]) for r in report.summary(found)],
+                         [("ntrip", 1, 4900, 100), ("gps", 2, 300, 42)])
+        text = report.as_text(found)
+        self.assertEqual(len(text.splitlines()), 5)
+        self.assertIn("no signal: gps, 42 s", text)
+        self.assertIn("nothing", report.as_text([]))
 
 
 class Terse(unittest.TestCase):
@@ -669,6 +751,15 @@ class BeforeWork(unittest.TestCase):
                                    ({"warn": ["full"]}, "ma-disk", "bad"), ({"warn": ["hot"]}, "ma-temp", "bad")):
             rows, ready = self.rows(self.GOOD, state)
             self.assertEqual((rows[name][0], ready), (level, False))
+
+    def test_links_for_the_log(self):
+        js = str(TOP / "rootfs/usr/share/aow/ui/ready.js")
+        given = [None, self.GOOD, {**self.GOOD, "fix": 5, "ntrip": False}, {**self.GOOD, "lost": True, "data": False}, {**self.GOOD, "sim": True}]
+        r = subprocess.run(["node", "-e", "console.log(JSON.stringify(JSON.parse(process.argv[2]).map(require(process.argv[1]).linksOf)))", js, json.dumps(given)],
+                           capture_output=True, text=True)
+        good = {"gps": True, "rtk": True, "ntrip": True, "steer": True, "imu": True}
+        self.assertEqual(json.loads(r.stdout or "null"), [{}, good, {"gps": True, "rtk": False, "steer": True, "imu": True},
+                                                          {"gps": False, "ntrip": False, "steer": True, "imu": True}, {}], r.stderr)
 
     def test_never_ready_without_knowing(self):
         self.assertFalse(self.rows(None)[1])                    # the program says nothing

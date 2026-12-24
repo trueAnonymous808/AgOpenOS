@@ -112,6 +112,10 @@ server.battery = lambda: {"percent": 76, "charging": True}
 server.storage = lambda: (21_400_000_000, 52_000_000_000)
 server.GET["/api/machine"] = lambda q: {"model": "Dell Inc. Latitude 7220 Rugged Extreme Tablet", "cpu": "Intel(R) Core(TM) i5-8365U CPU @ 1.60GHz",
                                         "memory": 8_200_000_000, "free": 21_400_000_000, "size": 52_000_000_000, "temperature": 61, "uptime": 8000}
+server.GET["/api/report"] = lambda q: {"rows": [] if "live" in sys.argv else [
+    {"time": 1798033800 - i * 9000, "what": w, "name": n, "seconds": s, "count": i * 7 + 1} for i, (w, n, s) in enumerate(
+        [("lost", k, 754) for k in server.Links.NAMES] + [("part", "aow-do@fields-restore", None)]
+        + [(w, "", None) for w in ("cut", "program", "screen", "memory", "disk", "power", "hot", "full")])]}
 server.GET["/api/internet"] = lambda q: {"ok": True}
 server.DL.newer = "v27.1.5"
 server.STICK.last = {"time": 1798033800}

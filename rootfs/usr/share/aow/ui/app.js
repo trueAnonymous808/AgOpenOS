@@ -188,7 +188,13 @@ function program() {
 /* The program's page says that it is alive (build/agopenweb-aow-language.js). When that stays away, or
    nothing ever came, its frame is loaded again. An older program that does not know this only speaks
    once, about its language, and is then left alone. */
-let heard = 0, beats = false, again = 0, told = null;
+let heard = 0, beats = false, again = 0, told = null, links = '';
+async function tellLinks() {
+  const now = JSON.stringify(linksOf(told));
+  if (now === links) return;
+  links = now;
+  try { await api('links', JSON.parse(now)); } catch { links = ''; }
+}
 function frameAlive() {
   if (!frame || !state.app) { heard = performance.now(); return; }
   if (performance.now() - heard < (beats ? 25000 : 45000) || !beats && (programLang || again >= 2)) return;
@@ -201,7 +207,7 @@ function tellProgram(l) { if (frame && programLang) frame.contentWindow.postMess
 addEventListener('message', async e => {
   if (!frame || e.source !== frame.contentWindow || e.origin !== new URL(PROGRAM).origin) return;
   heard = performance.now();
-  if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; }
+  if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); }
   const l = e.data && e.data.language, loaded = !programLang;
   if (typeof l !== 'string' || !l) return;
   programLang = l;
@@ -560,6 +566,16 @@ async function updatePane(box) {
     h('h2', null, t('up-back')), h('div.btns', null, h('button.btn', { onclick: () => back('app') }, t('up-back-app')), h('button.btn', { onclick: () => back('system') }, t('up-back-system'))));
 }
 
+/* One kind of fault: what, how often, and when the last time. */
+const FAULT_LINKS = { gps: 'cc-gps', rtk: 'fr-rtk', ntrip: 'rd-ntrip', steer: 'cc-steer', machine: 'cc-machine', imu: 'cc-imu' };
+function faultRow(r) {
+  const when = new Date(r.time * 1000).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: state.settings.timezone });
+  const time = Math.floor((r.seconds || 0) / 60) + ':' + String((r.seconds || 0) % 60).padStart(2, '0');
+  const text = { hot: 'warn-hot', full: 'warn-full' }[r.what] || 'fr-' + r.what;
+  return h('div.row', null, h('div.name', null, t(text, { name: r.what === 'lost' ? t(FAULT_LINKS[r.name]) : r.name, time }),
+    h('small', null, t('fr-when', { count: r.count, when }))));
+}
+
 async function servicePane(box) {
   const text = h('pre', { dir: 'ltr' }), access = h('div'), remote = h('div');
   const load = async unit => { try { text.textContent = (await api('logs?unit=' + unit)).text; text.scrollTop = text.scrollHeight; } catch (e) { text.textContent = errText(e); } };
@@ -578,10 +594,12 @@ async function servicePane(box) {
   }
   drawRemote();
   drawAccess();
-  box.append(h('h2', null, t('rh-title')), h('p.hint', null, t('rh-hint')), remote, h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('sv-logs')),
+  const faults = h('div', null, h('p.hint', null, '…'));
+  box.append(h('h2', null, t('fr-title')), h('p.hint', null, t('fr-hint')), faults, h('h2', null, t('rh-title')), h('p.hint', null, t('rh-hint')), remote, h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('sv-logs')),
     seg(['program', 'system', 'network', 'screen', 'kernel'].map(k => [k, t('sv-' + k)]), 'program', load), text,
     h('div.btns', null, h('button.btn', { onclick: () => busy('', async () => t('usb-logs-done', await job('usb-logs'))) }, t('sv-save-logs'))));
   const info = h('div'); box.append(h('h2', null, t('ma-title')), info);
+  api('report').then(r => faults.replaceChildren(...(r.rows.length ? r.rows.map(faultRow) : [h('div.note.good', null, t('fr-none'))])), e => faults.replaceChildren(h('div.note.bad', null, errText(e))));
   await load('program');
   const m = await api('machine'), gb = n => (n / 1e9).toFixed(n < 1e10 ? 1 : 0) + '\u00a0GB', line = (key, v) => v ? field(t(key), '', h('span', { dir: 'ltr' }, v)) : '';
   info.append(line('ma-model', m.model), line('ma-cpu', m.cpu), line('ma-memory', m.memory && gb(m.memory)), line('ma-disk', gb(m.free) + ' / ' + gb(m.size)),

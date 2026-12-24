@@ -126,7 +126,8 @@ A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 | A „Modulok" lámpa nem zöld | A **Rendszer → Kábeles hálózat** oldalon a **Kábel ellenőrzése** kiírja, ki van a kábelen. Ha a gép címe a rossz, egy gombnyomással átállítható. |
 | Kicsi vagy nagy minden | **Rendszer → Képernyő és hang → Minden mérete** |
 | El sem indul | Telepítő pendrive → **Javítás**. A táblák és a beállítások megmaradnak. |
-| Segítséget kérsz | **Rendszer → Szerviz → Naplók mentése pendrive-ra**, és küldd el a fájlt. A naplóban hálózatnevek is vannak. |
+| Történt valami, és nem tudod, mi | **Rendszer → Szerviz**, legfelül a „Mi volt a baj?” lista: áramkimaradás, leállt program, elnémult GPS, korrekció vagy modul, hányszor és mikor utoljára. |
+| Segítséget kérsz | **Rendszer → Szerviz → Naplók mentése pendrive-ra**, és küldd el a fájlt. Az elején ott a hibák teljes listája. A naplóban hálózatnevek is vannak. |
 
 ## Tanácsok
 

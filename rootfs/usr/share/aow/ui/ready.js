@@ -22,4 +22,13 @@ function readyRows(p, s, net) {
   if (s.warn.includes('hot')) rows.push(['ma-temp', 'bad', 'warn-hot', {}, 'service']);
   return { rows, ready: !!steady && net !== undefined && rows.every(r => r[1] === 'good') };
 }
-if (typeof module !== 'undefined') module.exports = { readyRows };
+/* Which links work, for the log of what went wrong. Empty when nobody can say. */
+function linksOf(p) {
+  if (!p || p.sim) return {};
+  const gps = !p.lost && p.fix > 0, out = { gps };
+  if (gps) out.rtk = p.fix === 4;
+  if (p.ntrip) out.ntrip = !!p.data;
+  for (const k of ['steer', 'machine', 'imu']) if (p.modules && p.modules[k] !== undefined) out[k] = !!p.modules[k];
+  return out;
+}
+if (typeof module !== 'undefined') module.exports = { readyRows, linksOf };

@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import report
 from common import (BadRequest, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
                     LSBLK, is_live, load_settings, parent_disk, read_json, running_program,
                     supplies, valid_wired, version_key, wired_command,
@@ -229,6 +230,47 @@ def wired_set(req):
 
 # ---------------------------------------------------------------- state
 
+class Links:
+    """GPS, correction and modules, as the program's page tells them. Only one that worked can be lost,
+    and a gap of a few seconds is none. The lines go into the log, where report.py finds them."""
+    NAMES = ("gps", "rtk", "ntrip", "steer", "machine", "imu")
+    GAP = 5
+
+    def __init__(self):
+        self.good, self.gone, self.told = set(), {}, set()
+        self.lock = threading.Lock()
+
+    def step(self, now, got=None):
+        """got: {name: works}, None when nothing new was told. Returns the lines for the log."""
+        out = []
+        with self.lock:
+            for name in self.NAMES if got is not None else ():
+                if got.get(name) is False:
+                    if name in self.good:
+                        self.good.remove(name)
+                        self.gone[name] = now
+                    continue
+                # Works again, or nobody can say any more: then it counts up to here.
+                since = self.gone.pop(name, now)
+                if name in self.told:
+                    self.told.remove(name)
+                    out.append(f"link back: {name} after {now - since:.0f} s")
+                (self.good.add if got.get(name) is True else self.good.discard)(name)
+            for name, since in self.gone.items():
+                if name not in self.told and now - since >= self.GAP:
+                    self.told.add(name)
+                    out.append(f"link lost: {name}")
+        return out
+
+    def log(self, got=None):
+        for line in self.step(time.monotonic(), got):
+            print(line, file=sys.stderr, flush=True)
+        return {}
+
+
+LINKS = Links()
+
+
 class State(threading.Thread):
     """What the strip shows, gathered in one place so an old Atom isn't kept busy by polling."""
 
@@ -242,6 +284,7 @@ class State(threading.Thread):
         while True:
             try:
                 self.refresh(n)
+                LINKS.log()
             except Exception as e:      # a tool that fails must not stop the strip for good
                 print("state:", e, file=sys.stderr)
             n += 1
@@ -253,6 +296,8 @@ class State(threading.Thread):
         if (t := temperature()) is not None:
             self.heat = (self.heat + [t])[-10:]
         new["warn"] = warnings(self.heat, storage()[0], new["battery"])
+        for name in set(new["warn"]) - set(self.value["warn"]):
+            print(f"warning: {name}", file=sys.stderr, flush=True)
         if n % 3 == 0:
             new["appId"] = cmd("systemctl", "show", "-P", "InvocationID", "agopenweb.service").strip()
             devs = devices()
@@ -652,11 +697,11 @@ def scan(_):
 
 
 GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": internet, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(),
-       "/api/disks": disks, "/api/logs": logs, "/api/timezones": timezones,
+       "/api/disks": disks, "/api/logs": logs, "/api/report": lambda q: {"rows": report.summary(report.gather())}, "/api/timezones": timezones,
        "/api/update": lambda q: DL.state}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
-        "/api/power": power, "/api/stay-on": stay_on, "/api/restart-app": restart_app, "/api/update/check": DL.check,
+        "/api/power": power, "/api/links": LINKS.log, "/api/stay-on": stay_on, "/api/restart-app": restart_app, "/api/update/check": DL.check,
         "/api/update/download": DL.start}
 
 

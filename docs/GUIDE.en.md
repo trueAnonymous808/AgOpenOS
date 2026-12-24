@@ -125,7 +125,8 @@ connection is made through RustDesk's public servers, encrypted.
 | "Modules" is not green | **System > Cable network > Cable check** tells who is on the cable. If the address of the machine is what is wrong, one press puts it right. |
 | Everything too small or too big | **System > Screen and sound > Size of everything** |
 | Does not start at all | Installer stick, then **Repair**. Fields and settings stay. |
-| You ask for help | **System > Service > Save logs to USB stick**, and send the file. It holds names of networks. |
+| Something happened and you do not know what | **System > Service > What went wrong**: loss of power, a program that stopped, GPS, correction or a module that went silent, how often and when the last time. |
+| You ask for help | **System > Service > Save logs to USB stick**, and send the file. It begins with the whole list of what went wrong. It holds names of networks. |
 
 ## Advice
 
