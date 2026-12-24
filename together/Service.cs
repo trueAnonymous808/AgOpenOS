@@ -140,7 +140,8 @@ public sealed class Friend
     public LocalPlane? Plane;               // of its field, when that is not ours
     public string? Asking;                  // the field it is sending us, or why not
     public int Progress;
-    public long AskedAt, Missed;
+    public long AskedAt, Missed, AskedAgain;
+    public bool Sending;                    // our field, to it
 }
 
 public sealed class Together : IDisposable
@@ -344,7 +345,13 @@ public sealed class Together : IDisposable
         {
             if (_on && f.Link is null) Connect(f);
             if (!_on && f.Link is not null) Disconnect(f);
-            if (f.Asking == "busy" && Environment.TickCount64 - f.AskedAt > 40_000) f.Asking = "failed";      // a piece was lost
+            if (f.Asking == "busy" && Environment.TickCount64 - f.AskedAt > 60_000) f.Asking = "failed";
+            else if (f.Asking == "busy" && Environment.TickCount64 - Math.Max(f.AskedAt, f.AskedAgain) > 8_000)
+            {
+                // The question or a piece was lost on the way. What comes twice does no harm.
+                f.AskedAgain = Environment.TickCount64;
+                f.Link?.Send(new JsonObject { ["t"] = "want" });
+            }
             if (turn % 4 != 0 || f.Link is not { Ready: true } || place is null || !Near(f)) continue;
             var at = Position(place);
             if (f.Sent < int.MaxValue) at["rows"] = f.Sent;
@@ -690,7 +697,8 @@ public sealed class Together : IDisposable
 
     private void SendField(Friend f)
     {
-        if (_place is not { } p) return;
+        if (_place is not { } p || f.Sending) return;
+        f.Sending = true;
         _ = Task.Run(async () =>
         {
             try
@@ -717,15 +725,16 @@ public sealed class Together : IDisposable
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log("the field was not sent: " + e.Message); }
+            finally { lock (_gate) f.Sending = false; }
         });
     }
 
     private void Field(Friend f, JsonObject m)
     {
-        if (f.Asking is null) return;           // only what was asked for
+        if (f.Asking != "busy") return;        // only what was asked for, and once
         var (i, of) = ((int)m["i"]!, (int)m["of"]!);
         if (of is < 1 or > MaxField / Piece * 2 || i < 0 || i >= of) return;
-        if (!_coming.TryGetValue(f.Id, out var c) || c.Of != of || i == 0) _coming[f.Id] = c = (Short((string?)m["name"]), new(), of);
+        if (!_coming.TryGetValue(f.Id, out var c) || c.Of != of) _coming[f.Id] = c = (Short((string?)m["name"]), new(), of);
         c.Got[i] = Convert.FromBase64String((string)m["data"]!);
         (f.Progress, f.AskedAt) = (100 * c.Got.Count / of, Environment.TickCount64);
         if (c.Got.Count < of) return;
@@ -819,6 +828,7 @@ public sealed class Together : IDisposable
                     break;
                 case "field":
                     if (f?.Field is null || f.Link?.Send(new JsonObject { ["t"] = "want" }) != true) return Error("gone");
+                    _coming.Remove(f.Id);
                     (f.Asking, f.Progress, f.AskedAt) = ("busy", 0, Environment.TickCount64);
                     break;
                 case "field-seen": if (f is not null) f.Asking = null; break;

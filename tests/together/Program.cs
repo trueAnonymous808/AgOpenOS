@@ -104,6 +104,11 @@ if (servers.Count == 2)
     Check("brokers: both online again", await Until(() => (bool)red.Friend()!["online"]! && (bool)blue.Friend()!["online"]!, 40));
     await Task.Delay(8000);
     using (var http = new HttpClient()) await http.GetAsync($"http://127.0.0.1:{port}/mute");
+    // What is asked for in the moment of silence comes all the same.
+    blue.Do("field", ("id", blue.FriendId));
+    Check("brokers: a field asked for just then arrives", await Until(() => ((string?)blue.Friend()!["asking"] ?? "").StartsWith("done "), 60), blue.Friend()?.ToJsonString());
+    Check("brokers: once only", Directory.GetDirectories(blue.Fields, "North*").Length == 1);
+    foreach (var d in Directory.GetDirectories(blue.Fields, "North*")) Directory.Delete(d, true);
     red.Drive(90, 80, 5);
     Check("brokers: one that is silent is left", await Until(() => blue.Covered(90, 40 - north), 100));
 }

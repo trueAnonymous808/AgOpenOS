@@ -44,7 +44,7 @@ has answered at. When that one fails, the next is there already. There are two k
 
 - **Public MQTT brokers** (the default, `public` in `relay/address.json`): free and without an account, so also without a
   promise. Two are used at once. MQTT 5 over a secure WebSocket, topic `agopenos/v1/<32 hex>`, nothing retained, QoS 0.
-  Both greet every 20 seconds; who is silent for 55 is taken as gone. A position tells how many strips were sent,
+  Both greet every 20 seconds; where a greeting is overdue the other place is used, and who is silent for 55 is taken as gone. A position tells how many strips were sent,
   so the other one notices when some were lost and asks for them.
 - **A relay of ours**, below. One entered by the driver is the only one used then.
 

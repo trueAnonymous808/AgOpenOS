@@ -86,9 +86,10 @@ public sealed class Link : IAsyncDisposable
     public bool Send(JsonObject message)
     {
         var before = _speaks;
-        if (before is not { Ready: true })
+        if (before is not { Ready: true, Fresh: true })
         {
-            if (_ways.FirstOrDefault(w => w.Ready) is not { } next) return false;
+            // Where it was heard a moment ago; only when there is no such place, where it was heard at all.
+            if ((_ways.FirstOrDefault(w => w.Ready && w.Fresh) ?? (before is { Ready: true } ? before : _ways.FirstOrDefault(w => w.Ready))) is not { } next) return false;
             _speaks = next;
             if (before is not null && next != before) _moved?.Invoke();
         }
@@ -113,12 +114,18 @@ public sealed class Link : IAsyncDisposable
             var old = _ways;
             if (!old.Select(w => w.Place).SequenceEqual(places))
             {
-                _ways = [.. places.Select(p => old.FirstOrDefault(w => w.Place == p) ?? new Way(p, _brokers, _key, _me, _got, Changed))];
+                _ways = [.. places.Select(p => old.FirstOrDefault(w => w.Place == p) ?? new Way(p, _brokers, _key, _me, _got, Changed, Gone))];
                 foreach (var w in old.Except(_ways)) await w.DisposeAsync();
                 Changed();
             }
             await Task.Delay(30_000, _stop.Token);
         }
+    }
+
+    /// <summary>It said goodbye at one place, so it is gone at all: at another one that may not have come through.</summary>
+    private void Gone(string who)
+    {
+        foreach (var w in _ways) w.Forget(who);
     }
 
     private void Changed()
@@ -138,12 +145,13 @@ public sealed class Way : IAsyncDisposable
     public const int MaxFrame = 64 * 1024;
     private const int MaxPlain = 1024 * 1024;
     // A broker does not tell when the other one is gone, so both say from time to time that they are there.
-    private const int Beat = 20_000, Silent = 55_000;
+    private const int Beat = 20_000, Late = 25_000, Silent = 55_000;
 
     private readonly string _room, _me;
     private readonly byte[] _key;
     private readonly Action<string, JsonObject> _got;
     private readonly Action _changed;
+    private readonly Action<string> _gone;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _run;
     private readonly Dictionary<string, (string Session, long Last, bool Ready, long At)> _theirs = new();
@@ -155,9 +163,12 @@ public sealed class Way : IAsyncDisposable
     public bool Connected { get { lock (_theirs) return _send is not null; } }
     public bool Ready { get { lock (_theirs) return _send is not null && _theirs.Values.Any(t => t.Ready); } }
 
-    public Way(Meeting place, Brokers brokers, byte[] key, string me, Action<string, JsonObject> got, Action changed)
+    /// <summary>No greeting is overdue. A relay of ours tells itself when somebody goes.</summary>
+    public bool Fresh { get { lock (_theirs) return !Place.Mqtt || _theirs.Values.Any(t => t.Ready && Environment.TickCount64 - t.At < Late); } }
+
+    public Way(Meeting place, Brokers brokers, byte[] key, string me, Action<string, JsonObject> got, Action changed, Action<string> gone)
     {
-        (Place, _key, _me, _got, _changed) = (place, key, me, got, changed);
+        (Place, _key, _me, _got, _changed, _gone) = (place, key, me, got, changed, gone);
         _room = Secret.Room(key);
         _run = Task.Run(() => place.Mqtt ? AtBroker(brokers.At(place.Uri)) : AtRelay());
     }
@@ -177,6 +188,7 @@ public sealed class Way : IAsyncDisposable
             return frame.Length > MaxFrame || _send(frame);
         }
     }
+    public void Forget(string who) { lock (_theirs) _theirs.Remove(who); }
     private void Greet() => Send(new JsonObject { ["t"] = "hi" });
 
     public async ValueTask DisposeAsync()
@@ -317,11 +329,11 @@ public sealed class Way : IAsyncDisposable
                 answer = hi && !(known && toMe);
                 // A greeting that does not name us any more: it does not hear us here.
                 _theirs[from] = (session, number, toMe, Environment.TickCount64);
-                if ((string?)o["t"] == "bye") _theirs.Remove(from);
             }
         }
         catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or FormatException) { return; }
         if (answer) Greet();
+        if ((string?)message["t"] == "bye") _gone(from);
         _changed();
         if (hi || (string?)message["t"] == "bye") return;
         _got(from, message);
