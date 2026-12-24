@@ -590,8 +590,7 @@ def health():
     if not state and read_json(f"{APPS}/state.json", {}):      # the new system is good: its own program from now on
         write_json(f"{APPS}/state.json", {})
     if state.get("trial"):
-        old = state.get("previous")
-        state = {"current": state["current"], "previous": old}
+        state = {k: state[k] for k in ("current", "previous", "slot") if state.get(k)}
         write_json(f"{APPS}/state.json", state)
     # Copies that are not used any more. "new" belongs to an update that may be running.
     for name in os.listdir(APPS) if os.path.isdir(APPS) else ():
