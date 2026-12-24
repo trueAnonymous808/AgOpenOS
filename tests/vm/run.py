@@ -655,7 +655,7 @@ def scenario_main(a, out, ports):
     for i in range(3):
         vm.sh("runuser -u agopenweb -- sh -c 'i=0; while :; do i=$((i+1)); head -c 300000 /dev/urandom "
               ">/data/agopenweb/AgOpenWeb/junk$((i%50)); done' >/dev/null 2>&1 &")
-        time.sleep(6)
+        time.sleep(15)      # by then this start is in the log on the disk (aow-watch.service)
         vm.kill()
         vm = boot(out, disk, ports, f"cut{i}", secure=True)
         vm.program_up()
