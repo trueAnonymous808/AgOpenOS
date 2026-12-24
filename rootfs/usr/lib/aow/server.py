@@ -5,6 +5,7 @@ Who may call it: only the page this machine's own screen shows. Every API reques
 token made at this start (common.RUN/ui-token), a local Host (DNS rebinding) and no foreign
 Origin. The token is in the page's address, which only the kiosk browser is started with.
 """
+import contextlib
 import errno
 import glob
 import hmac
