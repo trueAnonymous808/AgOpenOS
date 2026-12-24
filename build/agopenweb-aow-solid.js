@@ -79,7 +79,7 @@
   const TEETH = 22;
   function wheel(x, y, r, w, turned = 0, rolled = 0) {
     const c = Math.cos(turned), s = Math.sin(turned), put = (u, v, z) => [x + u * c + v * s, y - u * s + v * c, z], h = w / 2, faces = [];
-    const ring = (u, k, turn, count = TEETH) => Array.from({ length: count }, (_, i) => { const a = -(i / count) * 2 * Math.PI * turn - rolled / r; return put(u, Math.sin(a) * r * k, r + Math.cos(a) * r * k); });
+    const ring = (u, k, turn, count = TEETH) => Array.from({ length: count }, (_, i) => { const a = (i / count) * 2 * Math.PI * turn + rolled / r; return put(u, Math.sin(a) * r * k, r + Math.cos(a) * r * k); });
     const out = ring(h, 1, 1), into = ring(-h, 1, 1), n = TEETH;
     for (let i = 0; i < n; i++) faces.push({ at: [out[i], out[(i + 1) % n], into[(i + 1) % n], into[i]], colour: i % 2 ? TYRE : LUG, on: [] });
     for (const side of [1, -1]) faces.push({ at: ring(side * h, 1, -side), colour: TYRE, on: [{ at: ring(side * h, 0.62, -side, 16), colour: RIM }, { at: ring(side * h, 0.24, -side, 6), colour: STEEL }] });

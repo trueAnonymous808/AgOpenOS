@@ -837,7 +837,7 @@ let w2s = (e, n) => { const x = e - camE, y = n - camN, w = pw(e, n); return [(p
 let s2w = () => ({ e: 5, n: 7 }), renderPose = () => pose, renderTool = () => toolAt;
 let [drawGroundTextureSk, drawTramLinesSk, drawHitchSk, toolFootprintSk, vehicleSk, svennArrowSk] = ['ground', 'tram', 'hitch', 'foot', 'vehicle', 'arrow'].map(n => () => { calls.push(n); });
 const canvas = { getSaveCount: () => 1, restoreToCount() {}, drawPath() {}, drawRect() { calls.push('sky'); }, drawVertices() { calls.push('solid'); } };
-eval(fs.readFileSync(process.argv[1], 'utf8'));
+eval(fs.readFileSync(process.argv[1], 'utf8').replace(/\\}\\)\\(\\);\\s*$/, 'globalThis.made = { tractor, harvester, articulated, bar, wheel }; })();'));
 const draw = () => { calls = []; mesh = null; shadows = []; perspM = buildScreenMatrix(); perspMInv = invert(perspM); drawTramLinesSk(canvas); drawHitchSk(canvas); toolFootprintSk(canvas); vehicleSk(canvas, pose); svennArrowSk(canvas, pose); return calls.join(); };
 const set = (type, mount, h) => { pose = { e: 5, n: 7, heading: h }; config = { vehicle: { type, trackWidth: 1.9, wheelbase: 2.7 }, tool: { type: mount } };
   const d = mount ? -5 : 5; toolAt = { e: 5 + Math.sin(h) * d, n: 7 + Math.cos(h) * d, heading: h }; tick = { vehicleSteerAngle: 12, hitchE: 5 - Math.sin(h), hitchN: 7 - Math.cos(h), sections: [1, 2, 0, 5] };
@@ -852,6 +852,14 @@ for (let type = 0; type < 3; type++) for (let mount = 0; mount < 4; mount++) for
   const [x, y] = w2s(5, 7), xs = mesh[0].filter((_, i) => i % 2 === 0), ys = mesh[0].filter((_, i) => i % 2);
   if (!(Math.min(...xs) < x && Math.max(...xs) > x && Math.min(...ys) < y && Math.max(...ys) > y - 1)) bad.push('place ' + [type, mount, h]);
 }
+// Every side of a piece looks away from its middle: otherwise the far sides are painted in place of the near ones.
+const inside = pieces => pieces.reduce((n, p) => n + p.faces.filter(f => { const [a, b] = f.at, d = f.at[f.at.length - 1], u = b.map((v, i) => v - a[i]), v = d.map((w, i) => w - a[i]), k = p.box;
+  return [0, 1, 2].reduce((s, i) => s + (u[(i + 1) % 3] * v[(i + 2) % 3] - u[(i + 2) % 3] * v[(i + 1) % 3]) * (a[i] - (k[i * 2] + k[i * 2 + 1]) / 2), 0) <= 0; }).length, 0);
+for (const name of ['tractor', 'harvester', 'articulated']) for (const g of made[name](1.9, 2.7, 0.4, 0.3)) if (inside(g.pieces)) bad.push('inside out: ' + name);
+if (inside([made.bar([0, 0, 1], [1, 3, 1], 0.2, [0, 0, 0]), made.bar([0, 0, 1], [-2, -3, 1], 0.2, [0, 0, 0])])) bad.push('inside out: bar');
+// Going forward, the top of a wheel goes forward.
+const top = way => made.wheel(0, 0, 1, 0.5, 0, way).faces[0].at[0][1];
+if (!(top(0.1) > top(0))) bad.push('rolls backwards');
 const out = { bad, ways: [...ways], many: least > 100 };
 pitch = 0; out.flat = draw(); pitch = 1.1;
 config = { vehicle: { trackWidth: 0, wheelbase: 0 } }; out.unknown = draw();
