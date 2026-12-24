@@ -64,6 +64,7 @@ go to the others in the room; `ping` is answered with `pong`; `peers N` tells ho
   its own screen; between two messages it is moved on as it went. From far away an arrow takes its place.
   The line it follows is sent when it is another one, at most every three seconds.
 - **Fields with their own origin** at each terminal are converted, so they need not be copies of each other.
+  Strips keep the origin of the field they were made in: the other machine may have gone on to another field.
 
 ## Relay
 

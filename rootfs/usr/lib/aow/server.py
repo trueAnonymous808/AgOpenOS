@@ -448,9 +448,8 @@ def start_job(name, args):
     if name not in JOBS or ("live" if is_live() else "disk") not in JOBS[name]:
         raise BadRequest("bad-request")
     with JOB_LOCK:
-        for other in JOBS:
-            if cmd("systemctl", "show", "-P", "ActiveState", f"aow-do@{other}.service").strip() == "activating":
-                raise BadRequest("busy")
+        if "activating" in cmd("systemctl", "show", "-P", "ActiveState", *(f"aow-do@{other}.service" for other in JOBS)).split():
+            raise BadRequest("busy")
         job_id = secrets.token_hex(8)
         os.makedirs(f"{SYSRUN}/req", mode=0o700, exist_ok=True)
         if name == "fields-receive" and os.path.exists(f"{SYSRUN}/receive-stop"):

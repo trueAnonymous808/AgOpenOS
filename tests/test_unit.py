@@ -615,6 +615,23 @@ class Helper(unittest.TestCase):
             seen.append(pathlib.Path(f"{TMP}/run/app-dir").read_text())
         self.assertEqual(seen, [f"{TMP}/data/apps/v2"] * 3 + ["/opt/agopenweb"] * 2)
 
+    def test_way_back_to_the_program_before(self):
+        def chosen(slot="A"):
+            with mock.patch.object(helper, "cmdline", return_value=slot):
+                helper.app_select()
+            return pathlib.Path(f"{TMP}/run/app-dir").read_text().rpartition("/")[2]
+        for v in ("w1", "w2"):
+            os.makedirs(f"{TMP}/data/apps/{v}", exist_ok=True)
+            exe = pathlib.Path(f"{TMP}/data/apps/{v}/AgOpenWeb.Desktop")
+            exe.write_text("")
+            exe.chmod(0o755)
+        path = f"{TMP}/data/apps/state.json"
+        common.write_json(path, {"current": "w2", "previous": "w1", "trial": True, "tries": 0})
+        self.assertEqual([chosen() for _ in range(5)], ["w2"] * 3 + ["w1"] * 2)
+        # A new system in slot B is tried with its own program; back in A it is again the one of before.
+        common.write_json(path, {**common.read_json(path), "slot": "A"})
+        self.assertEqual([chosen("B"), chosen("B"), chosen("A")], ["agopenweb", "agopenweb", "w1"])
+
     def test_program_name_can_not_leave_its_directory(self):
         common.write_json(f"{TMP}/data/apps/state.json", {"current": "../../x"})
         helper.app_select()

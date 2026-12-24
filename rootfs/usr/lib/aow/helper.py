@@ -490,18 +490,25 @@ def job_settings(req, report):
 
 # ---------------------------------------------------------------- which program copy
 
+def app_state():
+    """Which program copies are in use. While a new system is tried they belong to the one before it: that brings
+    its own program, and when it does not start, the way back leads to what ran before."""
+    state = read_json(f"{APPS}/state.json", {})
+    return {} if state.get("slot") and state["slot"] != cmdline("aow.slot") else state
+
+
 def app_select():
-    """Use the program update on /data, unless it already failed three starts in a row."""
-    chosen, state = "/opt/agopenweb", read_json(f"{APPS}/state.json", {})
+    """Use the program update on /data. One that failed three starts in a row gives way to the one before it."""
+    chosen, state = "/opt/agopenweb", app_state()
+    if state.get("trial") and state.get("tries", 0) >= 3:
+        state = {"failed": state.get("current"), **({"current": state["previous"]} if state.get("previous") else {})}
+        write_json(f"{APPS}/state.json", state)
     name = state.get("current", "")
     if re.fullmatch(r"[A-Za-z0-9._+-]{1,60}", name) and os.access(f"{APPS}/{name}/AgOpenWeb.Desktop", os.X_OK):
         if state.get("trial"):
             state["tries"] = state.get("tries", 0) + 1
-            if state["tries"] > 3:
-                state = {"failed": name}
             write_json(f"{APPS}/state.json", state)
-        if state.get("current"):
-            chosen = f"{APPS}/{name}"
+        chosen = f"{APPS}/{name}"
     with open(f"{RUN}/app-dir", "w") as f:
         f.write(chosen)
     # What the page shows and compares with the newest release.
@@ -579,13 +586,17 @@ def health():
     set_volume(load_settings()["volume"])
     if is_live():
         return
-    state = read_json(f"{APPS}/state.json", {})
+    state = app_state()
+    if not state and read_json(f"{APPS}/state.json", {}):      # the new system is good: its own program from now on
+        write_json(f"{APPS}/state.json", {})
     if state.get("trial"):
         old = state.get("previous")
-        write_json(f"{APPS}/state.json", {"current": state["current"], "previous": old})
-        for name in os.listdir(APPS):
-            if name not in (state["current"], old, "state.json"):
-                shutil.rmtree(f"{APPS}/{name}", ignore_errors=True)
+        state = {"current": state["current"], "previous": old}
+        write_json(f"{APPS}/state.json", state)
+    # Copies that are not used any more. "new" belongs to an update that may be running.
+    for name in os.listdir(APPS) if os.path.isdir(APPS) else ():
+        if name not in (state.get("current"), state.get("previous"), "state.json", "new"):
+            shutil.rmtree(f"{APPS}/{name}", ignore_errors=True)
     with mounted(own_disk()[1]["AOW-ESP"], ESP):
         env = grubenv_read(f"{ESP}/agopenos/grubenv")
         slot = cmdline("aow.slot")
@@ -1535,8 +1546,9 @@ def update_system(payload, report):
         env.pop("aow_tried", None)
         env.pop("aow_failed", None)
         grubenv_write(env_path, env)
-    # The new system brings its own program; an older program update must not cover it.
-    write_json(f"{APPS}/state.json", {})
+    # The new system brings its own program; an older program update must not cover it (app_state).
+    state = app_state()
+    write_json(f"{APPS}/state.json", {**state, "slot": cmdline("aow.slot")} if state else {})
     return {"restart": True, "version": payload.manifest["version"]}
 
 
@@ -1567,7 +1579,7 @@ def put_app(payload, report):
     write_json(f"{new}/app/aow-version.json",
                {"version": version, "program": str(payload.manifest.get("program") or version)})
     run("sync", "-f", new)
-    state = read_json(f"{APPS}/state.json", {})
+    state = app_state()
     if state.get("current") != version:
         shutil.rmtree(f"{APPS}/{version}", ignore_errors=True)
         os.rename(f"{new}/app", f"{APPS}/{version}")
@@ -1583,7 +1595,7 @@ def put_app(payload, report):
 def job_rollback(req, report):
     """Back to the program before the last update, or to the other system slot."""
     if req.get("what") == "app":
-        state = read_json(f"{APPS}/state.json", {})
+        state = app_state()
         if not state.get("current"):
             raise BadRequest("no-previous")
         back = state.get("previous")

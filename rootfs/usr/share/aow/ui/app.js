@@ -442,7 +442,7 @@ function ownWifi(changed) {
       h('div', null, h('p', null, t('hs-join')), qrPicture(`WIFI:T:WPA;S:${r.ssid};P:${r.password};;`), h('p', null, own(r.ssid)), h('p', null, own(r.password))),
       h('div', null, h('p', null, t('hs-open')), qrPicture(r.address), h('p', null, own(r.address)))), h('p.hint', null, t('hs-note'))]));
   };
-  const turn = on => busy(t(on ? 'hs-busy' : 'working'), async () => { let r = { on: !on }; try { r = await job('hotspot', { on }); } finally { if (r.ssid || !on) draw(r); else sw.classList.remove('on'); } });
+  const turn = on => busy(t(on ? 'hs-busy' : 'working'), async () => { try { draw(await job('hotspot', { on })); } catch (e) { sw.classList.toggle('on', !on); throw e; } });
   job('hotspot', {}).then(r => { if (r.on) draw(r); }).catch(() => { /* a job is running: it shows as off until the page is opened again */ });
   return [field(t('hs-title'), t('hs-hint'), sw), out];
 }
@@ -716,7 +716,7 @@ async function teamPoll() {
 const teamDraw = new Set();
 async function teamDo(what, args) {
   team = await api('together', { do: what, ...args }); news = team.news || news;
-  joining(); for (const draw of teamDraw) draw();
+  if (joining) joining(); for (const draw of teamDraw) draw();
 }
 const teamTry = async (what, args) => { try { await teamDo(what, args); return true; } catch (e) { message(errText(e), true); return false; } };
 

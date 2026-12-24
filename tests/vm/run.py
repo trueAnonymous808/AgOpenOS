@@ -1038,12 +1038,15 @@ def scenario_update(a, out, ports):
     os.chmod(f"{broken}/AgOpenWeb.Desktop", 0o755)
     with tarfile.open(f"{out}/broken.tar.gz", "w:gz") as t:
         t.add(broken, ".")
+    before = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
     p = signed(out, "broken.aowapp", a.key, "app", "app-3", {"app.tar.gz": f"{out}/broken.tar.gz"})
     s = make_stick(out, "brk", 100, [p])
     vm.plug(s, "brk")
     vm.job("update", {"source": "usb"})
     wait("the fallback", 60, lambda: "app-3" not in vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe || true"))
     check("program update: a broken one falls back by itself", vm.program_up())
+    now = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
+    check("program update: to the one that ran before", now == before and "/data/apps/" in now, (before, now))
     vm.unplug("brk")
     vm.off()
 
