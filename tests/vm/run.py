@@ -1278,18 +1278,24 @@ def scenario_repair(a, out, ports):
     vm.ready()
     vm.program_up()
     wait("the page", 60, lambda: "alive" in vm.sh("test -e /run/aow-system/page-alive && echo alive"))
-    time.sleep(4)
+    begun, shown = time.time(), False
+    with contextlib.suppress(TimeoutError):         # six machines at once draw slowly
+        shown = wait("the first steps", 40, vm.system_shown, 0.5)
+    print(f"     drawn {time.time() - begun:.1f} s after the page was loaded", flush=True)
+    time.sleep(1)
     vm.shot("1-first-steps")
-    check("first steps: shown at the first start", vm.api("state")["settings"]["guide"] and vm.system_shown())
+    check("first steps: shown at the first start", shown and vm.api("state")["settings"]["guide"])
     vm.press(378, 232)      # next: WiFi
     time.sleep(4)
     vm.shot("2-wifi")
     vm.press(28, 60)        # to the map, and back
     check("first steps: the map is behind them", wait("the map", 60, lambda: vm.map_drawn() and not vm.system_shown()))
     vm.press(28, 170)
-    time.sleep(3)
+    with contextlib.suppress(TimeoutError):
+        shown = False
+        shown = wait("the first steps", 20, vm.system_shown, 0.5)
     vm.shot("3-again")
-    check("first steps: they wait at the same place", vm.system_shown() and vm.api("state")["settings"]["guide"])
+    check("first steps: they wait at the same place", shown and vm.api("state")["settings"]["guide"])
     vm.job("settings", {"guide": False})
     vm.off()
     vm = boot(out, disk, ports, "before", screen=(1024, 600))
