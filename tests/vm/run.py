@@ -103,8 +103,8 @@ class VM:
                                  f"local.port={module[0]},remote.type=inet,remote.host=127.0.0.1,remote.port={module[1]}"]
         if pull:        # the network card sits where it can be taken out while the machine runs
             i = next(i for i, a in enumerate(args) if a.startswith("e1000e,"))
-            args[i] += ",bus=slot"
-            args[i - 1:i - 1] = ["-device", "pcie-root-port,id=slot,chassis=1"]
+            args[i] += ",bus=port1"
+            args[i - 1:i - 1] = ["-device", "pcie-root-port,id=port1,chassis=1"]
         if travels:     # it goes on on another computer: a processor both have, as old as in the cheapest tablets, and a disk that can move
             args[args.index("-cpu") + 1] = "Westmere,vendor=GenuineIntel"
             i = next(i for i, a in enumerate(args) if a.startswith("filter-dump"))
@@ -1954,7 +1954,7 @@ def scenario_faults(a, out, ports):
         vm.sh("dd if=/dev/zero of=/data/filler2 bs=4k oflag=append conv=notrunc 2>/dev/null; true")
         before = vm.api("state")["settings"]["volume"]
         r = vm.job("settings", {"volume": volume})
-        now = json.loads(vm.out_of("cat /data/state/settings.json"))["volume"]
+        now = json.loads(vm.out_of("cat /data/system/settings.json"))["volume"]
         check(f"storage full: says truly whether a setting was saved ({r.get('error', 'saved')})",
               (r.get("error"), now) in (("disk-full", before), (None, volume)), (before, now, r))
     check("storage full: no scraps", vm.out_of("find /data/state /data/system /data/apps -name '*.tmp' | wc -l") == "0")
@@ -1971,7 +1971,7 @@ def scenario_faults(a, out, ports):
     check("storage full: with room again it saves", vm.job("settings", {"volume": 50})["state"] == "done")
 
     # What was saved is damaged
-    vm.sh("""echo '[1]' >/data/state/settings.json; echo '"x"' >/data/state/hotspot.json; echo '[]' >/data/apps/state.json; echo '[]' >/data/system/charge.json; echo '7' >/data/state/pin.json; """
+    vm.sh("""echo '[1]' >/data/system/settings.json; echo '"x"' >/data/state/hotspot.json; echo '[]' >/data/apps/state.json; echo '[]' >/data/system/charge.json; echo '7' >/data/system/pin.json; """
           "head -c 400 /dev/zero >/data/nm/modules.nmconnection; head -c 99 /dev/urandom >/data/nm/own-wifi.nmconnection; mkdir -p /data/system/download; echo '[]' >/data/system/download/looked.json; sync")
     vm.kill()
     vm = boot(out, disk, ports, "damaged-state")
@@ -2039,8 +2039,9 @@ def scenario_cuts(a, out, ports, seed=1, cuts=26):
         code = base64.b64encode(LOOK_AT_FIELDS.encode()).decode()
         return json.loads(vm.out_of(f"echo {code} | base64 -d >/tmp/look.py; python3 /tmp/look.py", 60))
 
-    kept, volume, tried, lost = {}, 60, None, []
     vm = boot(out, disk, ports, "cut0")
+    vm.program_up()
+    kept, volume, tried, lost = {}, vm.api("state")["settings"]["volume"], None, []
     for i in range(1, cuts + 1):
         vm.program_up()
         failed = vm.out_of("systemctl --failed --no-legend --plain | grep -v aow-do@ | cat")
@@ -2184,7 +2185,7 @@ def read(p):
         return ""
 out = {"free": int(re.search(r"MemAvailable:\s+(\d+)", read("/proc/meminfo")).group(1)) >> 10, "load": read("/proc/loadavg").split()[0],
        "disk": os.statvfs("/data").f_bavail * 4 >> 10}
-for name, unit in (("program", "agopenweb"), ("screen", "aow-kiosk"), ("page", "aow-server")):
+for name, unit in (("program", "agopenweb"), ("screen", "aow-kiosk"), ("page", "aow-system")):
     group = subprocess.run(["systemctl", "show", "-P", "ControlGroup", unit], capture_output=True, text=True).stdout.strip()
     pids = {p for f in glob.glob("/sys/fs/cgroup" + group + "/**/cgroup.procs", recursive=True) for p in read(f).split()} if group else set()
     if name == "screen":
@@ -2280,7 +2281,8 @@ def scenario_evening(a, out, ports):
     wires = (ports[0] + 20, ports[0] + 21)
     module = Module(wires, "192.168.5.126")
     vm = VM(out, "evening", f"{out}/disk.img", ports, module=wires, travels=True, memory=2048, asleep=f"{out}/asleep")
-    wait("the machine to go on", 300, lambda: vm.qmp("query-status")["status"] == "running")
+    wait("the machine from its file", 300, lambda: vm.qmp("query-status")["status"] != "inmigrate")
+    vm.qmp("cont")
     wait("its shell", 60, lambda: "uid=0" in vm.sh("id", 5))
     page = Page(ports[0])
     work(vm, out, module, page, state, a.hours / 2)
@@ -2396,7 +2398,7 @@ def scenario_links(a, out, ports):
         vm.qmp("device_del", id="net0")
         wait("the card to be gone", 30, lambda: "192.168.5.10" not in vm.out_of("ip -4 addr"))
         time.sleep(away)
-        vm.qmp("device_add", driver="e1000e", netdev="h0", id="net0", bus="slot")
+        vm.qmp("device_add", driver="e1000e", netdev="h0", id="net0", bus="port1")
         module.heard.clear()
         back(f"modules after {away} s without the network card", 60, lambda: hello in module.heard,
              "ip addr; nmcli device | cat; journalctl -b --no-pager -u NetworkManager | tail -n 30")

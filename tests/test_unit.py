@@ -4,6 +4,7 @@ import hashlib
 import http.client
 import http.server
 import importlib
+import inspect
 import io
 import json
 import os
@@ -1589,6 +1590,12 @@ class Bios(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     bios.write(disk, boot, core)
             self.assertEqual(disk.read_bytes(), new)
+
+    @unittest.skipUnless(helper, "needs Linux")
+    def test_written_when_no_partition_is_needed_any_more(self):
+        """The system reads the table again after it, and the partitions are gone for a moment: a mount failed then."""
+        steps = inspect.getsource(helper.job_install)
+        self.assertGreater(steps.index("bios.write("), max(steps.rindex(s) for s in ("mounted(", '"efibootmgr"', "mkfs")))
 
 
 @unittest.skipUnless(helper, "needs Linux")

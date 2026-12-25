@@ -1086,13 +1086,6 @@ def job_install(req, report):
         for s in "AB":
             write_json(f"{ESP}/agopenos/{s}/version.json", payload.manifest)
         grubenv_write(f"{ESP}/agopenos/grubenv", {"aow_slot": "A"})
-    try:
-        bios.write(path, f"{SHARE}/efi/bios-boot.img", f"{SHARE}/efi/bios-core.img")
-    except (OSError, ValueError) as e:
-        print(f"starts with UEFI only: {e}", file=sys.stderr)
-        if not os.path.isdir("/sys/firmware/efi"):
-            raise BadRequest("write-error") from None       # this machine could not start it
-
     report("finish", 1)
     if mode == "install":
         with mounted(dev["AOW-DATA"], "/run/aow/newdata"):
@@ -1113,6 +1106,14 @@ def job_install(req, report):
         quiet("efibootmgr", "-q", "-c", "-d", path, "-p", "1", "-L", "AgOpenOS",
               "-l", "\\EFI\\agopenos\\shimx64.efi")
     run("sync")
+    # Last: when the disk is closed after writing, the system reads its table again, and for a moment no partition is there.
+    try:
+        bios.write(path, f"{SHARE}/efi/bios-boot.img", f"{SHARE}/efi/bios-core.img")
+    except (OSError, ValueError) as e:
+        print(f"starts with UEFI only: {e}", file=sys.stderr)
+        if not os.path.isdir("/sys/firmware/efi"):
+            raise BadRequest("write-error") from None       # this machine could not start it
+    quiet("udevadm", "settle", "--timeout=15")
     return {}
 
 
