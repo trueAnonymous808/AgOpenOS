@@ -774,6 +774,13 @@ class Helper(unittest.TestCase):
         self.assertEqual((got["cable"], got["modules"][0]), ([1, False], ["imu", 0, True]))         # not the module's fault
         self.assertEqual(c.step(19, True)["modules"], [["imu", 0, True], ["steer", 1, True]])
 
+    def test_volume_is_told_again_when_it_did_not_change(self):
+        said, told = ["Volume: 0.55", "Volume: 0.60"], []
+        with mock.patch.object(helper, "in_session", lambda *c: told.append(c[1]) or True), \
+                mock.patch.object(helper, "volume_now", lambda: said.pop(0)):
+            self.assertTrue(helper.set_volume(60))
+        self.assertEqual(told, ["set-mute", "set-volume"] * 2)
+
     def test_program_name_can_not_leave_its_directory(self):
         common.write_json(f"{TMP}/data/apps/state.json", {"current": "../../x"})
         helper.app_select()
