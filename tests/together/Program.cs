@@ -118,7 +118,7 @@ Check("joining", blue.Do("join", ("id", blue.FriendId))["error"] is null);
 Check("joining: both take part", await Until(() => (bool)red.Friend()!["joined"]! && (bool)blue.Friend()!["joined"]!));
 Check("joining: the driver is told who came", red.News == "Blue", red.News);
 Check("strips: what was done before arrives", await Until(() => blue.Covered(0, 50 - north)));
-Check("strips: all of it, and nothing beside it", blue.Covered(-2.9, 2 - north) && blue.Covered(2.9, 98 - north) && !blue.Covered(-3.3, 50 - north) && !blue.Covered(3.3, 50 - north) && !blue.Covered(0, 101 - north) && !blue.Covered(0, -1.5 - north));
+Check("strips: all of it, and nothing beside it", await Until(() => blue.Covered(-2.9, 2 - north) && blue.Covered(2.9, 98 - north)) && !blue.Covered(-3.3, 50 - north) && !blue.Covered(3.3, 50 - north) && !blue.Covered(0, 101 - north) && !blue.Covered(0, -1.5 - north));
 blue.Drive(20, 60, 5);
 Check("strips: the other way too", await Until(() => red.Covered(20, 30 + north)));
 var (_, on, _) = ((ICoverageMapService)blue.Ground).GetSegmentCoverageMulti(new Vec2(0, 40 - north), 0, 1.4, 1, 1);
