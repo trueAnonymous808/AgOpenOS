@@ -2229,9 +2229,10 @@ def work(vm, module, state, hours, every=300):
     vm.sh(f"echo {code} | base64 -d >/tmp/measure.py")
     if not state["looks"]:
         time.sleep(20)
-        driver(vm, "field.new|Day", 3, "field.startJob|Day\tseeding\t\tseeding", then=["section.manual"])
+        driver(vm, "field.new|Day", 3, "field.startJob|Day\tseeding\t\tseeding", 1)
+        sections_on(vm)
         saved = lambda: json.loads(vm.out_of("python3 /tmp/measure.py", 60))["bytes"]      # noqa: E731
-        first = saved()
+        first = wait("the first worked ground", 90, saved)
         wait("more and more worked ground", 150, lambda: saved() > first + 500, 10)
         vm.shot("work-begins")
     page = Page(vm.ports[0])       # a phone beside the screen, which only looks
@@ -2256,28 +2257,31 @@ def work(vm, module, state, hours, every=300):
     page.close()
 
 
-def driver(vm, *commands, then=()):
-    """What the person at the screen presses. Only one page has control, so the screen's own makes room for it.
-    then: pressed once the screen is back and calm. Its page draws for seconds at first; when it gets the
-    control before that, the program finds nobody at the screen and switches the sections off, as it should."""
+def driver(vm, *commands):
+    """What is asked for beside the screen. Only one page has control, so the screen's own makes room for it."""
     vm.sh("systemctl stop aow-kiosk", 60)
     page = Page(vm.ports[0])
     time.sleep(1.5)
-
-    def press(what):
-        for c in what:
-            if isinstance(c, str):
-                page.send(c)
-            else:
-                time.sleep(c)
-    press(commands)
-    vm.sh("systemctl start aow-kiosk")
-    time.sleep(20)
-    press(then)
+    for c in commands:
+        if isinstance(c, str):
+            page.send(c)
+        else:
+            time.sleep(c)
     time.sleep(0.5)
-    page.send("control.release")    # handed over: when the page in control just goes, the sections go off, too
-    time.sleep(1)
     page.close()
+    vm.sh("systemctl start aow-kiosk")
+
+
+def sections_on(vm):
+    """The hand at the right of the map, with a finger. The program switches the sections off when the control
+    changes its place, given or lost, so this has to come from the screen itself, once its page is calm."""
+    time.sleep(20)
+    vm.touch(1244, 412)
+    time.sleep(3)
+    w, h, pixel = vm.pixels()
+    if any(all(abs(a - b) < 14 for a, b in zip(pixel(x, 692), (217, 51, 49))) for x in range(652, 684)):
+        vm.shot("sections-off")
+        raise RuntimeError("the sections are still off")
 
 
 def scenario_crash(a, out, ports):
@@ -2305,7 +2309,8 @@ def scenario_crash(a, out, ports):
     vm.program_up()
     program_settings(vm, simulatorEnabled=False)
     time.sleep(10)
-    driver(vm, "field.new|Crash", 3, "field.startJob|Crash\tseeding\t\tseeding", then=["section.manual"])
+    driver(vm, "field.new|Crash", 3, "field.startJob|Crash\tseeding\t\tseeding", 1)
+    sections_on(vm)
     first = wait("the first saved work", 90, lambda: done(vm))
     before = wait("more and more worked ground", 120, lambda: (now := done(vm)) and sum(now.values()) > sum(first.values()) and now, 5)
     for what, how in (("dies", "systemctl kill -s KILL agopenweb"), ("hangs", "systemctl kill -s STOP agopenweb"), ("loses its power", "")):
@@ -2323,7 +2328,7 @@ def scenario_crash(a, out, ports):
         kept = done(vm)
         check(f"the program {what} during a job: what was worked is there", all(kept.get(k, 0) >= n * 0.9 for k, n in before.items()), (before, kept))
         time.sleep(5)
-        driver(vm, then=["section.manual"])            # what a driver does after a stop: the sections on again
+        sections_on(vm)            # what a driver does after a stop: the sections on again
         time.sleep(75)          # it is saved every 30 s
         vm.shot("after-" + what.replace(" ", "-"))
         after = done(vm)
@@ -2350,7 +2355,7 @@ def scenario_crash(a, out, ports):
     vm = boot(out, disk, ports, "crash-morning", module=wires)
     vm.program_up()
     kept = done(vm)
-    driver(vm, then=["section.manual"])
+    sections_on(vm)
     time.sleep(45)
     check("switched off as usual: no job goes on by itself", kept and done(vm) == kept, (kept, done(vm)))
     driving = False
