@@ -48,11 +48,15 @@ deb $opt$mirror trixie-updates $comp
 deb $opt$security trixie-security $comp
 S
 packages=$(sed 's/#.*//' build/packages.list | xargs | tr ' ' ,)
-mmdebstrap --mode=root --variant=minbase --architectures=amd64 \
-	--aptopt='Acquire::Retries "5"' --aptopt='APT::Install-Recommends "false"' \
-	--dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/locale/*' \
-	--dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
-	--include="$packages" trixie "$R" "$WORK/sources.list"
+debian() {
+	mmdebstrap --mode=root --variant=minbase --architectures=amd64 \
+		--aptopt='Acquire::Retries "5"' --aptopt='APT::Install-Recommends "false"' \
+		--dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/locale/*' \
+		--dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
+		--include="$packages" trixie "$R" "$WORK/sources.list"
+}
+# One lost connection among 400 packages is no reason to give up.
+debian || { sleep 20; rm -rf --one-file-system "${R:?}"; debian; }
 
 echo "==> AgOpenOS files"
 cp -a --no-preserve=ownership rootfs/. "$R/"
