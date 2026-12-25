@@ -569,10 +569,20 @@ def receive_stop(_):
 STATE = State()
 
 
+def data_failed():
+    """No data partition at the start, or the kernel lets nobody write to it any more since a disk error."""
+    try:
+        return os.path.exists(f"{RUN}/data-failed") or bool(os.statvfs(DOWNLOAD).f_flag & os.ST_RDONLY)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
 def api_state(_):
     with open(f"{SYSRUN}/page-alive", "w"):
         pass
-    return {**STATE.value, "app": app_answers(), "live": is_live(), "dataFailed": os.path.exists(f"{RUN}/data-failed"),
+    return {**STATE.value, "app": app_answers(), "live": is_live(), "dataFailed": data_failed(),
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
             "modem": has_modem(), "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": read_json(LIGHT, {}).get("f"),
             "care": bool(charge_limits()), "pin": os.path.exists(PIN),

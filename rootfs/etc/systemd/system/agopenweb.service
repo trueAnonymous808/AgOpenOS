@@ -25,7 +25,9 @@ RuntimeDirectory=agopenweb
 RuntimeDirectoryMode=0750
 Restart=always
 RestartSec=2
-WatchdogSec=30
+# It tells every 7 s that it lives. One that hangs steers nothing: it is ended at once and started again.
+WatchdogSec=15
+WatchdogSignal=SIGKILL
 TimeoutStartSec=90
 TimeoutStopSec=15
 SyslogIdentifier=agopenweb

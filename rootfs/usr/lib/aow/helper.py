@@ -164,7 +164,7 @@ type=ethernet
 autoconnect-priority=10
 
 [match]
-driver=rndis_host;cdc_ether;cdc_ncm;ipheth;
+driver=rndis_host;cdc_ether;cdc_ncm;cdc_eem;cdc_subset;ipheth;
 
 [ipv4]
 method=auto
@@ -676,6 +676,18 @@ def set_volume(percent):
             return True
         time.sleep(0.15)
     print(f"the volume does not go to {percent}:", volume_now().strip(), file=sys.stderr, flush=True)
+    return False
+
+
+def set_mute(on):
+    """Read back like the level: now and then the sound service takes this, too, and does nothing."""
+    for n in range(5):
+        for value in ([on] if n == 0 else [not on, on]):
+            if not in_session("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", str(int(value))):
+                return False
+        if ("MUTED" in volume_now()) == on:
+            return True
+        time.sleep(0.15)
     return False
 
 

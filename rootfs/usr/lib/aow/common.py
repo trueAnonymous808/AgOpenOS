@@ -100,10 +100,20 @@ def write_file(path, text, mode=0o644):
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
+        sync_folder(os.path.dirname(path) or ".")
     except OSError:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+
+
+def sync_folder(path):
+    """The new name is on the disk, too: without this a power cut within some seconds brings the old file back."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def write_json(path, value, mode=0o644):

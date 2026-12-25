@@ -1344,11 +1344,36 @@ class Buttons(unittest.TestCase):
             self.assertFalse(buttons.resting())
 
     def test_mute(self):
-        for says, works, want in (("Volume: 0.70 [MUTED]", True, 0), ("Volume: 0.70", True, 70), ("", False, None)):
-            with tempfile.TemporaryDirectory() as d, mock.patch.object(buttons, "LEVEL", f"{d}/l"), mock.patch.object(helper, "in_session", return_value=works), \
-                    mock.patch.object(helper, "session", return_value=(("echo", says), None)), mock.patch.object(buttons, "load_settings", lambda: {"volume": 70}):
+        """deaf: how many orders the sound service takes without doing them."""
+        for muted, sound, deaf, want in ((False, True, 0, 0), (True, True, 0, 70), (False, True, 1, 0), (True, True, 3, 70), (False, False, 0, None)):
+            now = {"muted": muted, "deaf": deaf}
+
+            def order(*c):
+                if now["deaf"]:
+                    now["deaf"] -= 1
+                else:
+                    now["muted"] = c[3] == "1"
+                return sound
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(buttons, "LEVEL", f"{d}/l"), mock.patch.object(helper, "in_session", order), \
+                    mock.patch.object(helper, "volume_now", lambda: ("Volume: 0.70" + " [MUTED]" * now["muted"]) if sound else ""), \
+                    mock.patch.object(buttons, "load_settings", lambda: {"volume": 70}):
                 buttons.apply("mute", None)
                 self.assertEqual((common.read_json(f"{d}/l") or {}).get("level"), want)
+                self.assertEqual(now["muted"], muted != sound)
+
+    def test_a_storage_nobody_can_write_to_is_told(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(server, "RUN", d), mock.patch.object(server, "DOWNLOAD", d):
+            self.assertFalse(server.data_failed())
+            with mock.patch.object(server.os, "statvfs", return_value=mock.Mock(f_flag=os.ST_RDONLY)):
+                self.assertTrue(server.data_failed())
+            with mock.patch.object(server.os, "statvfs", side_effect=OSError(5, "Input/output error")):
+                self.assertTrue(server.data_failed())
+
+    def test_the_new_name_of_a_file_is_on_the_disk_too(self):
+        done = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(common, "sync_folder", lambda p: done.append((p, os.listdir(p)))):
+            common.write_file(f"{d}/x", "1")
+            self.assertEqual(done, [(d, ["x"])])
 
     def test_which_devices(self):
         word = 8 * buttons.struct.calcsize("l")

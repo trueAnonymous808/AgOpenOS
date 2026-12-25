@@ -2403,7 +2403,14 @@ class Receiver:
             time.sleep(0.1)
 
     def plug(self):
-        self.vm.qmp("device_add", driver="usb-serial", bus="xhci.0", chardev="gps", id="gps", **{"always-plugged": True})
+        for _ in range(100):
+            try:
+                return self.vm.qmp("device_add", driver="usb-serial", bus="xhci.0", chardev="gps", id="gps", **{"always-plugged": True})
+            except RuntimeError as e:       # the old one is not quite gone yet
+                if "in use" not in str(e) and "uplicate" not in str(e):
+                    raise
+                time.sleep(0.1)
+        raise RuntimeError("the receiver can not be plugged")
 
     def pull(self):
         self.vm.qmp("device_del", id="gps")
@@ -2411,10 +2418,10 @@ class Receiver:
 
 def program_settings(vm, **change):
     """The guidance program's own settings, changed while it does not run."""
-    code = ("import json; p = '/data/agopenweb/AgOpenWeb/appsettings.json'; d = json.load(open(p)); c = json.loads( + json.dumps(change) + ); "
+    code = ("import json; p = '/data/agopenweb/AgOpenWeb/appsettings.json'; d = json.load(open(p)); c = json.loads(" + repr(json.dumps(change)) + "); "
             "[d.__setitem__(next((k for k in d if k.lower() == n.lower()), n), v) for n, v in c.items()]; open(p, 'w').write(json.dumps(d))")
     vm.sh("systemctl stop agopenweb")
-    vm.sh(f"echo {base64.b64encode(code.encode()).decode()} | base64 -d | python3 -; systemctl start agopenweb", 60)
+    vm.sh(f"echo {base64.b64encode(code.encode()).decode()} | base64 -d | python3 - && systemctl start agopenweb", 60)
     vm.program_up()
 
 

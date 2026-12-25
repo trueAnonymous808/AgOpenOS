@@ -76,10 +76,11 @@ def devices(open_now):
 
 def apply(what, level):
     if what == "mute":
-        sink = "@DEFAULT_AUDIO_SINK@"
-        if not helper.in_session("wpctl", "set-mute", sink, "toggle"):
+        said = helper.volume_now()
+        mute = "MUTED" not in said
+        if not said or not helper.set_mute(mute):
             return              # no sound here
-        what, level = "volume", 0 if "MUTED" in helper.volume_now() else load_settings()["volume"]
+        what, level = "volume", 0 if mute else load_settings()["volume"]
     elif what == "volume":
         helper.set_volume(level)
     write_json(LEVEL, {"what": what, "level": level})
