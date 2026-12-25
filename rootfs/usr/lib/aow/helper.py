@@ -33,8 +33,8 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import report as faults
 import share
-from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SETTINGS, SHARE, SYSRUN,
-                    LSBLK, ZONEINFO, clean_settings, is_live, load_settings, parent_disk, read_json,
+from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
+                    LSBLK, ZONEINFO, charge_limits, clean_settings, is_live, level_now, load_settings, parent_disk, pin_hash, read_json,
                     valid_wired, wired_command, write_json)
 
 ESP = "/run/aow/esp"
@@ -241,6 +241,14 @@ def cable_report(cards, heard):
     return {"state": state, "heard": rows[:20], "use": use}
 
 
+def carrier(name):
+    try:
+        with open(f"/sys/class/net/{name}/carrier") as f:
+            return f.read().strip() == "1"
+    except OSError:             # switched off
+        return False
+
+
 def cable_cards():
     cards = []
     for name in sorted(os.listdir("/sys/class/net")):
@@ -248,20 +256,84 @@ def cable_cards():
         if not os.path.exists(f"{top}/device") or os.path.exists(f"{top}/wireless") or \
                 os.path.basename(os.path.realpath(f"{top}/device/driver")) in USB_INTERNET:
             continue
-        try:
-            with open(f"{top}/carrier") as f:
-                link = f.read().strip() == "1"
-        except OSError:             # switched off
-            link = False
         info = json.loads(run("ip", "-j", "-4", "addr", "show", "dev", name) or "[]")
-        cards.append({"name": name, "link": link, "addresses": [
+        cards.append({"name": name, "link": carrier(name), "addresses": [
             f"{a['local']}/{a['prefixlen']}" for i in info for a in i.get("addr_info", []) if "local" in a]})
     return cards
+
+
+def ask_modules(card):
+    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:    # no address yet
+        u.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        u.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, card.encode())
+        u.sendto(SCAN, ("255.255.255.255", 8888))
+
+
+class Contact:
+    """Who falls silent while somebody moves the cables. A module answers once a second."""
+    SILENT = 2.5
+
+    def __init__(self):
+        self.last, self.lost, self.cable, self.link = {}, {}, 0, True
+
+    def heard(self, now, kind):
+        self.lost.setdefault(kind, 0)
+        self.last[kind] = now
+
+    def step(self, now, link):
+        if self.link and not link:
+            self.cable += 1
+        self.link = link
+        for kind, when in self.last.items():
+            # While the cable itself is off, and just after, no module can be blamed.
+            if not link:
+                self.last[kind] = when and now + 2
+            elif when is not None and now - when > self.SILENT:
+                self.lost[kind] += 1
+                self.last[kind] = None      # counted once, until it is heard again
+        return {"cable": [self.cable, link], "modules": [[k, n, self.last[k] is not None] for k, n in sorted(self.lost.items())]}
+
+
+def watch_contact(report, seconds=120):
+    """For the page's "loose contact": tells all the time what is lost, until the page or the time ends it."""
+    import select
+    cards = [c for c in cable_cards() if c["link"]]
+    if not cards:
+        raise BadRequest("no-cable")
+    contact, socks, stop, asked = Contact(), {}, f"{SYSRUN}/cable-stop", 0
+    now = {}
+    try:
+        for c in cards:
+            s = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0800))
+            socks[s] = c["name"]
+            s.bind((c["name"], 0x0800))
+        begun = time.monotonic()
+        while (past := time.monotonic() - begun) < seconds and not os.path.exists(stop):
+            if past >= asked:
+                asked += 1
+                for name in socks.values():
+                    ask_modules(name)
+            for s in select.select(list(socks), [], [], 0.1)[0]:
+                try:
+                    packet, where = s.recvfrom(2048)
+                except OSError:         # the card went down with its cable
+                    time.sleep(0.05)
+                    continue
+                if where[2] != socket.PACKET_OUTGOING and (got := sender(packet)) and got[1]:
+                    contact.heard(time.monotonic(), got[1])
+            now = contact.step(time.monotonic(), all(carrier(name) for name in socks.values()))
+            report(now, past / seconds)
+    finally:
+        for s in socks:
+            s.close()
+    return now
 
 
 def job_cable(req, report):
     """Listens on the cable for some seconds. It sees everyone there, whatever address they have."""
     import select
+    if req.get("watch"):
+        return watch_contact(report)
     cards, heard = cable_cards(), {}
     socks = {}
     try:
@@ -277,10 +349,7 @@ def job_cable(req, report):
             if past >= asked * 1.5:
                 asked += 1
                 for c in socks.values():
-                    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:    # no address yet
-                        u.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-                        u.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, c["name"].encode())
-                        u.sendto(SCAN, ("255.255.255.255", 8888))
+                    ask_modules(c["name"])
                 report("listen", past / 5)
             for s in select.select(list(socks), [], [], 0.2)[0]:
                 packet, where = s.recvfrom(2048)
@@ -409,6 +478,41 @@ def firewall(settings, extra=""):
     subprocess.run(["nft", "-f", "-"], input=FIREWALL.format(extra=extra), text=True, check=True)
 
 
+def set_charge(on):
+    """Stop charging at 80 %, or as it was before. True when every battery took it."""
+    note, before = f"{DATA}/system/charge.json", read_json(f"{DATA}/system/charge.json", {})
+    keys, good = ("charge_control_end_threshold", "charge_control_start_threshold", "charge_types"), []
+
+    def get(path):
+        with contextlib.suppress(OSError), open(path, encoding="ascii") as f:
+            return f.read().strip()
+        return ""
+
+    def put(path, value):
+        with contextlib.suppress(OSError):
+            if value and os.path.exists(path):
+                with open(path, "w", encoding="ascii") as f:
+                    f.write(value)
+
+    for d in charge_limits():
+        name, now = os.path.basename(d), {k: get(f"{d}/{k}") for k in keys}
+        if m := re.search(r"\[(.+?)\]", now["charge_types"]):          # Dell: "Fast [Standard] Adaptive Custom"
+            now["charge_types"] = m[1]
+        if on and name not in before:
+            write_json(note, before := {**before, name: now})
+        want = {"charge_control_end_threshold": "80", "charge_control_start_threshold": "75", "charge_types": "Custom"} if on \
+            else before.get(name, {"charge_control_end_threshold": "100", "charge_control_start_threshold": "0"})
+        # The end twice: some machines keep a distance to the old start.
+        for k in (keys[0], keys[1], keys[0], keys[2]):
+            put(f"{d}/{k}", want.get(k, ""))
+        kind = get(f"{d}/{keys[2]}")
+        good.append(not on or get(f"{d}/{keys[0]}") == "80" and ("Custom" not in kind or "[Custom]" in kind))
+    if not on:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(note)
+    return bool(good) and all(good)
+
+
 def set_brightness(percent):
     base = "/sys/class/backlight"
     for name in os.listdir(base) if os.path.isdir(base) else []:
@@ -449,8 +553,10 @@ def apply_settings(settings, early=False, before=None):
         quiet("iw", "reg", "set", settings["country"] or "00")
     if "share" in changed:
         firewall(settings)
-    if "brightness" in changed:
-        set_brightness(settings["brightness"])
+    if changed & {"brightness", "dim", "auto"}:
+        set_brightness(level_now(settings))
+    if "care" in changed and not early:
+        set_charge(settings["care"])
     if "volume" in changed and not early:
         set_volume(settings["volume"])
     if changed & {"rotate", "scale"}:
@@ -483,9 +589,28 @@ def save_settings(change):
 
 
 def job_settings(req, report):
+    if req.get("care") is True and not set_charge(True):
+        set_charge(False)
+        raise BadRequest("care")
     old, new = save_settings(req)
     apply_settings(new, before=old)
     return new
+
+
+def job_pin(req, report):
+    """A new PIN, or none any more. server.py has asked for the old one."""
+    os.unlink(f"{SYSRUN}/req/pin.json")         # it has the PIN in it
+    pin = req.get("pin")
+    if not pin:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(PIN)
+    elif isinstance(pin, str) and re.fullmatch(r"[0-9]{4,8}", pin):
+        salt = secrets.token_hex(16)
+        write_json(PIN, {"salt": salt, "hash": pin_hash(pin, salt)}, 0o640)
+        os.chown(PIN, 0, grp.getgrnam("aowsys").gr_gid)     # few enough numbers to try them all: nobody else reads it
+    else:
+        raise BadRequest("bad-request")
+    return {}
 
 
 # ---------------------------------------------------------------- which program copy
@@ -583,9 +708,12 @@ def health():
             break
     else:
         sys.exit("no good start within five minutes: not confirmed")
-    set_volume(load_settings()["volume"])
+    settings = load_settings()
+    set_volume(settings["volume"])
     if is_live():
         return
+    if settings["care"]:
+        set_charge(True)        # some machines forget it when their battery was empty
     state = app_state()
     if not state and read_json(f"{APPS}/state.json", {}):      # the new system is good: its own program from now on
         write_json(f"{APPS}/state.json", {})
@@ -811,7 +939,9 @@ def job_install(req, report):
     else:
         # The stick's system brings its own program: an older program update must not cover it.
         with contextlib.suppress(OSError, subprocess.CalledProcessError), mounted(dev["AOW-DATA"], "/run/aow/newdata"):
-            os.unlink("/run/aow/newdata/apps/state.json")
+            for name in ("system/pin.json", "apps/state.json"):         # the way out for a forgotten PIN, too
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(f"/run/aow/newdata/{name}")
     # Without this entry the firmware still finds EFI/BOOT/BOOTX64.EFI.
     if os.path.isdir("/sys/firmware/efi/efivars"):
         quiet("mount", "-t", "efivarfs", "efivarfs", "/sys/firmware/efi/efivars")

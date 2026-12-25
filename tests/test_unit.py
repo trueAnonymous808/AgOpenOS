@@ -29,6 +29,7 @@ os.makedirs(f"{TMP}/data/apps")
 shutil.copytree(TOP / "rootfs/usr/share/aow/ui", f"{TMP}/share/ui")
 sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
 import common  # noqa: E402
+import light  # noqa: E402
 import report  # noqa: E402
 import server  # noqa: E402
 import share  # noqa: E402
@@ -518,6 +519,115 @@ class Share(unittest.TestCase):
         self.assertEqual((len(hosts), hosts[0], "192.168.1.10" in hosts), (252 + 253, "192.168.1.1", False))
 
 
+class LightTest(unittest.TestCase):
+    """rootfs/usr/lib/aow/light.py"""
+    def test_sun(self):
+        # Budapest: noon at the two solstices, sunrise on 21 March 2026 at 5:45 local time
+        for when, height in ((1782038700, 65.9), (1766313720, 19.1), (1774068300, -0.8)):
+            self.assertAlmostEqual(light.sun(when, 47.5, 19.08), height, delta=0.7)
+        self.assertAlmostEqual(light.sun(1782007200, -33.9, 151.2), 32.7, delta=0.7)       # winter noon in Sydney
+        self.assertLess(light.sun(1782038700, -33.9, 151.2), -6)
+
+    def test_place(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(light, "ZONES", d):
+            pathlib.Path(f"{d}/zone.tab").write_text("# c\nHU\t+4730+01905\tEurope/Budapest\nUS\t+404251-0740023\tAmerica/New_York\tEastern\n")
+            self.assertEqual([round(v, 2) for v in light.place("Europe/Budapest")], [47.5, 19.08])
+            self.assertEqual([round(v, 2) for v in light.place("America/New_York")], [40.71, -74.01])
+            self.assertIsNone(light.place("Etc/UTC"))
+
+    def test_sensor_and_sun(self):
+        with mock.patch.object(light, "place", lambda z: (47.5, 19.08) if z == "Europe/Budapest" else None):
+            one = light.Light()
+            noon, night = 1782038700, 1782038700 + 43200
+            self.assertEqual(one.step(noon, "Europe/Budapest", 0), 1)       # a sensor that only ever says 0 is not believed
+            self.assertEqual(one.step(noon, "Europe/Budapest", 5000), 1)
+            self.assertEqual(one.step(noon, "Europe/Budapest", 0), 0)       # in the shed
+            self.assertEqual(light.Light().step(night, "Europe/Budapest", None), 0)
+            self.assertIsNone(light.Light().step(night, "Etc/UTC", None))
+            steps = [one.step(noon, "Etc/UTC", v) for v in (30, 31, 32)]
+            self.assertEqual(len(set(steps)), 1)            # does not follow every flicker
+
+    def test_reads_the_sensor(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(light, "IIO", d):
+            self.assertIsNone(light.lux())
+            os.makedirs(f"{d}/iio:device0" if os.name == "posix" else f"{d}/x")
+            if os.name == "posix":
+                for k, v in (("raw", 400), ("offset", 0), ("scale", 0.5)):
+                    pathlib.Path(f"{d}/iio:device0/in_illuminance_{k}").write_text(f"{v}\n")
+                self.assertEqual(light.lux(), 200)
+
+    def test_level(self):
+        s = {**common.DEFAULTS, "brightness": 90, "dim": 30}
+        try:
+            common.write_json(common.LIGHT, {"f": 0.5})
+            self.assertEqual(common.level_now(s), 90)
+            self.assertEqual(common.level_now({**s, "auto": True}), 60)
+        finally:
+            os.unlink(common.LIGHT)
+        self.assertEqual(common.level_now({**s, "auto": True}), 90)
+
+
+class LockTest(unittest.TestCase):
+    """The PIN of the owner."""
+    def setUp(self):
+        common.write_json(common.PIN, {"salt": "0a", "hash": common.pin_hash("2468", "0a")})
+        self.addCleanup(lambda: os.path.exists(common.PIN) and os.unlink(common.PIN))
+        self.lock = server.Lock()
+
+    def refused(self, name, args=None):
+        try:
+            self.lock.job(name, args or {})
+        except common.BadRequest as e:
+            return str(e)
+
+    def test_what_is_locked(self):
+        for name, args in (("update", {}), ("pin", {"pin": ""}), ("fields-delete", {}), ("service-on", {}), ("settings", {"rotate": 90}), ("usb-import", {"what": "full"})):
+            self.assertEqual(self.refused(name, args), "locked", name)
+        for name, args in (("settings", {"volume": 10, "brightness": 30, "language": "hu", "auto": True}), ("settings", {"rotate": 0}),
+                           ("usb-export", {}), ("usb-import", {"what": "fields"}), ("service-off", {}), ("remote-off", {}), ("cable", {})):
+            self.assertIsNone(self.refused(name, args), name)
+
+    def test_opens(self):
+        self.lock.open({"pin": "2468"})
+        self.assertIsNone(self.refused("update"))
+        self.lock.until = float("-inf")
+        self.assertEqual(self.refused("update"), "locked")
+        os.unlink(common.PIN)
+        self.assertIsNone(self.refused("update"))
+
+    def test_guessing(self):
+        got = []
+        for pin in ("1", None, 2468, "0000", "1111", "2468"):
+            with self.assertRaises(common.BadRequest) as e:
+                self.lock.open({"pin": pin})
+            got.append(str(e.exception))
+        self.assertEqual(got, ["pin-wrong"] * 5 + ["pin-wait"])
+        self.lock.later = 0
+        self.assertEqual(self.lock.open({"pin": "2468"}), {})
+
+    def test_no_kept_pin_fits_nothing(self):
+        os.unlink(common.PIN)
+        self.assertFalse(common.pin_fits(""))
+
+
+class PlugsTest(unittest.TestCase):
+    def test_short_losses(self):
+        p = server.Plugs()
+        self.assertEqual(p.step(0, {"e": (3, True)}), [])
+        self.assertEqual(p.step(3, {"e": (4, True)}), ["cable lost: e for 0 s"])        # off and on between two looks
+        self.assertEqual(p.step(6, {"e": (5, False)}), [])
+        self.assertEqual(p.step(12, {"e": (5, True)}), ["cable lost: e for 6 s"])
+        self.assertEqual(p.step(15, {}), [])
+        self.assertEqual(p.step(18, {"e": (9, True)}), [])          # another adapter
+
+    def test_where_to_look(self):
+        def lost(name, when, seconds=8):
+            return {"time": when, "what": "lost", "name": name, "seconds": seconds}
+        found = [lost("steer", 1000), lost("imu", 1002), lost("gps", 1003), lost("machine", 2000), lost("machine", 3000), lost("rtk", 3500),
+                 {"time": 5000, "what": "cable", "name": "", "seconds": 4}, lost("steer", 5001), lost("machine", 5002), lost("steer", 9000, 4000)]
+        self.assertEqual([(r["where"], r["count"], r["time"]) for r in report.contact(found)], [("machine", 2, 3000), ("cable", 1, 5000), ("all", 1, 1000)])
+
+
 class Terse(unittest.TestCase):
     def test_escapes(self):
         self.assertEqual(list(server.terse("*:My\\:Net\\\\x:70:WPA2\n")), [["*", "My:Net\\x", "70", "WPA2"]])
@@ -631,6 +741,38 @@ class Helper(unittest.TestCase):
         # A new system in slot B is tried with its own program; back in A it is again the one of before.
         common.write_json(path, {**common.read_json(path), "slot": "A"})
         self.assertEqual([chosen("B"), chosen("B"), chosen("A")], ["agopenweb", "agopenweb", "w1"])
+
+    def test_charge_limit(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(common, "SUPPLIES", d):
+            self.assertFalse(helper.set_charge(True))           # no battery that can
+            os.makedirs(f"{d}/BAT0")
+            kept = {"charge_control_end_threshold": "90", "charge_control_start_threshold": "50", "charge_types": "Fast [Standard] Custom"}
+            for k, v in kept.items():
+                pathlib.Path(f"{d}/BAT0/{k}").write_text(v)
+
+            def now():
+                return [pathlib.Path(f"{d}/BAT0/{k}").read_text() for k in kept]
+            helper.set_charge(True)
+            helper.set_charge(True)         # the way back is still the first one
+            self.assertEqual(now(), ["80", "75", "Custom"])
+            helper.set_charge(False)
+            self.assertEqual(now(), ["90", "50", "Standard"])
+
+    def test_contact(self):
+        c = helper.Contact()
+        for t in range(5):
+            c.heard(t, "steer")
+            c.heard(t, "imu")
+            got = c.step(t, True)
+        self.assertEqual(got, {"cable": [0, True], "modules": [["imu", 0, True], ["steer", 0, True]]})
+        for t in (5, 6, 7, 8):
+            c.heard(t, "imu")
+            got = c.step(t, True)
+        self.assertEqual(got["modules"], [["imu", 0, True], ["steer", 1, False]])      # once
+        c.heard(9, "steer")
+        got = [c.step(t, False) for t in (10, 14, 18)][-1]
+        self.assertEqual((got["cable"], got["modules"][0]), ([1, False], ["imu", 0, True]))         # not the module's fault
+        self.assertEqual(c.step(19, True)["modules"], [["imu", 0, True], ["steer", 1, True]])
 
     def test_program_name_can_not_leave_its_directory(self):
         common.write_json(f"{TMP}/data/apps/state.json", {"current": "../../x"})
@@ -993,6 +1135,24 @@ class Buttons(unittest.TestCase):
         self.assertTrue(6 <= sum(g is not None for g in got) <= 9, got)
         self.assertIsNone(b.event(2, "a", 113, 2, self.saved))          # held: not on and off again
         self.assertIsNotNone(b.event(-500, "a", 114, 2, self.saved))    # the clock was set back
+
+    def test_night(self):
+        b = buttons.Buttons()
+        b.night = True
+        self.assertEqual(b.event(0, "a", 225, 1, lambda: {"dim": 40, "brightness": 90}), ("dim", 45))
+        self.assertEqual(b.now, {"dim": 45})
+
+    def test_screen_follows(self):
+        s, f = buttons.Screen(), [1]
+        base = {**common.DEFAULTS, "auto": True, "brightness": 100, "dim": 10}
+        with mock.patch.object(buttons, "level_now", lambda v: round(v["dim"] + (v["brightness"] - v["dim"]) * f[0])):
+            self.assertEqual([s.step(base, False), s.step(base, False)], [100, None])
+            f[0] = 0
+            way = [s.step(base, False) for _ in range(14)]          # slowly, and all the way
+            self.assertEqual((way[0], way[-1]), (70, None))
+            self.assertIn(10, way)
+            self.assertEqual(s.step({**base, "dim": 50}, False), 50)        # chosen: at once
+            self.assertEqual([s.step({**base, "dim": 50}, True), s.step({**base, "dim": 50}, False)], [15, 50])
 
     def test_told_twice(self):
         b = buttons.Buttons()

@@ -69,6 +69,8 @@ no other WiFi: NTRIP then needs another way to the internet, such as a phone or 
 - If the program or the screen freezes or stops, it starts again by itself, a frozen screen after about half a
   minute. AutoSteer is off after that.
 - The volume and brightness buttons of the tablet work, and a bar shows the level.
+- **System > Screen and sound > Brightness by itself**: bright by day, darker at night, by the light sensor of the tablet or
+  by sunrise and sunset. Set the day by day and the night at night, with the slider or the buttons. It is off as it comes.
 - Touch the **clock** at the bottom left for brightness, volume and shutting down. With a monitor on a cable the
   picture itself gets darker; its own buttons save more power.
 - A red **!** in the strip: touch it. It tells of a nearly full storage, a nearly empty battery or a machine that
@@ -77,6 +79,9 @@ no other WiFi: NTRIP then needs another way to the internet, such as a phone or 
   screen gets darker; a touch or the first movement makes it bright again.
 - A machine with a battery that gets its power from the ignition can shut down by itself some minutes after the
   power is gone: **System > Restart, shut down**. It is off as it comes.
+- **Charge only to 80%**, on the same page, keeps a battery young that is always plugged in. The switch is only there
+  on a machine that can do it.
+- **System > Try the machine**: touch screen, sound, buttons, battery and what is plugged in, all on one page.
 - Deleted a field by mistake? **System > Fields > Kept copies** brings it back. There is a copy of all fields there
   too, from each of the last 5 days on which something changed.
 - **System > USB stick > Copy fields by itself**: leave a stick in, and it gets a new copy every hour. Do not pull it
@@ -96,6 +101,20 @@ arrows there tilt the map more or less; **2D** brings back the view from above. 
 The make of the machine and the kind of tool are read from the names you gave them in the guidance program, for
 example "Fendt 724" or "Sprayer 24 m". Other ones can be chosen in the program:
 touch the screen picture at the left, and choose them under the pictures of the views. Each vehicle and tool keeps its own, and the machines you work with see them too.
+
+## A cable that loses contact
+
+**System > Cable network > Loose contact**. Stand still, press **Start**, and move the cables and plugs one after the
+other. The line of what loses contact turns red, and a tone sounds, so you need not look. Below it stands what lost
+contact for a short time in the last 14 days, and where to look: this machine's network cable, the power or the switch that
+several modules share, or the plug of one module.
+
+## A PIN for the settings
+
+**System > Service > Lock the settings**. The cable network, the picture's size and direction, updates, service access,
+remote help and deleting fields then need the PIN. Brightness, volume, WiFi and copying fields stay free. The settings
+of the vehicle and the steering are part of the guidance program, and this PIN does not lock them. Forgotten: start the
+installer stick and choose **Repair**; the fields stay.
 
 ## Updates
 

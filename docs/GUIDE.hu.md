@@ -70,6 +70,8 @@ gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB
 - Ha a program vagy a képernyő lefagy vagy leáll, magától újraindul; a lefagyott képernyő kb. fél perc után.
   Ilyenkor az automata kormányzás kikapcsol.
 - A tablet hangerő- és fényerőgombjai működnek, a szintet egy sáv mutatja.
+- **Rendszer → Képernyő és hang → Automatikus fényerő**: nappal világos, éjjel sötétebb, a tablet fényérzékelője vagy a
+  napkelte és napnyugta szerint. A nappalit nappal, az éjszakait éjjel állítsd be, a csúszkával vagy a gombokkal. Alapból ki van kapcsolva.
 - Bal alul az **órára** koppintva ott a fényerő, a hangerő és a kikapcsolás. Kábeles monitornál maga a kép
   lesz sötétebb; a monitor saját gombjai több áramot spórolnak.
 - Ha piros **!** van a szélső sávon, koppints rá: megírja, ha mindjárt megtelik a tárhely, lemerül az
@@ -78,6 +80,8 @@ gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB
   vagy az első mozdulásra újra világos.
 - Az akkumulátoros gép, ami a gyújtásról kap áramot, magától is kikapcsolhat pár perccel az áram elvétele után:
   **Rendszer → Újraindítás, kikapcsolás**. Alapból ez ki van kapcsolva.
+- Ugyanott a **Töltés csak 80%-ig** kíméli az akkut, ha a gép mindig töltőn van. Csak olyan gépen látszik, ami tudja.
+- **Rendszer → A gép kipróbálása**: érintés, hang, gombok, akku, és ami be van dugva, egy oldalon.
 - Véletlenül töröltél egy táblát? A **Rendszer → Táblák** oldalon a megőrzött másolatok közül visszahozhatod. Ott van
   minden tábla másolata is az utolsó 5 olyan napról, amikor valami változott.
 - **Rendszer → Pendrive → Táblák mentése magától**: hagyj bent egy pendrive-ot, és óránként friss másolat kerül rá.
@@ -99,6 +103,20 @@ A gép márkáját és a munkagép fajtáját a program a nevükből találja ki
 Mást a programban választhatsz: koppints
 bal oldalt a képernyő képére, a választás a nézetek képei alatt van. Minden jármű és munkagép
 megjegyzi a sajátját, és a veled dolgozó gépek is így látják.
+
+## Érintkezési hiba keresése
+
+**Rendszer → Kábeles hálózat → Érintkezési hiba**. Állj meg, nyomd meg az **Indítás** gombot, és mozgasd meg egymás után a
+kábeleket és a csatlakozókat. Amelyik elveszti a kapcsolatot, annak a sora piros lesz, és egy hang is szól, így nem kell
+odanézned. Alatta az áll, mi szakadt meg rövid időre az utolsó 14 napban, és hol keresd: ennek a gépnek a hálózati
+kábelénél, a modulok közös áramánál vagy hálózati elosztójánál, vagy egy modul csatlakozójánál.
+
+## PIN-kód a beállításokhoz
+
+**Rendszer → Szerviz → Beállítások zárolása**. Ezután PIN-kód kell a kábeles hálózathoz, a kép méretéhez és irányához, a
+frissítéshez, a szerviz hozzáféréshez, a távsegítséghez és a táblák törléséhez. A fényerő, a hangerő, a WiFi és a táblák
+másolása szabad marad. A jármű és a kormányzás beállításai a sorvezető programban vannak, azokat ez a kód nem zárja le. Ha
+elfelejtetted: indítsd el a telepítő pendrive-ot, és válaszd a **Javítás** gombot; a táblák megmaradnak.
 
 ## Frissítés
 

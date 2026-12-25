@@ -37,6 +37,9 @@ its screen started again. The program's page gives one to ours, which loads it a
 same service counts down and shuts the machine down after its power is gone, when that is switched on.
 
 `aow-buttons` (root) turns the volume and brightness buttons of the machine into steps; nothing else on the screen listens to them.
+It also sets the brightness by the light when that is switched on (`light.py`): by the light sensor, or without one by
+the height of the sun in the time zone's city, worked out on the machine. The day has one level and the night another;
+in between it is mixed. What it found is in `/run/aow/light.json`, for the page, which darkens a monitor without a backlight.
 
 ## Kept copies
 
@@ -56,6 +59,10 @@ hard links to the copy before. The newest 20 and 5 stay; below 1.5 GB of free st
   devices on WiFi" is switched on, or the terminal makes a WiFi of its own; then only on that adapter.
 - The service login is locked. The Service page gives a random password that is valid until the
   next restart, and starts SSH for that time.
+
+- The PIN (optional) is kept as a salted hash that only root and `aowsys` read. `server.py` refuses the locked jobs without
+  it, for five minutes after the last use no longer, and waits a minute after five wrong ones. It keeps a driver's
+  hand off the settings; it is no protection from someone who takes the disk out. Repair from the stick removes it.
 
 Someone who can hold the machine can start it from another stick. That is accepted, as it is on any
 PC without a BIOS password and disk encryption.

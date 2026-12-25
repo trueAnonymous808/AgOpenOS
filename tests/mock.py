@@ -62,7 +62,13 @@ REMOTE = {"id": "1234567890", "password": "k3fw-9ahm-2xpt", "online": False}
 
 
 def start_job(name, args):
+    server.LOCK.job(name, args)
     JOBS[name] = (time.time(), args)
+    if name == "pin":
+        if args.get("pin"):
+            common.write_json(common.PIN, {"salt": "00", "hash": common.pin_hash(args["pin"], "00")})
+        else:
+            os.unlink(common.PIN)
     if name == "remote-on":
         common.write_json(f"{TMP}/run/remote.json", REMOTE)
     if name == "remote-off":
@@ -74,7 +80,15 @@ def start_job(name, args):
 
 def job_state(name):
     begun, args = JOBS[name]
-    part = (time.time() - begun) / (0.1 if name in ("settings", "fields-list", "hotspot", "cable") else 5)
+    if name == "cable" and args.get("watch"):
+        past, stop = time.time() - begun, f"{TMP}/sysrun/cable-stop"
+        now = {"cable": [int(past > 9), not 9 < past < 11], "modules": [["imu", 0, True], ["machine", int(past > 4), not 4 < past < 7], ["steer", 0, True]]}
+        if past < 30 and not os.path.exists(stop):
+            return {"state": "running", "step": now, "progress": past / 30}
+        if os.path.exists(stop):
+            os.unlink(stop)
+        return {"state": "done", "result": now}
+    part = (time.time() - begun) / (0.1 if name in ("settings", "pin", "fields-list", "hotspot", "cable") else 5)
     if part < 1:
         return {"state": "running", "step": "copy", "progress": part}
     day = 1766000000
@@ -149,6 +163,12 @@ server.GET["/api/report"] = lambda q: {"rows": [] if "live" in sys.argv else [
     {"time": 1798033800 - i * 9000, "what": w, "name": n, "seconds": s, "count": i * 7 + 1} for i, (w, n, s) in enumerate(
         [("lost", k, 754) for k in server.Links.NAMES] + [("part", "aow-do@fields-restore", None)]
         + [(w, "", None) for w in ("cut", "program", "screen", "memory", "disk", "power", "hot", "full")])]}
+REPORT = server.GET["/api/report"]
+server.GET["/api/report"] = lambda q: {**REPORT(q), "contact": [{"where": w, "count": n, "time": 1798033800} for w, n in (("machine", 14), ("all", 3), ("cable", 1))]}
+server.GET["/api/test"] = lambda q: {"wifi": 1, "wired": 1, "usb": ["SanDisk Cruzer Blade", "u-blox GNSS receiver"], "serial": ["ttyACM0"], "light": 212.4,
+                                     "battery": {"health": 81, "watts": 9.4, "hours": 3.6}, "care": True}
+server.charge_limits = lambda: ["BAT0"]
+common.write_json(common.LIGHT, {"f": 0.2})
 server.GET["/api/internet"] = lambda q: {"ok": True}
 server.DL.newer = "v27.1.5"
 server.STICK.last = {"time": 1798033800}

@@ -281,7 +281,7 @@ class Module:
     MAC = bytes.fromhex("0400e9112233")
 
     def __init__(self, ports, address):
-        self.address, self.heard, self.to = address, [], ("127.0.0.1", ports[0])
+        self.address, self.heard, self.to, self.silent = address, [], ("127.0.0.1", ports[0]), False
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", ports[1]))
         threading.Thread(target=self.run, daemon=True).start()
@@ -298,7 +298,7 @@ class Module:
     def run(self):
         while True:
             frame = self.sock.recv(4096)
-            if len(frame) < 48 or frame[12:14] != b"\x08\x00" or frame[23] != 17 or frame[36:38] != b"\x22\xb8":
+            if self.silent or len(frame) < 48 or frame[12:14] != b"\x08\x00" or frame[23] != 17 or frame[36:38] != b"\x22\xb8":
                 continue
             source, target, data = socket.inet_ntoa(frame[26:30]), socket.inet_ntoa(frame[30:34]), frame[42:]
             net = self.address.rpartition(".")[0]
@@ -587,7 +587,7 @@ def scenario_main(a, out, ports):
     r = vm.job("cable")["result"]
     stop.set()
     check("cable: finds a module", r["state"] == "ok" and [h["kinds"] for h in r["heard"] if h["ip"] == "192.168.5.2"] == [["steer"]], r)
-    other_range(vm, (ports[0] + 10, ports[0] + 11))
+    module = other_range(vm, (ports[0] + 10, ports[0] + 11))
     pcap = open(f"{out}/first.pcap", "rb").read()
     check("cable: asks the modules as AgIO does", bytes([255, 255, 255, 255]) in pcap and bytes([0x80, 0x81, 0x7F, 202, 3, 202, 202, 5, 0x47]) in pcap)
     check("modules: the program sends to 192.168.5.255:8888",
@@ -660,7 +660,12 @@ def scenario_main(a, out, ports):
     wait("the page", 60, vm.map_drawn)
 
     hardware_buttons(vm)
+    by_light(vm, light)
     wifi(vm)
+    loose_contact(vm, module)
+    pin_lock(vm)
+    have = vm.api("test")
+    check("test page: what this machine has", have["wired"] == 1 and have["usb"] and have["light"] is None and not have["care"], have)
 
     # Settings that survive, then the plug is pulled in the middle of writing
     check("settings: saved", vm.job("settings", {"timezone": "Europe/Budapest", "country": "HU", "volume": 40})["state"] == "done")
@@ -743,16 +748,76 @@ def other_range(vm, wires):
     module.address = "192.168.5.126"
     vm.api("wired", {"mode": "static", "address": "192.168.5.10", "prefix": 24, "gateway": ""})
     check("other range: and back", wait("the program's hello", 60, lambda: ("192.168.5.10", "192.168.5.255", 200) in module.heard, 0.5))
+    return module
+
+
+def loose_contact(vm, module):
+    """A plug that is moved: the page tells at once which one, and the log tells it later."""
+    def now():
+        return vm.api("job/cable").get("step") or {}
+    vm.api("job/cable", {"watch": True})
+    check("contact: steady", wait("the module", 20, lambda: isinstance(now(), dict) and now().get("modules") == [["steer", 0, True]], 0.5), now())
+    module.silent = True
+    lost = wait("the module's silence", 15, lambda: now()["modules"] == [["steer", 1, False]] and now(), 0.5)
+    check("contact: a module that falls silent", lost["cable"] == [0, True], lost)
+    module.silent = False
+    wait("the module", 15, lambda: now()["modules"] == [["steer", 1, True]], 0.5)
+    vm.qmp("set_link", name="net0", up=False)
+    gone = wait("the cable's loss", 15, lambda: now()["cable"] == [1, False] and now(), 0.5)
+    time.sleep(4)
+    vm.qmp("set_link", name="net0", up=True)
+    back = wait("the cable", 20, lambda: now()["cable"] == [1, True] and now()["modules"][0][2] and now(), 0.5)
+    check("contact: the cable itself, and no module is blamed", gone and back["modules"] == [["steer", 1, True]], back)
+    vm.api("cable-stop", {})
+    check("contact: ends when asked to", wait("the end", 10, lambda: vm.api("job/cable")["state"] == "done", 0.5))
+    where = wait("the log", 20, lambda: [c for c in vm.api("report")["contact"] if c["where"] == "cable"])
+    check("contact: the cable is named later, too", where[0]["count"] == 1, vm.api("report"))
+    wait("the address again", 30, lambda: "192.168.5.10" in vm.out_of("ip -4 addr"))
+
+
+def by_light(vm, light):
+    """The brightness follows the light: here a made-up sensor, and a picture made darker by the page."""
+    vm.sh("mkdir -p /run/fakelight/iio:device0 && echo 2000 >/run/fakelight/iio:device0/in_illuminance_input && "
+          "mkdir -p /run/systemd/system/aow-buttons.service.d && printf '[Service]\\nEnvironment=AOW_IIO=/run/fakelight\\n' "
+          ">/run/systemd/system/aow-buttons.service.d/fake.conf && systemctl daemon-reload && systemctl restart aow-buttons")
+    vm.job("settings", {"auto": True, "brightness": 100, "dim": 25})
+    check("light: bright by day", wait("the light", 40, lambda: vm.api("state")["light"] == 1))
+    vm.press(28, 60)
+    time.sleep(6)
+    bright = light()
+    vm.sh("echo 0 >/run/fakelight/iio:device0/in_illuminance_input")
+    check("light: night is seen", wait("the dark", 15, lambda: vm.api("state")["light"] == 0))
+    check("light: the picture gets darker", wait("a darker picture", 30, lambda: light() < bright * 0.6), (bright, light()))
+    vm.job("settings", {"auto": False})
+    check("light: switched off, it is as bright as before", wait("a bright picture", 30, lambda: light() > bright * 0.8), (bright, light()))
+
+
+def pin_lock(vm):
+    check("pin: set", vm.job("pin", {"pin": "2468"})["state"] == "done" and vm.api("state")["pin"])
+    check("pin: only its service can read it, and the request is gone",
+          vm.out_of("stat -c '%U %G %a' /data/system/pin.json; ls /run/aow-system/req").split()[:3] == ["root", "aowsys", "640"]
+          and "pin.json" not in vm.out_of("ls /run/aow-system/req"))
+    check("pin: what is locked is refused", vm.job("settings", {"poweroff": 5}).get("error") == "locked"
+          and vm.api("wired", {"mode": "auto"}).get("error") == "locked" and vm.job("pin", {"pin": ""}).get("error") == "locked")
+    check("pin: the rest is not", vm.job("settings", {"volume": 45})["state"] == "done")
+    check("pin: a wrong one", vm.api("unlock", {"pin": "1111"}).get("error") == "pin-wrong")
+    check("pin: the right one", vm.api("unlock", {"pin": "2468"}) == {} and vm.job("settings", {"poweroff": 5})["state"] == "done")
+    vm.job("settings", {"poweroff": 0})
+    check("pin: taken away", vm.job("pin", {"pin": ""})["state"] == "done" and not vm.api("state")["pin"])
 
 
 def power_gone(vm):
     """A made-up battery and plug: the machine shuts down some minutes after the plug is out."""
     vm.sh("mkdir -p /run/fake/BAT0 /run/fake/AC && cd /run/fake && echo Battery >BAT0/type && echo Discharging >BAT0/status && "
-          "echo 80 >BAT0/capacity && echo Mains >AC/type && echo 1 >AC/online && "
-          "for u in aow-watch aow-system; do mkdir -p /run/systemd/system/$u.service.d && "
+          "echo 80 >BAT0/capacity && echo 100 >BAT0/charge_control_end_threshold && echo 95 >BAT0/charge_control_start_threshold && echo Mains >AC/type && echo 1 >AC/online && "
+          "for u in aow-watch aow-system aow-do@; do mkdir -p /run/systemd/system/$u.service.d && "
           "printf '[Service]\\nEnvironment=AOW_SUPPLIES=/run/fake\\n' >/run/systemd/system/$u.service.d/fake.conf; done; "
           "systemctl daemon-reload; systemctl restart aow-watch aow-system")
     vm.program_up()
+    limits = "cat /run/fake/BAT0/charge_control_end_threshold /run/fake/BAT0/charge_control_start_threshold"
+    check("charge: stops at 80 %", vm.api("state")["care"] and vm.job("settings", {"care": True})["state"] == "done"
+          and vm.out_of(limits).split() == ["80", "75"], vm.out_of(limits))
+    check("charge: and as before", vm.job("settings", {"care": False})["state"] == "done" and vm.out_of(limits).split() == ["100", "95"], vm.out_of(limits))
     vm.job("settings", {"poweroff": 2})
     wait("the watch", 60, lambda: "python3" in vm.out_of("ps -o comm= -p $(systemctl show -P MainPID aow-watch)"))
     time.sleep(8)
@@ -1144,7 +1209,7 @@ def scenario_repair(a, out, ports):
     vm.program_up()
     vm.confirmed()
     fills(vm, 0.75)
-    vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && echo '{\"current\": \"1.0\"}' >/data/apps/state.json && sync")
+    vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && echo '{\"current\": \"1.0\"}' >/data/apps/state.json && echo '{}' >/data/system/pin.json && sync")
     check("shuts down by itself", vm.off())
     with open(disk, "r+b") as f:        # the start partition and both slots are lost
         for mib in (1, 600, 3700):
@@ -1162,6 +1227,7 @@ def scenario_repair(a, out, ports):
     vm.program_up()
     check("repair: starts, the data is still there", vm.out_of("cat /data/agopenweb/AgOpenWeb/mine") == "kept")
     check("repair: the stick's own program is used", "gone" in vm.out_of("test -e /data/apps/state.json || echo gone"))
+    check("repair: a forgotten PIN is gone", vm.api("state")["pin"] is False)
     check("2 GB of memory is enough to start", vm.confirmed())
     fills(vm, 2.25)
     print("     memory:", vm.out_of("free -m | sed -n 2,3p"))

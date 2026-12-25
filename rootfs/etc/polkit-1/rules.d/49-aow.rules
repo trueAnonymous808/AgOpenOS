@@ -18,7 +18,7 @@ polkit.addRule(function (action, subject) {
     var unit = action.lookup("unit"), verb = action.lookup("verb");
     if (unit == "agopenweb.service" && verb == "restart") return polkit.Result.YES;
     if (verb == "start" &&
-        /^aow-do@(settings|usb-export|usb-import|usb-keep|fields-list|fields-delete|fields-restore|fields-send|fields-receive|clock|cable|hotspot|usb-logs|update|rollback|install|service-on|service-off|remote-on|remote-off)\.service$/.test(unit))
+        /^aow-do@(settings|usb-export|usb-import|usb-keep|fields-list|fields-delete|fields-restore|fields-send|fields-receive|clock|cable|pin|hotspot|usb-logs|update|rollback|install|service-on|service-off|remote-on|remote-off)\.service$/.test(unit))
       return polkit.Result.YES;
   }
   return polkit.Result.NO;

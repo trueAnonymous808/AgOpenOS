@@ -1,7 +1,7 @@
 """What went wrong in the last days, read from the system's log: for the Service page and the saved logs.
 
 An event is {"time", "what", "name", "seconds"}. what: cut, program, screen, part, memory, disk, power,
-hot, full or lost (a link that worked before, for so many seconds).
+hot, full, lost (a link that worked before, for so many seconds) or cable (the network cable, likewise).
 """
 import json
 import re
@@ -12,6 +12,7 @@ from common import JOBS
 
 DAYS = 14
 OFF = 1800          # a link away for longer than this was switched off, which is no fault
+SHORT = 300         # a bad contact comes back sooner than a tractor that was switched off
 # Ids of systemd's own messages (systemd-analyze log-messages would show their texts).
 FAILED = "d9b373ed55a64feb8242e02dbe79a49c"
 STOPPING = "de5b426a63be47a7b6ac3eaac82e2f6f"
@@ -31,6 +32,7 @@ TEXTS = {
     "hot": "the machine was very hot",
     "full": "the storage was nearly full",
     "lost": "no signal",
+    "cable": "the network cable lost contact",
 }
 
 
@@ -78,6 +80,8 @@ def events(entries, boots, now):
                 lost[boot, m[1]] = add(when - 5, "lost", m[1])
             elif (m := re.fullmatch(r"link back: (\w+) after (\d+) s", text)) and (boot, m[1]) in lost:
                 lost.pop((boot, m[1]))["seconds"] = int(m[2])
+            elif (m := re.fullmatch(r"cable lost: (\S+) for (\d+) s", text)) and int(m[2]) < SHORT:
+                add(when - int(m[2]), "cable", "", int(m[2]))
 
     running = boots[-1]["boot_id"] if boots else None
     for (boot, _), event in lost.items():
@@ -102,6 +106,30 @@ def summary(found):
         if e["seconds"] is not None:
             row["seconds"] = max(row["seconds"], e["seconds"])
     return list(rows.values())
+
+
+def contact(found):
+    """Where a loose contact is likely: "cable" (this machine's network cable), "all" (what several modules
+    share) or one module. Seen from what was lost together."""
+    out, cables = {}, [e for e in found if e["what"] == "cable"]
+    lost = [e for e in found if e["what"] == "lost" and e["name"] in ("steer", "machine", "imu", "gps") and e["seconds"] < SHORT]
+
+    def add(where, e):
+        row = out.setdefault(where, {"where": where, "count": 0, "time": 0})
+        row["count"], row["time"] = row["count"] + 1, max(row["time"], e["time"])
+
+    for e in cables:
+        add("cable", e)
+    last = None
+    for e in sorted(lost, key=lambda e: e["time"]):
+        if any(c["time"] - 10 <= e["time"] <= c["time"] + c["seconds"] + 10 for c in cables):
+            continue        # it went with the cable
+        together = any(o["name"] != e["name"] and abs(o["time"] - e["time"]) <= 6 for o in lost)
+        if together and last is not None and e["time"] - last <= 6:
+            continue        # counted with the one before
+        last = e["time"] if together else last
+        add("all" if together else e["name"], e)
+    return sorted(out.values(), key=lambda r: -r["count"])
 
 
 def as_text(found):
