@@ -16,6 +16,7 @@ import json
 import math
 import os
 import pathlib
+import random
 import re
 import shutil
 import socket
@@ -1942,6 +1943,145 @@ def scenario_faults(a, out, ports):
     vm.kill()
 
 
+LOOK_AT_FIELDS = """
+import hashlib, json, os, sys
+top, bad, out = "/data/agopenweb/AgOpenWeb/Fields", [], {}
+for name in sorted(os.listdir(top)):
+    sums, tiles = {}, 0
+    for root, _, files in os.walk(top + "/" + name):
+        for f in files:
+            p = root + "/" + f
+            data = open(p, "rb").read()
+            if f.endswith((".json", ".geojson")):
+                try:
+                    json.loads(data)
+                except ValueError:
+                    bad.append(p + " " + str(len(data)))
+            elif not data:
+                bad.append(p + " empty")
+            if ".corrupt" in f:
+                bad.append(p)
+            sums[os.path.relpath(p, top)] = hashlib.sha256(data).hexdigest()[:12]
+            tiles += "/coverage/" in p and len(data) or 0
+    out[name] = {"files": sums, "coverage": tiles}
+print(json.dumps({"bad": bad, "fields": out}))
+"""
+
+
+def scenario_cuts(a, out, ports, seed=1, cuts=26):
+    """The power goes at random moments, while a tractor works and the system saves, copies and updates.
+    What was on the disk before has to be there afterwards, byte for byte, and what was told as saved, too."""
+    dice = random.Random(seed)
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    parts = f"{out}/parts"
+    os.makedirs(parts)
+    names = ("vmlinuz", "initrd.img", "rootfs.squashfs")
+    subprocess.run(["mcopy", "-i", f"{stick}@@1M", *(f"::/agopenos/{n}" for n in names), parts], check=True)
+    system = signed(out, "again.aowup", a.key, "system", "test-2", {n: f"{parts}/{n}" for n in names})
+    update = make_stick(out, "update", (os.path.getsize(system) >> 20) + 400, [system])
+    data = make_stick(out, "data", 1200, [])
+    os.unlink(system)
+
+    def look(vm):
+        # In pieces: the terminal takes no line of any length.
+        code = base64.b64encode(LOOK_AT_FIELDS.encode()).decode()
+        return json.loads(vm.out_of(f"echo {code} | base64 -d >/tmp/look.py; python3 /tmp/look.py", 60))
+
+    kept, volume, tried, lost = {}, 60, None, []
+    vm = boot(out, disk, ports, "cut0")
+    for i in range(1, cuts + 1):
+        vm.program_up()
+        failed = vm.out_of("systemctl --failed --no-legend --plain | grep -v aow-do@ | cat")
+        s, now = vm.api("state"), look(vm)
+        faults = [f"service {failed}"] if failed else []
+        faults += ["the data partition"] if s["dataFailed"] else []
+        faults += [f"damaged: {b}" for b in now["bad"]]
+        if s["settings"]["volume"] not in (volume, tried):
+            faults.append(f"volume {s['settings']['volume']}, saved {volume}, asked {tried}")
+        volume, tried = s["settings"]["volume"], None
+        for name, was in kept.items():
+            there = now["fields"].get(name)
+            if there is None:
+                faults.append(f"field {name} is gone")
+            elif was["done"] and there["files"] != was["files"]:
+                faults.append(f"field {name} changed: {sorted(set(was['files'].items()) ^ set(there['files'].items()))[:4]}")
+            elif there["coverage"] < was["coverage"] * 0.9:
+                faults.append(f"field {name}: work of {was['coverage']} bytes, now {there['coverage']}")
+        print(f"     cut {i - 1}: {'; '.join(faults) or 'all there'} ({len(now['fields'])} fields, slot {vm.out_of('grep -o aow.slot=. /proc/cmdline')})", flush=True)
+        if faults:
+            lost.append((i - 1, faults))
+            vm.journal(300)
+        kept = {n: {**f, "done": True} for n, f in now["fields"].items()}
+
+        # A new field, a job, and a tractor that works.
+        vm.sh("systemctl stop aow-kiosk", 60)
+        page = Page(ports[0])
+        time.sleep(1)
+        page.send("sim.stop", f"sim.setCoords|{52 + i / 100},{10 + seed / 10}")
+        time.sleep(0.5)
+        name = f"Cut {i}"
+        page.send(f"field.new|{name}")
+        with contextlib.suppress(TimeoutError):
+            wait("the field", 15, lambda: vm.out_of(f"ls '/data/agopenweb/AgOpenWeb/Fields/{name}'"), 0.5)
+        time.sleep(1)
+        page.send(f"field.startJob|{name}\tseeding\t\tseeding", "section.manual", *["sim.speedUp"] * 30)
+        what = ("work", "save", "settings", "copy", "restore", "update", "delete")[i % 7]
+        plugged = None
+        if what in ("copy", "restore", "update"):
+            plugged = "stick"
+            vm.plug(update if what == "update" else data, plugged)
+        # Some cuts come before the first saving of the work, some after it.
+        time.sleep(dice.uniform(0, 3) if i % 2 else dice.uniform(31, 40))
+        on_disk = look(vm)["fields"].get(name)
+        if on_disk:
+            kept[name] = {**on_disk, "done": False}
+        if what == "save":
+            page.send("field.close")
+        elif what == "settings":
+            for _ in range(dice.randrange(1, 6)):
+                tried = dice.randrange(5, 100)
+                if vm.job("settings", {"volume": tried})["state"] == "done":
+                    volume, tried = tried, None
+            tried = dice.randrange(5, 100)
+            vm.api("job/settings", {"volume": tried})
+        elif what == "copy":
+            vm.api("job/usb-export", {"what": "full"})
+        elif what == "restore":
+            vm.api("job/usb-import", {"what": "fields"})
+        elif what == "update":
+            vm.api("job/update", {"source": "usb"})
+        elif what == "delete":      # the driver deletes one, and it goes to the copies
+            gone = next((n for n in kept if n != name), None)
+            if gone:
+                vm.api("job/fields-delete", {"names": [gone]})
+                kept.pop(gone)
+        time.sleep(dice.uniform(0, 25 if what == "update" else 4))
+        vm.kill()
+        page.open = False
+        vm = boot(out, disk, ports, f"cut{i}")
+    vm.program_up()
+    now = look(vm)
+    left = [n for n in kept if n not in now["fields"]]
+    check(f"{cuts} power cuts at random moments: every field, work and setting is there", not lost and not left and not now["bad"], (lost, left, now["bad"]))
+    vm.confirmed()
+
+    # There and back again: all of it to a stick, gone from the machine, and back, byte for byte.
+    vm.plug(data, "stick")
+    before = look(vm)["fields"]
+    r = vm.job("usb-export", {"what": "full"}, 300)
+    vm.sh("systemctl stop agopenweb; rm -r /data/agopenweb/AgOpenWeb/Fields; systemctl start agopenweb", 60)
+    b = vm.job("usb-import", {"what": "full"}, 300)
+    after = look(vm)["fields"]
+    check("saved to a stick and brought back: every byte is the same", r["state"] == b["state"] == "done" and before == after and len(before) > 5,
+          (r, b, [n for n in before if before[n] != after.get(n)]))
+    vm.off()
+
+
+def scenario_cuts2(a, out, ports):
+    scenario_cuts(a, out, ports, seed=2)
+
+
 def at_rest(vm):
     """What the machine does while nobody touches it: that empties the battery."""
     def look():
@@ -1995,7 +2135,7 @@ def scenario_start(a, out, ports):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios"), required=True)
+    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios", "cuts", "cuts2"), required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
@@ -2004,7 +2144,7 @@ def main():
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000}[a.scenario]
+    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000, "cuts": 29000, "cuts2": 29500}[a.scenario]
     try:
         globals()["scenario_" + a.scenario](a, out, tuple(range(base, base + 5)))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing

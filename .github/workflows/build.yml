@@ -23,7 +23,7 @@ on:
         default: develop
       scenarios:
         description: Which tests in the virtual machines (a release always runs all of them)
-        default: main update repair remote together start
+        default: main update repair remote bios faults cuts cuts2 together start
 
 permissions:
   contents: read
@@ -35,7 +35,7 @@ concurrency:
 env:
   APP_REPO: ${{ github.repository_owner }}/AgOpenWeb
   APP_REF: ${{ inputs.app_ref || 'develop' }}
-  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults together start' }}
+  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults cuts cuts2 together start' }}
 
 jobs:
   plan:
@@ -45,6 +45,7 @@ jobs:
       sha: ${{ steps.p.outputs.sha }}
       version: ${{ steps.p.outputs.version }}
       publish: ${{ steps.p.outputs.publish }}
+      scenarios: ${{ steps.p.outputs.scenarios }}
     steps:
       - id: p
         env:
@@ -66,7 +67,8 @@ jobs:
               while gh release view "v$version" >/dev/null 2>&1; do n=$((n + 1)); version=$day.$n; done
             fi
           fi
-          printf '%s\n' "go=$go" "sha=$sha" "version=$version" "publish=$publish" | tee -a "$GITHUB_OUTPUT"
+          printf '%s\n' "go=$go" "sha=$sha" "version=$version" "publish=$publish" \
+            "scenarios=$(jq -cR 'split(" ") | map(select(. != ""))' <<<"$SCENARIOS")" | tee -a "$GITHUB_OUTPUT"
 
   quick:
     needs: plan
@@ -85,6 +87,8 @@ jobs:
   image:
     needs: [plan, quick]
     runs-on: ubuntu-24.04
+    outputs:
+      throwaway: ${{ steps.key.outputs.throwaway }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
@@ -115,7 +119,6 @@ jobs:
         run: |
           if [ -n "$UPDATE_KEY" ]; then
             (umask 077; printf '%s\n' "$UPDATE_KEY" > keys/update.key)
-            echo "DOWNLOAD=--download" >> "$GITHUB_ENV"
           elif [ "${{ github.ref_type }}" = tag ] || [ "${{ needs.plan.outputs.publish }}" = true ]; then
             echo "::error::A release needs the UPDATE_KEY secret, see tools/make-key.sh"; exit 1
           fi
@@ -125,47 +128,6 @@ jobs:
           echo "VERSION=$v" >> "$GITHUB_ENV"
           bash build/in-docker.sh --app out/app --version "$v" --repo "$GITHUB_REPOSITORY"
           sudo chown -R "$USER" out keys
-      - name: Virtual machine tools
-        run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf mtools dosfstools \
-            xvfb openbox xdotool imagemagick libegl1 libgles2 libgl1-mesa-dri
-          sudo chmod 666 /dev/kvm
-          # The other end of the remote help, the same RustDesk as in the image.
-          url=$(sed -n 's/^rd=\([0-9.]*\).*/https:\/\/github.com\/rustdesk\/rustdesk\/releases\/download\/\1\/rustdesk-\1-x86_64.deb/p' build/build.sh)
-          curl -fsSL -o /tmp/rustdesk.deb "$url"
-          sudo apt-get install -y --no-install-recommends /tmp/rustdesk.deb
-          sudo systemctl disable --now rustdesk || true
-      - uses: actions/setup-python@v5       # the Python of Debian 13: older ones know no TLS with a shared code
-        with:
-          python-version: "3.13"
-      - name: Try it in virtual machines
-        run: |
-          set -o pipefail
-          mkdir -p out/vm; fail=0; pids=()
-          at_once=$(echo " $SCENARIOS " | sed 's/ start / /; s/ together / /; s/ faults / /')
-          for s in $at_once; do
-            python3 tests/vm/run.py --scenario $s --image "out/agopenos-$VERSION.img.gz" \
-              --app "out/agopenos-program-$VERSION.aowapp" --key keys/update.key $DOWNLOAD --out out/vm/$s > out/vm/$s.log 2>&1 &
-            pids+=($!)
-          done
-          for p in "${pids[@]}"; do wait "$p" || fail=1; done
-          for s in $at_once; do echo "::group::$s"; cat out/vm/$s.log; echo "::endgroup::"; cat out/vm/$s/result.md >> "$GITHUB_STEP_SUMMARY" || true; done
-          # One after the other: the first runs the program twice, the second measures the time.
-          [[ " $SCENARIOS " != *" faults "* ]] || { python3 tests/vm/run.py --scenario faults --image "out/agopenos-$VERSION.img.gz" --app "out/agopenos-program-$VERSION.aowapp" --key keys/update.key --out out/vm/faults | tee out/vm/faults.log || fail=1; cat out/vm/faults/result.md >> "$GITHUB_STEP_SUMMARY" || true; }
-          [[ " $SCENARIOS " != *" together "* ]] || { python3 tests/vm/run.py --scenario together --image "out/agopenos-$VERSION.img.gz" --app "out/agopenos-program-$VERSION.aowapp" --out out/vm/together | tee out/vm/together.log || fail=1; cat out/vm/together/result.md >> "$GITHUB_STEP_SUMMARY" || true; }
-          [[ " $SCENARIOS " != *" start "* ]] || python3 tests/vm/run.py --scenario start --image "out/agopenos-$VERSION.img.gz" --out out/vm/start | tee out/vm/start.log || fail=1
-          grep '^START' out/vm/start.log >> "$GITHUB_STEP_SUMMARY" || true
-          exit $fail
-      - name: Keep the test records
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: vm-records
-          path: |
-            out/vm/*.log
-            out/vm/*/*.png
-            out/vm/*/*.log
-            out/vm/*/result.md
       - name: Keep the image
         uses: actions/upload-artifact@v4
         with:
@@ -176,10 +138,77 @@ jobs:
             out/agopenos-*
             out/packages-*
             out/SHA256SUMS
+      # Without the secret the build made a key for this run only. A real one never goes into an artifact.
+      - id: key
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: echo "throwaway=$([ -n "$UPDATE_KEY" ] && echo no || echo yes)" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.throwaway == 'yes'
+        uses: actions/upload-artifact@v4
+        with: { name: throwaway-key, path: keys/update.key, retention-days: 1 }
+
+  # Each on a computer of its own: none makes another one slow.
+  try:
+    needs: [plan, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJSON(needs.plan.outputs.scenarios) }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: agopenos, path: out }
+      - name: Virtual machine tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf mtools dosfstools \
+            xvfb openbox xdotool imagemagick libegl1 libgles2 libgl1-mesa-dri
+          sudo chmod 666 /dev/kvm
+          if [ "${{ matrix.scenario }}" = remote ]; then      # the other end of the remote help, the same RustDesk as in the image
+            url=$(sed -n 's/^rd=\([0-9.]*\).*/https:\/\/github.com\/rustdesk\/rustdesk\/releases\/download\/\1\/rustdesk-\1-x86_64.deb/p' build/build.sh)
+            curl -fsSL -o /tmp/rustdesk.deb "$url"
+            sudo apt-get install -y --no-install-recommends /tmp/rustdesk.deb
+            sudo systemctl disable --now rustdesk || true
+          fi
+      - uses: actions/setup-python@v5       # the Python of Debian 13: older ones know no TLS with a shared code
+        with:
+          python-version: "3.13"
+      - name: Signing key
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          if [ -n "$UPDATE_KEY" ]; then
+            (umask 077; printf '%s\n' "$UPDATE_KEY" > keys/update.key)
+            echo "DOWNLOAD=--download" >> "$GITHUB_ENV"
+          fi
+      - if: needs.image.outputs.throwaway == 'yes'
+        uses: actions/download-artifact@v4
+        with: { name: throwaway-key, path: keys }
+      - name: Try it in a virtual machine
+        run: |
+          set -o pipefail; mkdir -p out/vm; s=${{ matrix.scenario }}; fail=0
+          python3 tests/vm/run.py --scenario $s --image "out/agopenos-$VERSION.img.gz" --app "out/agopenos-program-$VERSION.aowapp" \
+            --key keys/update.key $DOWNLOAD --out out/vm/$s 2>&1 | tee out/vm/$s.log || fail=1
+          cat out/vm/$s/result.md >> "$GITHUB_STEP_SUMMARY" || true
+          grep '^START' out/vm/$s.log >> "$GITHUB_STEP_SUMMARY" || true
+          exit $fail
+      - name: Keep the test records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vm-records-${{ matrix.scenario }}
+          path: |
+            out/vm/*.log
+            out/vm/*/*.png
+            out/vm/*/*.log
+            out/vm/*/result.md
 
   release:
     if: github.ref_type == 'tag' || needs.plan.outputs.publish == 'true'
-    needs: [plan, image]
+    needs: [plan, image, try]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
