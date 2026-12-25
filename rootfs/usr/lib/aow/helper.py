@@ -432,8 +432,23 @@ def in_session(*cmd):
 
 
 def set_volume(percent):
-    return (in_session("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{percent}%")
-            and in_session("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"))
+    """Now and then the sound service takes a level and stays at the old one until the next command: it is asked, and told again."""
+    sink = "@DEFAULT_AUDIO_SINK@"
+    for _ in range(4):
+        if not (in_session("wpctl", "set-mute", sink, "0") and in_session("wpctl", "set-volume", sink, f"{percent}%")):
+            return False
+        if f"{percent / 100:.2f}" in volume_now():
+            return True
+        time.sleep(0.15)
+    return False
+
+
+def volume_now():
+    cmd, env = session("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
+    try:
+        return subprocess.run(cmd, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
 
 
 def apply_settings(settings, early=False, before=None):

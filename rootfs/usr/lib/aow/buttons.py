@@ -7,7 +7,6 @@ import glob
 import os
 import select
 import struct
-import subprocess
 import sys
 import time
 
@@ -77,9 +76,7 @@ def apply(what, level):
         sink = "@DEFAULT_AUDIO_SINK@"
         if not helper.in_session("wpctl", "set-mute", sink, "toggle"):
             return              # no sound here
-        cmd, env = helper.session("wpctl", "get-volume", sink)
-        said = subprocess.run(cmd, env=env, text=True, capture_output=True, timeout=20).stdout
-        what, level = "volume", 0 if "MUTED" in said else load_settings()["volume"]
+        what, level = "volume", 0 if "MUTED" in helper.volume_now() else load_settings()["volume"]
     elif what == "volume":
         helper.set_volume(level)
     else:
