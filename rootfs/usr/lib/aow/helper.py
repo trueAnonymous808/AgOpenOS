@@ -542,14 +542,17 @@ def in_session(*cmd):
 
 
 def set_volume(percent):
-    """Now and then the sound service takes a level and stays at the old one until the next command: it is asked, and told again."""
+    """Now and then the sound service takes a level and stays at the old one. The same level again does not
+    help then, another one does: so it is asked, and sent there by way of the next level."""
     sink = "@DEFAULT_AUDIO_SINK@"
-    for _ in range(4):
-        if not (in_session("wpctl", "set-mute", sink, "0") and in_session("wpctl", "set-volume", sink, f"{percent}%")):
+    for n in range(5):
+        way = [percent] if n == 0 else [percent + (1 if percent < 100 else -1), percent]
+        if not (in_session("wpctl", "set-mute", sink, "0") and all(in_session("wpctl", "set-volume", sink, f"{p}%") for p in way)):
             return False
         if f"{percent / 100:.2f}" in volume_now():
             return True
         time.sleep(0.15)
+    print(f"the volume does not go to {percent}:", volume_now().strip(), file=sys.stderr, flush=True)
     return False
 
 

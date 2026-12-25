@@ -154,6 +154,9 @@ def main():
         for what, level in todo.items():
             apply(what, level)
         if buttons.now and time.monotonic() - pressed > QUIET:
+            level = buttons.now.get("volume")
+            if level is not None and (said := helper.volume_now()) and "MUTED" not in said and f"{level / 100:.2f}" not in said:
+                helper.set_volume(level)        # the sound service went back to the old one
             try:
                 helper.save_settings(buttons.now)
                 buttons.now = {}

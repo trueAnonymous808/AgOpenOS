@@ -729,6 +729,11 @@ def hardware_buttons(vm):
     check("buttons: a bar shows the level, and goes again", shown and wait("no bar", 8, lambda: not bar(), 0.3),
           vm.out_of("ls -l /run/aow/level.json; cat /run/aow/level.json; journalctl -u aow-buttons -u aow-system -n 8 --no-pager"))
     check("buttons: and up, and it is kept", wait("the setting", 10, lambda: vm.api("state")["settings"]["volume"] == 60, 0.5) and "0.60" in sound(), sound())
+    # Many levels one after the other: the sound service must follow each.
+    got = vm.out_of("cd /usr/lib/aow && python3 -c \"import helper, time; b = time.time(); r = [helper.set_volume(20 + i * 35 % 80) for i in range(40)]; "
+                    "r += [helper.set_volume(60)]; print('levels', r.count(True), round(time.time() - b, 1))\" 2>&1", 180)
+    print("     ", got, flush=True)
+    check("buttons: the sound follows every level", "levels 41 " in got, got)
     vm.keys("audiomute")
     muted = wait("no sound", 10, lambda: "MUTED" in sound(), 0.5)
     vm.keys("audiomute")

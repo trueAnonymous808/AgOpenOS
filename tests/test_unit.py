@@ -881,10 +881,10 @@ class Helper(unittest.TestCase):
 
     def test_volume_is_told_again_when_it_did_not_change(self):
         said, told = ["Volume: 0.55", "Volume: 0.60"], []
-        with mock.patch.object(helper, "in_session", lambda *c: told.append(c[1]) or True), \
+        with mock.patch.object(helper, "in_session", lambda *c: told.append(c[3]) or True), \
                 mock.patch.object(helper, "volume_now", lambda: said.pop(0)):
             self.assertTrue(helper.set_volume(60))
-        self.assertEqual(told, ["set-mute", "set-volume"] * 2)
+        self.assertEqual(told, ["0", "60%", "0", "61%", "60%"])       # the same level alone would change nothing
 
     def test_program_name_can_not_leave_its_directory(self):
         common.write_json(f"{TMP}/data/apps/state.json", {"current": "../../x"})
