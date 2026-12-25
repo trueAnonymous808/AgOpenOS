@@ -72,6 +72,13 @@ machine then stays on that WiFi and keeps its internet. Below the switch stand a
 Faster: touch the **clock** at the bottom left, then **Connect a phone**. The same QR codes are there. On many phones the name
 `http://agopenos.local:5174` works too, and it stays the same on every WiFi; some older Android phones do not know such names.
 
+## Mobile internet with the SIM card in the machine
+
+With an LTE modem inside, as in many Dell Latitudes, the menu shows **System > Mobile internet**. Switch it on and type the PIN of
+the SIM card if it asks. That is needed once: the machine then switches off the card's PIN request. Leave the APN empty unless it
+does not connect by itself. On a WiFi, that goes first; mobile internet takes over when there is none.
+Without this page the system found no modem. Some modems are locked by their maker and do not start.
+
 ## Every day
 
 - **System > Before work** shows on one page whether GPS, the correction (NTRIP), the modules, the internet and the power

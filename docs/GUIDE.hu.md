@@ -72,6 +72,13 @@ Más eszközök WiFin**. Így a gép rajta marad azon a WiFin, és megmarad az i
 Gyorsabban: koppints bal alul az **órára**, majd a **Telefon csatlakoztatása** gombra. Ott is ott vannak a QR-kódok. Sok telefonon
 a `http://agopenos.local:5174` név is működik, és ez minden WiFin ugyanaz; néhány régebbi androidos telefon nem ismeri az ilyen nevet.
 
+## Mobilnet a gépben lévő SIM-kártyával
+
+Ha a gépben LTE modem van (sok Dell Latitude ilyen), a menüben megjelenik a **Rendszer → Mobilnet** oldal. Kapcsold be, és ha kéri,
+írd be a SIM-kártya PIN-kódját. Ezt csak egyszer kell: a gép utána kikapcsolja a kártya PIN-kérését. Az APN mezőt hagyd üresen, csak
+akkor írj bele, ha magától nem csatlakozik. Ha a gép WiFin van, az az első, a mobilnet akkor veszi át, amikor nincs WiFi.
+Ha nincs ilyen oldal, a rendszer nem talált modemet. Néhány modemet a gyártója lezárt, az ilyen nem indul el.
+
 ## Mindennapi használat
 
 - **Rendszer → Munka előtt**: egy oldalon látszik, rendben van-e a GPS, a korrekció (NTRIP), a modulok, az internet és

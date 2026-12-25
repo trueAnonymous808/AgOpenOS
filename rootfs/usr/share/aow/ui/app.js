@@ -390,11 +390,11 @@ function sliders() {
 }
 
 /* ---- System tab */
-const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, fields: fieldsPane, worklog: worklogPane, together: togetherPane, usb: usbPane, update: updatePane, test: testPane, service: servicePane, power: powerPane };
+const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, mobile: mobilePane, screen: screenPane, region: regionPane, fields: fieldsPane, worklog: worklogPane, together: togetherPane, usb: usbPane, update: updatePane, test: testPane, service: servicePane, power: powerPane };
 const HIDDEN = { guide: guidePane };      // not in the menu
 async function openPane(name) {
   pane = name; osk.close();
-  $('menu').replaceChildren(...Object.keys(PANES).map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k), k === 'update' ? h('i.dot', { hidden: !state.newer }) : '')));
+  $('menu').replaceChildren(...Object.keys(PANES).filter(k => k !== 'mobile' || state.modem).map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k), k === 'update' ? h('i.dot', { hidden: !state.newer }) : '')));
   const box = h('div'); $('pane').replaceChildren(h('h1', null, t('m-' + name)), box); $('pane').scrollTop = 0;
   try { await (PANES[name] || HIDDEN[name])(box); } catch (e) { box.replaceChildren(h('div.note.bad', null, errText(e))); }
 }
@@ -505,6 +505,30 @@ function ownWifi(changed) {
   return [field(t('hs-title'), t('hs-hint'), sw), out];
 }
 
+async function mobilePane(box) {
+  let m = await api('mobile'), shown = '';
+  const apn = h('input', { type: 'text', value: m.apn, maxLength: 63, dir: 'ltr', autocomplete: 'off' }), row = h('div'), pinBox = h('div');
+  const set = change => busy(t('mob-connecting'), async () => { const { on, roaming } = m; draw(m = await api('mobile', { on, roaming, apn: apn.value.trim(), ...change })); return t('saved'); }).then(async () => {
+    // Also after an error: what was chosen is saved, and it goes on trying.
+    if (here(box)) { m = await api('mobile'); on.classList.toggle('on', m.on); roam.classList.toggle('on', m.roaming); draw(m); }
+  });
+  const on = toggle(m.on, v => { set({ on: v }); }), roam = toggle(m.roaming, v => { set({ roaming: v }); });
+  const draw = ({ card: c }) => {
+    const s = c ? c.state : 'wait', bad = ['last', 'puk', 'no-sim', 'broken'].includes(s);
+    row.replaceChildren(bad ? h('div.note.bad', null, t(s === 'last' ? 'err-mobile-last' : 'mob-' + s)) : h('div.row' + (s === 'connected' ? '.on' : ''), null, h('div.name', null, own((c && (c.operator || c.name)) || t('m-mobile')),
+      h('small', null, joined([s === 'connected' ? t('wifi-connected') : s === 'ready' ? t('mob-ready') : s === 'pin' ? t('mob-pin') : t('mob-' + s), s !== 'pin' && c && c.signal ? c.signal + '\u00a0%' : ''])))));
+    if (s === shown) return;            // not under the fingers of someone who types
+    shown = s;
+    const pin = h('input', { type: 'password', maxLength: 8, 'data-kind': 'num', dir: 'ltr', autocomplete: 'off' });
+    const go = () => busy(t('mob-connecting'), async () => { m = await api('mobile/pin', { pin: pin.value }); return t('saved'); }).then(async () => { if (here(box)) { shown = ''; draw(await api('mobile')); } });
+    pin.addEventListener('enter', go);
+    pinBox.replaceChildren(...(s !== 'pin' ? [] : [field(t('mob-pin'), t('mob-pin-hint') + (c.tries ? ' ' + t('mob-tries', { n: c.tries }) : ''), pin), h('div.btns', null, h('button.btn.main', { onclick: go }, t('ok')))]));
+  };
+  draw(m);
+  box.append(h('p.hint', null, t('mob-hint')), field(t('m-mobile'), '', on), row, pinBox, field(t('mob-roam'), t('mob-roam-hint'), roam),
+    field(t('mob-apn'), t('mob-apn-hint'), apn), h('div.btns', null, h('button.btn', { onclick: () => set({}) }, t('wired-save'))));
+  (async () => { while (await sleep(4000), here(box)) try { const n = await api('mobile'); if (here(box)) draw(n); } catch { /* the next time */ } })();
+}
 async function wiredPane(box) {
   const w = await api('wired');
   let mode = w.mode;

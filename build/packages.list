@@ -12,6 +12,8 @@ firmware-intel-graphics firmware-intel-misc firmware-intel-sound firmware-sof-si
 # Network
 network-manager wpasupplicant avahi-daemon dnsmasq-base iw rfkill nftables iproute2 iputils-ping
 ca-certificates curl usb-modeswitch openssh-server
+# Mobile modems
+modemmanager libqmi-utils libmbim-utils libqmi-proxy libmbim-proxy mobile-broadband-provider-info
 # Screen and sound
 cage wlr-randr chromium chromium-sandbox libgl1-mesa-dri libgl1 libegl1 libgles2
 fonts-noto-core fonts-droid-fallback

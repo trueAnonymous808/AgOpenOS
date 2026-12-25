@@ -1,0 +1,7 @@
+# A mobile modem inside the machine, or a stick of the same kind. ModemManager runs only where one is found, and it
+# may touch nothing but the ports named here: it would else ask every serial port for a modem, also the GPS and the modules.
+ACTION=="remove", GOTO="aow_modem_end"
+SUBSYSTEM=="usbmisc", KERNEL=="cdc-wdm*", ENV{ID_MM_DEVICE_PROCESS}="1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ModemManager.service"
+SUBSYSTEM=="wwan", ENV{ID_MM_DEVICE_PROCESS}="1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ModemManager.service"
+SUBSYSTEM=="net", ENV{DEVTYPE}=="wwan", ENV{ID_MM_DEVICE_PROCESS}="1"
+LABEL="aow_modem_end"

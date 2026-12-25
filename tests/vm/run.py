@@ -672,6 +672,7 @@ def scenario_main(a, out, ports):
     wifi(vm)
     loose_contact(vm, module)
     pin_lock(vm)
+    mobile(vm)
     have = vm.api("test")
     check("test page: what this machine has", have["wired"] == 1 and have["usb"] and have["light"] is None and not have["care"], have)
 
@@ -943,6 +944,28 @@ def own_wifi_again(vm):
     r = r or vm.job("hotspot", {"on": True})
     check("own wifi: takes the card when it is switched on", r.get("state") == "done" and active_wifi(vm).get("wlan0") == "own-wifi", active_wifi(vm))
     vm.sh("sync")
+
+
+def mobile(vm):
+    """No modem here: that nothing runs without one, that it starts beside one, and that it then leaves the serial ports alone."""
+    check("mobile: no modem, so nothing runs for it", vm.api("state")["modem"] is False and vm.out_of("systemctl is-active ModemManager || true") == "inactive")
+    r = vm.api("mobile")
+    check("mobile: off until it is switched on", r.get("on") is False and r.get("card") is None and not r.get("apn"), r)
+    r = vm.api("mobile", {"on": True, "roaming": True, "apn": "internet.test"})
+    check("mobile: the choice is kept", r.get("on") and r.get("roaming") and r.get("apn") == "internet.test"
+          and "apn=internet.test" in vm.out_of("cat /data/nm/mobile.nmconnection"), r)
+    r = vm.api("mobile", {"on": False, "roaming": False, "apn": ""})
+    check("mobile: and off again", r.get("on") is False and r.get("roaming") is False and r.get("apn") == "", r)
+    check("mobile: no PIN without a card", vm.api("mobile/pin", {"pin": "1234"}).get("error") == "mobile-none")
+    # The kernel's own made-up modem: ports as a built-in one has them on PCI Express.
+    vm.sh("modprobe wwan_hwsim")
+    up = wait("the modem service", 30, lambda: vm.out_of("systemctl is-active ModemManager || true") == "active")
+    log = vm.out_of("journalctl -b -u ModemManager -o cat | cat")
+    check("mobile: starts by itself beside a modem", up and vm.api("state")["modem"] is True, log)
+    marks = vm.out_of("udevadm info -e | grep -B40 ID_MM_DEVICE_PROCESS=1 | grep ^N: | sort -u || true")
+    check("mobile: only the modem's ports are for it", "wwan" in marks and "tty" not in marks, marks)
+    check("mobile: the page's service may talk to it", "couldn't" not in (said := vm.out_of("runuser -u aowsys -- mmcli -L 2>&1 || true")), said)
+    vm.sh("systemctl stop ModemManager; modprobe -r wwan_hwsim || true")
 
 
 def active_wifi(vm):

@@ -101,6 +101,31 @@ class Settings(unittest.TestCase):
     def test_brightness_never_black(self):
         self.assertEqual(common.clean_settings({"brightness": 0})["brightness"], 100)
 
+    def test_mobile(self):
+        ask = lambda **k: common.mobile_command({"on": True, "roaming": False, **k})
+        self.assertEqual(ask()[5:], ("connection.autoconnect", "yes", "gsm.auto-config", "yes", "gsm.apn", "", "gsm.home-only", "yes"))
+        self.assertEqual(ask(on=False, roaming=True, apn="internet.telekom")[5:],
+                         ("connection.autoconnect", "no", "gsm.auto-config", "no", "gsm.apn", "internet.telekom", "gsm.home-only", "no"))
+        for bad in ({"apn": "a b"}, {"apn": "-x"}, {"apn": 5}, {"apn": "a" * 64}, {"on": 1}, {"roaming": None}):
+            with self.assertRaises(common.BadRequest):
+                ask(**bad)
+
+    def test_modem(self):
+        def card(net=None, **generic):
+            return common.mobile_card({"modem": {"3gpp": net or {"operator-name": "--"}, "generic": {
+                "manufacturer": "Sierra", "model": "EM7455", "sim": "/SIM/0", "state": "registered", "state-failed-reason": "--",
+                "unlock-required": "sim-pin2", "unlock-retries": ["sim-pin (3)", "sim-puk (10)", "sim-pin2 (3)"],
+                "signal-quality": {"recent": "yes", "value": "67"}, **generic}}})
+        self.assertEqual(card({"operator-name": "Telekom HU"}, state="connected"), {
+            "name": "Sierra EM7455", "state": "connected", "tries": 3, "operator": "Telekom HU", "signal": 67, "sim": "/SIM/0"})
+        self.assertEqual([card(**k)["state"] for k in (
+            {}, {"state": "searching"}, {"state": "disabled"}, {"state": "locked", "unlock-required": "sim-pin"},
+            {"state": "locked", "unlock-required": "sim-pin", "unlock-retries": ["sim-pin (1)"]},
+            {"state": "locked", "unlock-required": "sim-puk"}, {"state": "failed", "state-failed-reason": "sim-missing", "unlock-required": "--"},
+            {"state": "failed", "state-failed-reason": "unknown", "unlock-required": "none"})],
+            ["ready", "search", "search", "pin", "last", "puk", "no-sim", "broken"])
+        self.assertIsNone(common.mobile_card({"modem": {"generic": {"signal-quality": {"value": "--"}}}})["signal"])
+
     def test_wired(self):
         self.assertEqual(common.valid_wired({"mode": "static", "address": "192.168.5.10", "prefix": "24"}),
                          ("static", "192.168.5.10/24", ""))

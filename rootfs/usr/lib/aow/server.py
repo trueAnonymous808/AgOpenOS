@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import report
 import light
 from common import (BadRequest, DOWNLOAD, HOTSPOT_UUID, JOBS, LIGHT, PIN, RUN, SHARE, SYSRUN, ZONEINFO, charge_limits, clean_settings,
-                    LSBLK, external_power, is_live, load_settings, parent_disk, pin_fits, read_json, running_program,
+                    LSBLK, external_power, is_live, load_settings, mobile_card, mobile_command, MOBILE_UUID, parent_disk, pin_fits, read_json, running_program,
                     SUPPLIES, supplies, valid_wired, version_key, wired_command,
                     write_json)
 
@@ -230,6 +230,70 @@ def wired_set(req):
     except (OSError, subprocess.TimeoutExpired):
         pass        # no cable plugged in: the profile is saved and used when there is one
     return wired_get()
+
+
+def has_modem():
+    return bool(glob.glob("/sys/class/usbmisc/cdc-wdm*") or glob.glob("/sys/class/wwan/*"))
+
+
+def mobile_now():
+    """The modem, or None while it is not known yet: it takes some seconds after a start and after the PIN."""
+    try:
+        return mobile_card(json.loads(cmd("mmcli", "-m", "any", "-J")))
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return None
+
+
+def mobile_get(_=None):
+    rows = dict((r[0], r[1]) for r in terse(cmd("nmcli", "-t", "-f", "connection.autoconnect,gsm.apn,gsm.home-only",
+                                                "connection", "show", "uuid", MOBILE_UUID)) if len(r) > 1)
+    return {"on": rows.get("connection.autoconnect") == "yes", "apn": rows.get("gsm.apn", "").replace("--", ""),
+            "roaming": rows.get("gsm.home-only") == "no", "card": mobile_now()}
+
+
+def mobile_up():
+    try:
+        cmd("nmcli", "--wait", "45", "connection", "up", "uuid", MOBILE_UUID, timeout=50)
+    except (OSError, subprocess.TimeoutExpired):
+        raise BadRequest("mobile-failed") from None     # it is saved all the same, and tried again by itself
+
+
+def mobile_set(req):
+    LOCK.check()
+    cmd(*mobile_command(req))
+    card = mobile_now()
+    if not req["on"]:
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            cmd("nmcli", "--wait", "10", "connection", "down", "uuid", MOBILE_UUID)
+    elif card and card["state"] in ("connected", "ready", "search"):       # else the page asks for the PIN, or tells
+        mobile_up()
+    return mobile_get()
+
+
+def mobile_pin(req):
+    """One try, never with the last one, and then the card asks no more: nothing here can use its tries up by itself."""
+    LOCK.check()
+    pin = req.get("pin")
+    if not isinstance(pin, str) or not re.fullmatch(r"[0-9]{4,8}", pin):
+        raise BadRequest("mobile-pin")
+    card = mobile_now()
+    if not card or card["state"] != "pin":
+        raise BadRequest("mobile-last" if card and card["state"] == "last" else "mobile-none")
+    try:
+        cmd("mmcli", "-i", card["sim"], f"--pin={pin}")
+    except (OSError, subprocess.TimeoutExpired):
+        raise BadRequest("mobile-pin") from None
+    for _ in range(20):
+        time.sleep(1)
+        card = mobile_now()
+        if card and card["state"] not in ("pin", "last"):
+            break
+    if card and card["sim"]:
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            cmd("mmcli", "-i", card["sim"], f"--pin={pin}", "--disable-pin")
+    if mobile_get()["on"]:
+        mobile_up()
+    return mobile_get()
 
 
 # ---------------------------------------------------------------- state
@@ -510,7 +574,7 @@ def api_state(_):
         pass
     return {**STATE.value, "app": app_answers(), "live": is_live(), "dataFailed": os.path.exists(f"{RUN}/data-failed"),
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
-            "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": (read_json(LIGHT) or {}).get("f"),
+            "modem": has_modem(), "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": (read_json(LIGHT) or {}).get("f"),
             "care": bool(charge_limits()), "pin": os.path.exists(PIN),
             "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"),
             "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "stick": {"busy": STICK.busy, **STICK.last},
@@ -893,11 +957,11 @@ def together(req):
     return answer
 
 
-GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": internet, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(),
+GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": internet, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(), "/api/mobile": mobile_get,
        "/api/disks": disks, "/api/logs": logs, "/api/report": lambda q: (lambda found: {"rows": report.summary(found), "contact": report.contact(found)})(report.gather()), "/api/test": machine_test, "/api/timezones": timezones,
        "/api/update": lambda q: DL.state, "/api/level": level, "/api/phone": phone}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
-        "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
+        "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/mobile": mobile_set, "/api/mobile/pin": mobile_pin, "/api/settings": settings_set,
         "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/rest": rest, "/api/receive-stop": receive_stop, "/api/cable-stop": cable_stop, "/api/mark": mark, "/api/unlock": LOCK.open, "/api/restart-app": restart_app, "/api/update/check": DL.check,
         "/api/update/download": DL.start}
 

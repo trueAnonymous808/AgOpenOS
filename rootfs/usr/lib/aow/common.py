@@ -37,6 +37,7 @@ DEFAULTS = {
 }
 # The machine's own WiFi, see job_hotspot in helper.py.
 HOTSPOT_UUID = "6b8e6a52-7f0a-4b7e-9a55-0a6f3f1c0003"
+MOBILE_UUID = "6b8e6a52-7f0a-4b7e-9a55-0a6f3f1c0004"
 SCALES = ("auto", "1", "1.25", "1.5", "1.75", "2", "2.5", "3")
 
 # Every privileged job, and whether it may run on the installer stick / on an installed system.
@@ -187,6 +188,36 @@ def wired_command(mode, addr, gateway):
     # A gateway makes the cable a second way to the internet; WiFi (metric 600) stays first.
     return (*base, "ipv4.method", "manual", "ipv4.addresses", addr, "ipv4.gateway", gateway, "ipv4.dns", gateway,
             "ipv4.never-default", "no" if gateway else "yes")
+
+
+def mobile_command(req):
+    """The nmcli command for a request of the mobile internet page."""
+    apn = req.get("apn") or ""
+    if not isinstance(apn, str) or not re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9.-]{0,62})?", apn):
+        raise BadRequest("mobile-apn")
+    if not isinstance(req.get("on"), bool) or not isinstance(req.get("roaming"), bool):
+        raise BadRequest("bad-request")
+    return ("nmcli", "connection", "modify", "uuid", MOBILE_UUID, "connection.autoconnect", "yes" if req["on"] else "no",
+            "gsm.auto-config", "no" if apn else "yes", "gsm.apn", apn, "gsm.home-only", "no" if req["roaming"] else "yes")
+
+
+def mobile_card(modem):
+    """What the page shows of `mmcli -m any -J`; it writes "--" for what it does not know."""
+    g, net = modem["modem"].get("generic", {}), modem["modem"].get("3gpp", {})
+    known = lambda v: v if isinstance(v, str) and v != "--" else ""
+    lock, state = known(g.get("unlock-required")), known(g.get("state"))
+    tries = next((int(m[1]) for r in g.get("unlock-retries") or [] if (m := re.fullmatch(r"sim-pin \((\d+)\)", r))), None)
+    if lock == "sim-pin":
+        now = "last" if tries is not None and tries < 2 else "pin"
+    elif lock not in ("", "none", "sim-pin2", "sim-puk2"):
+        now = "puk"
+    elif state == "failed":
+        now = "no-sim" if known(g.get("state-failed-reason")) == "sim-missing" else "broken"
+    else:
+        now = "connected" if state == "connected" else "ready" if state in ("registered", "connecting", "disconnecting") else "search"
+    signal = known((g.get("signal-quality") or {}).get("value"))
+    return {"name": " ".join(filter(None, (known(g.get("manufacturer")), known(g.get("model"))))), "state": now, "tries": tries,
+            "operator": known(net.get("operator-name")), "signal": int(signal) if signal.isdigit() else None, "sim": known(g.get("sim"))}
 
 
 # For lsblk -J. NAME has to be in the list: without it lsblk gives a flat list, no disks with children.

@@ -88,6 +88,9 @@ hard links to the copy before. The newest 20 and 5 stay; below 1.5 GB of free st
 - Updates carry an Ed25519 signature; the public key is in the image. An unsigned file is refused.
 - The firewall accepts module traffic on the cable. On WiFi nothing is accepted until "Other
   devices on WiFi" is switched on, or the terminal makes a WiFi of its own; then only on that adapter.
+- A built-in mobile modem is handled by ModemManager, started by a udev rule only where there is one, and allowed only the
+  modem's own ports: it would else ask every serial port, also the GPS and the modules. The SIM card's PIN is tried once, never
+  stored, and its request is switched off. ModemManager's scripts for radios locked by their maker are switched on.
 - The service login is locked. The Service page gives a random password that is valid until the
   next restart, and starts SSH for that time.
 

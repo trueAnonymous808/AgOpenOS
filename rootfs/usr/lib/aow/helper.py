@@ -162,10 +162,30 @@ route-metric=650
 method=auto
 route-metric=650
 """
+# The SIM card in the machine. Off until it is switched on (server.py): it may cost money. WiFi (metric 600) goes first.
+MOBILE = """[connection]
+id=mobile
+uuid=6b8e6a52-7f0a-4b7e-9a55-0a6f3f1c0004
+type=gsm
+autoconnect=false
+autoconnect-retries=0
+
+[gsm]
+auto-config=true
+home-only=true
+
+[ipv4]
+method=auto
+route-metric=750
+
+[ipv6]
+method=auto
+route-metric=750
+"""
 
 
 def seed_network():
-    for name, text in (("modules", WIRED), ("usb-internet", USBNET)):
+    for name, text in (("modules", WIRED), ("usb-internet", USBNET), ("mobile", MOBILE)):
         path = f"{DATA}/nm/{name}.nmconnection"
         if not os.path.exists(path) or os.path.getsize(path) == 0:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -547,7 +567,7 @@ def firewall(settings, extra=""):
         extra += f'    iifname "{own["card"]}" udp dport {{ 53, 67, 2211, 2222, 5353, 9999 }} accept\n'
         extra += f'    iifname "{own["card"]}" tcp dport {{ 53, 5174 }} accept\n'
     if os.path.exists(f"{RUN}/service"):
-        extra += "    tcp dport 22 accept\n"
+        extra += '    iifname != "ww*" tcp dport 22 accept\n'
     if settings["share"] or ours:
         quiet("systemctl", "start", "--no-block", "avahi-daemon.service")       # http://agopenos.local
     elif os.path.exists("/run/avahi-daemon/pid"):

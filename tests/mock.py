@@ -126,6 +126,24 @@ server.GET.update({
 server.POST.update({"/api/wifi/scan": lambda q: (time.sleep(1), wifi())[1], "/api/wifi/connect": connect,
                     "/api/wired": lambda q: server.GET["/api/wired"](q), "/api/power": lambda q: {},
                     "/api/restart-app": lambda q: {}, "/api/receive-stop": lambda q: {}, "/api/wifi/forget": lambda q: {}, "/api/wifi/radio": lambda q: {}})
+SIM = {"on": False, "apn": "", "roaming": False, "card": {"name": "Dell DW5811e", "state": "pin", "tries": 3, "operator": "", "signal": None, "sim": "x"}}
+
+
+def sim(req):
+    time.sleep(1)
+    if "pin" in req:
+        if req["pin"] != "1234":
+            raise common.BadRequest("mobile-pin")
+        SIM["card"].update(state="ready", operator="Telekom HU", signal=61)
+    else:
+        SIM.update(req)
+        SIM["card"].update(state="connected" if req["on"] else "ready") if SIM["card"]["operator"] else None
+    return SIM
+
+
+server.has_modem = lambda: True
+server.GET["/api/mobile"] = lambda q: SIM
+server.POST.update({"/api/mobile": sim, "/api/mobile/pin": sim})
 server.GET["/api/phone"] = lambda q: {"page": wifi()["page"], "ssid": USED["ssid"], "name": "http://agopenos.local:5174"}
 server.start_job, server.job_state = start_job, job_state
 

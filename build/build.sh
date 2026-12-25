@@ -115,6 +115,17 @@ systemctl enable aow-boot aow-screen aow-readahead agopenweb aow-system aow-kios
 systemctl disable ssh.service nftables.service || true
 # Only while other devices may come in: helper.py starts it (firewall).
 systemctl disable avahi-daemon.service avahi-daemon.socket
+# Only on a machine with a modem: 90-aow-modem.rules starts it.
+systemctl disable ModemManager.service
+ls /usr/lib/*/NetworkManager/*/libnm-device-plugin-wwan.so
+# Some makers lock the radio until the machine it was built into asks for it. These are ModemManager's own answers to
+# that, used only for a modem that refuses to start. The last is Dell's DW5811e, a Sierra EM7455 like the one before it.
+mkdir -p /etc/ModemManager/fcc-unlock.d
+for id in 105b:e0ab 105b:e0c3 03f0:4e1d 1199:9079 413c:81a3 413c:81a8 14c3:4d75 1eac:1001 1eac:1004 1eac:1007 2c7c:030a 2c7c:0313 2c7c:0314 2c7c:0801; do
+	test -x "/usr/share/ModemManager/fcc-unlock.available.d/$id"
+	ln -s "/usr/share/ModemManager/fcc-unlock.available.d/$id" "/etc/ModemManager/fcc-unlock.d/$id"
+done
+ln -s /usr/share/ModemManager/fcc-unlock.available.d/1199 /etc/ModemManager/fcc-unlock.d/413c:81b6
 sed -i 's/^#\?host-name=.*/host-name=agopenos/; s/^#\?use-ipv6=.*/use-ipv6=no/; s/^#\?publish-workstation=.*/publish-workstation=no/; s/^#\?publish-hinfo=.*/publish-hinfo=no/' /etc/avahi/avahi-daemon.conf
 grep -q '^host-name=agopenos$' /etc/avahi/avahi-daemon.conf
 systemctl mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer \
