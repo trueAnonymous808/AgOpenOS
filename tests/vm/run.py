@@ -936,13 +936,14 @@ def own_wifi_again(vm):
 
     # Now with a WiFi it knows close by, both switches on, and the next loss of power: see known_wifi_first().
     vm.sh("nmcli connection add type wifi ifname wlan1 con-name ap ssid 'Test: farm' 802-11-wireless.mode ap 802-11-wireless.band bg "
-          "wifi-sec.key-mgmt wpa-psk wifi-sec.psk secretpass1 ipv4.method shared && nft insert rule inet aow input iifname wlan1 accept && "
+          "wifi-sec.key-mgmt wpa-psk wifi-sec.psk secretpass1 ipv4.method shared ipv4.addresses 10.77.0.1/24 && nft insert rule inet aow input iifname wlan1 accept && "
           "nmcli --wait 30 connection up ap", 45)
     wait("the network in the list", 60, lambda: [n for n in vm.api("wifi/scan", {})["networks"] if n["ssid"] == "Test: farm"])
     r = vm.api("wifi/connect", {"ssid": "Test: farm", "password": "secretpass1", "security": "WPA2"}, 70)
     vm.job("settings", {"share": True})
     r = r or vm.job("hotspot", {"on": True})
-    check("own wifi: takes the card when it is switched on", r.get("state") == "done" and active_wifi(vm).get("wlan0") == "own-wifi", active_wifi(vm))
+    check("own wifi: takes the card when it is switched on", r.get("state") == "done" and active_wifi(vm).get("wlan0") == "own-wifi", (r, active_wifi(vm)))
+    check("own wifi: is on when the power goes", json.loads(vm.out_of("cat /data/state/hotspot.json"))["on"] is True)
     vm.sh("sync")
 
 
@@ -974,9 +975,10 @@ def active_wifi(vm):
 
 def known_wifi_first(vm):
     """Both WiFi switches were on at the start: it joins the WiFi it knows all the same."""
+    check("own wifi: stands back at the start", vm.job("hotspot")["result"]["on"] is False and vm.out_of("ls /run/aow/own-wifi-waits"))
     vm.sh("nft insert rule inet aow input iifname wlan1 accept; modprobe mac80211_hwsim radios=2")
     check("start with both switches on: joins the WiFi it knows", wait("the WiFi", 60, lambda: active_wifi(vm).get("wlan0") == "Test: farm"
-          and "10.42." in vm.out_of("ip -4 addr show wlan0")), vm.out_of("nmcli device | cat"))
+          and "10.77." in vm.out_of("ip -4 addr show wlan0")), vm.out_of("nmcli device | cat"))
     check("own wifi: is off then, and says so", wait("off", 40, lambda: json.loads(vm.out_of("cat /data/state/hotspot.json"))["on"] is False)
           and vm.job("hotspot")["result"]["on"] is False)
     rules = vm.out_of("nft list chain inet aow input")
