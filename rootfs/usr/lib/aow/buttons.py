@@ -103,7 +103,7 @@ class Screen:
     def look(self, settings):
         """How light it is. The page and the root helper read it too."""
         f = self.light.step(time.time(), settings["timezone"], lux()) if settings["auto"] else None
-        if f != self.f or (read_json(LIGHT) or {}).get("f") != f:
+        if f != self.f or read_json(LIGHT, {}).get("f") != f:
             write_json(LIGHT, {"f": f})
         self.f = f
 

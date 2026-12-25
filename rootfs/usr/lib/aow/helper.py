@@ -29,11 +29,12 @@ import struct
 import subprocess
 import sys
 import time
+import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
                     LSBLK, ZONEINFO, charge_limits, clean_settings, is_live, level_now, load_settings, parent_disk, pin_hash, read_json,
-                    valid_wired, wired_command, write_json)
+                    valid_wired, wired_command, write_file, write_json)
 
 ESP = "/run/aow/esp"
 USB = "/run/aow/usb"
@@ -96,6 +97,29 @@ def boot():
 
 
 def prepare():
+    """Each part for itself: storage that is full or lets nobody write must not cost the cable, the firewall
+    or the page."""
+    settings, bad = load_settings(), []
+    for part, *args in ((new_token,), (data_folders,), (seed_program, settings["language"]), (seed_network,),
+                        (own_wifi_at_start,), (apply_settings, settings, True), (seed_clock,)):
+        try:
+            part(*args)
+        except Exception:       # noqa: BLE001
+            traceback.print_exc()
+            bad.append(getattr(part, "__name__", "?"))
+    if bad:
+        sys.exit("did not work: " + ", ".join(bad))
+
+
+def new_token():
+    """A new secret for the page at every start."""
+    fd = os.open(f"{RUN}/ui-token", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    os.write(fd, secrets.token_urlsafe(32).encode())
+    os.fchown(fd, 0, grp.getgrnam("aowui").gr_gid)
+    os.close(fd)
+
+
+def data_folders():
     kiosk, sysu, app = (pwd.getpwnam(n) for n in ("kiosk", "aowsys", "agopenweb"))
     # chown only the directory itself: contents already belong to their service.
     for path, user, mode in (("agopenweb", app, 0o755), ("agopenweb/AgOpenWeb", app, 0o755),
@@ -106,24 +130,12 @@ def prepare():
         os.chmod(f"{DATA}/{path}", mode)
         os.chown(f"{DATA}/{path}", user.pw_uid if user else 0, user.pw_gid if user else 0)
 
-    # A new secret for the page at every start.
-    fd = os.open(f"{RUN}/ui-token", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-    os.write(fd, secrets.token_urlsafe(32).encode())
-    os.fchown(fd, 0, grp.getgrnam("aowui").gr_gid)
-    os.close(fd)
 
-    settings = load_settings()
-    seed_program(settings["language"], app)
-    seed_network()
-    own_wifi_at_start()
-    apply_settings(settings, early=True)
-    seed_clock()
-
-
-def seed_program(language, user):
+def seed_program(language):
     """First start: the program's own touch keyboard on (there is no other), and the language."""
     path = f"{APP_DATA}/appsettings.json"
     if not os.path.exists(path):
+        user = pwd.getpwnam("agopenweb")
         write_json(path, {"keyboardEnabled": True, "language": language})
         os.chown(path, user.pw_uid, user.pw_gid)
 
@@ -450,21 +462,25 @@ def hotspot_card():
     return min(able)[1]
 
 
+def own_network():
+    """What is saved of our own WiFi; nothing when it is damaged."""
+    own = read_json(HOTSPOT, {})
+    whole = all(isinstance(own.get(k), str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,40}", own[k]) for k in ("ssid", "password", "card"))
+    return own if whole else {}
+
+
 def write_own_profile(own, auto):
-    path = f"{DATA}/nm/own-wifi.nmconnection"
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(path)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(HOTSPOT_PROFILE.format(uuid=HOTSPOT_UUID, auto="true" if auto else "false", **own))
-        f.flush()
-        os.fsync(f.fileno())        # on the disk before anything says that it is on
+    path, text = f"{DATA}/nm/own-wifi.nmconnection", HOTSPOT_PROFILE.format(uuid=HOTSPOT_UUID, auto="true" if auto else "false", **own)
+    with contextlib.suppress(OSError, ValueError), open(path, encoding="utf-8") as f:
+        if f.read() == text:
+            return
+    write_file(path, text, 0o600)       # on the disk before anything says that it is on
 
 
 def own_wifi_at_start():
     """Left on, our own WiFi would take the only card at every start, and the machine never joined the WiFi at
     home again. So it stands back when there are networks we know, until own_wifi() has seen that none is here."""
-    own = read_json(HOTSPOT, {}) or {}
+    own = own_network()
     if not own.get("on"):
         return
     known = False
@@ -472,7 +488,10 @@ def own_wifi_at_start():
         if name != "own-wifi.nmconnection":
             with contextlib.suppress(OSError), open(f"{DATA}/nm/{name}", encoding="utf-8", errors="replace") as f:
                 known = known or re.search(r"^type=(wifi|802-11-wireless)$", f.read(), re.M) is not None
-    write_own_profile(own, not known)
+    try:
+        write_own_profile(own, not known)
+    except OSError as e:
+        print(f"own wifi: stays as it was: {e}", file=sys.stderr)
     if known:
         with open(OWN_WAITS, "w") as f:
             f.write("")
@@ -480,7 +499,7 @@ def own_wifi_at_start():
 
 def own_wifi():
     """Asked every few seconds while it stands back (watch.py)."""
-    own = read_json(HOTSPOT, {}) or {}
+    own = own_network()
     if not own.get("on"):
         return os.unlink(OWN_WAITS)
     states = {r[0]: r[1] for r in (line.split(":") for line in run("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines()) if len(r) > 1}
@@ -505,7 +524,7 @@ def own_wifi():
 
 def job_hotspot(req, report):
     """{"on": true/false} switches it, {} only tells. Name and password stay the same, so a phone finds it again."""
-    own = read_json(HOTSPOT, {}) or {}
+    own = own_network()
     want = req.get("on")
     if want is not None:
         with contextlib.suppress(FileNotFoundError):
@@ -561,7 +580,7 @@ def firewall(settings, extra=""):
     if settings["share"]:
         extra += '    iifname "wl*" udp dport { 2211, 2222, 5353, 9999 } accept\n'
         extra += '    iifname "wl*" tcp dport 5174 accept\n'
-    own = read_json(HOTSPOT, {})
+    own = own_network()
     ours = own.get("on") and not os.path.exists(OWN_WAITS)
     if ours:
         extra += f'    iifname "{own["card"]}" udp dport {{ 53, 67, 2211, 2222, 5353, 9999 }} accept\n'
@@ -723,8 +742,18 @@ def job_pin(req, report):
 def app_state():
     """Which program copies are in use. While a new system is tried they belong to the one before it: that brings
     its own program, and when it does not start, the way back leads to what ran before."""
-    state = read_json(f"{APPS}/state.json", {})
+    kinds = {"trial": bool, "tries": int}
+    state = {k: v for k, v in read_json(f"{APPS}/state.json", {}).items() if type(v) is kinds.get(k, str)}
     return {} if state.get("slot") and state["slot"] != cmdline("aow.slot") else state
+
+
+def keep_app_state(state):
+    try:
+        write_json(f"{APPS}/state.json", state)
+        return True
+    except OSError as e:
+        print(f"which program is in use could not be saved: {e}", file=sys.stderr)
+        return False
 
 
 def app_select():
@@ -732,12 +761,11 @@ def app_select():
     chosen, state = "/opt/agopenweb", app_state()
     if state.get("trial") and state.get("tries", 0) >= 3:
         state = {"failed": state.get("current"), **({"current": state["previous"]} if state.get("previous") else {})}
-        write_json(f"{APPS}/state.json", state)
+        keep_app_state(state)
+    elif state.get("trial") and not keep_app_state({**state, "tries": state.get("tries", 0) + 1}):
+        state = {"current": state.get("previous", "")}      # its starts can not be counted: it could fail for ever
     name = state.get("current", "")
     if re.fullmatch(r"[A-Za-z0-9._+-]{1,60}", name) and os.access(f"{APPS}/{name}/AgOpenWeb.Desktop", os.X_OK):
-        if state.get("trial"):
-            state["tries"] = state.get("tries", 0) + 1
-            write_json(f"{APPS}/state.json", state)
         chosen = f"{APPS}/{name}"
     with open(f"{RUN}/app-dir", "w") as f:
         f.write(chosen)
@@ -818,13 +846,16 @@ def health():
     if is_live():
         return
     if settings["care"]:
-        set_charge(True)        # some machines forget it when their battery was empty
+        with contextlib.suppress(OSError):
+            set_charge(True)        # some machines forget it when their battery was empty
     state = app_state()
     if not state and read_json(f"{APPS}/state.json", {}):      # the new system is good: its own program from now on
-        write_json(f"{APPS}/state.json", {})
-    if state.get("trial"):
+        keep_app_state({})
+    with open(f"{RUN}/app-dir", encoding="utf-8") as f:
+        running = f.read()
+    if state.get("trial") and running == f"{APPS}/{state.get('current')}":
         state = {k: state[k] for k in ("current", "previous", "slot") if state.get(k)}
-        write_json(f"{APPS}/state.json", state)
+        keep_app_state(state)
     # Copies that are not used any more. "new" belongs to an update that may be running.
     for name in os.listdir(APPS) if os.path.isdir(APPS) else ():
         if name not in (state.get("current"), state.get("previous"), "state.json", "new"):
@@ -913,7 +944,14 @@ def copy_checked(src, size, sha, targets, progress=None):
     outs = [open(t, "r+b" if stat.S_ISBLK(os.stat(t).st_mode) else "wb") if os.path.exists(t)
             else open(t, "wb") for t in targets]
     digest, done = hashlib.sha256(), 0
-    while chunk := src.read(4 * MIB):
+    while True:
+        try:
+            chunk = src.read(4 * MIB)
+        except OSError as e:
+            print(e, file=sys.stderr)
+            raise BadRequest("usb-error") from None     # it is the stick that can not be read, not our disk
+        if not chunk:
+            break
         digest.update(chunk)
         done += len(chunk)
         if done > size:
@@ -1086,11 +1124,17 @@ def usb_mounted(write):
     fs = {"ntfs": "ntfs3"}.get(part["fstype"], part["fstype"])
     if fs in ("vfat", "exfat"):
         opts += ",iocharset=utf8"
+    def pulled():
+        return not os.path.exists(part["path"])
     try:
         with mounted(part["path"], USB, "-t", fs, "-o", opts):
             yield USB
-    except subprocess.CalledProcessError as e:
-        print(e.stderr, file=sys.stderr)
+            if write and pulled():      # the kernel took the data, the stick may not have
+                raise BadRequest("usb-error")
+    except Exception as e:
+        if not (pulled() or isinstance(e, subprocess.CalledProcessError)):
+            raise
+        print(getattr(e, "stderr", None) or repr(e), file=sys.stderr)
         raise BadRequest("usb-error") from None
 
 
@@ -1546,11 +1590,13 @@ def job_usb_export(req, report):
                 for e, p in profile_files(APP_DATA, kind, n):
                     shutil.copyfile(p, f"{folder}/{n}{e}", follow_symlinks=False)
                     count += 1
+            run("sync", "-f", usb)      # export.json says that the copy is whole, so it comes last
+            write_json(f"{dst}/export.json", {"type": "backup" if full else "fields", "files": count,
+                                                 **({"system": carried_out()} if full else {})})
         except OSError as e:
             print(e, file=sys.stderr)
+            shutil.rmtree(dst, ignore_errors=True)      # half a copy only takes the room
             raise BadRequest("usb-full" if e.errno == 28 else "usb-error") from None
-        write_json(f"{dst}/export.json", {"type": "backup" if full else "fields", "files": count,
-                                             **({"system": carried_out()} if full else {})})
         run("sync", "-f", usb)
     return {"files": count, "folder": os.path.basename(dst)}
 
@@ -1635,8 +1681,9 @@ def bring_in(one, to):
             os.makedirs(part, exist_ok=True)
         else:
             shutil.copyfile(one, part, follow_symlinks=False)
+        run("sync", "-f", part)     # a power cut after the rename would leave a field with empty files
         os.rename(part, to)
-    except OSError:
+    except (OSError, subprocess.CalledProcessError):
         shutil.rmtree(part, ignore_errors=True)
         with contextlib.suppress(OSError):
             os.unlink(part)
@@ -1664,6 +1711,7 @@ def import_all_as_program(spec):
         new = [bring_in_profile(p["src"], k, n) for k in PROFILES if p.get(k) for n in profile_names(p["src"], k, None if p[k] is True else p[k])]
         done.append((new.count(True), new.count(False)))
     files = [bring_in(f, f"{APP_DATA}/Import/{os.path.basename(f)}") for f in spec.get("files", [])]
+    os.sync()       # before anybody is told that it is here
     print(json.dumps({"added": sum(d[0] for d in done) + files.count(True), "kept": sum(d[1] for d in done) + files.count(False)}))
 
 

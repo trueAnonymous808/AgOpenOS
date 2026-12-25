@@ -574,7 +574,7 @@ def api_state(_):
         pass
     return {**STATE.value, "app": app_answers(), "live": is_live(), "dataFailed": os.path.exists(f"{RUN}/data-failed"),
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
-            "modem": has_modem(), "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": (read_json(LIGHT) or {}).get("f"),
+            "modem": has_modem(), "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": read_json(LIGHT, {}).get("f"),
             "care": bool(charge_limits()), "pin": os.path.exists(PIN),
             "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"),
             "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "stick": {"busy": STICK.busy, **STICK.last},
@@ -664,7 +664,7 @@ def job_state(name):
     if name not in JOBS:
         raise BadRequest("bad-request")
     # After a new start of this service the request still tells which one was asked for last.
-    job_id = JOB_IDS.get(name) or (read_json(f"{SYSRUN}/req/{name}.json") or {}).get("id")
+    job_id = JOB_IDS.get(name) or read_json(f"{SYSRUN}/req/{name}.json", {}).get("id")
     if not job_id:
         return {"state": "failed", "error": "internal"}
     res = read_json(f"{RUN}/result/{name}.json", {})

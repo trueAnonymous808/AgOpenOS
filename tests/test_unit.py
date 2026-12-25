@@ -1566,5 +1566,154 @@ class OwnWifiTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self.waits) or os.path.exists(f"{self.dir}/nm/own-wifi.nmconnection"))
 
 
+@unittest.skipUnless(helper, "needs Linux")
+class DamagedOrFull(unittest.TestCase):
+    """Whatever became of what was saved, and with no room to save anything: the machine has to come up."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = d.name
+        for name in ("apps/v1", "apps/v2", "nm", "run"):
+            os.makedirs(f"{d.name}/{name}")
+        for v in ("v1", "v2"):
+            exe = pathlib.Path(f"{d.name}/apps/{v}/AgOpenWeb.Desktop")
+            exe.write_text("")
+            exe.chmod(0o755)
+        self.state = f"{d.name}/apps/state.json"
+        for name, value in {"DATA": d.name, "APPS": f"{d.name}/apps", "RUN": f"{d.name}/run", "HOTSPOT": f"{d.name}/hotspot.json",
+                            "OWN_WAITS": f"{d.name}/waits"}.items():
+            p = mock.patch.object(helper, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def chosen(self):
+        helper.app_select()
+        return pathlib.Path(f"{self.dir}/run/app-dir").read_text().rpartition("/")[2]
+
+    def full(self):
+        """No byte is free on /data; what is in memory (/run) can still be written."""
+        real = os.fsync
+
+        def fsync(fd):
+            if self.filling:
+                raise OSError(28, "No space left on device")
+            real(fd)
+        self.filling = True
+        self.addCleanup(setattr, self, "filling", False)
+        return mock.patch.object(common.os, "fsync", fsync)
+
+    def test_a_damaged_note_of_the_programs(self):
+        for text in ("[]", '"x"', "7", "null", "", "{", '{"current": 5, "trial": true, "tries": "x"}', '{"trial": 1}', "\0" * 40):
+            pathlib.Path(self.state).write_text(text)
+            self.assertEqual(self.chosen(), "agopenweb", text)
+
+    def test_no_room_to_count_the_tries(self):
+        """A new program whose starts can not be counted could fail for ever: the one before it runs."""
+        common.write_json(self.state, {"current": "v2", "previous": "v1", "trial": True, "tries": 1})
+        real = common.write_json
+
+        def write(path, *a, **kw):
+            if path == self.state:
+                raise OSError(28, "No space left on device")
+            real(path, *a, **kw)
+        with mock.patch.object(helper, "write_json", write):
+            self.assertEqual(self.chosen(), "v1")
+        self.assertEqual(self.chosen(), "v2")       # with room again its trial goes on
+
+    def test_what_can_not_be_saved_leaves_the_old_and_no_scraps(self):
+        path = f"{self.dir}/x.json"
+        common.write_json(path, {"a": 1})
+        with self.full(), self.assertRaises(OSError):
+            common.write_json(path, {"a": 2})
+        self.assertEqual(common.read_json(path), {"a": 1})
+        self.assertEqual([n for n in os.listdir(self.dir) if n.endswith(".tmp")], [])
+
+    def test_a_value_of_another_kind_is_no_value(self):
+        path = f"{self.dir}/x.json"
+        for text in ("[1]", '"x"', "null", "7", "[" * 100000):
+            pathlib.Path(path).write_text(text)
+            self.assertEqual(common.read_json(path, {}), {}, text[:9])
+
+    def test_a_damaged_own_wifi(self):
+        for text in ('"x"', "[]", '{"on": true}', '{"on": true, "card": 5, "ssid": "a", "password": "b"}'):
+            pathlib.Path(f"{self.dir}/hotspot.json").write_text(text)
+            helper.own_wifi_at_start()
+            with mock.patch.object(helper, "quiet"), mock.patch.object(helper.subprocess, "run") as nft:
+                helper.firewall({"share": False})
+            self.assertIn("policy drop", nft.call_args.kwargs["input"])
+
+    def test_no_room_does_not_cost_the_own_wifi(self):
+        common.write_json(f"{self.dir}/hotspot.json", {"on": True, "card": "wlan0", "ssid": "AgOpenOS-1", "password": "abcdefgh23"})
+        helper.own_wifi_at_start()
+        path = pathlib.Path(f"{self.dir}/nm/own-wifi.nmconnection")
+        before = path.read_text()
+        pathlib.Path(f"{self.dir}/nm/home.nmconnection").write_text("[connection]\ntype=wifi\n")      # so it has to be written anew
+        with self.full():
+            helper.own_wifi_at_start()
+        self.assertEqual(path.read_text(), before)
+        self.assertEqual(sorted(os.listdir(f"{self.dir}/nm")), ["home.nmconnection", "own-wifi.nmconnection"])
+
+    def test_one_part_that_fails_keeps_none_of_the_others(self):
+        parts = ("new_token", "data_folders", "seed_program", "seed_network", "own_wifi_at_start", "apply_settings", "seed_clock")
+        for bad in parts:
+            with contextlib.ExitStack() as stack:
+                ran = {n: stack.enter_context(mock.patch.object(helper, n)) for n in parts}
+                ran[bad].side_effect = OSError(30, "Read-only file system")
+                with self.assertRaises(SystemExit):
+                    helper.prepare()
+                self.assertTrue(all(m.called for m in ran.values()), bad)
+
+
+@unittest.skipUnless(helper, "needs Linux")
+class StickPulled(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.device, self.usb = f"{d.name}/sdb1", f"{d.name}/usb"
+        os.makedirs(self.usb)
+        os.makedirs(f"{d.name}/data/Fields/A")
+        pathlib.Path(f"{d.name}/data/Fields/A/f").write_text("a")
+        pathlib.Path(self.device).write_text("")
+        for name, value in {"USB": self.usb, "APP_DATA": f"{d.name}/data", "mounted": lambda *a: contextlib.nullcontext(),
+                            "usb_partitions": lambda: [{"path": self.device, "label": "X", "size": 1, "fstype": "vfat"}]}.items():
+            p = mock.patch.object(helper, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def told(self, write, error):
+        with self.assertRaises(common.BadRequest) as e, helper.usb_mounted(write):
+            if error:
+                raise error
+        return str(e.exception)
+
+    def test_is_told_as_such(self):
+        self.assertEqual(self.told(True, common.BadRequest("bad-update")), "bad-update")
+        os.unlink(self.device)
+        for error in (OSError(5, "I/O error"), common.BadRequest("bad-update"), subprocess.CalledProcessError(1, "sync")):
+            self.assertEqual(self.told(False, error), "usb-error")
+        self.assertEqual(self.told(True, None), "usb-error")        # the kernel took the data, the stick did not
+        with helper.usb_mounted(False):
+            pass        # all was read before
+
+    def test_half_a_copy_does_not_stay(self):
+        def copy(*a, **kw):
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(helper, "copy_tree", copy), self.assertRaises(common.BadRequest) as e:
+            helper.job_usb_export({"what": "fields"}, lambda *a: None)
+        self.assertEqual(str(e.exception), "usb-full")
+        self.assertEqual(os.listdir(f"{self.usb}/AgOpenOS"), [])
+
+    def test_a_field_is_on_the_disk_before_it_has_its_name(self):
+        seen = []
+
+        def run(*cmd, **kw):
+            seen.append((cmd, os.path.exists(f"{self.usb}/to")))
+        with mock.patch.object(helper, "run", run):
+            helper.bring_in(f"{helper.APP_DATA}/Fields/A", f"{self.usb}/to")
+        self.assertEqual([(c[0], there) for c, there in seen], [("sync", False)])
+        self.assertTrue(os.path.exists(f"{self.usb}/to/f"))
+
+
 if __name__ == "__main__":
     unittest.main()

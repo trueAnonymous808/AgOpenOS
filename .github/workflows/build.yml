@@ -35,7 +35,7 @@ concurrency:
 env:
   APP_REPO: ${{ github.repository_owner }}/AgOpenWeb
   APP_REF: ${{ inputs.app_ref || 'develop' }}
-  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote together start' }}
+  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote faults together start' }}
 
 jobs:
   plan:
@@ -142,7 +142,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p out/vm; fail=0; pids=()
-          at_once=$(echo " $SCENARIOS " | sed 's/ start / /; s/ together / /')
+          at_once=$(echo " $SCENARIOS " | sed 's/ start / /; s/ together / /; s/ faults / /')
           for s in $at_once; do
             python3 tests/vm/run.py --scenario $s --image "out/agopenos-$VERSION.img.gz" \
               --app "out/agopenos-program-$VERSION.aowapp" --key keys/update.key $DOWNLOAD --out out/vm/$s > out/vm/$s.log 2>&1 &
@@ -151,6 +151,7 @@ jobs:
           for p in "${pids[@]}"; do wait "$p" || fail=1; done
           for s in $at_once; do echo "::group::$s"; cat out/vm/$s.log; echo "::endgroup::"; cat out/vm/$s/result.md >> "$GITHUB_STEP_SUMMARY" || true; done
           # One after the other: the first runs the program twice, the second measures the time.
+          [[ " $SCENARIOS " != *" faults "* ]] || { python3 tests/vm/run.py --scenario faults --image "out/agopenos-$VERSION.img.gz" --app "out/agopenos-program-$VERSION.aowapp" --key keys/update.key --out out/vm/faults | tee out/vm/faults.log || fail=1; cat out/vm/faults/result.md >> "$GITHUB_STEP_SUMMARY" || true; }
           [[ " $SCENARIOS " != *" together "* ]] || { python3 tests/vm/run.py --scenario together --image "out/agopenos-$VERSION.img.gz" --app "out/agopenos-program-$VERSION.aowapp" --out out/vm/together | tee out/vm/together.log || fail=1; cat out/vm/together/result.md >> "$GITHUB_STEP_SUMMARY" || true; }
           [[ " $SCENARIOS " != *" start "* ]] || python3 tests/vm/run.py --scenario start --image "out/agopenos-$VERSION.img.gz" --out out/vm/start | tee out/vm/start.log || fail=1
           grep '^START' out/vm/start.log >> "$GITHUB_STEP_SUMMARY" || true

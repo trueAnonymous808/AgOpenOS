@@ -1,5 +1,6 @@
 """Paths, settings and small tools shared by the page's service and the root helper."""
 import glob
+import contextlib
 import hashlib
 import hmac
 import ipaddress
@@ -79,22 +80,34 @@ def is_live():
 
 
 def read_json(path, default=None):
+    """What was saved. The default when it can not be read, or is of another kind than the default: a damaged
+    file must not stop a start."""
     try:
         with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+            value = json.load(f)
+    except (OSError, ValueError, RecursionError):
         return default
+    return value if default is None or isinstance(value, type(default)) else default
+
+
+def write_file(path, text, mode=0o644):
+    """Replace a file in one step, so a power cut or a full disk leaves the old or the new one, never half."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
 
 
 def write_json(path, value, mode=0o644):
-    """Replace a file in one step, so a power cut leaves the old or the new one, never half."""
-    tmp = f"{path}.{os.getpid()}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(value, f, indent=1)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    write_file(path, json.dumps(value, indent=1), mode)
 
 
 def clean_settings(raw, base=None):
@@ -133,7 +146,7 @@ def load_settings():
 
 def level_now(settings):
     """The brightness that belongs to the light around the machine (light.py), in percent."""
-    f = (read_json(LIGHT) or {}).get("f") if settings["auto"] else None
+    f = read_json(LIGHT, {}).get("f") if settings["auto"] else None
     day, night = settings["brightness"], settings["dim"]
     return day if f is None else round(night + (day - night) * f)
 
@@ -143,7 +156,7 @@ def pin_hash(pin, salt):
 
 
 def pin_fits(pin):
-    kept = read_json(PIN) or {}
+    kept = read_json(PIN, {})
     return isinstance(pin, str) and len(pin) < 20 and hmac.compare_digest(pin_hash(pin, kept.get("salt", "")), kept.get("hash", ""))
 
 

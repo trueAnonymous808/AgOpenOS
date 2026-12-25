@@ -257,8 +257,13 @@ class VM:
         self.kill()
         return False
 
-    def plug(self, path, name):
-        self.qmp("blockdev-add", **{"node-name": name, "driver": "raw", "file": {"driver": "file", "filename": path}})
+    def plug(self, path, name, speed=0):
+        """speed: bytes in a second, for a stick that is to be caught in the middle of something."""
+        file = {"driver": "file", "filename": path}
+        if speed:
+            self.qmp("object-add", **{"qom-type": "throttle-group", "id": name + "-slow", "limits": {"bps-total": speed}})
+            file = {"driver": "throttle", "throttle-group": name + "-slow", "file": file}
+        self.qmp("blockdev-add", **{"node-name": name, "driver": "raw", "file": file})
         self.qmp("device_add", driver="usb-storage", bus="xhci.0", drive=name, id=name, removable=True)
         wait("the plugged stick", 30, lambda: "vfat" in self.usb())
         self.sh("udevadm settle")
@@ -1712,6 +1717,176 @@ def scenario_together(a, out, ports):
             p.kill()
 
 
+def scenario_faults(a, out, ports):
+    """What happens to a machine in a field: every time it has to be ready for work again, by itself."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    parts = f"{out}/parts"
+    os.makedirs(parts)
+    names = ("vmlinuz", "initrd.img", "rootfs.squashfs")
+    subprocess.run(["mcopy", "-i", f"{stick}@@1M", *(f"::/agopenos/{n}" for n in names), parts], check=True)
+    good = signed(out, "good.aowup", a.key, "system", "test-2", {n: f"{parts}/{n}" for n in names})
+    size = os.path.getsize(good)
+    mib = (size >> 20) + 400
+    fields = "/data/agopenweb/AgOpenWeb/Fields"
+    pid = "systemctl show -P MainPID agopenweb"
+
+    def ready_for_work(vm, what):
+        """The program, the modules' cable, the firewall and the page: all there, and nothing given up."""
+        vm.program_up()
+        rules = vm.out_of("nft list chain inet aow input || true")
+        cable = wait("the cable", 40, lambda: "192.168.5.10" in vm.out_of("ip -4 addr"))
+        failed = vm.out_of("systemctl --failed --no-legend --plain | grep -v aow-do@ | cat")
+        check(what, cable and "policy drop" in rules and 'iifname "e*"' in rules and not failed, (failed, rules[-150:]))
+
+    def start(job, args):
+        vm.api(f"job/{job}", args)
+
+    def end(job, seconds=90):
+        try:
+            return wait(job, seconds, lambda: (s := vm.api(f"job/{job}")).get("state") != "running" and s, 1)
+        except TimeoutError:
+            return {"state": "hangs"}
+
+    def halfway(job):
+        wait("the middle of it", 90, lambda: 0.05 < (vm.api(f"job/{job}").get("progress") or 0) < 0.9, 0.3)
+
+    def stuck():
+        return vm.out_of("grep -c ' /run/aow/usb ' /proc/mounts || true") != "0"
+
+    vm = boot(out, disk, ports, "faults")
+    vm.program_up()
+    vm.confirmed()
+
+    # Something in the machine stops or hangs
+    was = vm.out_of(pid)
+    vm.sh(f"kill -STOP $({pid})")
+    wait("the watchdog", 100, lambda: vm.out_of(pid) not in (was, "0"))
+    ready_for_work(vm, "the program hangs: it is started again")
+    vm.sh("systemctl kill -s KILL aow-system NetworkManager aow-watch aow-buttons dbus; sleep 5")
+    ready_for_work(vm, "the services are killed: all come back")
+
+    # The stick is pulled out while something is copied
+    vm.sh(f"runuser -u agopenweb -- sh -c 'for f in Egy Ketto; do mkdir -p {fields}/$f; for i in $(seq 40); do head -c 3000000 /dev/urandom >{fields}/$f/part$i; done; done'; sync", 60)
+    data = make_stick(out, "pulled", 900, [])
+    vm.plug(data, "p1", 12_000_000)
+    start("usb-export", {"what": "fields"})
+    time.sleep(6)
+    vm.unplug("p1")
+    r = end("usb-export")
+    check("stick pulled while saving: is told as an error", r.get("error") == "usb-error", r)
+    check("stick pulled while saving: nothing holds on to it", not stuck())
+    vm.plug(data, "p2")
+    r = vm.job("usb-export", {"what": "fields"})
+    check("stick pulled while saving: the next time it works", r["state"] == "done", r)
+    here = vm.out_of(f"cd {fields}; cat Egy/* Ketto/* | sha256sum")
+    r = vm.job("fields-list", {"usb": True})
+    check("stick pulled while saving: only the whole copy is offered", r["state"] == "done" and len(r["result"]["stick"]) == 1, r)
+    vm.unplug("p2")
+    vm.sh(f"rm -r {fields}/Egy {fields}/Ketto; echo 3 >/proc/sys/vm/drop_caches")
+    vm.plug(data, "p3", 12_000_000)
+    start("usb-import", {"what": "fields"})
+    time.sleep(6)
+    vm.unplug("p3")
+    r = end("usb-import")
+    check("stick pulled while bringing back: is told as an error", r.get("error") == "usb-error", r)
+    check("stick pulled while bringing back: no half field is left", vm.out_of(f"ls -A {fields}; for f in {fields}/*/; do ls $f | wc -l; done | sort -u").split()[-1:] in ([], ["40"])
+          and ".import" not in vm.out_of(f"ls -A {fields}"), vm.out_of(f"ls -lA {fields}"))
+    vm.plug(data, "p4")
+    r = vm.job("usb-import", {"what": "fields"})
+    check("stick pulled while bringing back: the next time it is all there", r["state"] == "done" and vm.out_of(f"cd {fields}; cat Egy/* Ketto/* | sha256sum") == here, r)
+    vm.unplug("p4")
+
+    # Updates that go wrong on the way
+    damaged = f"{out}/damaged.aowup"
+    shutil.copy(good, damaged)
+    with open(damaged, "r+b") as f:
+        f.seek(size * 2 // 3)
+        byte = f.read(1)
+        f.seek(size * 2 // 3)
+        f.write(bytes([byte[0] ^ 1]))
+    s = make_stick(out, "damaged", mib, [damaged])
+    os.unlink(damaged)
+    env = "mkdir -p /mnt; mount -o ro /dev/nvme0n1p1 /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; ls /mnt/agopenos/B; umount /mnt"
+    vm.plug(s, "damaged")
+    r = vm.job("update", {"source": "usb"}, 400)
+    now = vm.out_of(env)
+    check("damaged update: refused, and never started", r.get("error") == "bad-update" and "aow_trial" not in now and "version.json" not in now, (r, now))
+    vm.unplug("damaged")
+    os.unlink(s)
+    s = make_stick(out, "good", mib, [good])
+    vm.plug(s, "u1", 60_000_000)
+    start("update", {"source": "usb"})
+    halfway("update")
+    vm.unplug("u1")
+    r = end("update")
+    now = vm.out_of(env)
+    check("stick pulled while updating: is told, and nothing is started", r.get("error") == "usb-error" and "aow_trial" not in now and "version.json" not in now, (r, now))
+    ready_for_work(vm, "stick pulled while updating: work goes on")
+    vm.plug(s, "u2", 60_000_000)
+    start("update", {"source": "usb"})
+    halfway("update")
+    vm.kill()
+    vm = boot(out, disk, ports, "cut-update")
+    ready_for_work(vm, "power cut while updating: starts as before")
+    check("power cut while updating: from the old system", vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=A")
+    app = f"{out}/app.tar.gz"
+    with tarfile.open(a.app) as t, open(app, "wb") as o:
+        shutil.copyfileobj(t.extractfile("app.tar.gz"), o)
+    s2 = make_stick(out, "app", 400, [signed(out, "good.aowapp", a.key, "app", "app-2", {"app.tar.gz": app})])
+    vm.plug(s2, "app")
+    start("update", {"source": "usb"})
+    wait("the unpacking", 60, lambda: vm.out_of("ls /data/apps/new/app 2>/dev/null | head -n 1"), 0.1)
+    vm.kill()
+    vm = boot(out, disk, ports, "cut-app")
+    ready_for_work(vm, "power cut while the program is updated: starts")
+    vm.plug(s2, "app2")
+    r = vm.job("update", {"source": "usb"})
+    time.sleep(3)
+    vm.program_up()
+    check("power cut while the program is updated: the next time it works", r["state"] == "done" and "/data/apps/app-2" in vm.out_of(f"readlink /proc/$({pid})/exe"), r)
+    vm.unplug("app2")
+
+    # Not a byte is free
+    vm.job("settings", {"timezone": "Europe/Budapest", "volume": 35})
+    vm.sh("""echo '{"on": true, "card": "wlan0", "ssid": "AgOpenOS-1234", "password": "abcdefgh23"}' >/data/state/hotspot.json; systemctl restart aow-boot; sync""")
+    own = vm.out_of("cat /data/nm/own-wifi.nmconnection")
+    vm.sh("dd if=/dev/zero of=/data/filler bs=4M 2>/dev/null; dd if=/dev/zero of=/data/filler2 bs=4k 2>/dev/null; sync; df -B1 /data", 280)
+    r = vm.job("settings", {"volume": 50})
+    check("storage full: a setting that can not be saved is told", r.get("error") == "disk-full" and vm.api("state")["settings"]["volume"] == 35, r)
+    check("storage full: no scraps", vm.out_of("find /data/state /data/system /data/apps -name '*.tmp' | wc -l") == "0")
+    vm.kill()
+    vm = boot(out, disk, ports, "full")
+    ready_for_work(vm, "storage full: starts, and is ready for work")
+    s = vm.api("state")
+    check("storage full: the settings are there", s["settings"]["timezone"] == "Europe/Budapest" and "Budapest" in vm.out_of("readlink /etc/localtime") and "full" in str(s.get("warn", s)), s)
+    check("storage full: its own WiFi is not lost", vm.out_of("cat /data/nm/own-wifi.nmconnection") == own)
+    vm.sh("rm /data/filler /data/filler2")
+    check("storage full: with room again it saves", vm.job("settings", {"volume": 50})["state"] == "done")
+
+    # What was saved is damaged
+    vm.sh("""echo '[1]' >/data/state/settings.json; echo '"x"' >/data/state/hotspot.json; echo '[]' >/data/apps/state.json; echo '[]' >/data/system/charge.json; echo '7' >/data/state/pin.json; """
+          "head -c 400 /dev/zero >/data/nm/modules.nmconnection; head -c 99 /dev/urandom >/data/nm/own-wifi.nmconnection; mkdir -p /data/system/download; echo '[]' >/data/system/download/looked.json; sync")
+    vm.kill()
+    vm = boot(out, disk, ports, "damaged-state")
+    ready_for_work(vm, "damaged settings: starts, and is ready for work")
+    check("damaged settings: can be set anew", vm.job("settings", {"volume": 45})["state"] == "done" and vm.api("state")["settings"]["volume"] == 45)
+
+    # The clock is wrong, and jumps
+    for when in ("2001-01-01", "2061-06-01"):
+        vm.sh(f"systemctl stop systemd-timesyncd; date -s '{when} 08:00'; sleep 4")
+        check(f"the clock says {when[:4]}: jobs still end", vm.job("settings", {"volume": 40 if when[0:2] == "20" and when[2] == "0" else 41}, 40)["state"] == "done")
+        ready_for_work(vm, f"the clock says {when[:4]}: work goes on")
+
+    # The storage gives up: the kernel then lets nobody write any more
+    vm.sh("mount -o remount,ro /data")
+    check("storage read-only: is shown", vm.api("state")["dataFailed"] is True)
+    r = vm.job("settings", {"volume": 20}, 40)
+    check("storage read-only: a setting that can not be saved is told", r["state"] == "failed", r)
+    ready_for_work(vm, "storage read-only: work goes on")
+    vm.kill()
+
+
 def at_rest(vm):
     """What the machine does while nobody touches it: that empties the battery."""
     def look():
@@ -1765,7 +1940,7 @@ def scenario_start(a, out, ports):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start"), required=True)
+    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults"), required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
@@ -1774,7 +1949,7 @@ def main():
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000}[a.scenario]
+    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000}[a.scenario]
     try:
         globals()["scenario_" + a.scenario](a, out, tuple(range(base, base + 5)))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing

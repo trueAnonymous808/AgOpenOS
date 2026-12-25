@@ -35,7 +35,7 @@ fields/           boundaries and lines of the fields used in this time, without 
 
 
 def metric():
-    return (read_json(f"{APP_DATA}/appsettings.json") or {}).get("isMetric") is not False
+    return read_json(f"{APP_DATA}/appsettings.json", {}).get("isMetric") is not False
 
 
 def work_days(most=1000):
