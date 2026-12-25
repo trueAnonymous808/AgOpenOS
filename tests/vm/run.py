@@ -948,7 +948,7 @@ def own_wifi_again(vm):
 
 
 def mobile(vm):
-    """No modem here: that nothing runs without one, that it starts beside one, and that it then leaves the serial ports alone."""
+    """No modem here: that nothing runs without one, and that its service, once started, leaves the serial ports alone."""
     check("mobile: no modem, so nothing runs for it", vm.api("state")["modem"] is False and vm.out_of("systemctl is-active ModemManager || true") == "inactive")
     r = vm.api("mobile")
     check("mobile: off until it is switched on", r.get("on") is False and r.get("card") is None and not r.get("apn"), r)
@@ -958,15 +958,16 @@ def mobile(vm):
     r = vm.api("mobile", {"on": False, "roaming": False, "apn": ""})
     check("mobile: and off again", r.get("on") is False and r.get("roaming") is False and r.get("apn") == "", r)
     check("mobile: no PIN without a card", vm.api("mobile/pin", {"pin": "1234"}).get("error") == "mobile-none")
-    # The kernel's own made-up modem: ports as a built-in one has them on PCI Express.
-    vm.sh("modprobe wwan_hwsim")
-    up = wait("the modem service", 30, lambda: vm.out_of("systemctl is-active ModemManager || true") == "active")
-    log = vm.out_of("journalctl -b -u ModemManager -o cat | cat")
-    check("mobile: starts by itself beside a modem", up and vm.api("state")["modem"] is True, log)
-    marks = vm.out_of("udevadm info -e | grep -B40 ID_MM_DEVICE_PROCESS=1 | grep ^N: | sort -u || true")
-    check("mobile: only the modem's ports are for it", "wwan" in marks and "tty" not in marks, marks)
-    check("mobile: the page's service may talk to it", "couldn't" not in (said := vm.out_of("runuser -u aowsys -- mmcli -L 2>&1 || true")), said)
-    vm.sh("systemctl stop ModemManager; modprobe -r wwan_hwsim || true")
+    # Debian's kernel has no made-up modem (wwan_hwsim), so the service is started by hand here.
+    check("mobile: the rule that starts it for a modem is sound", vm.out_of("udevadm verify --no-summary /usr/lib/udev/rules.d/90-aow-modem.rules && echo sound").endswith("sound"))
+    vm.sh("systemctl start ModemManager")
+    said = vm.out_of("sleep 3; runuser -u aowsys -- mmcli -L 2>&1 || true")
+    check("mobile: the page's service may ask the modem service", "No modems were found" in said, said)
+    line = vm.out_of("tr '\\0' ' ' </proc/$(systemctl show -P MainPID ModemManager)/cmdline")
+    check("mobile: it may touch no port but a modem's", "--filter-policy=allowlist-only" in line
+          and vm.out_of("udevadm info -e | grep -c ID_MM_DEVICE_PROCESS || true") == "0", line)
+    check("mobile: and holds no serial port", vm.out_of("ls -l /proc/$(systemctl show -P MainPID ModemManager)/fd | grep -c /dev/tty || true") == "0")
+    vm.sh("systemctl stop ModemManager")
 
 
 def active_wifi(vm):

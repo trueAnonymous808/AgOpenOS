@@ -44,7 +44,7 @@ No virtual machine can show these. They need a real machine:
 - the cable check with real modules
 - opening agopenos.local on a real phone, and the work log and recorder on a real tractor
 - a phone or LTE stick as the way to the internet
-- a built-in LTE modem with a real SIM card: its PIN, the provider's settings, WiFi and back, and the unlocking of a modem its maker locked
+- a built-in LTE modem with a real SIM card: that it is found, its PIN, the provider's settings, WiFi and back, and the unlocking of a modem its maker locked
 - start-up time and smoothness on a slow processor
 - two real tractors on one field, a relay on Cloudflare, and a poor mobile network between them
 - a stick written with Rufus or balenaEtcher
