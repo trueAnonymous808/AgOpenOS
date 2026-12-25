@@ -1609,15 +1609,16 @@ class Page:
         head = self.sock.recv(4096)
         if b" 101 " not in head.split(b"\r\n")[0]:
             raise RuntimeError(f"no WebSocket: {head[:200]}")
-        self.lock, self.open, self.told = threading.Lock(), True, Gaps()
+        self.lock, self.open, self.told, self.heard = threading.Lock(), True, Gaps(), b""
         for work in (self._drain, self._present):
             threading.Thread(target=work, daemon=True).start()
 
     def _drain(self):
         with contextlib.suppress(OSError):
             self.sock.settimeout(None)
-            while self.sock.recv(1 << 20):
+            while got := self.sock.recv(1 << 20):
                 self.told.one()
+                self.heard = (self.heard + got)[-4_000_000:]
 
     def _present(self):
         with contextlib.suppress(OSError):
@@ -2323,6 +2324,20 @@ def scenario_crash(a, out, ports):
         before = after or before
     empty = vm.out_of("find /data/agopenweb/AgOpenWeb -type f -size 0 | head")
     check("crashes during a job: no file of the program is left empty", not empty, empty)
+    # Not a byte is free while the tractor works: the driver has to know, or drives on for nothing.
+    page = Page(ports[0])
+    vm.sh("dd if=/dev/zero of=/data/filler bs=4M 2>/dev/null; dd if=/dev/zero of=/data/filler2 bs=4k 2>/dev/null; sync", 280)
+    told = False
+    with contextlib.suppress(TimeoutError):
+        told = wait("the warning", 100, lambda: b"the storage is full" in page.heard, 0.2)
+    check("storage full during a job: the driver is told", told, page.heard[-300:])
+    full = done(vm)
+    check("storage full during a job: what was worked is still there", all(full.get(k, 0) >= n * 0.9 for k, n in after.items()), (after, full))
+    vm.sh("rm /data/filler /data/filler2")
+    time.sleep(45)
+    freed = done(vm)
+    check("storage full during a job: with room again it is saved, by itself", sum(freed.values()) > sum(full.values()), (full, freed))
+    page.close()
     # Switched off as one does in the evening: nothing is open in the morning.
     vm.off()
     vm = boot(out, disk, ports, "crash-morning", module=wires)
