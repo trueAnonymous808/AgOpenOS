@@ -2251,6 +2251,68 @@ def work(vm, out, module, page, state, hours, every=300):
     driver.join()
 
 
+def scenario_crash(a, out, ports):
+    """The guidance program dies, hangs, or loses its power in the middle of a job: the driver goes on with that job, and opens nothing."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    wires = (ports[0] + 20, ports[0] + 21)
+    module = Module(wires, "192.168.5.126")
+    begun, driving = time.monotonic(), True
+
+    def drive():
+        while driving:
+            for s in sentences(*rows((time.monotonic() - begun) * 10 / 3.6), 10.0):
+                with contextlib.suppress(OSError):
+                    module.send("192.168.5.255", s)
+            time.sleep(0.1)
+
+    def done(vm):
+        """What of the job is on the disk: (its folder, bytes of worked ground)."""
+        got = vm.out_of("cd /data/agopenweb/AgOpenWeb/Fields && find . -path '*overage*' -type f -printf '%s %h\\n' | awk '{s[$2]+=$1} END {for (k in s) print s[k], k}' | sort -k2")
+        return {row.split(" ", 1)[1]: int(row.split()[0]) for row in got.splitlines() if row[:1].isdigit()}
+
+    def on(vm):
+        page = Page(ports[0])
+        time.sleep(1)
+        page.send("section.manual")         # what a driver does after a stop: the sections on again
+        return page
+    threading.Thread(target=drive, daemon=True).start()
+    vm = boot(out, disk, ports, "crash", module=wires)
+    vm.program_up()
+    program_settings(vm, simulatorEnabled=False)
+    time.sleep(10)
+    page = on(vm)
+    page.send("section.manual", "field.new|Crash")
+    time.sleep(3)
+    page.send("field.startJob|Crash\tseeding\t\tseeding", "section.manual")
+    before = wait("the first saved work", 90, lambda: done(vm))
+    for what, how in (("dies", "systemctl kill -s KILL agopenweb"), ("hangs", "systemctl kill -s STOP agopenweb"), ("loses its power", "")):
+        page.open = False
+        if how:
+            pid = vm.out_of("systemctl show -P MainPID agopenweb")
+            vm.sh(how)
+            stopped = time.time()
+            wait("the end of the old one", 90, lambda: vm.out_of("systemctl show -P MainPID agopenweb") not in (pid, "0"), 0.5)
+        else:
+            vm.kill()
+            stopped = time.time()
+            vm = boot(out, disk, ports, "crash-power", module=wires)
+        vm.program_up()
+        print(f"     {what}: ready after {time.time() - stopped:.0f} s", flush=True)
+        kept = done(vm)
+        check(f"the program {what} during a job: what was worked is there", all(kept.get(k, 0) >= n * 0.9 for k, n in before.items()), (before, kept))
+        time.sleep(5)
+        page = on(vm)
+        time.sleep(75)          # it is saved every 30 s
+        vm.shot("after-" + what.replace(" ", "-"))
+        after = done(vm)
+        check(f"the program {what} during a job: the same job goes on by itself", len(after) == 1 and all(after.get(k, 0) > n for k, n in kept.items()), (kept, after))
+        before = after or before
+    driving = False
+    vm.journal(1500)
+    vm.off()
+
+
 def scenario_day(a, out, ports):
     """The first half of eight hours of work, on a machine with 2 GB; the second goes on on another computer: scenario_evening."""
     stick = prepare_stick(a.image, out)
@@ -2530,7 +2592,7 @@ def scenario_start(a, out, ports):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios", "cuts", "cuts2", "links", "day", "evening"), required=True)
+    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios", "cuts", "cuts2", "links", "day", "evening", "crash"), required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
@@ -2541,7 +2603,7 @@ def main():
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000, "cuts": 29000, "cuts2": 29500, "links": 30000, "day": 31000, "evening": 32000}[a.scenario]
+    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000, "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "day": 31000, "evening": 32000}[a.scenario]
     try:
         globals()["scenario_" + a.scenario](a, out, tuple(range(base, base + 5)))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing
