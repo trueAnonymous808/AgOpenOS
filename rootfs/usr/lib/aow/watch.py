@@ -3,16 +3,18 @@
 
   The screen:  a page that froze or crashed is started again; the browser itself does not do that.
   The power:   when the machine's power is gone for some minutes, it shuts down properly (a setting).
+  The trace:   how the machine itself is, every 10 s, to find a fault later (records.py saves it).
 """
 import glob
 import os
+import shutil
 import subprocess
 import sys
 import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import RUN, SYSRUN, external_power, load_settings, write_json
+from common import DATA, RUN, SYSRUN, external_power, load_settings, write_json
 
 EVERY = 5
 SILENT = 30         # seconds without a sign of life from a page that was alive
@@ -61,6 +63,65 @@ class Power:
         if self.lost is None or not minutes or stay:
             return None
         return max(0, int(self.lost + minutes * 60 - now))
+
+
+class Trace:
+    """One file a day, the oldest go. Read from /proc and /sys only: it costs next to nothing."""
+    HEADER = "time;uptime;load;memoryFreeMB;storageFreeMB;temperature;battery;powered;wifi;wifiSignal;cable;cableLosses;pageSilent"
+    EVERY, WRITE, DAYS = 10, 60, 60
+
+    def __init__(self, top=f"{DATA}/system/trace"):
+        self.top, self.lines, self.at, self.written = top, [], float("-inf"), 0
+
+    def step(self, now, look):
+        if now - self.at < self.EVERY:
+            return
+        self.at = now
+        self.lines.append((time.strftime("%Y-%m-%d"), time.strftime("%H:%M:%S;") + ";".join("" if v is None else str(v) for v in look())))
+        if now - self.written >= self.WRITE:
+            self.written = now
+            self.write()
+
+    def write(self):
+        lines, self.lines = self.lines, []
+        os.makedirs(self.top, exist_ok=True)
+        for day in sorted({d for d, _ in lines}):
+            path = f"{self.top}/{day}.csv"
+            new = not os.path.exists(path)
+            if new:
+                for old in sorted(n for n in os.listdir(self.top) if n.endswith(".csv"))[:-self.DAYS]:
+                    os.unlink(f"{self.top}/{old}")
+            with open(path, "a", encoding="utf-8") as f:
+                f.write((self.HEADER + "\n" if new else "") + "".join(ln + "\n" for d, ln in lines if d == day))
+
+
+def first(pattern, wanted=None):
+    """What the first file like this says, or None."""
+    for path in sorted(glob.glob(pattern)):
+        try:
+            with open(path, encoding="ascii", errors="replace") as f:
+                text = f.read().strip()
+        except OSError:
+            continue
+        if wanted is None or text in wanted:
+            return text if wanted is None else path
+    return None
+
+
+def machine_now():
+    memory = dict(ln.split(":", 1) for ln in (first("/proc/meminfo") or "").splitlines() if ":" in ln)
+    chip = first("/sys/class/hwmon/*/name", ("coretemp", "k10temp", "zenpower"))
+    heat = first(f"{os.path.dirname(chip)}/temp1_input") if chip else None
+    wifi = [ln.split() for ln in (first("/proc/net/wireless") or "").splitlines()[2:]]
+    cables = [d for d in sorted(glob.glob("/sys/class/net/*")) if os.path.exists(f"{d}/device") and not os.path.exists(f"{d}/wireless")]
+    try:
+        silent = round(time.time() - os.stat(f"{SYSRUN}/page-alive").st_mtime)
+    except OSError:
+        silent = None
+    return [round(time.monotonic()), (first("/proc/loadavg") or "").split(" ")[0], int(memory.get("MemAvailable", "0 kB").split()[0]) // 1024,
+            shutil.disk_usage(DATA).free >> 20, heat and int(heat) // 1000, first("/sys/class/power_supply/BAT*/capacity"), int(external_power()[1]),
+            len(wifi), wifi[0][3].rstrip(".") if wifi and len(wifi[0]) > 3 else None,
+            ",".join(first(f"{d}/carrier") or "0" for d in cables), ",".join(first(f"{d}/carrier_down_count") or "" for d in cables), silent]
 
 
 def out(*cmd):
@@ -149,10 +210,11 @@ def look_after_thrift(on, state):
 def main():
     for path in (POWER, HUNG):
         remove(path)
-    screen, power, state = Screen(), Power(), {"hung": 0, "last": 0, "shown": False}
+    screen, power, trace, state = Screen(), Power(), Trace(), {"hung": 0, "last": 0, "shown": False}
     while True:
         time.sleep(EVERY)
-        for task, thing in ((look_after_screen, screen), (look_after_power, power)):
+        for task, thing in ((look_after_screen, screen), (look_after_power, power),
+                            (lambda t, _: t.step(time.monotonic(), machine_now), trace)):
             try:
                 task(thing, state)
             except Exception as e:      # one failed look must not end the watch

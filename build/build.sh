@@ -48,11 +48,15 @@ deb $opt$mirror trixie-updates $comp
 deb $opt$security trixie-security $comp
 S
 packages=$(sed 's/#.*//' build/packages.list | xargs | tr ' ' ,)
-mmdebstrap --mode=root --variant=minbase --architectures=amd64 \
-	--aptopt='Acquire::Retries "5"' --aptopt='APT::Install-Recommends "false"' \
-	--dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/locale/*' \
-	--dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
-	--include="$packages" trixie "$R" "$WORK/sources.list"
+debian() {
+	mmdebstrap --mode=root --variant=minbase --architectures=amd64 \
+		--aptopt='Acquire::Retries "5"' --aptopt='APT::Install-Recommends "false"' \
+		--dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/locale/*' \
+		--dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
+		--include="$packages" trixie "$R" "$WORK/sources.list"
+}
+# One lost connection among 400 packages is no reason to give up.
+debian || { sleep 20; rm -rf --one-file-system "${R:?}"; debian; }
 
 echo "==> AgOpenOS files"
 cp -a --no-preserve=ownership rootfs/. "$R/"
@@ -109,6 +113,10 @@ echo 'LANG=C.UTF-8' >/etc/default/locale
 systemctl set-default graphical.target
 systemctl enable aow-boot aow-readahead agopenweb aow-system aow-kiosk aow-health aow-watch aow-buttons aow-keep.timer NetworkManager systemd-timesyncd
 systemctl disable ssh.service nftables.service || true
+# Only while other devices may come in: helper.py starts it (firewall).
+systemctl disable avahi-daemon.service avahi-daemon.socket
+sed -i 's/^#\?host-name=.*/host-name=agopenos/; s/^#\?use-ipv6=.*/use-ipv6=no/; s/^#\?publish-workstation=.*/publish-workstation=no/; s/^#\?publish-hinfo=.*/publish-hinfo=no/' /etc/avahi/avahi-daemon.conf
+grep -q '^host-name=agopenos$' /etc/avahi/avahi-daemon.conf
 systemctl mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer \
 	e2scrub_all.timer e2scrub_reap.service fstrim.timer systemd-networkd-wait-online.service \
 	NetworkManager-wait-online.service sleep.target suspend.target hibernate.target hybrid-sleep.target
@@ -128,7 +136,7 @@ S
 
 echo "==> Checks"
 in_root visudo -cq
-in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import buttons, common, helper, server, watch, dbus'
+in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import buttons, common, helper, records, server, watch, dbus'
 in_root systemd-analyze verify --man=no aow-boot.service aow-readahead.service agopenweb.service aow-system.service \
 	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-buttons.service aow-keep.service aow-keep.timer aow-do@settings.service
 missing=$(in_root sh -c 'find /opt/agopenweb -maxdepth 1 -name "*.so" -exec ldd {} + 2>/dev/null | grep "not found"' | sort -u || true)

@@ -99,7 +99,14 @@ pre { background:#0a0c10; border:1px solid var(--line); border-radius:8px; paddi
 #level { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:25; width:320px; padding:14px 20px; pointer-events:none;
   background:var(--panel); border:1px solid var(--line); border-radius:12px; }
 #level div { display:flex; justify-content:space-between; gap:16px; } #level i { display:block; height:8px; margin-top:10px; border-radius:4px; background:var(--accent); }
-#shade { position:fixed; inset:0; z-index:30; background:#000; pointer-events:none; }
+#shade { position:fixed; inset:0; z-index:30; background:#000; pointer-events:none; transition:opacity .4s; }
+#pin { position:fixed; inset:0; z-index:22; background:rgba(0,0,0,.75); display:flex; align-items:center; justify-content:center; }
+#pin > div { width:330px; max-width:94vw; padding:18px; background:var(--panel); border:1px solid var(--line); border-radius:12px; text-align:center; }
+#pin b { display:block; height:44px; font:600 32px/44px monospace; letter-spacing:8px; } #pin p { margin:4px 0; }
+#pin .keys { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px; } #pin .btn { min-height:58px; padding:4px; font-size:22px; }
+#pin .btn.small { font-size:16px; }
+#touch { position:fixed; inset:0; z-index:28; display:grid; background:var(--bg); touch-action:none; }
+#touch i { border:1px solid var(--line); } #touch i.on { background:var(--ok); }
 #osk { position:fixed; left:0; right:0; bottom:0; z-index:20; padding:8px; background:#0b0e14; border-top:1px solid var(--line); }
 #osk div { display:flex; justify-content:center; gap:6px; margin-bottom:6px; }
 #osk button { flex:1 1 0; max-width:110px; height:56px; border:0; border-radius:6px; background:var(--raised); font-size:21px; }

@@ -38,6 +38,8 @@ async function api(path, body) {
       : { method: 'POST', headers: { 'X-AOW-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch { throw 'offline'; }
   const data = await r.json().catch(() => ({}));
+  // What the owner has locked is done once the PIN is there.
+  if (!r.ok && data.error === 'locked' && await unlock()) return api(path, body);
   if (!r.ok) throw data.error || 'internal';
   return data;
 }
@@ -78,6 +80,28 @@ async function busy(text, fn) {
   try { const done = await fn(bar); if (done) message(done); else closeDialog(); }
   catch (e) { message(errText(e), true); }
 }
+
+/* ---- the PIN. It has a layer of its own: the box below it may be in the middle of a job. */
+let asking = null;
+function pinPad(title, check) {
+  return new Promise(done => {
+    let pin = '';
+    const dots = h('b'), note = h('p.hint', null, '\u00a0'), end = v => { $('pin').hidden = true; $('pin').replaceChildren(); removeEventListener('keydown', typed, true); done(v); };
+    const draw = () => { dots.textContent = '•'.repeat(pin.length); ok.disabled = pin.length < 4; };
+    const press = c => { pin = c === '⌫' ? pin.slice(0, -1) : (pin + c).slice(0, 8); draw(); };
+    const go = async () => {
+      if (pin.length < 4) return;
+      ok.disabled = true;
+      try { if (check) await check(pin); end(pin); } catch (e) { note.textContent = errText(e); pin = ''; draw(); }
+    };
+    const typed = e => { e.preventDefault(); e.stopPropagation(); if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('⌫'); else if (e.key === 'Enter') go(); else if (e.key === 'Escape') end(null); };
+    const key = c => h('button.btn', { onclick: () => press(c) }, c), ok = h('button.btn.main.small', { onclick: go }, t('ok'));
+    $('pin').replaceChildren(h('div', null, h('p', null, title), dots, note, h('div.keys', { dir: 'ltr' }, [...'123456789'].map(key), key('⌫'), key('0'), ok), h('div.keys', { style: 'grid-template-columns:1fr' }, h('button.btn.small', { onclick: () => end(null) }, t('cancel')))));
+    $('pin').hidden = false; addEventListener('keydown', typed, true); draw();
+  });
+}
+/* Two that ask at the same time get the same answer. */
+const unlock = () => asking ||= pinPad(t('pi-ask'), pin => api('unlock', { pin })).then(p => p !== null).finally(() => { asking = null; });
 
 /* ---- on-screen keyboard: there is no other one on this machine */
 const osk = (() => {
@@ -249,19 +273,20 @@ function globe() {
   svg.append(path); return svg;
 }
 async function poll() {
+  let level = 0;
   for (;;) {
     try {
       const s = await api('state'), first = !state;
       state = s;
       if (choosing) s.settings.language = choosing;       // chosen a moment ago, not saved yet
-      if (first) shade(s.settings.brightness);
+      if (level !== (level = levelNow())) shade(level);        // not each time: somebody may be moving the slider
       if (first || s.settings.language !== lang) {
         await language(s.settings.language);
         // Changed from elsewhere while a page is open here: write that one again too.
         if (!first && !$('system').hidden && $('cover').hidden && $('osk').hidden) openPane(pane);
       }
       if (s.live && !trying) { if (first) installer(); }
-      else { $('strip').hidden = false; strip(); program(); frameAlive(); powerGone(); if (first) keepQuestion(); }
+      else { $('strip').hidden = false; strip(); program(); frameAlive(); powerGone(); if (first) { if (s.settings.guide) { guideAt = 0; pane = 'guide'; show('system'); } keepQuestion(); } }
       clock();
     } catch { /* the service starts again by itself */ }
     // While the program starts, look often: this wait is a part of the start-up time.
@@ -290,6 +315,9 @@ function shade(percent) {
 }
 
 /* The machine's own buttons for volume and brightness: the system has done it already, here it is shown. */
+const levelNow = () => { const s = state.settings, f = s.auto ? state.light : null; return f === null || f === undefined ? s.brightness : Math.round(s.dim + (s.brightness - s.dim) * f); };
+/* Which of the two the slider and the buttons change: that of the day or that of the night. */
+const brightKey = () => state.settings.auto && state.light !== null && state.light < 0.5 ? 'dim' : 'brightness';
 async function levels() {
   let seen = '', hide = 0;
   await sleep(6000);        // the first seconds belong to the map
@@ -297,13 +325,14 @@ async function levels() {
     try {
       const r = await api('level?seen=' + seen), news = seen && r.seen !== seen;
       seen = r.seen;
-      if (!news || !['volume', 'brightness'].includes(r.what) || !state) continue;
+      if (!news || !['volume', 'brightness', 'dim'].includes(r.what) || !state) continue;
       awake();
-      if (r.what === 'brightness') shade(r.level);
       state.settings[r.what] = r.level;
+      if (r.what !== 'volume') shade(levelNow());
+      dispatchEvent(new CustomEvent('level', { detail: r.what === 'volume' ? 'volume' : 'brightness' }));
       for (const el of document.querySelectorAll('input[data-level=' + r.what + ']')) el.value = r.level;
       const bar = h('i'); bar.style.width = r.level + '%';
-      $('level').replaceChildren(h('div', null, h('span', null, t(r.what)), h('b', null, own(r.level + '%'))), bar);
+      $('level').replaceChildren(h('div', null, h('span', null, t(r.what === 'volume' ? 'volume' : 'brightness')), h('b', null, own(r.level + '%'))), bar);
       $('level').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('level').hidden = true; }, 1500);
     } catch { await sleep(3000); }
   }
@@ -328,21 +357,46 @@ function quick() {
   dialog(h('h1', null, own($('st-clock').textContent)), ...sliders(), h('div.btns', null,
     h('button.btn.danger', { onclick: () => confirmDialog(t('pw-off'), t('pw-q'), t('pw-off'), true, () => power('off')) }, t('pw-off')),
     h('button.btn', { onclick: () => { closeDialog(); pane = 'ready'; show('system'); } }, t('m-ready')),
+    h('button.btn', { onclick: phoneDialog }, t('ph-title')),
+    h('button.btn', { onclick: () => busy('', async () => { await api('mark', {}); return t('rc-marked'); }) }, t('rc-mark')),
     h('button.btn.main', { onclick: closeDialog }, t('close'))));
 }
 for (const id of ['st-clock', 'st-battery']) $(id).addEventListener('click', quick);
+/* A phone gets to the guidance page from here with two looks through its camera. */
+async function phoneDialog() {
+  const body = h('div', null, h('div.spin'));
+  dialog(h('h1', null, t('ph-title')), body, h('div.btns', null, h('button.btn.main', { onclick: closeDialog }, t('close'))));
+  try {
+    const hs = await job('hotspot', {}), p = await api('phone');
+    if (!body.isConnected) return;
+    if (hs.on) return body.replaceChildren(ownQr({ ...hs, name: p.name }));
+    const share = toggle(state.settings.share, async share => { const ok = await save({ share }); if (body.isConnected) phoneDialog(); return ok; });
+    body.replaceChildren(...(state.settings.share && p.page ? [pageQr(p)] : [
+      field(t('share'), t('share-hint'), share), p.page ? '' : h('div.note', null, t('ph-none')),
+      h('div.btns', null, h('button.btn', { onclick: () => { closeDialog(); pane = 'wifi'; show('system'); } }, t('m-wifi')))]));
+  } catch (e) { if (body.isConnected) body.replaceChildren(h('div.note.bad', null, errText(e))); }
+}
+/* The name is easier to type than the number, but not every phone understands it. */
+const addresses = (page, name) => [h('p', null, own(page)), name ? h('p.hint', null, t('ph-name'), ' ', own(name)) : ''];
+const pageQr = p => h('div.qrs', null, h('div', null, h('p', null, t('sh-join')), h('p', null, h('b', null, own(p.ssid)))),
+  h('div', null, h('p', null, t('hs-open')), qrPicture(p.page), ...addresses(p.page, p.name)));
+const ownQr = r => h('div', null, h('div.qrs', null,
+  h('div', null, h('p', null, t('hs-join')), qrPicture(`WIFI:T:WPA;S:${r.ssid};P:${r.password};;`), h('p', null, own(r.ssid)), h('p', null, own(r.password))),
+  h('div', null, h('p', null, t('hs-open')), qrPicture(r.address), ...addresses(r.address, r.name))), h('p.hint', null, t('hs-note')));
 function sliders() {
   const range = (key, min, live) => { let wait = 0; return h('input', { type: 'range', 'data-level': key, min, max: 100, step: 5, value: state.settings[key], oninput: e => live && live(+e.target.value), onchange: e => { clearTimeout(wait); const v = +e.target.value; wait = setTimeout(() => save({ [key]: v }), 100); } }); };
-  return [field(t('brightness'), '', range('brightness', 5, shade)), field(t('volume'), '', range('volume', 0))];
+  return [field(t('brightness'), '', range(brightKey(), 5, shade)),
+    field(t('br-auto'), t('br-auto-hint'), toggle(state.settings.auto, auto => save({ auto }))), field(t('volume'), '', range('volume', 0))];
 }
 
 /* ---- System tab */
-const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, fields: fieldsPane, together: togetherPane, usb: usbPane, update: updatePane, service: servicePane, power: powerPane };
+const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, fields: fieldsPane, worklog: worklogPane, together: togetherPane, usb: usbPane, update: updatePane, test: testPane, service: servicePane, power: powerPane };
+const HIDDEN = { guide: guidePane };      // not in the menu
 async function openPane(name) {
   pane = name; osk.close();
   $('menu').replaceChildren(...Object.keys(PANES).map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k), k === 'update' ? h('i.dot', { hidden: !state.newer }) : '')));
   const box = h('div'); $('pane').replaceChildren(h('h1', null, t('m-' + name)), box); $('pane').scrollTop = 0;
-  try { await PANES[name](box); } catch (e) { box.replaceChildren(h('div.note.bad', null, errText(e))); }
+  try { await (PANES[name] || HIDDEN[name])(box); } catch (e) { box.replaceChildren(h('div.note.bad', null, errText(e))); }
 }
 const here = box => box.isConnected && !$('system').hidden;
 const field = (label, hint, control) => h('div.field', null, h('div.lab', null, label, hint ? h('small', null, hint) : ''), control);
@@ -368,7 +422,7 @@ async function save(change) {
     return true;
   }
   catch (e) { message(errText(e), true); return false; }
-  finally { shade(state.settings.brightness); }
+  finally { shade(levelNow()); }
 }
 
 /* What has to work before the first row is driven, and one touch leads to what does not. */
@@ -381,7 +435,7 @@ async function readyPane(box) {
     list.replaceChildren(...r.rows.map(([name, level, text, v, go]) => h('button.row.lit.' + level, { onclick: () => go === 'program' ? show('program') : openPane(go) },
       h('div.name', null, t(name), h('small', null, text ? t(text, v.names ? { names: v.names.map(k => t(k)).join(', ') } : v) : own(v.text))))));
   };
-  box.append(h('p.hint', null, t('rd-hint')), all, list); draw();
+  box.append(h('p.hint', null, t('rd-hint')), all, list, h('div.btns', null, h('button.btn', { onclick: () => { guideAt = 0; openPane('guide'); } }, t('gu-again')))); draw();
   const timer = setInterval(() => { if (!here(box)) return clearInterval(timer); draw(); }, 1000);
   // Not waited for: the page is open, this goes on as long as it is.
   (async () => { while (here(box)) { try { net = (await api('internet')).ok; } catch { net = false; } await sleep(15000); } })();
@@ -391,9 +445,13 @@ async function wifiPane(box) {
   const list = h('div'), again = h('button.btn', { onclick: () => fill(true) }, t('wifi-scan'));
   const radio = toggle(true, async on => { try { await api('wifi/radio', { on }); await sleep(1500); fill(on); } catch (e) { message(errText(e), true); return false; } });
   const net = h('span'), online = async () => { net.textContent = '…'; let ok = false; try { ok = (await api('internet')).ok; } catch { /* none */ } net.textContent = t(ok ? 'net-ok' : 'net-none'); };
+  // For a phone on the same WiFi: where the page is.
+  const page = h('div'); let at = null, makes = false, name = '';
+  const drawPage = () => page.replaceChildren(...(!state.settings.share || at === null ? [] : !at ? makes ? [] : [h('div.note', null, t('sh-none'))] : [pageQr({ page: at, ssid: active, name })]));
+  let active = '';
   const nets = h('div', null, h('div.btns', null, again, h('button.btn', { onclick: () => ask({ ssid: '', security: 'WPA2', hidden: true }) }, t('wifi-other'))), list);
   box.append(field(t('wifi-on'), '', radio), field(t('net-title'), '', net), nets,
-    field(t('share'), t('share-hint'), toggle(state.settings.share, share => save({ share }))), ...ownWifi(on => { nets.hidden = on; if (!on && here(box)) fill(false); }));
+    field(t('share'), t('share-hint'), toggle(state.settings.share, async share => { const ok = await save({ share }); drawPage(); return ok; })), page, ...ownWifi(on => { nets.hidden = makes = on; if (here(box)) fill(false); }));
   function ask(net) {
     const name = h('input', { type: 'text', maxLength: 32, autocomplete: 'off' }), pw = h('input', { type: 'password', maxLength: 64, autocomplete: 'off' });
     const go = async () => {
@@ -420,6 +478,7 @@ async function wifiPane(box) {
     try {
       const w = await (scan ? api('wifi/scan', {}) : api('wifi'));
       radio.classList.toggle('on', w.radio); if (w.adapters > 1) nets.hidden = false;
+      at = w.page; active = (w.networks.find(n => n.active) || { ssid: '' }).ssid; drawPage();
       const seen = new Set(w.networks.map(n => n.ssid));
       const rows = w.networks.map(n => h('div.row' + (n.active ? '.on' : ''), null,
         h('div.name', { onclick: () => connect(n) }, n.ssid, h('small', null, joined([n.active ? t('wifi-connected') : n.saved ? t('wifi-saved') : '', n.security || t('wifi-open'), n.band + '\u00a0GHz', n.signal + '\u00a0%']))),
@@ -430,6 +489,7 @@ async function wifiPane(box) {
     again.disabled = false; again.textContent = t('wifi-scan');
     if (!scan) online();
   }
+  api('phone').then(p => { name = p.name; drawPage(); }, () => { /* the address does, too */ });
   await fill(false); if (here(box)) fill(true);
 }
 
@@ -438,9 +498,7 @@ function ownWifi(changed) {
   const out = h('div'), sw = toggle(false, on => on ? turn(true) : turn(false));
   const draw = r => {
     sw.classList.toggle('on', r.on); changed(r.on);
-    out.replaceChildren(...(!r.on ? [] : [h('div.qrs', null,
-      h('div', null, h('p', null, t('hs-join')), qrPicture(`WIFI:T:WPA;S:${r.ssid};P:${r.password};;`), h('p', null, own(r.ssid)), h('p', null, own(r.password))),
-      h('div', null, h('p', null, t('hs-open')), qrPicture(r.address), h('p', null, own(r.address)))), h('p.hint', null, t('hs-note'))]));
+    out.replaceChildren(...(r.on ? [ownQr(r)] : []));
   };
   const turn = on => busy(t(on ? 'hs-busy' : 'working'), async () => { try { draw(await job('hotspot', { on })); } catch (e) { sw.classList.toggle('on', !on); throw e; } });
   job('hotspot', {}).then(r => { if (r.on) draw(r); }).catch(() => { /* a job is running: it shows as off until the page is opened again */ });
@@ -461,7 +519,32 @@ async function wiredPane(box) {
     h('div.btns', null, h('button.btn.main', { onclick: () => busy('', async () => {
       const n = await api('wired', { mode, address: addr.value.trim(), prefix: prefix.value.trim(), gateway: gw.value.trim() });
       list.replaceChildren(...cards(n.cards)); return t('saved');
-    }) }, t('wired-save'))), h('h2', null, t('wired-cards')), list, h('h2', null, t('cc-title')), h('p.hint', null, t('cc-hint')), ...cableCheck());
+    }) }, t('wired-save'))), h('h2', null, t('wired-cards')), list, h('h2', null, t('cc-title')), h('p.hint', null, t('cc-hint')), ...cableCheck(), h('h2', null, t('cw-title')), h('p.hint', null, t('cw-hint')), ...looseContact());
+}
+/* While somebody moves the plugs this tells at once what is lost. Below it, what the last days tell. */
+const LINK_NAMES = { gps: 'cc-gps', steer: 'cc-steer', machine: 'cc-machine', imu: 'cc-imu' };
+function looseContact() {
+  const live = h('div'), past = h('div'), go = h('button.btn', { onclick: () => running ? stop() : start() }, t('cw-go'));
+  let running = false, lost = 0;
+  const stop = () => api('cable-stop', {}).catch(() => { /* it ends by itself */ });
+  const row = (name, count, good) => h('div.row.lit' + (good ? '' : '.bad'), null, h('div.name', null, name, h('small', null, count ? t('cw-lost', { count }) : t('cw-steady'))));
+  const draw = s => {
+    if (!live.isConnected) return stop();
+    if (!s || !s.cable) return;
+    const all = s.cable[0] + s.modules.reduce((n, m) => n + m[1], 0);
+    if (all > lost) tone(880, .35);
+    lost = all;
+    live.replaceChildren(row(t('cw-cable'), ...s.cable), ...s.modules.map(([k, n, good]) => row(t(LINK_NAMES[k]), n, good)), s.modules.length ? '' : h('div.note', null, t('cc-silent')));
+  };
+  const start = async () => {
+    running = true; lost = 0; go.textContent = t('cw-stop'); live.replaceChildren(h('p.hint', null, '…'));
+    try { draw(await job('cable', { watch: true }, draw)); } catch (e) { live.replaceChildren(h('div.note.bad', null, e === 'no-cable' ? t('cc-no-cable') : errText(e))); }
+    running = false; go.textContent = t('cw-go'); history();
+  };
+  const history = () => api('report').then(r => past.replaceChildren(...(r.contact.length ? r.contact.map(c => h('div.row', null, h('div.name', null,
+    c.where === 'cable' ? t('cw-at-cable') : c.where === 'all' ? t('cw-at-all') : t('cw-at-one', { name: t(LINK_NAMES[c.where]) }), h('small', null, faultWhen(c))))) : [h('div.note.good', null, t('cw-none'))])), () => { /* the page of the service tells more */ });
+  history();
+  return [h('div.btns', null, go), live, h('p.hint', null, t('cw-past')), past];
 }
 /* Who is on the cable, and when the address is what is wrong, one press puts it right. */
 function cableCheck() {
@@ -588,6 +671,57 @@ async function fieldsPane(box) {
   await fill();
 }
 
+/* The first steps: the pages that are there anyway, in the order in which they are needed, and above each one
+   whether it works. What is done or left out can be done later, too. */
+let guideAt = 0;
+const GUIDE = [['region', regionPane, []], ['wifi', wifiPane, ['net-title']], ['wired', wiredPane, ['rd-modules']], ['gps', null, ['cc-gps', 'rd-ntrip']], ['end', null, null]];
+async function guidePane(box) {
+  const [name, inner, wanted] = GUIDE[guideAt], last = guideAt === GUIDE.length - 1, light = h('div'), body = h('div');
+  let net, shown = '';
+  const draw = () => {
+    const now = performance.now() - heard < 8000 ? told : null, rows = readyRows(now, state, net).rows.filter(r => !wanted || wanted.includes(r[0]) || wanted[0] === 'cc-gps' && r[0] === 'tab-program');
+    if (name === 'gps' && now && !now.ntrip) rows.push(['rd-ntrip', 'warn', 'gu-no-ntrip', {}]);
+    if (name === 'gps' && !rows.length) rows.push(['tab-program', 'warn', 'starting', {}]);
+    if (name === 'wired' && !rows.length) rows.push(['rd-modules', 'warn', 'gu-no-modules', {}]);
+    const text = JSON.stringify(rows); if (text === shown) return; shown = text;
+    light.replaceChildren(...rows.map(([n, level, text, v]) => h('div.row.lit.' + level, null, h('div.name', null, t(n), h('small', null, text ? t(text, v.names ? { names: v.names.map(k => t(k)).join(', ') } : v) : own(v.text))))));
+  };
+  const go = to => { if (to < GUIDE.length) { guideAt = to; openPane('guide'); } else end(); };
+  const end = async () => { if (state.settings.guide) await save({ guide: false }); show('program'); };
+  box.append(h('p.hint', null, t('gu-step', { n: guideAt + 1, of: GUIDE.length })), h('h2', null, t('gu-' + name)), h('p', null, t('gu-' + name + '-hint')), light,
+    h('div.btns', null, guideAt ? h('button.btn', { onclick: () => go(guideAt - 1) }, t('back')) : '', h('button.btn.main', { onclick: () => go(guideAt + 1) }, t(last ? 'gu-done' : 'next')),
+      name === 'gps' ? h('button.btn', { onclick: () => show('program') }, t('tab-program')) : '', last ? h('button.btn', { onclick: phoneDialog }, t('ph-title')) : h('button.btn', { onclick: end }, t('gu-skip'))), body);
+  if (wanted === null || wanted.length) {
+    draw();
+    const timer = setInterval(() => { if (!here(box)) return clearInterval(timer); draw(); }, 1000);
+    (async () => { while (here(box)) { try { net = (await api('internet')).ok; } catch { net = false; } await sleep(8000); } })();
+  }
+  if (inner) await inner(body);
+}
+
+/* What was done, day by day: the program writes it down (together/Recorder.cs). */
+async function worklogPane(box) {
+  const r = await job('worklog'), days = r.days.map(d => ({ day: d.day, rows: d.rows.filter(x => !x.sim) })).filter(d => d.rows.length);
+  const list = h('div'), area = r.metric ? 'ha' : 'ac', way = r.metric ? 'km' : 'mi';
+  const big = m2 => (m2 / (r.metric ? 1e4 : 4046.8564224)).toFixed(2) + '\u00a0' + area, time = s => Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0');
+  const sum = (rows, k) => rows.reduce((n, x) => n + x[k], 0), all = d => d.flatMap(x => x.rows);
+  box.append(h('p.hint', null, t('wl-hint')));
+  if (!days.length) return box.append(h('div.note', null, t('wl-none')));
+  const months = [...new Set(days.map(d => d.day.slice(0, 7)))]; let month = months[0];
+  const out = which => busy('', async () => t('usb-logs-done', await job('usb-worklog', { month: which, name: t('m-worklog'),
+    titles: ['wl-day', 'wl-field', 'wl-work', 'wl-vehicle', 'wl-tool', 'wl-from', 'wl-to', 'wl-moving', 'wl-working', 'wl-area', 'wl-way'].map(k => t(k) + (k === 'wl-area' ? ` (${area})` : k === 'wl-way' ? ` (${way})` : '')) })));
+  const line = (name, rows, more) => h('div.row', null, h('div.name', null, name, h('small', null, more)), h('b', { dir: 'ltr' }, big(sum(rows, 'area'))));
+  const draw = () => {
+    const shown = days.filter(d => d.day.startsWith(month)), rows = all(shown);
+    list.replaceChildren(line(t('wl-sum'), rows, t('wl-times', { moving: time(sum(rows, 'moving')), working: time(sum(rows, 'working')) })),
+      ...shown.flatMap(d => [h('h2', null, own(d.day)), ...d.rows.map(x => line(x.field, [x], joined([x.kind || x.job, x.vehicle, x.tool, x.from + '–' + x.to, t('wl-times', { moving: time(x.moving), working: time(x.working) })])))]));
+  };
+  box.append(h('div.btns', null, h('select', { onchange: e => { month = e.target.value; draw(); } }, months.map(m => h('option', { value: m }, m))),
+    h('button.btn.main', { onclick: () => out(month) }, t('wl-save')), h('button.btn', { onclick: () => out('') }, t('wl-save-all'))), list,
+    h('div.btns', null, h('button.btn', { onclick: () => confirmDialog(t('wl-clear'), t('wl-clear-q'), t('fi-del'), true, () => busy('', async () => { await job('worklog-clear'); openPane('worklog'); })) }, t('wl-clear'))));
+  draw();
+}
+
 async function usbPane(box) {
   const out = what => busy('', async bar => t('usb-out-done', await job('usb-export', { what }, (_, f) => bar('', f))));
   const back = what => busy('', async bar => t('usb-in-done', await job('usb-import', { what }, (_, f) => bar('', f))));
@@ -639,14 +773,82 @@ async function updatePane(box) {
     h('h2', null, t('up-back')), h('div.btns', null, h('button.btn', { onclick: () => back('app') }, t('up-back-app')), h('button.btn', { onclick: () => back('system') }, t('up-back-system'))));
 }
 
+/* A sound that says something without anybody looking. */
+let sound = null;
+function tone(hertz, seconds, after = 0) {
+  try {
+    sound ||= new AudioContext(); sound.resume();
+    const o = sound.createOscillator(), g = sound.createGain(), at = sound.currentTime + after;
+    o.frequency.value = hertz; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.5, at + .02); g.gain.setValueAtTime(.5, at + seconds - .05); g.gain.linearRampToValueAtTime(0, at + seconds);
+    o.connect(g).connect(sound.destination); o.start(at); o.stop(at + seconds);
+  } catch { /* no sound here */ }
+}
+
+/* Everything on this machine, to be tried by hand. */
+async function testPane(box) {
+  const row = name => { const small = h('small'), el = h('div.row.lit.warn', null, h('div.name', null, name, small)); return { el, set: (text, good) => { small.textContent = text; el.classList.toggle('warn', !good); } }; };
+  const act = (r, label, go) => { r.el.append(h('button.btn', { onclick: go }, label)); return r; };
+  const touch = act(row(t('te-touch')), t('te-start'), async () => {
+    const r = await touchTest(); touch.set((r.missing ? t('te-touch-part', { n: r.missing }) : t('te-touch-all')) + ' ' + t('te-fingers', { n: r.fingers }), !r.missing);
+  });
+  touch.set(t('te-touch-hint'));
+  const noise = act(row(t('te-sound')), t('te-play'), () => { [523, 659, 784].forEach((f, i) => tone(f, .4, i * .5)); noise.set(t('te-sound-hint'), true); });
+  noise.set(t('te-sound-hint'));
+  const keys = { volume: row(t('te-key-volume')), brightness: row(t('te-key-brightness')) };
+  for (const k of Object.values(keys)) k.set(t('te-press'));
+  const heardKey = e => { if (!here(box)) return removeEventListener('level', heardKey); keys[e.detail].set(t('te-works'), true); };
+  addEventListener('level', heardKey);
+  const has = Object.fromEntries(['wifi', 'wired', 'usb', 'serial', 'light'].map(k => [k, row(t({ wifi: 'm-wifi', wired: 'wired-cards' }[k] || 'te-' + k))]));
+  const cell = row(t('te-battery')), care = row(t('te-care'));
+  const look = async () => {
+    const m = await api('test');
+    for (const k of ['wifi', 'wired']) has[k].set(m[k] ? t('te-there') : t('te-none'), m[k]);
+    for (const k of ['usb', 'serial']) has[k].set(m[k].length ? joined(m[k]) : t('te-nothing'), m[k].length);
+    has.light.set(m.light === null ? t('te-none') : own(Math.round(m.light) + ' lx'), m.light !== null);
+    cell.el.hidden = care.el.hidden = !m.battery;
+    if (!m.battery) return;
+    const b = m.battery, hm = n => Math.floor(n) + ':' + String(Math.floor(n * 60) % 60).padStart(2, '0');
+    cell.set([own((state.battery ? state.battery.percent : '?') + '%'), b.health ? t('te-health', { percent: b.health }) : '', b.watts ? t('te-draw', { watts: b.watts }) : '', b.hours ? t('te-lasts', { time: hm(b.hours) }) : ''].filter(Boolean).join(' · '), !b.health || b.health >= 60);
+    care.set(t(m.care ? 'te-can' : 'te-cannot'), m.care);
+  };
+  await look();
+  box.append(h('p.hint', null, t('te-hint')), touch.el, noise.el, keys.volume.el, keys.brightness.el, cell.el, care.el, has.usb.el, has.serial.el, has.light.el, has.wifi.el, has.wired.el);
+  const timer = setInterval(() => { if (!here(box)) return clearInterval(timer); look().catch(() => { /* next time */ }); }, 2500);
+}
+/* The whole screen in fields that turn green under the finger. */
+function touchTest() {
+  return new Promise(done => {
+    const el = $('touch'), wide = Math.round(innerWidth / 70), high = Math.round(innerHeight / 70), down = new Set();
+    let last = performance.now(), fingers = 0;
+    el.style.gridTemplate = `repeat(${high},1fr) / repeat(${wide},1fr)`;
+    el.replaceChildren(...Array.from({ length: wide * high }, () => h('i')));
+    const mark = e => {
+      last = performance.now();
+      if (e.type === 'pointerup' || e.type === 'pointercancel') return down.delete(e.pointerId);
+      if (e.type === 'pointerdown') { down.add(e.pointerId); fingers = Math.max(fingers, down.size); }
+      if (!down.has(e.pointerId)) return;
+      for (const p of e.getCoalescedEvents ? [...e.getCoalescedEvents(), e] : [e]) { const c = document.elementFromPoint(p.clientX, p.clientY); if (c && c.parentNode === el) c.className = 'on'; }
+    };
+    const kinds = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
+    for (const k of kinds) el.addEventListener(k, mark);
+    el.hidden = false;
+    const timer = setInterval(() => {
+      const missing = el.querySelectorAll('i:not(.on)').length;
+      if (missing && performance.now() - last < 5000) return;
+      clearInterval(timer); el.hidden = true; el.replaceChildren(); for (const k of kinds) el.removeEventListener(k, mark);
+      done({ missing, fingers });
+    }, 300);
+  });
+}
+
 /* One kind of fault: what, how often, and when the last time. */
+const faultWhen = r => t('fr-when', { count: r.count, when: new Date(r.time * 1000).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: state.settings.timezone }) });
 const FAULT_LINKS = { gps: 'cc-gps', rtk: 'fr-rtk', ntrip: 'rd-ntrip', steer: 'cc-steer', machine: 'cc-machine', imu: 'cc-imu' };
 function faultRow(r) {
-  const when = new Date(r.time * 1000).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: state.settings.timezone });
   const time = Math.floor((r.seconds || 0) / 60) + ':' + String((r.seconds || 0) % 60).padStart(2, '0');
   const text = { hot: 'warn-hot', full: 'warn-full' }[r.what] || 'fr-' + r.what;
   return h('div.row', null, h('div.name', null, t(text, { name: r.what === 'lost' ? t(FAULT_LINKS[r.name]) : r.name, time }),
-    h('small', null, t('fr-when', { count: r.count, when }))));
+    h('small', null, faultWhen(r))));
 }
 
 async function servicePane(box) {
@@ -673,7 +875,11 @@ async function servicePane(box) {
     const now = JSON.stringify(state.remote); if (now !== told && $('cover').hidden) { told = now; drawRemote(); }
   }, 1000);
   const faults = h('div', null, h('p.hint', null, '…'));
-  box.append(h('h2', null, t('fr-title')), h('p.hint', null, t('fr-hint')), faults, h('h2', null, t('rh-title')), h('p.hint', null, t('rh-hint')), remote, h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('sv-logs')),
+  let days = 3;
+  const record = [h('h2', null, t('rc-title')), h('p.hint', null, t('rc-hint')), field(t('rc-days'), '', seg([[1, '1'], [3, '3'], [30, '30']], days, v => { days = v; })),
+    h('div.btns', null, h('button.btn.main', { onclick: () => busy('', async bar => t('usb-logs-done', await job('usb-record', { days }, (_, f) => bar('', f)))) }, t('rc-save')),
+      h('button.btn', { onclick: () => busy('', async () => { await api('mark', {}); return t('rc-marked'); }) }, t('rc-mark')))];
+  box.append(...record, h('h2', null, t('fr-title')), h('p.hint', null, t('fr-hint')), faults, h('h2', null, t('rh-title')), h('p.hint', null, t('rh-hint')), remote, h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('pi-title')), h('p.hint', null, t('pi-hint')), pinField(), h('h2', null, t('sv-logs')),
     seg(['program', 'system', 'network', 'screen', 'kernel'].map(k => [k, t('sv-' + k)]), 'program', load), text,
     h('div.btns', null, h('button.btn', { onclick: () => busy('', async () => t('usb-logs-done', await job('usb-logs'))) }, t('sv-save-logs'))));
   const info = h('div'); box.append(h('h2', null, t('ma-title')), info);
@@ -684,12 +890,26 @@ async function servicePane(box) {
     line('ma-temp', m.temperature !== null && m.temperature + '\u00a0°C'), line('ma-up', Math.floor(m.uptime / 3600) + ':' + String(Math.floor(m.uptime / 60) % 60).padStart(2, '0')));
 }
 
+function pinField() {
+  const set = async on => {
+    let pin = '';
+    if (on) {
+      if (!(pin = await pinPad(t('pi-new')))) return false;
+      const again = await pinPad(t('pi-again'));
+      if (again !== pin) { if (again) message(t('pi-differ'), true); return false; }
+    }
+    try { await job('pin', { pin }); state.pin = on; return true; } catch (e) { message(errText(e), true); return false; }
+  };
+  return field(t('pi-set'), '', toggle(state.pin, set));
+}
+
 async function power(what) { working(''); try { await api('power', { what }); } catch (e) { message(errText(e), true); } }
 async function powerPane(box) {
   const b = (key, danger, act) => h('button.btn.' + (danger ? 'danger' : 'main'), { onclick: () => confirmDialog(t(key), t('pw-q'), t(key), danger, act) }, t(key));
   box.append(h('div.btns', null, b('pw-app', false, async () => { try { await api('restart-app', {}); show('program'); } catch (e) { message(errText(e), true); } }),
     b('pw-restart', false, () => power('restart')), b('pw-off', true, () => power('off'))), h('p.hint', null, t('pw-hint')),
-    state.battery ? field(t('po-set'), t('po-hint'), seg([[0, t('never')], ...[2, 5, 15, 30].map(n => [n, t('po-min', { n })])], state.settings.poweroff, poweroff => save({ poweroff }))) : '');
+    state.battery ? field(t('po-set'), t('po-hint'), seg([[0, t('never')], ...[2, 5, 15, 30].map(n => [n, t('po-min', { n })])], state.settings.poweroff, poweroff => save({ poweroff }))) : '',
+    state.care ? field(t('bc-set'), t('bc-hint'), toggle(state.settings.care, care => save({ care }))) : '');
 }
 
 /* ---- machines that work one field together (docs/TOGETHER.md). The program knows and does it all; this page

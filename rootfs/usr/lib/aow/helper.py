@@ -29,12 +29,14 @@ import sys
 import tarfile
 import time
 import urllib.request
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import records
 import report as faults
 import share
-from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SETTINGS, SHARE, SYSRUN,
-                    LSBLK, ZONEINFO, clean_settings, is_live, load_settings, parent_disk, read_json,
+from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
+                    LSBLK, ZONEINFO, charge_limits, clean_settings, is_live, level_now, load_settings, parent_disk, pin_hash, read_json,
                     valid_wired, wired_command, write_json)
 
 ESP = "/run/aow/esp"
@@ -241,6 +243,14 @@ def cable_report(cards, heard):
     return {"state": state, "heard": rows[:20], "use": use}
 
 
+def carrier(name):
+    try:
+        with open(f"/sys/class/net/{name}/carrier") as f:
+            return f.read().strip() == "1"
+    except OSError:             # switched off
+        return False
+
+
 def cable_cards():
     cards = []
     for name in sorted(os.listdir("/sys/class/net")):
@@ -248,20 +258,84 @@ def cable_cards():
         if not os.path.exists(f"{top}/device") or os.path.exists(f"{top}/wireless") or \
                 os.path.basename(os.path.realpath(f"{top}/device/driver")) in USB_INTERNET:
             continue
-        try:
-            with open(f"{top}/carrier") as f:
-                link = f.read().strip() == "1"
-        except OSError:             # switched off
-            link = False
         info = json.loads(run("ip", "-j", "-4", "addr", "show", "dev", name) or "[]")
-        cards.append({"name": name, "link": link, "addresses": [
+        cards.append({"name": name, "link": carrier(name), "addresses": [
             f"{a['local']}/{a['prefixlen']}" for i in info for a in i.get("addr_info", []) if "local" in a]})
     return cards
+
+
+def ask_modules(card):
+    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:    # no address yet
+        u.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        u.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, card.encode())
+        u.sendto(SCAN, ("255.255.255.255", 8888))
+
+
+class Contact:
+    """Who falls silent while somebody moves the cables. A module answers once a second."""
+    SILENT = 2.5
+
+    def __init__(self):
+        self.last, self.lost, self.cable, self.link = {}, {}, 0, True
+
+    def heard(self, now, kind):
+        self.lost.setdefault(kind, 0)
+        self.last[kind] = now
+
+    def step(self, now, link):
+        if self.link and not link:
+            self.cable += 1
+        self.link = link
+        for kind, when in self.last.items():
+            # While the cable itself is off, and just after, no module can be blamed.
+            if not link:
+                self.last[kind] = when and now + 2
+            elif when is not None and now - when > self.SILENT:
+                self.lost[kind] += 1
+                self.last[kind] = None      # counted once, until it is heard again
+        return {"cable": [self.cable, link], "modules": [[k, n, self.last[k] is not None] for k, n in sorted(self.lost.items())]}
+
+
+def watch_contact(report, seconds=120):
+    """For the page's "loose contact": tells all the time what is lost, until the page or the time ends it."""
+    import select
+    cards = [c for c in cable_cards() if c["link"]]
+    if not cards:
+        raise BadRequest("no-cable")
+    contact, socks, stop, asked = Contact(), {}, f"{SYSRUN}/cable-stop", 0
+    now = {}
+    try:
+        for c in cards:
+            s = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0800))
+            socks[s] = c["name"]
+            s.bind((c["name"], 0x0800))
+        begun = time.monotonic()
+        while (past := time.monotonic() - begun) < seconds and not os.path.exists(stop):
+            if past >= asked:
+                asked += 1
+                for name in socks.values():
+                    ask_modules(name)
+            for s in select.select(list(socks), [], [], 0.1)[0]:
+                try:
+                    packet, where = s.recvfrom(2048)
+                except OSError:         # the card went down with its cable
+                    time.sleep(0.05)
+                    continue
+                if where[2] != socket.PACKET_OUTGOING and (got := sender(packet)) and got[1]:
+                    contact.heard(time.monotonic(), got[1])
+            now = contact.step(time.monotonic(), all(carrier(name) for name in socks.values()))
+            report(now, past / seconds)
+    finally:
+        for s in socks:
+            s.close()
+    return now
 
 
 def job_cable(req, report):
     """Listens on the cable for some seconds. It sees everyone there, whatever address they have."""
     import select
+    if req.get("watch"):
+        return watch_contact(report)
     cards, heard = cable_cards(), {}
     socks = {}
     try:
@@ -277,10 +351,7 @@ def job_cable(req, report):
             if past >= asked * 1.5:
                 asked += 1
                 for c in socks.values():
-                    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:    # no address yet
-                        u.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-                        u.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, c["name"].encode())
-                        u.sendto(SCAN, ("255.255.255.255", 8888))
+                    ask_modules(c["name"])
                 report("listen", past / 5)
             for s in select.select(list(socks), [], [], 0.2)[0]:
                 packet, where = s.recvfrom(2048)
@@ -398,15 +469,54 @@ table inet aow {{
 
 def firewall(settings, extra=""):
     if settings["share"]:
-        extra += '    iifname "wl*" udp dport { 2211, 2222, 9999 } accept\n'
+        extra += '    iifname "wl*" udp dport { 2211, 2222, 5353, 9999 } accept\n'
         extra += '    iifname "wl*" tcp dport 5174 accept\n'
     own = read_json(HOTSPOT, {})
     if own.get("on"):
-        extra += f'    iifname "{own["card"]}" udp dport {{ 53, 67, 2211, 2222, 9999 }} accept\n'
+        extra += f'    iifname "{own["card"]}" udp dport {{ 53, 67, 2211, 2222, 5353, 9999 }} accept\n'
         extra += f'    iifname "{own["card"]}" tcp dport {{ 53, 5174 }} accept\n'
     if os.path.exists(f"{RUN}/service"):
         extra += "    tcp dport 22 accept\n"
+    if settings["share"] or own.get("on"):
+        quiet("systemctl", "start", "--no-block", "avahi-daemon.service")       # http://agopenos.local
+    elif os.path.exists("/run/avahi-daemon/pid"):
+        quiet("systemctl", "stop", "--no-block", "avahi-daemon.socket", "avahi-daemon.service")
     subprocess.run(["nft", "-f", "-"], input=FIREWALL.format(extra=extra), text=True, check=True)
+
+
+def set_charge(on):
+    """Stop charging at 80 %, or as it was before. True when every battery took it."""
+    note, before = f"{DATA}/system/charge.json", read_json(f"{DATA}/system/charge.json", {})
+    keys, good = ("charge_control_end_threshold", "charge_control_start_threshold", "charge_types"), []
+
+    def get(path):
+        with contextlib.suppress(OSError), open(path, encoding="ascii") as f:
+            return f.read().strip()
+        return ""
+
+    def put(path, value):
+        with contextlib.suppress(OSError):
+            if value and os.path.exists(path):
+                with open(path, "w", encoding="ascii") as f:
+                    f.write(value)
+
+    for d in charge_limits():
+        name, now = os.path.basename(d), {k: get(f"{d}/{k}") for k in keys}
+        if m := re.search(r"\[(.+?)\]", now["charge_types"]):          # Dell: "Fast [Standard] Adaptive Custom"
+            now["charge_types"] = m[1]
+        if on and name not in before:
+            write_json(note, before := {**before, name: now})
+        want = {"charge_control_end_threshold": "80", "charge_control_start_threshold": "75", "charge_types": "Custom"} if on \
+            else before.get(name, {"charge_control_end_threshold": "100", "charge_control_start_threshold": "0"})
+        # The end twice: some machines keep a distance to the old start.
+        for k in (keys[0], keys[1], keys[0], keys[2]):
+            put(f"{d}/{k}", want.get(k, ""))
+        kind = get(f"{d}/{keys[2]}")
+        good.append(not on or get(f"{d}/{keys[0]}") == "80" and ("Custom" not in kind or "[Custom]" in kind))
+    if not on:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(note)
+    return bool(good) and all(good)
 
 
 def set_brightness(percent):
@@ -464,8 +574,10 @@ def apply_settings(settings, early=False, before=None):
         quiet("iw", "reg", "set", settings["country"] or "00")
     if "share" in changed:
         firewall(settings)
-    if "brightness" in changed:
-        set_brightness(settings["brightness"])
+    if changed & {"brightness", "dim", "auto"}:
+        set_brightness(level_now(settings))
+    if "care" in changed and not early:
+        set_charge(settings["care"])
     if "volume" in changed and not early:
         set_volume(settings["volume"])
     if changed & {"rotate", "scale"}:
@@ -498,9 +610,28 @@ def save_settings(change):
 
 
 def job_settings(req, report):
+    if req.get("care") is True and not set_charge(True):
+        set_charge(False)
+        raise BadRequest("care")
     old, new = save_settings(req)
     apply_settings(new, before=old)
     return new
+
+
+def job_pin(req, report):
+    """A new PIN, or none any more. server.py has asked for the old one."""
+    os.unlink(f"{SYSRUN}/req/pin.json")         # it has the PIN in it
+    pin = req.get("pin")
+    if not pin:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(PIN)
+    elif isinstance(pin, str) and re.fullmatch(r"[0-9]{4,8}", pin):
+        salt = secrets.token_hex(16)
+        write_json(PIN, {"salt": salt, "hash": pin_hash(pin, salt)}, 0o640)
+        os.chown(PIN, 0, grp.getgrnam("aowsys").gr_gid)     # few enough numbers to try them all: nobody else reads it
+    else:
+        raise BadRequest("bad-request")
+    return {}
 
 
 # ---------------------------------------------------------------- which program copy
@@ -598,9 +729,12 @@ def health():
             break
     else:
         sys.exit("no good start within five minutes: not confirmed")
-    set_volume(load_settings()["volume"])
+    settings = load_settings()
+    set_volume(settings["volume"])
     if is_live():
         return
+    if settings["care"]:
+        set_charge(True)        # some machines forget it when their battery was empty
     state = app_state()
     if not state and read_json(f"{APPS}/state.json", {}):      # the new system is good: its own program from now on
         write_json(f"{APPS}/state.json", {})
@@ -822,11 +956,13 @@ def job_install(req, report):
     if mode == "install":
         with mounted(dev["AOW-DATA"], "/run/aow/newdata"):
             os.makedirs("/run/aow/newdata/system", exist_ok=True)
-            write_json("/run/aow/newdata/system/settings.json", load_settings())
+            write_json("/run/aow/newdata/system/settings.json", {**load_settings(), "guide": True})
     else:
         # The stick's system brings its own program: an older program update must not cover it.
         with contextlib.suppress(OSError, subprocess.CalledProcessError), mounted(dev["AOW-DATA"], "/run/aow/newdata"):
-            os.unlink("/run/aow/newdata/apps/state.json")
+            for name in ("system/pin.json", "apps/state.json"):         # the way out for a forgotten PIN, too
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(f"/run/aow/newdata/{name}")
     # Without this entry the firmware still finds EFI/BOOT/BOOTX64.EFI.
     if os.path.isdir("/sys/firmware/efi/efivars"):
         quiet("mount", "-t", "efivarfs", "efivarfs", "/sys/firmware/efi/efivars")
@@ -1504,6 +1640,108 @@ def save_logs():
     return {"folder": name}
 
 
+def usb_file(name, write):
+    """A new file in AgOpenOS on the stick. write(file) fills it; half a one does not stay."""
+    with usb_mounted(True) as usb:
+        path = f"{usb}/AgOpenOS/{name}"
+        try:
+            os.makedirs(f"{usb}/AgOpenOS", exist_ok=True)
+            try:
+                with open(path, "w+b") as f:
+                    write(f)
+                    f.flush()
+                    os.fsync(f.fileno())
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(path)
+                raise
+        except OSError as e:
+            print(e, file=sys.stderr)
+            raise BadRequest("usb-full" if e.errno == 28 else "usb-error") from None
+    return {"folder": f"AgOpenOS/{name}"}
+
+
+def job_usb_record(req, report):
+    """Everything that helps to find a fault, of the last days, as one file."""
+    days = req.get("days")
+    if days not in (1, 3, 30):
+        raise BadRequest("bad-request")
+    since = time.time() - days * 86400
+
+    def output(z, name, *cmds):
+        with z.open(name, "w", force_zip64=True) as to:
+            for cmd in cmds:
+                if len(cmds) > 1:
+                    to.write(f"\n===== {' '.join(cmd)}\n".encode())
+                with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as p:
+                    shutil.copyfileobj(p.stdout, to)
+
+    def write(f):
+        with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("README.txt", records.ABOUT)
+            z.writestr("version.json", json.dumps(read_json(f"{SHARE}/version.json"), indent=1))
+            z.writestr("settings/system.json", json.dumps(load_settings(), indent=1))
+            try:
+                z.writestr("faults.txt", faults.as_text(faults.gather()))
+            except Exception as e:      # the rest matters more than its summary
+                z.writestr("faults.txt", f"no summary: {type(e).__name__}: {e}\n")
+            output(z, "machine.txt", ["uname", "-a"], ["lspci", "-nnk"], ["lsusb"], ["lsblk", "-o", "NAME,SIZE,MODEL,PARTLABEL,FSTYPE"], ["df", "-h"],
+                   ["ip", "addr"], ["nmcli", "device"], ["cat", "/proc/bus/input/devices"], ["cat", f"{RUN}/fsck.log"])
+            report("copy", 0.1)
+            output(z, "journal.txt", ["journalctl", "--no-pager", "-o", "short-iso", "-n", "300000", f"--since=@{int(since)}"])
+            report("copy", 0.4)
+            for e in records.files(watch_trace()):
+                if e.stat().st_mtime >= since:
+                    records.put(z, f"system/{e.name}", e.path)
+        report("copy", 0.5)
+        # The program's own files are read as its user. The open file goes along: only root can write on the stick.
+        f.flush()
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "record-as-program", str(f.fileno()), str(since)], pass_fds=[f.fileno()],
+                           user="agopenweb", group="agopenweb", extra_groups=[], capture_output=True, text=True)
+        if r.returncode:
+            print(r.stderr, file=sys.stderr)
+            raise BadRequest("usb-full" if "Errno 28" in r.stderr else "internal")
+    return usb_file(f"record_{time.strftime('%Y-%m-%d_%H-%M-%S')}.zip", write)
+
+
+def watch_trace():
+    return f"{DATA}/system/trace"
+
+
+def record_as_program(fd, since):
+    with os.fdopen(int(fd), "r+b") as f, zipfile.ZipFile(f, "a", zipfile.ZIP_DEFLATED) as z:
+        records.add_program(z, float(since))
+
+
+def job_worklog(req, report):
+    return as_program("worklog-as-program", {})
+
+
+def job_worklog_clear(req, report):
+    return as_program("worklog-as-program", {"clear": True})
+
+
+def worklog_as_program(spec):
+    if spec.get("clear"):
+        for e in records.files(records.WORK):
+            os.unlink(e.path)
+    print(json.dumps({"metric": records.metric(), "days": records.work_days()}))
+
+
+def job_usb_worklog(req, report):
+    """month: 2026-12, or empty for all. titles: the heads of the columns, in the language of the page."""
+    month, titles, name = req.get("month") or "", req.get("titles"), req.get("name")
+    if not re.fullmatch(r"([0-9]{4}-[0-9]{2})?", str(month)) or not isinstance(titles, list) or len(titles) != 11 \
+            or not all(isinstance(s, str) and 0 < len(s) <= 80 for s in (*titles, name)):
+        raise BadRequest("bad-request")
+    known = as_program("worklog-as-program", {})
+    days = [{**d, "rows": rows} for d in known["days"] if d["day"].startswith(month) and (rows := [r for r in d["rows"] if not r["sim"]])]
+    if not days:
+        raise BadRequest("worklog-empty")
+    parts = records.table(days, titles, re.sub(r"[\[\]:*?/\\']", " ", name)[:31], known["metric"])
+    return usb_file(f"worklog_{month + '_' if month else ''}{time.strftime('%Y-%m-%d_%H-%M-%S')}.xlsx", lambda f: records.write_table(f, parts))
+
+
 # ---------------------------------------------------------------- updates
 
 def job_update(req, report):
@@ -1806,6 +2044,10 @@ if __name__ == "__main__":
         receive_as_program(json.load(sys.stdin))
     elif what == "delete-as-program":
         delete_as_program(json.load(sys.stdin)["names"])
+    elif what == "worklog-as-program":
+        worklog_as_program(json.load(sys.stdin))
+    elif what == "record-as-program":
+        record_as_program(*sys.argv[2:4])
     elif what == "keep-as-program":
         with kept_locked():
             keep_as_program()

@@ -15,17 +15,17 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **main** (Secure Boot on): a 1920x1280 screen; starts the stick, tries touch, mouse and
   keyboard, installs by touch and mouse, starts the installed
   system (only the logo on the screen, no lines of text), checks who can reach what over the network, module UDP both ways, crashes of the program and
-  of the screen, a frozen screen, shutting down after the power is gone (with a made-up battery), WiFi with a simulated radio pair (scan, wrong password, connect, forget, the terminal's own WiFi with a phone on it, still on after a power cut, the cable check, also with a module that keeps another address range, WiFi for the
-  internet with the modules on the cable), settings, the volume buttons, a darker picture without a backlight, the page "Before work" with the simulator on, the list of what went wrong (after crashes, a lost signal, a disk error and the power cuts), service access, three power cuts while writing.
-- **update**: USB export and import, single fields copied, deleted and brought back (from the stick and from the kept copies), the daily copy, fields copied by themselves to a stick, fields sent to and got from another machine with a code, the clock set by hand, forged, good and broken system updates, good and broken program
+  of the screen, a frozen screen, shutting down after the power is gone (with a made-up battery), WiFi with a simulated radio pair (scan, wrong password, connect, forget, the name agopenos.local, the terminal's own WiFi with a phone on it, still on after a power cut, the cable check, also with a module that keeps another address range, WiFi for the
+  internet with the modules on the cable), settings, the volume buttons, a darker picture without a backlight, the brightness by a made-up light sensor, a module and a cable that lose contact, the PIN, the charge limit of a made-up battery, the page "Before work" with the simulator on, the list of what went wrong (after crashes, a lost signal, a disk error and the power cuts), service access, three power cuts while writing.
+- **update**: USB export and import, single fields copied, deleted and brought back (from the stick and from the kept copies), the daily copy, fields copied by themselves to a stick, fields sent to and got from another machine with a code, the work log as a table and the data for finding a fault on a stick, the clock set by hand, forged, good and broken system updates, good and broken program
   updates, a program update downloaded from GitHub; upright 800x1280 and 1366x768 screens.
 - **remote**: remote help switched on, another computer connects straight to it, sees the map and clicks; the
   number from RustDesk's servers is fetched, a connection through those servers is not tried.
 - **together**: this system in the virtual machine and the same program again beside it work one field through the relay:
-  the code, the field handed over, strips both ways, sections off and on again, the picture on the map, the relay gone and back.
+  the code, the field handed over, strips both ways, the work log and the trace of the drive, sections off and on again, the picture on the map, the relay gone and back.
 - **start**: how long it takes from switching on to the map, on a disk as slow as a cheap tablet's
   (9 s in the virtual machine; it was 14 s in 26.12.22.1).
-- **repair**: start partition and system overwritten, repaired with the data kept, 2 GB of memory,
+- **repair**: the first steps after the installation; start partition and system overwritten, repaired with the data kept and a forgotten PIN removed, 2 GB of memory,
   safe graphics; 1024x600 and 2880x1920 screens.
 
 ## Not tested
@@ -37,10 +37,12 @@ No virtual machine can show these. They need a real machine:
 - tablets with 32-bit firmware (`BOOTIA32.EFI`)
 - drawing on a real 3D chip: the virtual machine has none, so there the map is drawn in software
 - how the battery and the plug of a real tablet report themselves, and its temperature
+- whether a real tablet keeps the charge limit, and has a light sensor that works
 - turning the picture together with the touch points
 - real steering, GPS and machine modules, and a day's work with AutoSteer
 - the terminal's own WiFi on a real WiFi chip, and reading its QR codes with a real phone
 - the cable check with real modules
+- opening agopenos.local on a real phone, and the work log and recorder on a real tractor
 - a phone or LTE stick as the way to the internet
 - start-up time and smoothness on a slow processor
 - two real tractors on one field, a relay on Cloudflare, and a poor mobile network between them

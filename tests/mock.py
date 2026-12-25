@@ -22,7 +22,7 @@ import server  # noqa: E402
 
 pathlib.Path(f"{TMP}/run/ui-token").write_text("mock")
 common.write_json(f"{TMP}/share/version.json", {"version": "26.12.22", "program": "26.8.1+1693f8f5", "repo": "x/y"})
-common.write_json(common.SETTINGS, {"language": os.environ.get("MOCK_LANG", "en"), "volume": 70})
+common.write_json(common.SETTINGS, {"language": os.environ.get("MOCK_LANG", "en"), "volume": 70, "guide": "guide" in sys.argv})
 LIVE = "live" in sys.argv
 if LIVE:
     pathlib.Path(f"{TMP}/run/live").touch()
@@ -47,7 +47,7 @@ def connect(req):
 
 
 def wifi():
-    return {"radio": True, "adapter": True, "adapters": 1, "saved": [n[0] for n in NETS if n[4]] + ["Muhely"], "networks": [
+    return {"page": "http://192.168.1.50:5174" if USED["ssid"] else "", "radio": True, "adapter": True, "adapters": 1, "saved": [n[0] for n in NETS if n[4]] + ["Muhely"], "networks": [
         {"ssid": s, "signal": g, "security": sec, "band": "5" if f[0] == "5" else "2.4", "saved": sv,
          "active": s == USED["ssid"]} for s, g, sec, f, sv in NETS]}
 
@@ -62,7 +62,13 @@ REMOTE = {"id": "1234567890", "password": "k3fw-9ahm-2xpt", "online": False}
 
 
 def start_job(name, args):
+    server.LOCK.job(name, args)
     JOBS[name] = (time.time(), args)
+    if name == "pin":
+        if args.get("pin"):
+            common.write_json(common.PIN, {"salt": "00", "hash": common.pin_hash(args["pin"], "00")})
+        else:
+            os.unlink(common.PIN)
     if name == "remote-on":
         common.write_json(f"{TMP}/run/remote.json", REMOTE)
     if name == "remote-off":
@@ -74,7 +80,15 @@ def start_job(name, args):
 
 def job_state(name):
     begun, args = JOBS[name]
-    part = (time.time() - begun) / (0.1 if name in ("settings", "fields-list", "hotspot", "cable") else 5)
+    if name == "cable" and args.get("watch"):
+        past, stop = time.time() - begun, f"{TMP}/sysrun/cable-stop"
+        now = {"cable": [int(past > 9), not 9 < past < 11], "modules": [["imu", 0, True], ["machine", int(past > 4), not 4 < past < 7], ["steer", 0, True]]}
+        if past < 30 and not os.path.exists(stop):
+            return {"state": "running", "step": now, "progress": past / 30}
+        if os.path.exists(stop):
+            os.unlink(stop)
+        return {"state": "done", "result": now}
+    part = (time.time() - begun) / (0.1 if name in ("settings", "pin", "fields-list", "hotspot", "cable", "worklog") else 5)
     if part < 1:
         return {"state": "running", "step": "copy", "progress": part}
     day = 1766000000
@@ -91,7 +105,11 @@ def job_state(name):
                   {"ip": "192.168.1.126", "kinds": ["gps", "imu", "steer"], "same": False}, {"ip": "192.168.5.1", "kinds": [], "same": True}]},
         "fields-delete": {"deleted": 1}, "fields-send": {"added": 2, "kept": 1}, "fields-receive": {"added": 2, "kept": 1},
         "usb-export": {"files": 214, "folder": "fields_2026-12-22_19-00-00"}, "usb-import": {"added": 3, "kept": 2},
-        "usb-logs": {"folder": "AgOpenOS/logs.txt"}, "update": {"restart": True, "version": "27.1.5"},
+        "usb-logs": {"folder": "AgOpenOS/logs.txt"}, "usb-record": {"folder": "AgOpenOS/record_2026-12-25_10-00-00.zip"}, "usb-worklog": {"folder": "AgOpenOS/worklog_2026-12.xlsx"},
+        "worklog": {"metric": True, "days": [{"day": d, "rows": [
+            {"field": n, "job": f"{d}_work", "kind": k, "sim": False, "vehicle": "Fendt 724", "tool": tool, "from": "07:12", "to": "18:40", "moving": 25310.0, "working": 19422.0, "metres": 61200.0, "area": a}
+            for n, k, tool, a in rows]} for d, rows in (("2026-12-24", [(names[0], "Vetés", "Vetőgép 3 m", 182400.0), (names[3], "Permetezés", "Permetező 24 m", 43100.0)]),
+                                                        ("2026-12-23", [(names[1], "Vetés", "Vetőgép 3 m", 95000.0)]), ("2026-11-30", [(names[4], "Tárcsázás", "Tárcsa 6 m", 301000.0)]))]}, "update": {"restart": True, "version": "27.1.5"},
         "remote-on": REMOTE, "service-on": {"user": "service", "password": "k3fw-9ahm-2xpt"}}.get(name, {})}
 
 
@@ -108,6 +126,7 @@ server.GET.update({
 server.POST.update({"/api/wifi/scan": lambda q: (time.sleep(1), wifi())[1], "/api/wifi/connect": connect,
                     "/api/wired": lambda q: server.GET["/api/wired"](q), "/api/power": lambda q: {},
                     "/api/restart-app": lambda q: {}, "/api/receive-stop": lambda q: {}, "/api/wifi/forget": lambda q: {}, "/api/wifi/radio": lambda q: {}})
+server.GET["/api/phone"] = lambda q: {"page": wifi()["page"], "ssid": USED["ssid"], "name": "http://agopenos.local:5174"}
 server.start_job, server.job_state = start_job, job_state
 
 
@@ -149,6 +168,12 @@ server.GET["/api/report"] = lambda q: {"rows": [] if "live" in sys.argv else [
     {"time": 1798033800 - i * 9000, "what": w, "name": n, "seconds": s, "count": i * 7 + 1} for i, (w, n, s) in enumerate(
         [("lost", k, 754) for k in server.Links.NAMES] + [("part", "aow-do@fields-restore", None)]
         + [(w, "", None) for w in ("cut", "program", "screen", "memory", "disk", "power", "hot", "full")])]}
+REPORT = server.GET["/api/report"]
+server.GET["/api/report"] = lambda q: {**REPORT(q), "contact": [{"where": w, "count": n, "time": 1798033800} for w, n in (("machine", 14), ("all", 3), ("cable", 1))]}
+server.GET["/api/test"] = lambda q: {"wifi": 1, "wired": 1, "usb": ["SanDisk Cruzer Blade", "u-blox GNSS receiver"], "serial": ["ttyACM0"], "light": 212.4,
+                                     "battery": {"health": 81, "watts": 9.4, "hours": 3.6}, "care": True}
+server.charge_limits = lambda: ["BAT0"]
+common.write_json(common.LIGHT, {"f": 0.2})
 server.GET["/api/internet"] = lambda q: {"ok": True}
 server.DL.newer = "v27.1.5"
 server.STICK.last = {"time": 1798033800}

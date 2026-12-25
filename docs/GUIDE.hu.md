@@ -47,6 +47,10 @@ használata* → USB.
 
 Bal oldalt két fül van: **Vezetés** (a program) és **Rendszer** (a gép beállításai).
 
+Telepítés után a gép végigvezet az **első lépéseken**: nyelv és idő, WiFi, kábel és modulok, GPS és korrekció. Minden
+lépésnél látszik, működik-e. A **Később** gombbal kiléphetsz; újra: **Rendszer → Munka előtt → Beállítás lépésről lépésre**.
+Ugyanez kézzel:
+
 1. **Rendszer → WiFi**: válaszd ki a hálózatot, írd be a jelszót. A telefon megosztott internete is jó.
 2. **Rendszer → Kábeles hálózat**: a gép címe alapból `192.168.5.10`. Az AgOpenGPS modulokhoz ez így
    jó. A WiFi közben is megy, a kettő nem zavarja egymást.
@@ -61,6 +65,12 @@ Kapcsold be: **Rendszer → WiFi → Ennek a gépnek a WiFije**. Az első QR-kó
 WiFire, a másodikkal megnyílik az oldal. Ha a telefon azt írja, hogy nincs internet, akkor is maradj rajta. Közben a
 gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB-n bedugott telefon vagy modem.
 
+Ha a gép és a telefon ugyanazon a WiFin van (otthon, vagy a telefon megosztott netjén), inkább ezt kapcsold be: **Rendszer → WiFi →
+Más eszközök WiFin**. Így a gép rajta marad azon a WiFin, és megmarad az internete. A kapcsoló alatt ott a QR-kód és az oldal címe.
+
+Gyorsabban: koppints bal alul az **órára**, majd a **Telefon csatlakoztatása** gombra. Ott is ott vannak a QR-kódok. Sok telefonon
+a `http://agopenos.local:5174` név is működik, és ez minden WiFin ugyanaz; néhány régebbi androidos telefon nem ismeri az ilyen nevet.
+
 ## Mindennapi használat
 
 - **Rendszer → Munka előtt**: egy oldalon látszik, rendben van-e a GPS, a korrekció (NTRIP), a modulok, az internet és
@@ -70,6 +80,8 @@ gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB
 - Ha a program vagy a képernyő lefagy vagy leáll, magától újraindul; a lefagyott képernyő kb. fél perc után.
   Ilyenkor az automata kormányzás kikapcsol.
 - A tablet hangerő- és fényerőgombjai működnek, a szintet egy sáv mutatja.
+- **Rendszer → Képernyő és hang → Automatikus fényerő**: nappal világos, éjjel sötétebb, a tablet fényérzékelője vagy a
+  napkelte és napnyugta szerint. A nappalit nappal, az éjszakait éjjel állítsd be, a csúszkával vagy a gombokkal. Alapból ki van kapcsolva.
 - Bal alul az **órára** koppintva ott a fényerő, a hangerő és a kikapcsolás. Kábeles monitornál maga a kép
   lesz sötétebb; a monitor saját gombjai több áramot spórolnak.
 - Ha piros **!** van a szélső sávon, koppints rá: megírja, ha mindjárt megtelik a tárhely, lemerül az
@@ -78,6 +90,8 @@ gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB
   vagy az első mozdulásra újra világos.
 - Az akkumulátoros gép, ami a gyújtásról kap áramot, magától is kikapcsolhat pár perccel az áram elvétele után:
   **Rendszer → Újraindítás, kikapcsolás**. Alapból ez ki van kapcsolva.
+- Ugyanott a **Töltés csak 80%-ig** kíméli az akkut, ha a gép mindig töltőn van. Csak olyan gépen látszik, ami tudja.
+- **Rendszer → A gép kipróbálása**: érintés, hang, gombok, akku, és ami be van dugva, egy oldalon.
 - Véletlenül töröltél egy táblát? A **Rendszer → Táblák** oldalon a megőrzött másolatok közül visszahozhatod. Ott van
   minden tábla másolata is az utolsó 5 olyan napról, amikor valami változott.
 - **Rendszer → Pendrive → Táblák mentése magától**: hagyj bent egy pendrive-ot, és óránként friss másolat kerül rá.
@@ -96,9 +110,29 @@ felülnézetben. Az ottani nyilakkal jobban vagy kevésbé döntheted a térkép
 felülnézetet. A választás újraindítás után is megmarad.
 
 A gép márkáját és a munkagép fajtáját a program a nevükből találja ki, például „Fendt 724” vagy „Permetező 24 m”.
-Mást a programban választhatsz: koppints
-bal oldalt a képernyő képére, a választás a nézetek képei alatt van. Minden jármű és munkagép
+Mást a programban választhatsz: a jármű
+beállításainál a típus alatt, illetve a munkagép beállításainál. Minden jármű és munkagép
 megjegyzi a sajátját, és a veled dolgozó gépek is így látják.
+
+## Munkanapló
+
+**Rendszer → Munkanapló**: naponta látszik, melyik táblán, melyik géppel, mennyi ideig és hány hektárt dolgoztál. Magától íródik,
+amíg tábla és munka van megnyitva, és a gép mozog; a szimulátor nem számít bele. Az átfedés kétszer számít a területbe.
+Pendrive-ra Excel-táblázatként mentheted, egy hónapot vagy az összeset.
+
+## Érintkezési hiba keresése
+
+**Rendszer → Kábeles hálózat → Érintkezési hiba**. Állj meg, nyomd meg az **Indítás** gombot, és mozgasd meg egymás után a
+kábeleket és a csatlakozókat. Amelyik elveszti a kapcsolatot, annak a sora piros lesz, és egy hang is szól, így nem kell
+odanézned. Alatta az áll, mi szakadt meg rövid időre az utolsó 14 napban, és hol keresd: ennek a gépnek a hálózati
+kábelénél, a modulok közös áramánál vagy hálózati elosztójánál, vagy egy modul csatlakozójánál.
+
+## PIN-kód a beállításokhoz
+
+**Rendszer → Szerviz → Beállítások zárolása**. Ezután PIN-kód kell a kábeles hálózathoz, a kép méretéhez és irányához, a
+frissítéshez, a szerviz hozzáféréshez, a távsegítséghez és a táblák törléséhez. A fényerő, a hangerő, a WiFi és a táblák
+másolása szabad marad. A jármű és a kormányzás beállításai a sorvezető programban vannak, azokat ez a kód nem zárja le. Ha
+elfelejtetted: indítsd el a telepítő pendrive-ot, és válaszd a **Javítás** gombot; a táblák megmaradnak.
 
 ## Frissítés
 
@@ -183,7 +217,8 @@ A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 | Kicsi vagy nagy minden | **Rendszer → Képernyő és hang → Minden mérete** |
 | El sem indul | Telepítő pendrive → **Javítás**. A táblák és a beállítások megmaradnak. |
 | Történt valami, és nem tudod, mi | **Rendszer → Szerviz**, legfelül a „Mi volt a baj?” lista: áramkimaradás, leállt program, elnémult GPS, korrekció vagy modul, hányszor és mikor utoljára. |
-| Segítséget kérsz | **Rendszer → Szerviz → Naplók mentése pendrive-ra**, és küldd el a fájlt. Az elején ott a hibák teljes listája. A naplóban hálózatnevek is vannak. |
+| Rosszul kormányoz, vagy épp most van valami baj | Koppints az **órára**, majd a **Most baj van** gombra: feljegyzi az időpontot. |
+| Segítséget kérsz | **Rendszer → Szerviz → Adatok a hibakereséshez → Mentés pendrive-ra**, és küldd el a fájlt. Benne van, hogyan ment a gép, mit mondott a GPS, a kormányzás és a modulok, a gép állapota, a naplók, a beállítások és a használt táblák. **Az is benne van, hol jártál**, meg hálózatnevek, jelszó viszont nincs. A gép magától semmit nem küld el. |
 
 ## Tanácsok
 

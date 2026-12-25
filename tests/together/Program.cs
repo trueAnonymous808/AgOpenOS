@@ -47,6 +47,40 @@ using (File.Open(log, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) try 
 kept.Save();
 Check("strips: a storage that takes nothing for a while costs neither the link nor a strip", !broke && new Strips(log) is { Edition: 5, Rows.Count: 2 });
 
+// ---- the work log and the recorder
+var logs = Path.Combine(top, "logs");
+var days = new WorkLog(logs);
+var clock = new DateTime(2026, 12, 25, 23, 58, 0);
+var doing = new Work("North", "seeding", "Seeding", false, 0, 500, false, 6, "Red", "Drill");
+void Drove(int seconds, double speed, bool on) { for (; seconds > 0; seconds--) { clock = clock.AddSeconds(1); doing = doing with { Speed = speed, On = on, Area = doing.Area + (on ? speed * 6 : 0) }; days.Step(clock, 1, doing); } }
+List<WorkLog.Row> Kept(string day) => System.Text.Json.JsonSerializer.Deserialize<List<WorkLog.Row>>(File.ReadAllText(Path.Combine(logs, day + ".json")), new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+Drove(10, 0, false); days.Write();
+Check("work log: a field that is only open is no work", !Directory.Exists(logs));
+Drove(10, 2, false); Drove(30, 2, true);
+doing = doing with { Area = 90_000 };       // another job's area was loaded
+Drove(1, 2, false); Drove(20, 0, false); days.Write();
+var day1 = Kept("2026-12-25");
+Check("work log: time, way and area", day1 is [{ Field: "North", Moving: 41, Working: 30, Metres: 82, Area: 360, From: "23:58", To: "23:58" }], System.Text.Json.JsonSerializer.Serialize(day1));
+days = new WorkLog(logs);
+Drove(5, 2, true); days.Write();
+Check("work log: goes on after a restart", Kept("2026-12-25") is [{ Moving: 46, Area: 408 }], File.ReadAllText(Path.Combine(logs, "2026-12-25.json")));
+Drove(60, 2, true); days.Write();
+Check("work log: a day of its own after midnight", Kept("2026-12-26") is [{ Moving: > 0, From: "00:00" }] && Kept("2026-12-25").Count == 1);
+File.WriteAllText(Path.Combine(logs, "2026-12-26.json"), "[{\"fie");
+days = new WorkLog(logs); Drove(5, 2, true); days.Write();
+Check("work log: a damaged file does not stop it", Kept("2026-12-26") is [{ Moving: 5 }]);
+
+var traces = Path.Combine(top, "traces");
+Directory.CreateDirectory(traces);
+File.WriteAllText(Path.Combine(traces, "2026-01-01.csv"), new string('x', 2000)); File.WriteAllText(Path.Combine(traces, "2026-01-02.csv"), new string('x', 700));
+var trace = new Trace(traces, 1000);
+for (var i = 0; i < 20; i++) trace.Step(clock, 100_000 + i * 1000, false, i < 15 ? "a" : "b", () => Trace.Join("a;b", null, true, 1.23456, double.NaN));
+for (var i = 20; i < 25; i++) trace.Step(clock, 100_000 + i * 1000, true, "b", () => "moves");
+trace.Close();
+var lines = File.ReadAllLines(Path.Combine(traces, "2026-12-26.csv"));
+Check("recorder: at rest only what changes, and every ten seconds", lines.Length == 1 + 3 + 5 && lines[0] == Trace.Header && lines[1].EndsWith(";a,b;;1;1.235;"), string.Join('|', lines));
+Check("recorder: the oldest go when it is too much", !File.Exists(Path.Combine(traces, "2026-01-01.csv")) && File.Exists(Path.Combine(traces, "2026-01-02.csv")));
+
 var red = new Rig(top, "red", "Red");
 var blue = new Rig(top, "blue", "Blue") { Lat = 0.0002 };       // its field has an origin of its own
 // ---- the code

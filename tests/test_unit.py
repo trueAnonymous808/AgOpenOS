@@ -4,6 +4,7 @@ import hashlib
 import http.client
 import http.server
 import importlib
+import io
 import json
 import os
 import pathlib
@@ -17,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from unittest import mock
 
 TOP = pathlib.Path(__file__).resolve().parent.parent
@@ -29,6 +31,8 @@ os.makedirs(f"{TMP}/data/apps")
 shutil.copytree(TOP / "rootfs/usr/share/aow/ui", f"{TMP}/share/ui")
 sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
 import common  # noqa: E402
+import light  # noqa: E402
+import records  # noqa: E402
 import report  # noqa: E402
 import server  # noqa: E402
 import share  # noqa: E402
@@ -518,6 +522,217 @@ class Share(unittest.TestCase):
         self.assertEqual((len(hosts), hosts[0], "192.168.1.10" in hosts), (252 + 253, "192.168.1.1", False))
 
 
+class LightTest(unittest.TestCase):
+    """rootfs/usr/lib/aow/light.py"""
+    def test_sun(self):
+        # Budapest: noon at the two solstices, sunrise on 21 March 2026 at 5:45 local time
+        for when, height in ((1782038700, 65.9), (1766313720, 19.1), (1774068300, -0.8)):
+            self.assertAlmostEqual(light.sun(when, 47.5, 19.08), height, delta=0.7)
+        self.assertAlmostEqual(light.sun(1782007200, -33.9, 151.2), 32.7, delta=0.7)       # winter noon in Sydney
+        self.assertLess(light.sun(1782038700, -33.9, 151.2), -6)
+
+    def test_place(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(light, "ZONES", d):
+            pathlib.Path(f"{d}/zone.tab").write_text("# c\nHU\t+4730+01905\tEurope/Budapest\nUS\t+404251-0740023\tAmerica/New_York\tEastern\n")
+            self.assertEqual([round(v, 2) for v in light.place("Europe/Budapest")], [47.5, 19.08])
+            self.assertEqual([round(v, 2) for v in light.place("America/New_York")], [40.71, -74.01])
+            self.assertIsNone(light.place("Etc/UTC"))
+
+    def test_sensor_and_sun(self):
+        with mock.patch.object(light, "place", lambda z: (47.5, 19.08) if z == "Europe/Budapest" else None):
+            one = light.Light()
+            noon, night = 1782038700, 1782038700 + 43200
+            self.assertEqual(one.step(noon, "Europe/Budapest", 0), 1)       # a sensor that only ever says 0 is not believed
+            self.assertEqual(one.step(noon, "Europe/Budapest", 5000), 1)
+            self.assertEqual(one.step(noon, "Europe/Budapest", 0), 0)       # in the shed
+            self.assertEqual(light.Light().step(night, "Europe/Budapest", None), 0)
+            self.assertIsNone(light.Light().step(night, "Etc/UTC", None))
+            steps = [one.step(noon, "Etc/UTC", v) for v in (30, 31, 32)]
+            self.assertEqual(len(set(steps)), 1)            # does not follow every flicker
+
+    def test_reads_the_sensor(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(light, "IIO", d):
+            self.assertIsNone(light.lux())
+            os.makedirs(f"{d}/iio:device0" if os.name == "posix" else f"{d}/x")
+            if os.name == "posix":
+                for k, v in (("raw", 400), ("offset", 0), ("scale", 0.5)):
+                    pathlib.Path(f"{d}/iio:device0/in_illuminance_{k}").write_text(f"{v}\n")
+                self.assertEqual(light.lux(), 200)
+
+    def test_level(self):
+        s = {**common.DEFAULTS, "brightness": 90, "dim": 30}
+        try:
+            common.write_json(common.LIGHT, {"f": 0.5})
+            self.assertEqual(common.level_now(s), 90)
+            self.assertEqual(common.level_now({**s, "auto": True}), 60)
+        finally:
+            os.unlink(common.LIGHT)
+        self.assertEqual(common.level_now({**s, "auto": True}), 90)
+
+
+class LockTest(unittest.TestCase):
+    """The PIN of the owner."""
+    def setUp(self):
+        common.write_json(common.PIN, {"salt": "0a", "hash": common.pin_hash("2468", "0a")})
+        self.addCleanup(lambda: os.path.exists(common.PIN) and os.unlink(common.PIN))
+        self.lock = server.Lock()
+
+    def refused(self, name, args=None):
+        try:
+            self.lock.job(name, args or {})
+        except common.BadRequest as e:
+            return str(e)
+
+    def test_what_is_locked(self):
+        for name, args in (("update", {}), ("pin", {"pin": ""}), ("fields-delete", {}), ("service-on", {}), ("settings", {"rotate": 90}), ("usb-import", {"what": "full"})):
+            self.assertEqual(self.refused(name, args), "locked", name)
+        for name, args in (("settings", {"volume": 10, "brightness": 30, "language": "hu", "auto": True}), ("settings", {"rotate": 0}),
+                           ("usb-export", {}), ("usb-import", {"what": "fields"}), ("service-off", {}), ("remote-off", {}), ("cable", {})):
+            self.assertIsNone(self.refused(name, args), name)
+
+    def test_opens(self):
+        self.lock.open({"pin": "2468"})
+        self.assertIsNone(self.refused("update"))
+        self.lock.until = float("-inf")
+        self.assertEqual(self.refused("update"), "locked")
+        os.unlink(common.PIN)
+        self.assertIsNone(self.refused("update"))
+
+    def test_guessing(self):
+        got = []
+        for pin in ("1", None, 2468, "0000", "1111", "2468"):
+            with self.assertRaises(common.BadRequest) as e:
+                self.lock.open({"pin": pin})
+            got.append(str(e.exception))
+        self.assertEqual(got, ["pin-wrong"] * 5 + ["pin-wait"])
+        self.lock.later = 0
+        self.assertEqual(self.lock.open({"pin": "2468"}), {})
+
+    def test_no_kept_pin_fits_nothing(self):
+        os.unlink(common.PIN)
+        self.assertFalse(common.pin_fits(""))
+
+
+class PlugsTest(unittest.TestCase):
+    def test_short_losses(self):
+        p = server.Plugs()
+        self.assertEqual(p.step(0, {"e": (3, True)}), [])
+        self.assertEqual(p.step(3, {"e": (4, True)}), ["cable lost: e for 0 s"])        # off and on between two looks
+        self.assertEqual(p.step(6, {"e": (5, False)}), [])
+        self.assertEqual(p.step(12, {"e": (5, True)}), ["cable lost: e for 6 s"])
+        self.assertEqual(p.step(15, {}), [])
+        self.assertEqual(p.step(18, {"e": (9, True)}), [])          # another adapter
+
+    def test_where_to_look(self):
+        def lost(name, when, seconds=8):
+            return {"time": when, "what": "lost", "name": name, "seconds": seconds}
+        found = [lost("steer", 1000), lost("imu", 1002), lost("gps", 1003), lost("machine", 2000), lost("machine", 3000), lost("rtk", 3500),
+                 {"time": 5000, "what": "cable", "name": "", "seconds": 4}, lost("steer", 5001), lost("machine", 5002), lost("steer", 9000, 4000)]
+        self.assertEqual([(r["where"], r["count"], r["time"]) for r in report.contact(found)], [("machine", 2, 3000), ("cable", 1, 5000), ("all", 1, 1000)])
+
+
+class Records(unittest.TestCase):
+    def setUp(self):
+        self.top = tempfile.mkdtemp(dir=TMP)
+        app = f"{self.top}/AgOpenWeb"
+        for name, value in (("APP_DATA", app), ("WORK", f"{app}/WorkLog"), ("TRACE", f"{self.top}/trace")):
+            p = mock.patch.object(records, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def put(self, name, data):
+        path = pathlib.Path(self.top, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+        return path
+
+    ROW = {"field": "Nagy & <tábla>", "job": "j", "kind": "", "sim": False, "vehicle": "Fendt", "tool": "", "from": "07:00", "to": "09:30", "moving": 5400, "working": 3600.5, "metres": 12340, "area": 25000}
+
+    def test_work_days(self):
+        self.assertEqual(records.work_days(), [])
+        self.put("AgOpenWeb/WorkLog/2026-12-24.json", [self.ROW])
+        self.put("AgOpenWeb/WorkLog/2026-12-25.json", [{**self.ROW, "sim": True, "area": -4}])
+        for name, bad in (("2026-12-23.json", "[{"), ("2026-12-22.json", "[3]"), ("2026-12-21.json", {"a": 1}), ("2026-12-26.json.new", "[]"), ("2026-12-20.json", [{"area": "x"}])):
+            self.put(f"AgOpenWeb/WorkLog/{name}", bad)
+        days = records.work_days()
+        self.assertEqual([d["day"] for d in days], ["2026-12-25", "2026-12-24"])
+        self.assertEqual((days[0]["rows"][0]["sim"], days[0]["rows"][0]["area"]), (True, 0))
+
+    def test_table(self):
+        import xml.etree.ElementTree as ET
+        f = io.BytesIO()
+        records.write_table(f, records.table([{"day": "2026-12-25", "rows": [self.ROW]}, {"day": "2026-12-24", "rows": [self.ROW]}], [f"T{i}" for i in range(11)], "Work & log"))
+        with zipfile.ZipFile(f) as z:
+            for n in z.namelist():
+                ET.fromstring(z.read(n))
+            sheet = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+        ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+        rows = [["".join(c.itertext()) for c in r] for r in sheet.iter(f"{ns}row")]
+        self.assertEqual(rows[0], [f"T{i}" for i in range(11)])
+        self.assertEqual(rows[1], ["2026-12-24", "Nagy & <tábla>", "j", "Fendt", "", "07:00", "09:30", "1.5", "1.0", "2.5", "12.3"])
+        self.assertEqual(rows[2][0], "2026-12-25")
+        self.assertIn("6.18", records.table([{"day": "2026-12-25", "rows": [self.ROW]}], ["x"] * 11, "n", False)["xl/worksheets/sheet1.xml"])
+
+    def test_what_is_saved_for_a_fault(self):
+        self.put("AgOpenWeb/appsettings.json", {"ntripUsername": "me", "ntripPassword": "geheim", "agShareApiKey": "", "deep": [{"accessToken": "geheim"}], "isMetric": False})
+        self.put("AgOpenWeb/other.json", "geheim")
+        self.put("AgOpenWeb/Vehicles/Fendt.json", {"wheelbase": 2.8})
+        self.put("trace/2026-12-25.csv", "now")
+        self.put("AgOpenWeb/Recordings/2026-12-25_1.csv", "drive")
+        os.utime(self.put("trace/2026-11-01.csv", "old"), (1000, 1000))
+        self.put("AgOpenWeb/Fields/New/field.txt", "f")
+        self.put("AgOpenWeb/Fields/New/jobs/j/job.json", "{}")
+        self.put("AgOpenWeb/Fields/New/jobs/j/coverage.bin", "big")
+        os.utime(self.put("AgOpenWeb/Fields/Old/field.txt", "f"), (1000, 1000))
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w") as z:
+            records.add_program(z, 2000)
+            self.assertEqual(sorted(z.namelist()), ["drive/2026-12-25_1.csv", "fields/New/field.txt", "fields/New/jobs/j/job.json", "program/2026-12-25.csv",
+                                                    "settings/Vehicles/Fendt.json", "settings/appsettings.json"])
+        with zipfile.ZipFile(f) as z:
+            told = json.loads(z.read("settings/appsettings.json"))
+            self.assertFalse(any(b"geheim" in z.read(n) for n in z.namelist()))
+        self.assertEqual((told["ntripPassword"], told["agShareApiKey"], told["isMetric"]), ("(hidden)", "", False))
+        self.assertFalse(records.metric())
+
+    @unittest.skipUnless(os.name == "posix", "links")
+    def test_no_links_are_followed(self):
+        secret = self.put("secret", "geheim")
+        os.makedirs(f"{self.top}/trace")
+        os.symlink(secret, f"{self.top}/trace/2026-12-25.csv")
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w") as z:
+            records.add_program(z, 0)
+            records.put(z, "x", f"{self.top}/trace/2026-12-25.csv")
+            self.assertEqual(z.namelist(), [])
+
+
+class MachineTrace(unittest.TestCase):
+    def test_lines(self):
+        top = tempfile.mkdtemp(dir=TMP)
+        trace = watch.Trace(top)
+        for now in range(0, 200, 5):
+            trace.step(1000 + now, lambda: [now, None, "x"])
+        (name,), = [os.listdir(top)]
+        lines = pathlib.Path(top, name).read_text().splitlines()
+        self.assertEqual(lines[0], trace.HEADER)
+        self.assertEqual([ln.split(";")[1] for ln in lines[1:]], [str(n) for n in range(0, 181, 10)])
+        self.assertTrue(lines[1].endswith(";0;;x"))
+
+    def test_oldest_go(self):
+        top = tempfile.mkdtemp(dir=TMP)
+        for i in range(70):
+            pathlib.Path(top, f"2025-01-{i:02}.csv").touch()
+        trace = watch.Trace(top)
+        trace.step(100, lambda: [1])
+        self.assertEqual(len(os.listdir(top)), trace.DAYS + 1)
+
+    @unittest.skipUnless(os.path.exists("/proc/meminfo"), "Linux only")
+    def test_values(self):
+        with mock.patch.object(watch, "DATA", TMP):
+            self.assertEqual(len(watch.machine_now()) + 1, len(watch.Trace.HEADER.split(";")))
+
+
 class Terse(unittest.TestCase):
     def test_escapes(self):
         self.assertEqual(list(server.terse("*:My\\:Net\\\\x:70:WPA2\n")), [["*", "My:Net\\x", "70", "WPA2"]])
@@ -631,6 +846,38 @@ class Helper(unittest.TestCase):
         # A new system in slot B is tried with its own program; back in A it is again the one of before.
         common.write_json(path, {**common.read_json(path), "slot": "A"})
         self.assertEqual([chosen("B"), chosen("B"), chosen("A")], ["agopenweb", "agopenweb", "w1"])
+
+    def test_charge_limit(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(common, "SUPPLIES", d):
+            self.assertFalse(helper.set_charge(True))           # no battery that can
+            os.makedirs(f"{d}/BAT0")
+            kept = {"charge_control_end_threshold": "90", "charge_control_start_threshold": "50", "charge_types": "Fast [Standard] Custom"}
+            for k, v in kept.items():
+                pathlib.Path(f"{d}/BAT0/{k}").write_text(v)
+
+            def now():
+                return [pathlib.Path(f"{d}/BAT0/{k}").read_text() for k in kept]
+            helper.set_charge(True)
+            helper.set_charge(True)         # the way back is still the first one
+            self.assertEqual(now(), ["80", "75", "Custom"])
+            helper.set_charge(False)
+            self.assertEqual(now(), ["90", "50", "Standard"])
+
+    def test_contact(self):
+        c = helper.Contact()
+        for t in range(5):
+            c.heard(t, "steer")
+            c.heard(t, "imu")
+            got = c.step(t, True)
+        self.assertEqual(got, {"cable": [0, True], "modules": [["imu", 0, True], ["steer", 0, True]]})
+        for t in (5, 6, 7, 8):
+            c.heard(t, "imu")
+            got = c.step(t, True)
+        self.assertEqual(got["modules"], [["imu", 0, True], ["steer", 1, False]])      # once
+        c.heard(9, "steer")
+        got = [c.step(t, False) for t in (10, 14, 18)][-1]
+        self.assertEqual((got["cable"], got["modules"][0]), ([1, False], ["imu", 0, True]))         # not the module's fault
+        self.assertEqual(c.step(19, True)["modules"], [["imu", 0, True], ["steer", 1, True]])
 
     def test_volume_is_told_again_when_it_did_not_change(self):
         said, told = ["Volume: 0.55", "Volume: 0.60"], []
@@ -1000,6 +1247,24 @@ class Buttons(unittest.TestCase):
         self.assertTrue(6 <= sum(g is not None for g in got) <= 9, got)
         self.assertIsNone(b.event(2, "a", 113, 2, self.saved))          # held: not on and off again
         self.assertIsNotNone(b.event(-500, "a", 114, 2, self.saved))    # the clock was set back
+
+    def test_night(self):
+        b = buttons.Buttons()
+        b.night = True
+        self.assertEqual(b.event(0, "a", 225, 1, lambda: {"dim": 40, "brightness": 90}), ("dim", 45))
+        self.assertEqual(b.now, {"dim": 45})
+
+    def test_screen_follows(self):
+        s, f = buttons.Screen(), [1]
+        base = {**common.DEFAULTS, "auto": True, "brightness": 100, "dim": 10}
+        with mock.patch.object(buttons, "level_now", lambda v: round(v["dim"] + (v["brightness"] - v["dim"]) * f[0])):
+            self.assertEqual([s.step(base, False), s.step(base, False)], [100, None])
+            f[0] = 0
+            way = [s.step(base, False) for _ in range(14)]          # slowly, and all the way
+            self.assertEqual((way[0], way[-1]), (70, None))
+            self.assertIn(10, way)
+            self.assertEqual(s.step({**base, "dim": 50}, False), 50)        # chosen: at once
+            self.assertEqual([s.step({**base, "dim": 50}, True), s.step({**base, "dim": 50}, False)], [15, 50])
 
     def test_told_twice(self):
         b = buttons.Buttons()

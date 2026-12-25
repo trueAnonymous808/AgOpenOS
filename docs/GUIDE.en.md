@@ -46,6 +46,10 @@ From Windows: hold **Shift**, click Restart, then *Use a device*.
 
 There are two tabs on the left: **Guidance** (the program) and **System** (the machine).
 
+After the installation the machine leads you through the **first steps**: language and time, WiFi, cable and modules, GPS and
+correction. Each step shows whether it works. **Later** ends it; **System > Before work > Set up step by step** brings it back.
+The same by hand:
+
 1. **System > WiFi**: choose the network, type the password. A phone's hotspot works too.
 2. **System > Cable network**: the machine is `192.168.5.10`, which suits AgOpenGPS modules as they
    come. WiFi works at the same time.
@@ -60,6 +64,12 @@ Switch on **System > WiFi > WiFi of this machine**. Read the first QR code with 
 the second one to open the page. If the phone says there is no internet, stay connected. Meanwhile the machine is on
 no other WiFi: NTRIP then needs another way to the internet, such as a phone or modem on USB.
 
+On a WiFi that both are on, such as one at home or the phone's own, switch on **System > WiFi > Other devices on WiFi** instead. The
+machine then stays on that WiFi and keeps its internet. Below the switch stand a QR code and the address of the page.
+
+Faster: touch the **clock** at the bottom left, then **Connect a phone**. The same QR codes are there. On many phones the name
+`http://agopenos.local:5174` works too, and it stays the same on every WiFi; some older Android phones do not know such names.
+
 ## Every day
 
 - **System > Before work** shows on one page whether GPS, the correction (NTRIP), the modules, the internet and the power
@@ -69,6 +79,8 @@ no other WiFi: NTRIP then needs another way to the internet, such as a phone or 
 - If the program or the screen freezes or stops, it starts again by itself, a frozen screen after about half a
   minute. AutoSteer is off after that.
 - The volume and brightness buttons of the tablet work, and a bar shows the level.
+- **System > Screen and sound > Brightness by itself**: bright by day, darker at night, by the light sensor of the tablet or
+  by sunrise and sunset. Set the day by day and the night at night, with the slider or the buttons. It is off as it comes.
 - Touch the **clock** at the bottom left for brightness, volume and shutting down. With a monitor on a cable the
   picture itself gets darker; its own buttons save more power.
 - A red **!** in the strip: touch it. It tells of a nearly full storage, a nearly empty battery or a machine that
@@ -77,6 +89,9 @@ no other WiFi: NTRIP then needs another way to the internet, such as a phone or 
   screen gets darker; a touch or the first movement makes it bright again.
 - A machine with a battery that gets its power from the ignition can shut down by itself some minutes after the
   power is gone: **System > Restart, shut down**. It is off as it comes.
+- **Charge only to 80%**, on the same page, keeps a battery young that is always plugged in. The switch is only there
+  on a machine that can do it.
+- **System > Try the machine**: touch screen, sound, buttons, battery and what is plugged in, all on one page.
 - Deleted a field by mistake? **System > Fields > Kept copies** brings it back. There is a copy of all fields there
   too, from each of the last 5 days on which something changed.
 - **System > USB stick > Copy fields by itself**: leave a stick in, and it gets a new copy every hour. Do not pull it
@@ -95,7 +110,27 @@ arrows there tilt the map more or less; **2D** brings back the view from above. 
 
 The make of the machine and the kind of tool are read from the names you gave them in the guidance program, for
 example "Fendt 724" or "Sprayer 24 m". Other ones can be chosen in the program:
-touch the screen picture at the left, and choose them under the pictures of the views. Each vehicle and tool keeps its own, and the machines you work with see them too.
+in the settings of the vehicle under its type, and in the settings of the tool. Each vehicle and tool keeps its own, and the machines you work with see them too.
+
+## Work log
+
+**System > Work log** shows day by day which field you worked, with which machine, how long and how many hectares. It writes itself
+while a field and a job are open and the machine moves; the simulator does not count. Overlaps count twice in the area.
+**Save to USB stick** makes an Excel table of a month or of everything.
+
+## A cable that loses contact
+
+**System > Cable network > Loose contact**. Stand still, press **Start**, and move the cables and plugs one after the
+other. The line of what loses contact turns red, and a tone sounds, so you need not look. Below it stands what lost
+contact for a short time in the last 14 days, and where to look: this machine's network cable, the power or the switch that
+several modules share, or the plug of one module.
+
+## A PIN for the settings
+
+**System > Service > Lock the settings**. The cable network, the picture's size and direction, updates, service access,
+remote help and deleting fields then need the PIN. Brightness, volume, WiFi and copying fields stay free. The settings
+of the vehicle and the steering are part of the guidance program, and this PIN does not lock them. Forgotten: start the
+installer stick and choose **Repair**; the fields stay.
 
 ## Updates
 
@@ -178,7 +213,8 @@ connection is made through RustDesk's public servers, encrypted.
 | Everything too small or too big | **System > Screen and sound > Size of everything** |
 | Does not start at all | Installer stick, then **Repair**. Fields and settings stay. |
 | Something happened and you do not know what | **System > Service > What went wrong**: loss of power, a program that stopped, GPS, correction or a module that went silent, how often and when the last time. |
-| You ask for help | **System > Service > Save logs to USB stick**, and send the file. It begins with the whole list of what went wrong. It holds names of networks. |
+| It steers badly, or something is wrong just now | Touch the **clock**, then **Something is wrong now**: it notes the time. |
+| You ask for help | **System > Service > Data for finding a fault > Save to USB stick**, and send the file. It holds how the machine drove, what GPS, steering and modules said, the state of the machine, the logs, the settings and the fields used. **The places where you drove are in it**, and names of networks, but no passwords. The machine sends nothing by itself. |
 
 ## Advice
 

@@ -26,9 +26,10 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import report
-from common import (BadRequest, DOWNLOAD, HOTSPOT_UUID, JOBS, RUN, SHARE, SYSRUN, ZONEINFO, clean_settings,
-                    LSBLK, external_power, is_live, load_settings, parent_disk, read_json, running_program,
-                    supplies, valid_wired, version_key, wired_command,
+import light
+from common import (BadRequest, DOWNLOAD, HOTSPOT_UUID, JOBS, LIGHT, PIN, RUN, SHARE, SYSRUN, ZONEINFO, charge_limits, clean_settings,
+                    LSBLK, external_power, is_live, load_settings, parent_disk, pin_fits, read_json, running_program,
+                    SUPPLIES, supplies, valid_wired, version_key, wired_command,
                     write_json)
 
 PORT = int(os.environ.get("AOW_PORT", "5180"))
@@ -112,8 +113,10 @@ def wifi_list():
         old = nets.get(ssid)
         if not old or (net["active"], net["signal"]) > (old["active"], old["signal"]):
             nets[ssid] = net
-    adapters = sum(d["type"] == "wifi" for d in devices().values())
-    return {"radio": cmd("nmcli", "radio", "wifi").strip() == "enabled", "adapter": adapters > 0, "adapters": adapters,
+    cards = {name: d for name, d in devices().items() if d["type"] == "wifi"}
+    adapters, joined = len(cards), [name for name, d in cards.items() if d["state"] == "connected" and d["connection"] != "own-wifi"]
+    here = address(joined[0]).partition("/")[0] if joined else ""
+    return {"page": f"http://{here}:5174" if here else "", "radio": cmd("nmcli", "radio", "wifi").strip() == "enabled", "adapter": adapters > 0, "adapters": adapters,
             "networks": sorted(nets.values(), key=lambda n: (not n["active"], -n["signal"])),
             "saved": sorted(saved)}
 
@@ -220,6 +223,7 @@ def wired_get():
 
 
 def wired_set(req):
+    LOCK.check()
     cmd(*wired_command(*valid_wired(req)))
     try:
         cmd("nmcli", "--wait", "15", "connection", "up", "modules")
@@ -271,6 +275,38 @@ class Links:
 LINKS = Links()
 
 
+class Plugs:
+    """Whether the network cable lost contact for a moment. The kernel counts it, so nothing is missed."""
+
+    def __init__(self):
+        self.seen = {}          # card: (how often its link was lost, since when it is away)
+
+    def step(self, now, cards):
+        """cards: {name: (losses, link)}. Returns the lines for the log, once the contact is back."""
+        out = []
+        for name, (count, link) in cards.items():
+            old, since = self.seen.get(name, (count, None))
+            since = now if since is None and count != old else since
+            if since is not None and link:
+                out.append(f"cable lost: {name} for {now - since:.0f} s")
+                since = None
+            self.seen[name] = count, since
+        for name in set(self.seen) - set(cards):
+            del self.seen[name]
+        return out
+
+    def log(self):
+        cards = {}
+        for d in glob.glob("/sys/class/net/*"):
+            if os.path.exists(f"{d}/device") and not os.path.exists(f"{d}/wireless") and (n := read(f"{d}/carrier_down_count")).isdigit():
+                cards[os.path.basename(d)] = int(n), read(f"{d}/carrier") == "1"
+        for line in self.step(time.monotonic(), cards):
+            print(line, file=sys.stderr, flush=True)
+
+
+PLUGS = Plugs()
+
+
 class State(threading.Thread):
     """What the strip shows, gathered in one place so an old Atom isn't kept busy by polling."""
 
@@ -285,6 +321,7 @@ class State(threading.Thread):
             try:
                 self.refresh(n)
                 LINKS.log()
+                PLUGS.log()
             except Exception as e:      # a tool that fails must not stop the strip for good
                 print("state:", e, file=sys.stderr)
             n += 1
@@ -402,6 +439,62 @@ def rest(req):
     return {}
 
 
+def cable_stop(_):
+    with open(f"{SYSRUN}/cable-stop", "w"):
+        pass
+    return {}
+
+
+def mark(_):
+    """Something was wrong just now. The line in the log is what whoever looks for the fault starts from."""
+    print("marked by the driver", file=sys.stderr, flush=True)
+    return {}
+
+
+def local_name():
+    """agopenos.local, or agopenos-2.local when there is another one on this network. Empty when nobody would answer."""
+    try:
+        said = cmd("busctl", "--system", "--auto-start=no", "--timeout=2", "call", "org.freedesktop.Avahi", "/",
+                   "org.freedesktop.Avahi.Server", "GetHostNameFqdn")
+    except (OSError, subprocess.SubprocessError):       # not running: nobody may come in over WiFi
+        return ""
+    m = re.fullmatch(r's "([a-z0-9.-]+)"\s*', said)
+    return f"http://{m[1]}:5174" if m else ""
+
+
+def phone(_):
+    """How a phone gets to the guidance page."""
+    w = wifi_list()
+    return {"page": w["page"], "ssid": next((n["ssid"] for n in w["networks"] if n["active"]), ""), "name": local_name()}
+
+
+def health_of(d):
+    """What a battery tells of itself: {left of what it held when new, watts it gives now, hours at that}"""
+    def value(name):
+        t = read(f"{d}/{name}").lstrip("-")
+        return int(t) if t.isdigit() else 0
+    volt = value("voltage_now") / 1e6
+    # Some count in watt-hours, some in ampere-hours.
+    full, new = [(value(f"energy_{k}") or value(f"charge_{k}")) for k in ("full", "full_design")]
+    watts = (value("power_now") / 1e6 or value("current_now") / 1e6 * volt) if read(f"{d}/status") == "Discharging" else 0
+    left = value("energy_now") / 1e6 or value("charge_now") / 1e6 * volt
+    return {"health": min(100, round(full * 100 / new)) if full and new else None, "watts": round(watts, 1) or None,
+            "hours": round(left / watts, 1) if watts >= 1 and left else None}
+
+
+def machine_test(_):
+    """What this machine has, for the page where everything on it can be tried."""
+    usb = []
+    for d in sorted(glob.glob("/sys/bus/usb/devices/*-*")):
+        if ":" not in d and read(f"{d}/bDeviceClass") != "09":
+            usb.append(" ".join(filter(None, (read(f"{d}/manufacturer"), read(f"{d}/product")))) or read(f"{d}/idVendor") + ":" + read(f"{d}/idProduct"))
+    cells = [d for d in sorted(glob.glob(f"{SUPPLIES}/*")) if read(f"{d}/type") == "Battery" and read(f"{d}/scope") != "Device"]
+    kinds = [d["type"] for d in devices().values()]
+    return {"wifi": kinds.count("wifi"), "wired": kinds.count("ethernet"), "usb": usb, "light": light.lux(),
+            "serial": [os.path.basename(p) for p in sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))],
+            "battery": health_of(cells[0]) if cells else None, "care": bool(charge_limits())}
+
+
 def receive_stop(_):
     """The person closed the box with the code: the helper that waits for the other machine looks for this."""
     with open(f"{SYSRUN}/receive-stop", "w"):
@@ -417,7 +510,8 @@ def api_state(_):
         pass
     return {**STATE.value, "app": app_answers(), "live": is_live(), "dataFailed": os.path.exists(f"{RUN}/data-failed"),
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
-            "backlight": bool(glob.glob("/sys/class/backlight/*")),
+            "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": (read_json(LIGHT) or {}).get("f"),
+            "care": bool(charge_limits()), "pin": os.path.exists(PIN),
             "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"),
             "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "stick": {"busy": STICK.busy, **STICK.last},
             "clockSet": os.path.exists("/run/systemd/timesync/synchronized"), "time": int(time.time())}
@@ -439,6 +533,45 @@ def level(q):
 
 # ---------------------------------------------------------------- jobs
 
+class Lock:
+    """The PIN of whoever owns the machine. Asked for once, then again after five minutes without a change."""
+    OPEN, TRIES, WAIT = 300, 5, 60
+    FREE = {"brightness", "dim", "auto", "volume", "language", "guide"}
+    JOBS = {"update", "rollback", "service-on", "remote-on", "fields-delete", "worklog-clear", "pin"}
+
+    def __init__(self):
+        self.until = self.later = float("-inf")
+        self.wrong = 0
+        self.busy = threading.Lock()
+
+    def check(self):
+        if not os.path.exists(PIN):
+            return
+        if time.monotonic() > self.until:
+            raise BadRequest("locked")
+        self.until = time.monotonic() + self.OPEN
+
+    def job(self, name, args):
+        """Refuses a job that changes what is locked."""
+        now = load_settings()
+        if name in self.JOBS or name == "usb-import" and args.get("what") == "full" or \
+                name == "settings" and any(args[k] != now[k] for k in args if k in now and k not in self.FREE):
+            self.check()
+
+    def open(self, req):
+        with self.busy:
+            if time.monotonic() < self.later:
+                raise BadRequest("pin-wait")
+            if not pin_fits(req.get("pin")):
+                self.wrong += 1
+                if self.wrong >= self.TRIES:
+                    self.wrong, self.later = 0, time.monotonic() + self.WAIT
+                raise BadRequest("pin-wrong")
+            self.wrong, self.until = 0, time.monotonic() + self.OPEN
+        return {}
+
+
+LOCK = Lock()
 JOB_LOCK = threading.Lock()
 JOB_IDS = {}
 
@@ -447,6 +580,7 @@ def start_job(name, args):
     """Hand one job to the root helper, and never two at a time."""
     if name not in JOBS or ("live" if is_live() else "disk") not in JOBS[name]:
         raise BadRequest("bad-request")
+    LOCK.job(name, args)
     with JOB_LOCK:
         if "activating" in cmd("systemctl", "show", "-P", "ActiveState", *(f"aow-do@{other}.service" for other in JOBS)).split():
             raise BadRequest("busy")
@@ -454,6 +588,8 @@ def start_job(name, args):
         os.makedirs(f"{SYSRUN}/req", mode=0o700, exist_ok=True)
         if name == "fields-receive" and os.path.exists(f"{SYSRUN}/receive-stop"):
             os.unlink(f"{SYSRUN}/receive-stop")         # meant for an earlier one
+        if name == "cable" and os.path.exists(f"{SYSRUN}/cable-stop"):
+            os.unlink(f"{SYSRUN}/cable-stop")
         write_json(f"{SYSRUN}/req/{name}.json", {"id": job_id, "args": args}, 0o600)
         JOB_IDS[name] = job_id
         cmd("systemctl", "start", "--no-block", f"aow-do@{name}.service")
@@ -758,11 +894,11 @@ def together(req):
 
 
 GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": internet, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(),
-       "/api/disks": disks, "/api/logs": logs, "/api/report": lambda q: {"rows": report.summary(report.gather())}, "/api/timezones": timezones,
-       "/api/update": lambda q: DL.state, "/api/level": level}
+       "/api/disks": disks, "/api/logs": logs, "/api/report": lambda q: (lambda found: {"rows": report.summary(found), "contact": report.contact(found)})(report.gather()), "/api/test": machine_test, "/api/timezones": timezones,
+       "/api/update": lambda q: DL.state, "/api/level": level, "/api/phone": phone}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
-        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/rest": rest, "/api/receive-stop": receive_stop, "/api/restart-app": restart_app, "/api/update/check": DL.check,
+        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/rest": rest, "/api/receive-stop": receive_stop, "/api/cable-stop": cable_stop, "/api/mark": mark, "/api/unlock": LOCK.open, "/api/restart-app": restart_app, "/api/update/check": DL.check,
         "/api/update/download": DL.start}
 
 

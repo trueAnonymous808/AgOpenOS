@@ -1,5 +1,7 @@
 """Paths, settings and small tools shared by the page's service and the root helper."""
 import glob
+import hashlib
+import hmac
 import ipaddress
 import json
 import os
@@ -10,6 +12,8 @@ SYSRUN = os.environ.get("AOW_SYSRUN", "/run/aow-system")
 DATA = os.environ.get("AOW_DATA", "/data")
 SHARE = os.environ.get("AOW_SHARE", "/usr/share/aow")
 SETTINGS = f"{DATA}/system/settings.json"
+PIN = f"{DATA}/system/pin.json"
+LIGHT = f"{RUN}/light.json"
 APP_DATA = f"{DATA}/agopenweb/AgOpenWeb"
 DOWNLOAD = f"{DATA}/system/download"
 SUPPLIES = os.environ.get("AOW_SUPPLIES", "/sys/class/power_supply")
@@ -19,6 +23,8 @@ DEFAULTS = {
     "timezone": "Etc/UTC",
     "country": "",          # WiFi region, ISO 3166 two letters; empty = the world-wide set
     "brightness": 100,
+    "auto": False,          # the screen gets darker by itself when it gets dark: "brightness" by day, "dim" at night
+    "dim": 40,
     "volume": 70,
     "rotate": 0,
     "scale": "auto",
@@ -26,6 +32,8 @@ DEFAULTS = {
     "poweroff": 0,          # minutes after the machine's power is gone until it shuts down; 0 = never
     "stick": False,         # copy the fields to a plugged in USB stick by itself
     "look": True,           # look for a new version once a day
+    "care": False,          # charge the battery to 80 % only
+    "guide": False,         # the first steps are still to be shown (set by the installer)
 }
 # The machine's own WiFi, see job_hotspot in helper.py.
 HOTSPOT_UUID = "6b8e6a52-7f0a-4b7e-9a55-0a6f3f1c0003"
@@ -44,8 +52,13 @@ JOBS = {
     "fields-receive": ("disk",),
     "clock": ("live", "disk"),
     "cable": ("live", "disk"),
+    "pin": ("disk",),
     "hotspot": ("live", "disk"),
     "usb-logs": ("live", "disk"),
+    "usb-record": ("disk",),
+    "worklog": ("disk",),
+    "usb-worklog": ("disk",),
+    "worklog-clear": ("disk",),
     "update": ("disk",),
     "rollback": ("disk",),
     "install": ("live",),
@@ -99,6 +112,8 @@ def clean_settings(raw, base=None):
     take("timezone", valid_timezone)
     take("country", lambda v: isinstance(v, str) and re.fullmatch(r"([A-Z]{2})?", v))
     take("brightness", whole(5, 100))
+    take("auto", lambda v: type(v) is bool)
+    take("dim", whole(5, 100))
     take("volume", whole(0, 100))
     take("rotate", lambda v: type(v) is int and v in (0, 90, 180, 270))
     take("scale", lambda v: v in SCALES)
@@ -106,11 +121,29 @@ def clean_settings(raw, base=None):
     take("poweroff", lambda v: type(v) is int and v in (0, 2, 5, 15, 30))
     take("stick", lambda v: type(v) is bool)
     take("look", lambda v: type(v) is bool)
+    take("care", lambda v: type(v) is bool)
+    take("guide", lambda v: type(v) is bool)
     return out
 
 
 def load_settings():
     return clean_settings(read_json(SETTINGS))
+
+
+def level_now(settings):
+    """The brightness that belongs to the light around the machine (light.py), in percent."""
+    f = (read_json(LIGHT) or {}).get("f") if settings["auto"] else None
+    day, night = settings["brightness"], settings["dim"]
+    return day if f is None else round(night + (day - night) * f)
+
+
+def pin_hash(pin, salt):
+    return hashlib.pbkdf2_hmac("sha256", pin.encode(), bytes.fromhex(salt), 200_000).hex()
+
+
+def pin_fits(pin):
+    kept = read_json(PIN) or {}
+    return isinstance(pin, str) and len(pin) < 20 and hmac.compare_digest(pin_hash(pin, kept.get("salt", "")), kept.get("hash", ""))
 
 
 ZONEINFO = "/usr/share/zoneinfo"
@@ -198,6 +231,11 @@ def external_power():
     on = any(s["online"] != "0" for s in inputs) if inputs \
         else not batteries or any(s["status"] in ("Charging", "Full", "Not charging") for s in batteries)
     return bool(batteries), on
+
+
+def charge_limits():
+    """The batteries that can stop charging before they are full."""
+    return [os.path.dirname(p) for p in sorted(glob.glob(f"{SUPPLIES}/*/charge_control_end_threshold"))]
 
 
 def parent_disk(node, tree):
