@@ -29,8 +29,10 @@ import sys
 import tarfile
 import time
 import urllib.request
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import records
 import report as faults
 import share
 from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
@@ -475,6 +477,11 @@ def firewall(settings, extra=""):
         extra += f'    iifname "{own["card"]}" tcp dport {{ 53, 5174 }} accept\n'
     if os.path.exists(f"{RUN}/service"):
         extra += "    tcp dport 22 accept\n"
+    if settings["share"] or own.get("on"):
+        extra += '    iifname "wl*" udp dport 5353 accept\n'
+        quiet("systemctl", "start", "--no-block", "avahi-daemon.service")       # http://agopenos.local
+    elif os.path.exists("/run/avahi-daemon/pid"):
+        quiet("systemctl", "stop", "--no-block", "avahi-daemon.socket", "avahi-daemon.service")
     subprocess.run(["nft", "-f", "-"], input=FIREWALL.format(extra=extra), text=True, check=True)
 
 
@@ -950,7 +957,7 @@ def job_install(req, report):
     if mode == "install":
         with mounted(dev["AOW-DATA"], "/run/aow/newdata"):
             os.makedirs("/run/aow/newdata/system", exist_ok=True)
-            write_json("/run/aow/newdata/system/settings.json", load_settings())
+            write_json("/run/aow/newdata/system/settings.json", {**load_settings(), "guide": True})
     else:
         # The stick's system brings its own program: an older program update must not cover it.
         with contextlib.suppress(OSError, subprocess.CalledProcessError), mounted(dev["AOW-DATA"], "/run/aow/newdata"):
@@ -1634,6 +1641,108 @@ def save_logs():
     return {"folder": name}
 
 
+def usb_file(name, write):
+    """A new file in AgOpenOS on the stick. write(file) fills it; half a one does not stay."""
+    with usb_mounted(True) as usb:
+        path = f"{usb}/AgOpenOS/{name}"
+        try:
+            os.makedirs(f"{usb}/AgOpenOS", exist_ok=True)
+            try:
+                with open(path, "w+b") as f:
+                    write(f)
+                    f.flush()
+                    os.fsync(f.fileno())
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(path)
+                raise
+        except OSError as e:
+            print(e, file=sys.stderr)
+            raise BadRequest("usb-full" if e.errno == 28 else "usb-error") from None
+    return {"folder": f"AgOpenOS/{name}"}
+
+
+def job_usb_record(req, report):
+    """Everything that helps to find a fault, of the last days, as one file."""
+    days = req.get("days")
+    if days not in (1, 3, 30):
+        raise BadRequest("bad-request")
+    since = time.time() - days * 86400
+
+    def output(z, name, *cmds):
+        with z.open(name, "w", force_zip64=True) as to:
+            for cmd in cmds:
+                if len(cmds) > 1:
+                    to.write(f"\n===== {' '.join(cmd)}\n".encode())
+                with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as p:
+                    shutil.copyfileobj(p.stdout, to)
+
+    def write(f):
+        with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("README.txt", records.ABOUT)
+            z.writestr("version.json", json.dumps(read_json(f"{SHARE}/version.json"), indent=1))
+            z.writestr("settings/system.json", json.dumps(load_settings(), indent=1))
+            try:
+                z.writestr("faults.txt", faults.as_text(faults.gather()))
+            except Exception as e:      # the rest matters more than its summary
+                z.writestr("faults.txt", f"no summary: {type(e).__name__}: {e}\n")
+            output(z, "machine.txt", ["uname", "-a"], ["lspci", "-nnk"], ["lsusb"], ["lsblk", "-o", "NAME,SIZE,MODEL,PARTLABEL,FSTYPE"], ["df", "-h"],
+                   ["ip", "addr"], ["nmcli", "device"], ["cat", "/proc/bus/input/devices"], ["cat", f"{RUN}/fsck.log"])
+            report("copy", 0.1)
+            output(z, "journal.txt", ["journalctl", "--no-pager", "-o", "short-iso", "-n", "300000", f"--since=@{int(since)}"])
+            report("copy", 0.4)
+            for e in records.files(watch_trace()):
+                if e.stat().st_mtime >= since:
+                    records.put(z, f"system/{e.name}", e.path)
+        report("copy", 0.5)
+        # The program's own files are read as its user. The open file goes along: only root can write on the stick.
+        f.flush()
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "record-as-program", str(f.fileno()), str(since)], pass_fds=[f.fileno()],
+                           user="agopenweb", group="agopenweb", extra_groups=[], capture_output=True, text=True)
+        if r.returncode:
+            print(r.stderr, file=sys.stderr)
+            raise BadRequest("usb-full" if "Errno 28" in r.stderr else "internal")
+    return usb_file(f"record_{time.strftime('%Y-%m-%d_%H-%M-%S')}.zip", write)
+
+
+def watch_trace():
+    return f"{DATA}/system/trace"
+
+
+def record_as_program(fd, since):
+    with os.fdopen(int(fd), "r+b") as f, zipfile.ZipFile(f, "a", zipfile.ZIP_DEFLATED) as z:
+        records.add_program(z, float(since))
+
+
+def job_worklog(req, report):
+    return as_program("worklog-as-program", {})
+
+
+def job_worklog_clear(req, report):
+    return as_program("worklog-as-program", {"clear": True})
+
+
+def worklog_as_program(spec):
+    if spec.get("clear"):
+        for e in records.files(records.WORK):
+            os.unlink(e.path)
+    print(json.dumps({"metric": records.metric(), "days": records.work_days()}))
+
+
+def job_usb_worklog(req, report):
+    """month: 2026-12, or empty for all. titles: the heads of the columns, in the language of the page."""
+    month, titles, name = req.get("month") or "", req.get("titles"), req.get("name")
+    if not re.fullmatch(r"([0-9]{4}-[0-9]{2})?", str(month)) or not isinstance(titles, list) or len(titles) != 11 \
+            or not all(isinstance(s, str) and 0 < len(s) <= 80 for s in (*titles, name)):
+        raise BadRequest("bad-request")
+    known = as_program("worklog-as-program", {})
+    days = [{**d, "rows": rows} for d in known["days"] if d["day"].startswith(month) and (rows := [r for r in d["rows"] if not r["sim"]])]
+    if not days:
+        raise BadRequest("worklog-empty")
+    parts = records.table(days, titles, re.sub(r"[\[\]:*?/\\']", " ", name)[:31], known["metric"])
+    return usb_file(f"worklog_{month + '_' if month else ''}{time.strftime('%Y-%m-%d_%H-%M-%S')}.xlsx", lambda f: records.write_table(f, parts))
+
+
 # ---------------------------------------------------------------- updates
 
 def job_update(req, report):
@@ -1936,6 +2045,10 @@ if __name__ == "__main__":
         receive_as_program(json.load(sys.stdin))
     elif what == "delete-as-program":
         delete_as_program(json.load(sys.stdin)["names"])
+    elif what == "worklog-as-program":
+        worklog_as_program(json.load(sys.stdin))
+    elif what == "record-as-program":
+        record_as_program(*sys.argv[2:4])
     elif what == "keep-as-program":
         with kept_locked():
             keep_as_program()

@@ -46,6 +46,10 @@ From Windows: hold **Shift**, click Restart, then *Use a device*.
 
 There are two tabs on the left: **Guidance** (the program) and **System** (the machine).
 
+After the installation the machine leads you through the **first steps**: language and time, WiFi, cable and modules, GPS and
+correction. Each step shows whether it works. **Later** ends it; **System > Before work > Set up step by step** brings it back.
+The same by hand:
+
 1. **System > WiFi**: choose the network, type the password. A phone's hotspot works too.
 2. **System > Cable network**: the machine is `192.168.5.10`, which suits AgOpenGPS modules as they
    come. WiFi works at the same time.
@@ -62,6 +66,9 @@ no other WiFi: NTRIP then needs another way to the internet, such as a phone or 
 
 On a WiFi that both are on, such as one at home or the phone's own, switch on **System > WiFi > Other devices on WiFi** instead. The
 machine then stays on that WiFi and keeps its internet. Below the switch stand a QR code and the address of the page.
+
+Faster: touch the **clock** at the bottom left, then **Connect a phone**. The same QR codes are there. On many phones the name
+`http://agopenos.local:5174` works too, and it stays the same on every WiFi; some older Android phones do not know such names.
 
 ## Every day
 
@@ -104,6 +111,12 @@ arrows there tilt the map more or less; **2D** brings back the view from above. 
 The make of the machine and the kind of tool are read from the names you gave them in the guidance program, for
 example "Fendt 724" or "Sprayer 24 m". Other ones can be chosen in the program:
 touch the screen picture at the left, and choose them under the pictures of the views. Each vehicle and tool keeps its own, and the machines you work with see them too.
+
+## Work log
+
+**System > Work log** shows day by day which field you worked, with which machine, how long and how many hectares. It writes itself
+while a field and a job are open and the machine moves; the simulator does not count. Overlaps count twice in the area.
+**Save to USB stick** makes an Excel table of a month or of everything.
 
 ## A cable that loses contact
 
@@ -200,7 +213,8 @@ connection is made through RustDesk's public servers, encrypted.
 | Everything too small or too big | **System > Screen and sound > Size of everything** |
 | Does not start at all | Installer stick, then **Repair**. Fields and settings stay. |
 | Something happened and you do not know what | **System > Service > What went wrong**: loss of power, a program that stopped, GPS, correction or a module that went silent, how often and when the last time. |
-| You ask for help | **System > Service > Save logs to USB stick**, and send the file. It begins with the whole list of what went wrong. It holds names of networks. |
+| It steers badly, or something is wrong just now | Touch the **clock**, then **Something is wrong now**: it notes the time. |
+| You ask for help | **System > Service > Data for finding a fault > Save to USB stick**, and send the file. It holds how the machine drove, what GPS, steering and modules said, the state of the machine, the logs, the settings and the fields used. **The places where you drove are in it**, and names of networks, but no passwords. The machine sends nothing by itself. |
 
 ## Advice
 

@@ -4,6 +4,7 @@ import hashlib
 import http.client
 import http.server
 import importlib
+import io
 import json
 import os
 import pathlib
@@ -17,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from unittest import mock
 
 TOP = pathlib.Path(__file__).resolve().parent.parent
@@ -30,6 +32,7 @@ shutil.copytree(TOP / "rootfs/usr/share/aow/ui", f"{TMP}/share/ui")
 sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
 import common  # noqa: E402
 import light  # noqa: E402
+import records  # noqa: E402
 import report  # noqa: E402
 import server  # noqa: E402
 import share  # noqa: E402
@@ -626,6 +629,108 @@ class PlugsTest(unittest.TestCase):
         found = [lost("steer", 1000), lost("imu", 1002), lost("gps", 1003), lost("machine", 2000), lost("machine", 3000), lost("rtk", 3500),
                  {"time": 5000, "what": "cable", "name": "", "seconds": 4}, lost("steer", 5001), lost("machine", 5002), lost("steer", 9000, 4000)]
         self.assertEqual([(r["where"], r["count"], r["time"]) for r in report.contact(found)], [("machine", 2, 3000), ("cable", 1, 5000), ("all", 1, 1000)])
+
+
+class Records(unittest.TestCase):
+    def setUp(self):
+        self.top = tempfile.mkdtemp(dir=TMP)
+        app = f"{self.top}/AgOpenWeb"
+        for name, value in (("APP_DATA", app), ("WORK", f"{app}/WorkLog"), ("TRACE", f"{self.top}/trace")):
+            p = mock.patch.object(records, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def put(self, name, data):
+        path = pathlib.Path(self.top, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+        return path
+
+    ROW = {"field": "Nagy & <tábla>", "job": "j", "kind": "", "sim": False, "vehicle": "Fendt", "tool": "", "from": "07:00", "to": "09:30", "moving": 5400, "working": 3600.5, "metres": 12340, "area": 25000}
+
+    def test_work_days(self):
+        self.assertEqual(records.work_days(), [])
+        self.put("AgOpenWeb/WorkLog/2026-12-24.json", [self.ROW])
+        self.put("AgOpenWeb/WorkLog/2026-12-25.json", [{**self.ROW, "sim": True, "area": -4}])
+        for name, bad in (("2026-12-23.json", "[{"), ("2026-12-22.json", "[3]"), ("2026-12-21.json", {"a": 1}), ("2026-12-26.json.new", "[]"), ("2026-12-20.json", [{"area": "x"}])):
+            self.put(f"AgOpenWeb/WorkLog/{name}", bad)
+        days = records.work_days()
+        self.assertEqual([d["day"] for d in days], ["2026-12-25", "2026-12-24"])
+        self.assertEqual((days[0]["rows"][0]["sim"], days[0]["rows"][0]["area"]), (True, 0))
+
+    def test_table(self):
+        import xml.etree.ElementTree as ET
+        f = io.BytesIO()
+        records.write_table(f, records.table([{"day": "2026-12-25", "rows": [self.ROW]}, {"day": "2026-12-24", "rows": [self.ROW]}], [f"T{i}" for i in range(11)], "Work & log"))
+        with zipfile.ZipFile(f) as z:
+            for n in z.namelist():
+                ET.fromstring(z.read(n))
+            sheet = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+        ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+        rows = [["".join(c.itertext()) for c in r] for r in sheet.iter(f"{ns}row")]
+        self.assertEqual(rows[0], [f"T{i}" for i in range(11)])
+        self.assertEqual(rows[1], ["2026-12-24", "Nagy & <tábla>", "j", "Fendt", "", "07:00", "09:30", "1.5", "1.0", "2.5", "12.3"])
+        self.assertEqual(rows[2][0], "2026-12-25")
+        self.assertIn("6.18", records.table([{"day": "2026-12-25", "rows": [self.ROW]}], ["x"] * 11, "n", False)["xl/worksheets/sheet1.xml"])
+
+    def test_what_is_saved_for_a_fault(self):
+        self.put("AgOpenWeb/appsettings.json", {"ntripUsername": "me", "ntripPassword": "geheim", "agShareApiKey": "", "deep": [{"accessToken": "geheim"}], "isMetric": False})
+        self.put("AgOpenWeb/other.json", "geheim")
+        self.put("AgOpenWeb/Vehicles/Fendt.json", {"wheelbase": 2.8})
+        self.put("trace/2026-12-25.csv", "now")
+        self.put("AgOpenWeb/Recordings/2026-12-25_1.csv", "drive")
+        os.utime(self.put("trace/2026-11-01.csv", "old"), (1000, 1000))
+        self.put("AgOpenWeb/Fields/New/field.txt", "f")
+        self.put("AgOpenWeb/Fields/New/jobs/j/job.json", "{}")
+        self.put("AgOpenWeb/Fields/New/jobs/j/coverage.bin", "big")
+        os.utime(self.put("AgOpenWeb/Fields/Old/field.txt", "f"), (1000, 1000))
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w") as z:
+            records.add_program(z, 2000)
+            self.assertEqual(sorted(z.namelist()), ["drive/2026-12-25_1.csv", "fields/New/field.txt", "fields/New/jobs/j/job.json", "program/2026-12-25.csv",
+                                                    "settings/Vehicles/Fendt.json", "settings/appsettings.json"])
+        with zipfile.ZipFile(f) as z:
+            told = json.loads(z.read("settings/appsettings.json"))
+            self.assertFalse(any(b"geheim" in z.read(n) for n in z.namelist()))
+        self.assertEqual((told["ntripPassword"], told["agShareApiKey"], told["isMetric"]), ("(hidden)", "", False))
+        self.assertFalse(records.metric())
+
+    @unittest.skipUnless(os.name == "posix", "links")
+    def test_no_links_are_followed(self):
+        secret = self.put("secret", "geheim")
+        os.makedirs(f"{self.top}/trace")
+        os.symlink(secret, f"{self.top}/trace/2026-12-25.csv")
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w") as z:
+            records.add_program(z, 0)
+            records.put(z, "x", f"{self.top}/trace/2026-12-25.csv")
+            self.assertEqual(z.namelist(), [])
+
+
+class MachineTrace(unittest.TestCase):
+    def test_lines(self):
+        top = tempfile.mkdtemp(dir=TMP)
+        trace = watch.Trace(top)
+        for now in range(0, 200, 5):
+            trace.step(1000 + now, lambda: [now, None, "x"])
+        (name,), = [os.listdir(top)]
+        lines = pathlib.Path(top, name).read_text().splitlines()
+        self.assertEqual(lines[0], trace.HEADER)
+        self.assertEqual([ln.split(";")[1] for ln in lines[1:]], [str(n) for n in range(0, 181, 10)])
+        self.assertTrue(lines[1].endswith(";0;;x"))
+
+    def test_oldest_go(self):
+        top = tempfile.mkdtemp(dir=TMP)
+        for i in range(70):
+            pathlib.Path(top, f"2025-01-{i:02}.csv").touch()
+        trace = watch.Trace(top)
+        trace.step(100, lambda: [1])
+        self.assertEqual(len(os.listdir(top)), trace.DAYS + 1)
+
+    @unittest.skipUnless(os.path.exists("/proc/meminfo"), "Linux only")
+    def test_values(self):
+        with mock.patch.object(watch, "DATA", TMP):
+            self.assertEqual(len(watch.machine_now()) + 1, len(watch.Trace.HEADER.split(";")))
 
 
 class Terse(unittest.TestCase):

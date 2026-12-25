@@ -1,7 +1,8 @@
 """What went wrong in the last days, read from the system's log: for the Service page and the saved logs.
 
 An event is {"time", "what", "name", "seconds"}. what: cut, program, screen, part, memory, disk, power,
-hot, full, lost (a link that worked before, for so many seconds) or cable (the network cable, likewise).
+hot, full, mark (by the driver), lost (a link that worked before, for so many seconds) or cable (the
+network cable, likewise).
 """
 import json
 import re
@@ -33,6 +34,7 @@ TEXTS = {
     "full": "the storage was nearly full",
     "lost": "no signal",
     "cable": "the network cable lost contact",
+    "mark": "MARKED BY THE DRIVER: here something was wrong",
 }
 
 
@@ -72,7 +74,9 @@ def events(entries, boots, now):
         elif own.startswith("aow-do@") and text.startswith("job broke off"):
             add(when, "part", own.removesuffix(".service"))
         elif own == "aow-system.service":
-            if m := re.fullmatch(r"warning: (hot|full)", text):
+            if text == "marked by the driver":
+                add(when, "mark")
+            elif m := re.fullmatch(r"warning: (hot|full)", text):
                 add(when, m[1])
             elif m := re.fullmatch(r"link lost: (\w+)", text):
                 if (boot, m[1]) in lost:        # the page's service was started anew: nobody saw it come back

@@ -41,6 +41,32 @@ It also sets the brightness by the light when that is switched on (`light.py`): 
 the height of the sun in the time zone's city, worked out on the machine. The day has one level and the night another;
 in between it is mixed. What it found is in `/run/aow/light.json`, for the page, which darkens a monitor without a backlight.
 
+## Work log
+
+`together/Recorder.cs` is compiled into the program and looks at it once a second. `AgOpenWeb/WorkLog/<day>.json` has one row
+for each field, job, vehicle and tool: seconds moved, seconds with a section on, metres, square metres (the program's own
+count of what this machine painted). It is written every 30 s. It is beside the fields, so a full backup has it.
+`records.py` makes the Excel table without any library.
+
+## Recorder
+
+Nothing here is ever sent. `helper.py job usb-record` puts the last 1, 3 or 30 days into one zip on a stick:
+
+| Folder | Written by | Where | Kept |
+|---|---|---|---|
+| `drive/` | AgOpenWeb's `DriveRecorder`: every fix while moving, in AgOpenGPS's columns | `AgOpenWeb/Recordings` | 200 MB |
+| `program/` | `Recorder.cs`: every second while moving, at rest when something changes and every 10 s | `/data/agopenweb/trace` | 150 MB |
+| `system/` | `watch.py`: every 10 s, written once a minute | `/data/system/trace` | 60 days |
+
+With them go the journal, the list of faults, the settings (whatever is named like a password, key, token or user name is
+taken out) and the text files of the fields used. "Something is wrong now" is a line in the journal and in the list of faults.
+The program's files are read as its own user, and no link is followed.
+
+## Name on the network
+
+`avahi-daemon` answers for `agopenos.local`, only while other devices may come in over WiFi: `helper.py` starts and stops it with the
+firewall. A second machine on the same network becomes `agopenos-2.local`; the page shows the name it really has.
+
 ## Kept copies
 
 `/data/agopenweb/kept` holds `deleted_<time>/Fields/…` (deleting only moves) and `auto_<time>/Fields/…`, made by

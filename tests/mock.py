@@ -22,7 +22,7 @@ import server  # noqa: E402
 
 pathlib.Path(f"{TMP}/run/ui-token").write_text("mock")
 common.write_json(f"{TMP}/share/version.json", {"version": "26.12.22", "program": "26.8.1+1693f8f5", "repo": "x/y"})
-common.write_json(common.SETTINGS, {"language": os.environ.get("MOCK_LANG", "en"), "volume": 70})
+common.write_json(common.SETTINGS, {"language": os.environ.get("MOCK_LANG", "en"), "volume": 70, "guide": "guide" in sys.argv})
 LIVE = "live" in sys.argv
 if LIVE:
     pathlib.Path(f"{TMP}/run/live").touch()
@@ -88,7 +88,7 @@ def job_state(name):
         if os.path.exists(stop):
             os.unlink(stop)
         return {"state": "done", "result": now}
-    part = (time.time() - begun) / (0.1 if name in ("settings", "pin", "fields-list", "hotspot", "cable") else 5)
+    part = (time.time() - begun) / (0.1 if name in ("settings", "pin", "fields-list", "hotspot", "cable", "worklog") else 5)
     if part < 1:
         return {"state": "running", "step": "copy", "progress": part}
     day = 1766000000
@@ -105,7 +105,11 @@ def job_state(name):
                   {"ip": "192.168.1.126", "kinds": ["gps", "imu", "steer"], "same": False}, {"ip": "192.168.5.1", "kinds": [], "same": True}]},
         "fields-delete": {"deleted": 1}, "fields-send": {"added": 2, "kept": 1}, "fields-receive": {"added": 2, "kept": 1},
         "usb-export": {"files": 214, "folder": "fields_2026-12-22_19-00-00"}, "usb-import": {"added": 3, "kept": 2},
-        "usb-logs": {"folder": "AgOpenOS/logs.txt"}, "update": {"restart": True, "version": "27.1.5"},
+        "usb-logs": {"folder": "AgOpenOS/logs.txt"}, "usb-record": {"folder": "AgOpenOS/record_2026-12-25_10-00-00.zip"}, "usb-worklog": {"folder": "AgOpenOS/worklog_2026-12.xlsx"},
+        "worklog": {"metric": True, "days": [{"day": d, "rows": [
+            {"field": n, "job": f"{d}_work", "kind": k, "sim": False, "vehicle": "Fendt 724", "tool": tool, "from": "07:12", "to": "18:40", "moving": 25310.0, "working": 19422.0, "metres": 61200.0, "area": a}
+            for n, k, tool, a in rows]} for d, rows in (("2026-12-24", [(names[0], "Vetés", "Vetőgép 3 m", 182400.0), (names[3], "Permetezés", "Permetező 24 m", 43100.0)]),
+                                                        ("2026-12-23", [(names[1], "Vetés", "Vetőgép 3 m", 95000.0)]), ("2026-11-30", [(names[4], "Tárcsázás", "Tárcsa 6 m", 301000.0)]))]}, "update": {"restart": True, "version": "27.1.5"},
         "remote-on": REMOTE, "service-on": {"user": "service", "password": "k3fw-9ahm-2xpt"}}.get(name, {})}
 
 
@@ -122,6 +126,7 @@ server.GET.update({
 server.POST.update({"/api/wifi/scan": lambda q: (time.sleep(1), wifi())[1], "/api/wifi/connect": connect,
                     "/api/wired": lambda q: server.GET["/api/wired"](q), "/api/power": lambda q: {},
                     "/api/restart-app": lambda q: {}, "/api/receive-stop": lambda q: {}, "/api/wifi/forget": lambda q: {}, "/api/wifi/radio": lambda q: {}})
+server.GET["/api/phone"] = lambda q: {"page": wifi()["page"], "ssid": USED["ssid"], "name": "http://agopenos.local:5174"}
 server.start_job, server.job_state = start_job, job_state
 
 

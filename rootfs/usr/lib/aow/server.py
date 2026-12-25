@@ -445,6 +445,25 @@ def cable_stop(_):
     return {}
 
 
+def mark(_):
+    """Something was wrong just now. The line in the log is what whoever looks for the fault starts from."""
+    print("marked by the driver", file=sys.stderr, flush=True)
+    return {}
+
+
+def local_name():
+    """agopenos.local, or agopenos-2.local when there is another one on this network. Empty when nobody would answer."""
+    m = re.fullmatch(r's "([a-z0-9.-]+)"\s*', cmd("busctl", "--system", "--auto-start=no", "--timeout=2", "call", "org.freedesktop.Avahi", "/",
+                                                "org.freedesktop.Avahi.Server", "GetHostNameFqdn"))
+    return f"http://{m[1]}:5174" if m else ""
+
+
+def phone(_):
+    """How a phone gets to the guidance page."""
+    w = wifi_list()
+    return {"page": w["page"], "ssid": next((n["ssid"] for n in w["networks"] if n["active"]), ""), "name": local_name()}
+
+
 def health_of(d):
     """What a battery tells of itself: {left of what it held when new, watts it gives now, hours at that}"""
     def value(name):
@@ -513,8 +532,8 @@ def level(q):
 class Lock:
     """The PIN of whoever owns the machine. Asked for once, then again after five minutes without a change."""
     OPEN, TRIES, WAIT = 300, 5, 60
-    FREE = {"brightness", "dim", "auto", "volume", "language"}
-    JOBS = {"update", "rollback", "service-on", "remote-on", "fields-delete", "pin"}
+    FREE = {"brightness", "dim", "auto", "volume", "language", "guide"}
+    JOBS = {"update", "rollback", "service-on", "remote-on", "fields-delete", "worklog-clear", "pin"}
 
     def __init__(self):
         self.until = self.later = float("-inf")
@@ -872,10 +891,10 @@ def together(req):
 
 GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": internet, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(),
        "/api/disks": disks, "/api/logs": logs, "/api/report": lambda q: (lambda found: {"rows": report.summary(found), "contact": report.contact(found)})(report.gather()), "/api/test": machine_test, "/api/timezones": timezones,
-       "/api/update": lambda q: DL.state, "/api/level": level}
+       "/api/update": lambda q: DL.state, "/api/level": level, "/api/phone": phone}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/settings": settings_set,
-        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/rest": rest, "/api/receive-stop": receive_stop, "/api/cable-stop": cable_stop, "/api/unlock": LOCK.open, "/api/restart-app": restart_app, "/api/update/check": DL.check,
+        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/rest": rest, "/api/receive-stop": receive_stop, "/api/cable-stop": cable_stop, "/api/mark": mark, "/api/unlock": LOCK.open, "/api/restart-app": restart_app, "/api/update/check": DL.check,
         "/api/update/download": DL.start}
 
 

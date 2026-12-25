@@ -234,6 +234,7 @@ public sealed class Together : IDisposable
             void Log(string line) => Console.WriteLine("[together] " + line);
             var guidance = new Guidance(Get<ApplicationState>(), Get<ConfigurationStore>(), Get<IJobService>(), coverage, Get<IFieldService>(),
                 Get<ISectionControlService>(), Get<IAutoSteerService>());
+            Recorder.Start(Get<ApplicationState>(), Get<ConfigurationStore>(), Get<IJobService>(), coverage, Get<ISectionControlService>(), Get<IAutoSteerService>(), Log);
             var dir = Path.Combine(Path.GetDirectoryName(AppDataRoot.Documents)!, "together");
             var together = new Together(guidance, coverage, dir, Log);
             if (Environment.GetEnvironmentVariable("AOW_TOGETHER") is { Length: > 0 } socket) _ = Task.Run(() => together.Listen(socket));

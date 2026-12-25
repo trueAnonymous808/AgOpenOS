@@ -273,19 +273,20 @@ function globe() {
   svg.append(path); return svg;
 }
 async function poll() {
+  let level = 0;
   for (;;) {
     try {
       const s = await api('state'), first = !state;
       state = s;
       if (choosing) s.settings.language = choosing;       // chosen a moment ago, not saved yet
-      if (first || s.settings.auto || s.light !== null) shade(levelNow());
+      if (level !== (level = levelNow())) shade(level);        // not each time: somebody may be moving the slider
       if (first || s.settings.language !== lang) {
         await language(s.settings.language);
         // Changed from elsewhere while a page is open here: write that one again too.
         if (!first && !$('system').hidden && $('cover').hidden && $('osk').hidden) openPane(pane);
       }
       if (s.live && !trying) { if (first) installer(); }
-      else { $('strip').hidden = false; strip(); program(); frameAlive(); powerGone(); if (first) keepQuestion(); }
+      else { $('strip').hidden = false; strip(); program(); frameAlive(); powerGone(); if (first) { if (s.settings.guide) { guideAt = 0; pane = 'guide'; show('system'); } keepQuestion(); } }
       clock();
     } catch { /* the service starts again by itself */ }
     // While the program starts, look often: this wait is a part of the start-up time.
@@ -356,9 +357,32 @@ function quick() {
   dialog(h('h1', null, own($('st-clock').textContent)), ...sliders(), h('div.btns', null,
     h('button.btn.danger', { onclick: () => confirmDialog(t('pw-off'), t('pw-q'), t('pw-off'), true, () => power('off')) }, t('pw-off')),
     h('button.btn', { onclick: () => { closeDialog(); pane = 'ready'; show('system'); } }, t('m-ready')),
+    h('button.btn', { onclick: phoneDialog }, t('ph-title')),
+    h('button.btn', { onclick: () => busy('', async () => { await api('mark', {}); return t('rc-marked'); }) }, t('rc-mark')),
     h('button.btn.main', { onclick: closeDialog }, t('close'))));
 }
 for (const id of ['st-clock', 'st-battery']) $(id).addEventListener('click', quick);
+/* A phone gets to the guidance page from here with two looks through its camera. */
+async function phoneDialog() {
+  const body = h('div', null, h('div.spin'));
+  dialog(h('h1', null, t('ph-title')), body, h('div.btns', null, h('button.btn.main', { onclick: closeDialog }, t('close'))));
+  try {
+    const hs = await job('hotspot', {}), p = await api('phone');
+    if (!body.isConnected) return;
+    if (hs.on) return body.replaceChildren(ownQr({ ...hs, name: p.name }));
+    const share = toggle(state.settings.share, async share => { const ok = await save({ share }); if (body.isConnected) phoneDialog(); return ok; });
+    body.replaceChildren(...(state.settings.share && p.page ? [pageQr(p)] : [
+      field(t('share'), t('share-hint'), share), p.page ? '' : h('div.note', null, t('ph-none')),
+      h('div.btns', null, h('button.btn', { onclick: () => { closeDialog(); pane = 'wifi'; show('system'); } }, t('m-wifi')))]));
+  } catch (e) { if (body.isConnected) body.replaceChildren(h('div.note.bad', null, errText(e))); }
+}
+/* The name is easier to type than the number, but not every phone understands it. */
+const addresses = (page, name) => [h('p', null, own(page)), name ? h('p.hint', null, t('ph-name'), ' ', own(name)) : ''];
+const pageQr = p => h('div.qrs', null, h('div', null, h('p', null, t('sh-join')), h('p', null, h('b', null, own(p.ssid)))),
+  h('div', null, h('p', null, t('hs-open')), qrPicture(p.page), ...addresses(p.page, p.name)));
+const ownQr = r => h('div', null, h('div.qrs', null,
+  h('div', null, h('p', null, t('hs-join')), qrPicture(`WIFI:T:WPA;S:${r.ssid};P:${r.password};;`), h('p', null, own(r.ssid)), h('p', null, own(r.password))),
+  h('div', null, h('p', null, t('hs-open')), qrPicture(r.address), ...addresses(r.address, r.name))), h('p.hint', null, t('hs-note')));
 function sliders() {
   const range = (key, min, live) => { let wait = 0; return h('input', { type: 'range', 'data-level': key, min, max: 100, step: 5, value: state.settings[key], oninput: e => live && live(+e.target.value), onchange: e => { clearTimeout(wait); const v = +e.target.value; wait = setTimeout(() => save({ [key]: v }), 100); } }); };
   return [field(t('brightness'), '', range(brightKey(), 5, shade)),
@@ -366,12 +390,13 @@ function sliders() {
 }
 
 /* ---- System tab */
-const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, fields: fieldsPane, together: togetherPane, usb: usbPane, update: updatePane, test: testPane, service: servicePane, power: powerPane };
+const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, screen: screenPane, region: regionPane, fields: fieldsPane, worklog: worklogPane, together: togetherPane, usb: usbPane, update: updatePane, test: testPane, service: servicePane, power: powerPane };
+const HIDDEN = { guide: guidePane };      // not in the menu
 async function openPane(name) {
   pane = name; osk.close();
   $('menu').replaceChildren(...Object.keys(PANES).map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k), k === 'update' ? h('i.dot', { hidden: !state.newer }) : '')));
   const box = h('div'); $('pane').replaceChildren(h('h1', null, t('m-' + name)), box); $('pane').scrollTop = 0;
-  try { await PANES[name](box); } catch (e) { box.replaceChildren(h('div.note.bad', null, errText(e))); }
+  try { await (PANES[name] || HIDDEN[name])(box); } catch (e) { box.replaceChildren(h('div.note.bad', null, errText(e))); }
 }
 const here = box => box.isConnected && !$('system').hidden;
 const field = (label, hint, control) => h('div.field', null, h('div.lab', null, label, hint ? h('small', null, hint) : ''), control);
@@ -410,7 +435,7 @@ async function readyPane(box) {
     list.replaceChildren(...r.rows.map(([name, level, text, v, go]) => h('button.row.lit.' + level, { onclick: () => go === 'program' ? show('program') : openPane(go) },
       h('div.name', null, t(name), h('small', null, text ? t(text, v.names ? { names: v.names.map(k => t(k)).join(', ') } : v) : own(v.text))))));
   };
-  box.append(h('p.hint', null, t('rd-hint')), all, list); draw();
+  box.append(h('p.hint', null, t('rd-hint')), all, list, h('div.btns', null, h('button.btn', { onclick: () => { guideAt = 0; openPane('guide'); } }, t('gu-again')))); draw();
   const timer = setInterval(() => { if (!here(box)) return clearInterval(timer); draw(); }, 1000);
   // Not waited for: the page is open, this goes on as long as it is.
   (async () => { while (here(box)) { try { net = (await api('internet')).ok; } catch { net = false; } await sleep(15000); } })();
@@ -421,9 +446,8 @@ async function wifiPane(box) {
   const radio = toggle(true, async on => { try { await api('wifi/radio', { on }); await sleep(1500); fill(on); } catch (e) { message(errText(e), true); return false; } });
   const net = h('span'), online = async () => { net.textContent = '…'; let ok = false; try { ok = (await api('internet')).ok; } catch { /* none */ } net.textContent = t(ok ? 'net-ok' : 'net-none'); };
   // For a phone on the same WiFi: where the page is.
-  const page = h('div'); let at = null, makes = false;
-  const drawPage = () => page.replaceChildren(...(!state.settings.share || at === null ? [] : !at ? makes ? [] : [h('div.note', null, t('sh-none'))] : [h('div.qrs', null,
-    h('div', null, h('p', null, t('sh-join')), h('p', null, h('b', null, active))), h('div', null, h('p', null, t('hs-open')), qrPicture(at), h('p', null, own(at))))]));
+  const page = h('div'); let at = null, makes = false, name = '';
+  const drawPage = () => page.replaceChildren(...(!state.settings.share || at === null ? [] : !at ? makes ? [] : [h('div.note', null, t('sh-none'))] : [pageQr({ page: at, ssid: active, name })]));
   let active = '';
   const nets = h('div', null, h('div.btns', null, again, h('button.btn', { onclick: () => ask({ ssid: '', security: 'WPA2', hidden: true }) }, t('wifi-other'))), list);
   box.append(field(t('wifi-on'), '', radio), field(t('net-title'), '', net), nets,
@@ -465,6 +489,7 @@ async function wifiPane(box) {
     again.disabled = false; again.textContent = t('wifi-scan');
     if (!scan) online();
   }
+  api('phone').then(p => { name = p.name; drawPage(); }, () => { /* the address does, too */ });
   await fill(false); if (here(box)) fill(true);
 }
 
@@ -473,9 +498,7 @@ function ownWifi(changed) {
   const out = h('div'), sw = toggle(false, on => on ? turn(true) : turn(false));
   const draw = r => {
     sw.classList.toggle('on', r.on); changed(r.on);
-    out.replaceChildren(...(!r.on ? [] : [h('div.qrs', null,
-      h('div', null, h('p', null, t('hs-join')), qrPicture(`WIFI:T:WPA;S:${r.ssid};P:${r.password};;`), h('p', null, own(r.ssid)), h('p', null, own(r.password))),
-      h('div', null, h('p', null, t('hs-open')), qrPicture(r.address), h('p', null, own(r.address)))), h('p.hint', null, t('hs-note'))]));
+    out.replaceChildren(...(r.on ? [ownQr(r)] : []));
   };
   const turn = on => busy(t(on ? 'hs-busy' : 'working'), async () => { try { draw(await job('hotspot', { on })); } catch (e) { sw.classList.toggle('on', !on); throw e; } });
   job('hotspot', {}).then(r => { if (r.on) draw(r); }).catch(() => { /* a job is running: it shows as off until the page is opened again */ });
@@ -648,6 +671,57 @@ async function fieldsPane(box) {
   await fill();
 }
 
+/* The first steps: the pages that are there anyway, in the order in which they are needed, and above each one
+   whether it works. What is done or left out can be done later, too. */
+let guideAt = 0;
+const GUIDE = [['region', regionPane, []], ['wifi', wifiPane, ['net-title']], ['wired', wiredPane, ['rd-modules']], ['gps', null, ['cc-gps', 'rd-ntrip']], ['end', null, null]];
+async function guidePane(box) {
+  const [name, inner, wanted] = GUIDE[guideAt], last = guideAt === GUIDE.length - 1, light = h('div'), body = h('div');
+  let net, shown = '';
+  const draw = () => {
+    const now = performance.now() - heard < 8000 ? told : null, rows = readyRows(now, state, net).rows.filter(r => !wanted || wanted.includes(r[0]) || wanted[0] === 'cc-gps' && r[0] === 'tab-program');
+    if (name === 'gps' && now && !now.ntrip) rows.push(['rd-ntrip', 'warn', 'gu-no-ntrip', {}]);
+    if (name === 'gps' && !rows.length) rows.push(['tab-program', 'warn', 'starting', {}]);
+    if (name === 'wired' && !rows.length) rows.push(['rd-modules', 'warn', 'gu-no-modules', {}]);
+    const text = JSON.stringify(rows); if (text === shown) return; shown = text;
+    light.replaceChildren(...rows.map(([n, level, text, v]) => h('div.row.lit.' + level, null, h('div.name', null, t(n), h('small', null, text ? t(text, v.names ? { names: v.names.map(k => t(k)).join(', ') } : v) : own(v.text))))));
+  };
+  const go = to => { if (to < GUIDE.length) { guideAt = to; openPane('guide'); } else end(); };
+  const end = async () => { if (state.settings.guide) await save({ guide: false }); show('program'); };
+  box.append(h('p.hint', null, t('gu-step', { n: guideAt + 1, of: GUIDE.length })), h('h2', null, t('gu-' + name)), h('p', null, t('gu-' + name + '-hint')), light,
+    h('div.btns', null, guideAt ? h('button.btn', { onclick: () => go(guideAt - 1) }, t('back')) : '', h('button.btn.main', { onclick: () => go(guideAt + 1) }, t(last ? 'gu-done' : 'next')),
+      name === 'gps' ? h('button.btn', { onclick: () => show('program') }, t('tab-program')) : '', last ? h('button.btn', { onclick: phoneDialog }, t('ph-title')) : h('button.btn', { onclick: end }, t('gu-skip'))), body);
+  if (wanted === null || wanted.length) {
+    draw();
+    const timer = setInterval(() => { if (!here(box)) return clearInterval(timer); draw(); }, 1000);
+    (async () => { while (here(box)) { try { net = (await api('internet')).ok; } catch { net = false; } await sleep(8000); } })();
+  }
+  if (inner) await inner(body);
+}
+
+/* What was done, day by day: the program writes it down (together/Recorder.cs). */
+async function worklogPane(box) {
+  const r = await job('worklog'), days = r.days.map(d => ({ day: d.day, rows: d.rows.filter(x => !x.sim) })).filter(d => d.rows.length);
+  const list = h('div'), area = r.metric ? 'ha' : 'ac', way = r.metric ? 'km' : 'mi';
+  const big = m2 => (m2 / (r.metric ? 1e4 : 4046.8564224)).toFixed(2) + '\u00a0' + area, time = s => Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0');
+  const sum = (rows, k) => rows.reduce((n, x) => n + x[k], 0), all = d => d.flatMap(x => x.rows);
+  box.append(h('p.hint', null, t('wl-hint')));
+  if (!days.length) return box.append(h('div.note', null, t('wl-none')));
+  const months = [...new Set(days.map(d => d.day.slice(0, 7)))]; let month = months[0];
+  const out = which => busy('', async () => t('usb-logs-done', await job('usb-worklog', { month: which, name: t('m-worklog'),
+    titles: ['wl-day', 'wl-field', 'wl-work', 'wl-vehicle', 'wl-tool', 'wl-from', 'wl-to', 'wl-moving', 'wl-working', 'wl-area', 'wl-way'].map(k => t(k) + (k === 'wl-area' ? ` (${area})` : k === 'wl-way' ? ` (${way})` : '')) })));
+  const line = (name, rows, more) => h('div.row', null, h('div.name', null, name, h('small', null, more)), h('b', { dir: 'ltr' }, big(sum(rows, 'area'))));
+  const draw = () => {
+    const shown = days.filter(d => d.day.startsWith(month)), rows = all(shown);
+    list.replaceChildren(line(t('wl-sum'), rows, t('wl-times', { moving: time(sum(rows, 'moving')), working: time(sum(rows, 'working')) })),
+      ...shown.flatMap(d => [h('h2', null, own(d.day)), ...d.rows.map(x => line(x.field, [x], joined([x.kind || x.job, x.vehicle, x.tool, x.from + '–' + x.to, t('wl-times', { moving: time(x.moving), working: time(x.working) })])))]));
+  };
+  box.append(h('div.btns', null, h('select', { onchange: e => { month = e.target.value; draw(); } }, months.map(m => h('option', { value: m }, m))),
+    h('button.btn.main', { onclick: () => out(month) }, t('wl-save')), h('button.btn', { onclick: () => out('') }, t('wl-save-all'))), list,
+    h('div.btns', null, h('button.btn', { onclick: () => confirmDialog(t('wl-clear'), t('wl-clear-q'), t('fi-del'), true, () => busy('', async () => { await job('worklog-clear'); openPane('worklog'); })) }, t('wl-clear'))));
+  draw();
+}
+
 async function usbPane(box) {
   const out = what => busy('', async bar => t('usb-out-done', await job('usb-export', { what }, (_, f) => bar('', f))));
   const back = what => busy('', async bar => t('usb-in-done', await job('usb-import', { what }, (_, f) => bar('', f))));
@@ -801,7 +875,11 @@ async function servicePane(box) {
     const now = JSON.stringify(state.remote); if (now !== told && $('cover').hidden) { told = now; drawRemote(); }
   }, 1000);
   const faults = h('div', null, h('p.hint', null, '…'));
-  box.append(h('h2', null, t('fr-title')), h('p.hint', null, t('fr-hint')), faults, h('h2', null, t('rh-title')), h('p.hint', null, t('rh-hint')), remote, h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('pi-title')), h('p.hint', null, t('pi-hint')), pinField(), h('h2', null, t('sv-logs')),
+  let days = 3;
+  const record = [h('h2', null, t('rc-title')), h('p.hint', null, t('rc-hint')), field(t('rc-days'), '', seg([[1, '1'], [3, '3'], [30, '30']], days, v => { days = v; })),
+    h('div.btns', null, h('button.btn.main', { onclick: () => busy('', async bar => t('usb-logs-done', await job('usb-record', { days }, (_, f) => bar('', f)))) }, t('rc-save')),
+      h('button.btn', { onclick: () => busy('', async () => { await api('mark', {}); return t('rc-marked'); }) }, t('rc-mark')))];
+  box.append(...record, h('h2', null, t('fr-title')), h('p.hint', null, t('fr-hint')), faults, h('h2', null, t('rh-title')), h('p.hint', null, t('rh-hint')), remote, h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('pi-title')), h('p.hint', null, t('pi-hint')), pinField(), h('h2', null, t('sv-logs')),
     seg(['program', 'system', 'network', 'screen', 'kernel'].map(k => [k, t('sv-' + k)]), 'program', load), text,
     h('div.btns', null, h('button.btn', { onclick: () => busy('', async () => t('usb-logs-done', await job('usb-logs'))) }, t('sv-save-logs'))));
   const info = h('div'); box.append(h('h2', null, t('ma-title')), info);

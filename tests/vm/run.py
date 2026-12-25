@@ -324,7 +324,7 @@ def prepare_stick(image, out):
     return stick
 
 
-def install(out, stick, ports, secure, by_touch=False, **kw):
+def install(out, stick, ports, secure, by_touch=False, guide=False, **kw):
     disk = f"{out}/disk.img"
     with open(disk, "wb") as f:
         f.truncate(16 * 1000 ** 3)
@@ -402,6 +402,8 @@ def install(out, stick, ports, secure, by_touch=False, **kw):
     print(f"     installed in {time.time() - begun:.0f} s")
     vm.sh(f"mkdir -p /mnt && mount /dev/nvme0n1p1 /mnt && sed -i 's|aow.data=[^ ]*|&{SHELL}|' "
           "/mnt/EFI/debian/grub.cfg && umount /mnt")
+    if not guide:       # the first steps would cover the map
+        vm.sh("mount /dev/disk/by-partlabel/AOW-DATA /mnt && sed -i 's/\"guide\": *true/\"guide\": false/' /mnt/system/settings.json && umount /mnt")
     vm.off()
     return disk
 
@@ -866,7 +868,19 @@ def wifi(vm):
         page = vm.api("wifi")["page"]
         check("wifi: the page tells its address for a phone", re.fullmatch(r"http://10\.42\.\d+\.\d+:5174", page)
               and vm.out_of(f"curl -s -m 10 -o /dev/null -w '%{{http_code}}' {page}/") == "200", page)
+        name = wait("the name", 20, lambda: vm.api("phone")["name"])
+        check("wifi: and its name", name == "http://agopenos.local:5174" and vm.api("phone")["ssid"] == "Test: farm" and
+              vm.out_of("curl -s -m 10 -o /dev/null -w '%{http_code}' -H 'Host: agopenos.local:5174' http://127.0.0.1:5174/") == "200", name)
+        # What a phone does: it asks everybody on the network for this name.
+        ask = ("import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(5); "
+               "s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton('192.168.5.10')); "
+               "s.sendto(bytes([0, 7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 8]) + b'agopenos' + bytes([5]) + b'local' + bytes([0, 0, 1, 0, 1]), ('224.0.0.251', 5353)); "
+               "print(socket.inet_ntoa(s.recv(999)[-4:]))")
+        got = vm.out_of(f'python3 -c "{ask}" 2>&1 | tail -n1')
+        check("wifi: the name is answered", got == "192.168.5.10", got)
         vm.job("settings", {"share": False})
+        check("wifi: and no more when others are kept out", wait("silence", 15, lambda: vm.api("phone")["name"] == "")
+              and "5353" not in vm.out_of("nft list chain inet aow input"))
         vm.api("wifi/forget", {"ssid": "Test: farm"})
         check("wifi: forgotten", "Test: farm" not in vm.api("wifi")["saved"])
         vm.sh("nmcli connection delete ap | cat")
@@ -909,6 +923,46 @@ def own_wifi_again(vm):
         "nmcli -t -f DEVICE,NAME connection show --active | cat")), vm.out_of("nmcli device | cat"))
     vm.job("hotspot", {"on": False})
     vm.sh("modprobe -r mac80211_hwsim || true")
+
+
+def written(vm):
+    """The work log and the data for finding a fault, on a stick."""
+    app = "/data/agopenweb/AgOpenWeb"
+    row = {"field": "Kis tábla", "job": "j", "kind": "vetés", "vehicle": "Kek", "tool": "Eke", "from": "07:00", "to": "09:00", "moving": 7200, "working": 3600, "metres": 9000, "area": 25000}
+    days = {"2026-12-01": [row], "2026-11-30": [row, {**row, "sim": True}]}
+
+    def packed(text):           # through the serial line in one piece
+        return f"echo {base64.b64encode(text.encode()).decode()} | base64 -d"
+    vm.sh(f"runuser -u agopenweb -- mkdir -p {app}/WorkLog {app}/Recordings")
+    for day, rows in days.items():
+        vm.sh(f"{packed(json.dumps(rows))} | runuser -u agopenweb -- tee {app}/WorkLog/{day}.json >/dev/null")
+    r = vm.job("worklog")
+    check("work log: is read", {d["day"] for d in r["result"]["days"]} >= set(days) and r["result"]["metric"], r)
+    ask = {"titles": [f"T{i}" for i in range(11)], "name": "Work log"}
+    check("work log: a month with nothing is told", vm.job("usb-worklog", {**ask, "month": "2020-01"}).get("error") == "worklog-empty")
+    r = vm.job("usb-worklog", {**ask, "month": "2026-11"})
+
+    def look(name, code):
+        script = f"import zipfile\nz = zipfile.ZipFile('/run/look/{name}')\nassert z.testzip() is None\n{code}\n"
+        return vm.out_of(f"mkdir -p /run/look && mount -o ro $(blkid -L DATA) /run/look && {packed(script)} | python3 -; umount /run/look")
+    got = look(r["result"]["folder"], "print(z.read('xl/worksheets/sheet1.xml').decode().count('<row>'))") if r["state"] == "done" else ""
+    check("work log: a table goes to the stick, without the simulator", r["state"] == "done" and got == "2", (r, got))
+
+    vm.api("mark", {})
+    vm.sh(f"runuser -u agopenweb -- sh -c 'echo drive >{app}/Recordings/2026-12-25_1.csv; ln -sf /data/system/settings.json {app}/Recordings/link.csv'")
+    time.sleep(3)
+    r = vm.job("usb-record", {"days": 1})
+    names = look(r["result"]["folder"], "print(*z.namelist(), sep='|')").split("|") if r["state"] == "done" else []
+    kinds = {n.split("/")[0] for n in names}
+    check("fault data: all of it in one file", r["state"] == "done" and kinds >= {"README.txt", "version.json", "machine.txt", "faults.txt", "journal.txt", "system", "program", "drive", "worklog", "settings"}
+          and "drive/link.csv" not in names, (r, sorted(kinds), names[:40]))
+    if names:
+        told = look(r["result"]["folder"], "print('MARKED' in z.read('faults.txt').decode(), [len(z.read(n)) > 200 for n in z.namelist() if n.split('/')[0] in ('system', 'program')], "
+                    "b'aow-system' in z.read('journal.txt') or b'server.py' in z.read('journal.txt') or len(z.read('journal.txt')) > 9999)")
+        check("fault data: the marked moment and the traces are in it", told.startswith("True") and "False" not in told, told)
+        print("     system trace:", vm.out_of("tail -n 2 /data/system/trace/*.csv | cut -c1-200"), flush=True)
+        print("     program trace:", vm.out_of("tail -n 1 /data/agopenweb/trace/*.csv | cut -c1-300"), flush=True)
+    check("work log: emptied", vm.job("worklog-clear")["result"]["days"] == [])
 
 
 def make_stick(out, name, mib, files):
@@ -1026,6 +1080,7 @@ def scenario_update(a, out, ports):
           and vm.out_of(f"cat {app}/Vehicles/Kek.json") == '{"a":1}'
           and vm.out_of(f"stat -c %U '{app}/Vehicles/Kek (2).json'") == "agopenweb", r)
     transfer(vm, out)
+    written(vm)
     # The same stick by itself: switched on, copied; pulled out and in again, only what changed.
     vm.job("settings", {"stick": True})
     s = wait("the copy", 60, lambda: (s := vm.api("state")["stick"]).get("time") and s)
@@ -1207,7 +1262,25 @@ def download(vm):
 
 def scenario_repair(a, out, ports):
     stick = prepare_stick(a.image, out)
-    disk = install(out, stick, ports, False)
+    disk = install(out, stick, ports, False, guide=True)
+    vm = VM(out, "guide", disk, ports)
+    vm.ready()
+    vm.program_up()
+    wait("the page", 60, lambda: "alive" in vm.sh("test -e /run/aow-system/page-alive && echo alive"))
+    time.sleep(4)
+    vm.shot("1-first-steps")
+    check("first steps: shown at the first start", vm.api("state")["settings"]["guide"] and not vm.map_drawn())
+    vm.press(378, 232)      # next: WiFi
+    time.sleep(4)
+    vm.shot("2-wifi")
+    vm.press(28, 60)        # to the map, and back
+    check("first steps: the map is behind them", wait("the map", 60, vm.map_drawn))
+    vm.press(28, 170)
+    time.sleep(3)
+    vm.shot("3-again")
+    check("first steps: they wait at the same place", not vm.map_drawn() and vm.api("state")["settings"]["guide"])
+    vm.job("settings", {"guide": False})
+    vm.off()
     vm = boot(out, disk, ports, "before", screen=(1024, 600))
     vm.program_up()
     vm.confirmed()
@@ -1442,7 +1515,7 @@ def scenario_together(a, out, ports):
         # Known to each other once and for all, by a code.
         vm.press(28, 170)
         time.sleep(2)
-        vm.press(150, 424)
+        vm.press(150, 488)
         time.sleep(2)
         vm.shot("1-page")
         code = terminal("pair-show")["pair"]["code"]
@@ -1466,6 +1539,14 @@ def scenario_together(a, out, ports):
         red.send("section.manual", *["sim.speedUp"] * 30)
         time.sleep(25)
         red.send("sim.stop")
+
+        def log():
+            return [x for d in vm.job("worklog")["result"]["days"] for x in d["rows"] if x["field"] == "North 40"]
+        until("work log: the program writes it", 50, log)
+        done = (log() or [{}])[0]
+        check("work log: time, way and area of the strip", done.get("sim") and done["area"] > 100 and done["metres"] > 20 and done["moving"] >= done["working"] > 5, done)
+        trace = vm.out_of("cat /data/agopenweb/trace/*.csv | grep -c ';North 40;' || true")
+        check("recorder: the drive is in the program's trace", int(trace or 0) > 10, trace)
 
         # The other one is near, has no such field, and gets it.
         blue = Page(5174)
@@ -1537,7 +1618,7 @@ def scenario_together(a, out, ports):
         vm.press(94, 188)
         vm.press(28, 170)
         time.sleep(1)
-        vm.press(150, 424)
+        vm.press(150, 488)
         time.sleep(2)
         vm.shot("4-page-working")
 
