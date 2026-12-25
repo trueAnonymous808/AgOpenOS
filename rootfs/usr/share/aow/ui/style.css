@@ -18,7 +18,7 @@ svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2; s
 .tab span { writing-mode:vertical-rl; text-orientation:sideways; transform:rotate(180deg); white-space:nowrap; font-size:14px; line-height:1; }
 .tab.on { color:var(--text); background:var(--raised); border-left-color:var(--accent) !important; }
 .grow { flex:1; }
-.st { width:100%; min-height:min(44px,9vh); display:flex; align-items:center; justify-content:center; font-size:14px; color:#4d5d78; }
+.st { width:100%; min-height:min(48px,9vh); display:flex; align-items:center; justify-content:center; font-size:14px; color:#4d5d78; }
 .st.good { color:var(--text); } .st.bad { color:#fff; background:var(--bad) !important; font-size:24px; font-weight:700; }
 #st-clock,#st-battery { color:var(--text); font-variant-numeric:tabular-nums; }
 .qrs { display:flex; flex-wrap:wrap; gap:24px; margin:12px 0; } .qrs > div { width:200px; } .qrs p { margin:0 0 8px; }
@@ -76,9 +76,10 @@ button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
 .field > span { max-width:100%; } .field > span select { width:240px; margin:2px 0; }
 .field > .clock { display:flex; flex-wrap:wrap; align-items:center; gap:6px; } .field > .clock select { width:auto; } .clock b { width:10px; }
 input[type=range] { width:320px; height:52px; accent-color:var(--accent); }
-.switch { width:84px; height:46px; border-radius:23px; border:0; background:var(--line); position:relative; flex:none; }
-.switch::after { content:""; position:absolute; top:5px; left:5px; width:36px; height:36px; border-radius:50%; background:#fff; transition:left .12s; }
-.switch.on { background:var(--ok); } .switch.on::after { left:43px; }
+.switch { width:88px; height:48px; border-radius:24px; border:0; background:var(--line); position:relative; flex:none; }
+.switch::before { content:""; position:absolute; inset:-8px -12px; }      /* room for a glove */
+.switch::after { content:""; position:absolute; top:5px; left:5px; width:38px; height:38px; border-radius:50%; background:#fff; transition:left .12s; }
+.switch.on { background:var(--ok); } .switch.on::after { left:45px; }
 .seg { display:flex; flex-wrap:wrap; max-width:100%; } .seg button { min-height:52px; min-width:72px; padding:6px 14px; line-height:1.25; border:1px solid var(--line); background:var(--panel); }
 .seg button.on { background:var(--accent); }
 pre { background:#0a0c10; border:1px solid var(--line); border-radius:8px; padding:12px; height:50vh; overflow:auto; font:13px/1.45 monospace;
@@ -118,4 +119,4 @@ pre { background:#0a0c10; border:1px solid var(--line); border-radius:8px; paddi
 #osk button.wide { max-width:180px; flex-grow:1.6; font-size:17px; } #osk button.space { max-width:480px; flex-grow:5; }
 #osk button.on,#osk button.ok { background:var(--accent); } #osk button:active { background:#3b4d72; }
 @media (max-width:760px) { #menu { flex-basis:200px; padding:8px; } #menu button { padding:6px 10px; gap:10px; } #pane { padding:16px 18px 32px; } }
-@media (max-height:640px) { #osk button { height:46px; } .tab { min-height:96px; } #cover { padding-top:2vh; } }
+@media (max-height:640px) { #osk button { height:48px; } .tab { min-height:96px; } #cover { padding-top:2vh; } }
