@@ -694,8 +694,7 @@ def scenario_main(a, out, ports):
         vm.kill()
         vm = boot(out, disk, ports, f"cut{i}", secure=True)
         vm.program_up()
-        if not i:
-            own_wifi_again(vm)
+        (own_wifi_again, known_wifi_first, own_wifi_when_alone)[i](vm)
     s = vm.api("state")
     check("power cut x3: starts, data and settings are there",
           "kept" in vm.out_of("cat /data/agopenweb/AgOpenWeb/Fields/Test/note.txt") and not s["dataFailed"]
@@ -933,6 +932,45 @@ def own_wifi_again(vm):
     check("own wifi: comes up by itself", wait("it", 60, lambda: f"{card}:own-wifi" in vm.out_of(
         "nmcli -t -f DEVICE,NAME connection show --active | cat")), vm.out_of("nmcli device | cat"))
     vm.job("hotspot", {"on": False})
+
+    # Now with a WiFi it knows close by, both switches on, and the next loss of power: see known_wifi_first().
+    vm.sh("nmcli connection add type wifi ifname wlan1 con-name ap ssid 'Test: farm' 802-11-wireless.mode ap 802-11-wireless.band bg "
+          "wifi-sec.key-mgmt wpa-psk wifi-sec.psk secretpass1 ipv4.method shared && nft insert rule inet aow input iifname wlan1 accept && "
+          "nmcli --wait 30 connection up ap", 45)
+    wait("the network in the list", 60, lambda: [n for n in vm.api("wifi/scan", {})["networks"] if n["ssid"] == "Test: farm"])
+    r = vm.api("wifi/connect", {"ssid": "Test: farm", "password": "secretpass1", "security": "WPA2"}, 70)
+    vm.job("settings", {"share": True})
+    r = r or vm.job("hotspot", {"on": True})
+    check("own wifi: takes the card when it is switched on", r.get("state") == "done" and active_wifi(vm).get("wlan0") == "own-wifi", active_wifi(vm))
+    vm.sh("sync")
+
+
+def active_wifi(vm):
+    return dict(line.split(":", 1) for line in vm.out_of("nmcli -t -e no -f DEVICE,NAME connection show --active | grep ^wlan || true").splitlines())
+
+
+def known_wifi_first(vm):
+    """Both WiFi switches were on at the start: it joins the WiFi it knows all the same."""
+    vm.sh("nft insert rule inet aow input iifname wlan1 accept; modprobe mac80211_hwsim radios=2")
+    check("start with both switches on: joins the WiFi it knows", wait("the WiFi", 60, lambda: active_wifi(vm).get("wlan0") == "Test: farm"
+          and "10.42." in vm.out_of("ip -4 addr show wlan0")), vm.out_of("nmcli device | cat"))
+    check("own wifi: is off then, and says so", wait("off", 40, lambda: json.loads(vm.out_of("cat /data/state/hotspot.json"))["on"] is False)
+          and vm.job("hotspot")["result"]["on"] is False)
+    rules = vm.out_of("nft list chain inet aow input")
+    check("other devices are let in on the WiFi as chosen", 'iifname "wl*" tcp dport 5174' in rules and 'iifname "wlan0"' not in rules, rules)
+    # And for the next start the network it knows is gone.
+    vm.job("hotspot", {"on": True})
+    vm.sh("nmcli connection delete ap; sync")
+
+
+def own_wifi_when_alone(vm):
+    vm.sh("modprobe mac80211_hwsim radios=2")
+    check("own wifi: comes up when no WiFi it knows is there", wait("it", 90, lambda: active_wifi(vm).get("wlan0") == "own-wifi")
+          and 'iifname "wlan0" tcp dport { 53, 5174 }' in vm.out_of("nft list chain inet aow input"), vm.out_of("nmcli device | cat"))
+    check("own wifi: and says so", vm.job("hotspot")["result"]["on"] is True)
+    vm.job("hotspot", {"on": False})
+    vm.job("settings", {"share": False})
+    vm.api("wifi/forget", {"ssid": "Test: farm"})
     vm.sh("modprobe -r mac80211_hwsim || true")
 
 

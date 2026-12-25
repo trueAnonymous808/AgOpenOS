@@ -3,6 +3,7 @@
 
   helper.py boot         early at start: directories, network profiles, settings
   helper.py app-select   before the program starts: which copy of it
+  helper.py own-wifi     after start: a WiFi we know, or our own
   helper.py health       after start: confirm the start was good
   helper.py job <name>   one job for the System page; the request is in /run/aow-system/req
 
@@ -114,6 +115,7 @@ def prepare():
     settings = load_settings()
     seed_program(settings["language"], app)
     seed_network()
+    own_wifi_at_start()
     apply_settings(settings, early=True)
     seed_clock()
 
@@ -385,11 +387,14 @@ def job_cable(req, report):
 # ---------------------------------------------------------------- the machine's own WiFi
 
 HOTSPOT = f"{DATA}/state/hotspot.json"      # root only: it has the password
+OWN_WAITS = f"{RUN}/own-wifi-waits"         # at the start, while a WiFi we know may still be found; watch.py looks after it
+KNOWN_FIRST = 20                            # seconds a WiFi card has for that
 HOTSPOT_PROFILE = """[connection]
 id=own-wifi
 uuid={uuid}
 type=wifi
 interface-name={card}
+autoconnect={auto}
 autoconnect-priority=100
 
 [wifi]
@@ -425,10 +430,66 @@ def hotspot_card():
     return min(able)[1]
 
 
+def write_own_profile(own, auto):
+    path = f"{DATA}/nm/own-wifi.nmconnection"
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(HOTSPOT_PROFILE.format(uuid=HOTSPOT_UUID, auto="true" if auto else "false", **own))
+        f.flush()
+        os.fsync(f.fileno())        # on the disk before anything says that it is on
+
+
+def own_wifi_at_start():
+    """Left on, our own WiFi would take the only card at every start, and the machine never joined the WiFi at
+    home again. So it stands back when there are networks we know, until own_wifi() has seen that none is here."""
+    own = read_json(HOTSPOT, {}) or {}
+    if not own.get("on"):
+        return
+    known = False
+    for name in os.listdir(f"{DATA}/nm"):
+        if name != "own-wifi.nmconnection":
+            with contextlib.suppress(OSError), open(f"{DATA}/nm/{name}", encoding="utf-8", errors="replace") as f:
+                known = known or re.search(r"^type=(wifi|802-11-wireless)$", f.read(), re.M) is not None
+    write_own_profile(own, not known)
+    if known:
+        with open(OWN_WAITS, "w") as f:
+            f.write("")
+
+
+def own_wifi():
+    """Asked every few seconds while it stands back (watch.py)."""
+    own = read_json(HOTSPOT, {}) or {}
+    if not own.get("on"):
+        return os.unlink(OWN_WAITS)
+    states = {r[0]: r[1] for r in (line.split(":") for line in run("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines()) if len(r) > 1}
+    state = states.get(own["card"])
+    if not state or state in ("unavailable", "unmanaged"):      # not there yet
+        return
+    if state.startswith("connected"):
+        print("a WiFi we know is here: our own is switched off")
+        return job_hotspot({"on": False}, None)
+    with open(OWN_WAITS, "r+") as f:
+        since = f.read()
+        if not since:
+            f.write(str(time.monotonic()))
+    if not since or time.monotonic() - float(since) < KNOWN_FIRST or state.startswith("connecting"):
+        return
+    print("no WiFi we know is here: our own starts")
+    os.unlink(OWN_WAITS)
+    firewall(load_settings())
+    quiet("nmcli", "connection", "modify", "uuid", HOTSPOT_UUID, "connection.autoconnect", "yes")
+    quiet("nmcli", "--wait", "10", "connection", "up", "uuid", HOTSPOT_UUID)
+
+
 def job_hotspot(req, report):
     """{"on": true/false} switches it, {} only tells. Name and password stay the same, so a phone finds it again."""
     own = read_json(HOTSPOT, {}) or {}
     want = req.get("on")
+    if want is not None:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(OWN_WAITS)
     if want is True:
         if not own.get("password"):
             letters = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -436,14 +497,7 @@ def job_hotspot(req, report):
                    "password": "".join(secrets.choice(letters) for _ in range(10))}
         quiet("nmcli", "radio", "wifi", "on")
         own["card"] = hotspot_card()
-        path = f"{DATA}/nm/own-wifi.nmconnection"
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(path)
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(HOTSPOT_PROFILE.format(uuid=HOTSPOT_UUID, **own))
-            f.flush()
-            os.fsync(f.fileno())        # on the disk before anything says that it is on
+        write_own_profile(own, True)
         quiet("nmcli", "connection", "reload")
         own["on"] = True
         write_json(HOTSPOT, own, 0o600)
@@ -459,7 +513,7 @@ def job_hotspot(req, report):
         write_json(HOTSPOT, own, 0o600)
         quiet("nmcli", "connection", "delete", "uuid", HOTSPOT_UUID)
         firewall(load_settings())
-    return {"on": bool(own.get("on")), "ssid": own.get("ssid", ""), "password": own.get("password", ""),
+    return {"on": bool(own.get("on")) and not os.path.exists(OWN_WAITS), "ssid": own.get("ssid", ""), "password": own.get("password", ""),
             "address": "http://10.42.0.1:5174"}
 
 
@@ -488,12 +542,13 @@ def firewall(settings, extra=""):
         extra += '    iifname "wl*" udp dport { 2211, 2222, 5353, 9999 } accept\n'
         extra += '    iifname "wl*" tcp dport 5174 accept\n'
     own = read_json(HOTSPOT, {})
-    if own.get("on"):
+    ours = own.get("on") and not os.path.exists(OWN_WAITS)
+    if ours:
         extra += f'    iifname "{own["card"]}" udp dport {{ 53, 67, 2211, 2222, 5353, 9999 }} accept\n'
         extra += f'    iifname "{own["card"]}" tcp dport {{ 53, 5174 }} accept\n'
     if os.path.exists(f"{RUN}/service"):
         extra += "    tcp dport 22 accept\n"
-    if settings["share"] or own.get("on"):
+    if settings["share"] or ours:
         quiet("systemctl", "start", "--no-block", "avahi-daemon.service")       # http://agopenos.local
     elif os.path.exists("/run/avahi-daemon/pid"):
         quiet("systemctl", "stop", "--no-block", "avahi-daemon.socket", "avahi-daemon.service")
@@ -2046,6 +2101,8 @@ def main():
         boot()
     elif what == "app-select":
         app_select()
+    elif what == "own-wifi":
+        own_wifi()
     elif what == "health":
         health()
     elif what == "job" and len(sys.argv) == 3:

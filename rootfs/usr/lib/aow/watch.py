@@ -207,13 +207,18 @@ def look_after_thrift(on, state):
             pass        # not every processor can
 
 
+def look_after_own_wifi(waits, _):
+    if os.path.exists(waits):
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "start.py"), "helper", "own-wifi"], timeout=40)
+
+
 def main():
     for path in (POWER, HUNG):
         remove(path)
     screen, power, trace, state = Screen(), Power(), Trace(), {"hung": 0, "last": 0, "shown": False}
     while True:
         time.sleep(EVERY)
-        for task, thing in ((look_after_screen, screen), (look_after_power, power),
+        for task, thing in ((look_after_screen, screen), (look_after_power, power), (look_after_own_wifi, f"{RUN}/own-wifi-waits"),
                             (lambda t, _: t.step(time.monotonic(), machine_now), trace)):
             try:
                 task(thing, state)

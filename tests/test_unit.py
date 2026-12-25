@@ -1473,5 +1473,73 @@ class StartTests(unittest.TestCase):
             self.assertTrue(os.path.exists(f"{run}/boot-done"))
 
 
+@unittest.skipUnless(helper, "needs Linux")
+class OwnWifiTests(unittest.TestCase):
+    """What our own WiFi does at a start: a network we know goes first."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir, self.waits = d.name, f"{d.name}/waits"
+        os.makedirs(f"{d.name}/nm")
+        self.write_own(True)
+        for name, value in {"DATA": d.name, "HOTSPOT": f"{d.name}/hotspot.json", "OWN_WAITS": self.waits}.items():
+            p = mock.patch.object(helper, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def write_own(self, on):
+        with open(f"{self.dir}/hotspot.json", "w") as f:
+            json.dump({"on": on, "card": "wlan0", "ssid": "AgOpenOS-1", "password": "abcdefgh23"}, f)
+
+    def profile(self):
+        with open(f"{self.dir}/nm/own-wifi.nmconnection") as f:
+            return f.read()
+
+    def know(self):
+        with open(f"{self.dir}/nm/home.nmconnection", "w") as f:
+            f.write("[connection]\nid=home\ntype=wifi\n")
+
+    def step(self, state, now=0.0):
+        with mock.patch.object(helper, "run", return_value=f"wlan0:{state}\nlo:connected (externally)\n"), \
+                mock.patch.object(helper, "quiet") as quiet, mock.patch.object(helper, "firewall"), \
+                mock.patch.object(helper, "load_settings"), mock.patch.object(helper.time, "monotonic", return_value=now):
+            helper.own_wifi()
+        return [c.args[:3] for c in quiet.call_args_list]
+
+    def test_alone_it_starts_at_once(self):
+        with open(f"{self.dir}/nm/modules.nmconnection", "w") as f:
+            f.write("[connection]\ntype=ethernet\n")
+        helper.own_wifi_at_start()
+        self.assertIn("autoconnect=true", self.profile())
+        self.assertFalse(os.path.exists(self.waits))
+
+    def test_it_stands_back_and_gives_way(self):
+        self.know()
+        helper.own_wifi_at_start()
+        self.assertIn("autoconnect=false", self.profile())
+        self.assertEqual([], self.step("unavailable"))
+        self.step("connecting (getting IP configuration)", 100.0)
+        self.step("connected", 105.0)
+        self.assertFalse(os.path.exists(self.waits))
+        with open(f"{self.dir}/hotspot.json") as f:
+            self.assertFalse(json.load(f)["on"])
+
+    def test_it_comes_when_no_known_one_does(self):
+        self.know()
+        helper.own_wifi_at_start()
+        self.assertEqual([], self.step("disconnected", 100.0))
+        self.assertEqual([], self.step("disconnected", 110.0))
+        self.assertEqual([], self.step("connecting (configuring)", 125.0))
+        self.assertTrue(self.step("disconnected", 130.0))
+        self.assertFalse(os.path.exists(self.waits))
+
+    def test_off_stays_off(self):
+        self.write_own(False)
+        self.know()
+        helper.own_wifi_at_start()
+        self.assertFalse(os.path.exists(self.waits) or os.path.exists(f"{self.dir}/nm/own-wifi.nmconnection"))
+
+
 if __name__ == "__main__":
     unittest.main()

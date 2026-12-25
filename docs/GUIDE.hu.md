@@ -64,6 +64,7 @@ Ugyanez kézzel:
 Kapcsold be: **Rendszer → WiFi → Ennek a gépnek a WiFije**. Az első QR-kódot olvasd be a telefon kamerájával, ezzel csatlakozik a
 WiFire, a másodikkal megnyílik az oldal. Ha a telefon azt írja, hogy nincs internet, akkor is maradj rajta. Közben a
 gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB-n bedugott telefon vagy modem.
+Indításkor az ismert WiFi az első: ha a közelben van, a gép arra csatlakozik, és a sajátját kikapcsolja. Ha nincs, kb. fél perc múlva indul a sajátja.
 
 Ha a gép és a telefon ugyanazon a WiFin van (otthon, vagy a telefon megosztott netjén), inkább ezt kapcsold be: **Rendszer → WiFi →
 Más eszközök WiFin**. Így a gép rajta marad azon a WiFin, és megmarad az internete. A kapcsoló alatt ott a QR-kód és az oldal címe.
