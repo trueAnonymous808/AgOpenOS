@@ -212,7 +212,7 @@ connection is made through RustDesk's public servers, encrypted.
 
 | What happens | What to do |
 |---|---|
-| Does not start from the stick | Another USB socket. In the firmware (BIOS), allow USB boot and use UEFI mode, not Legacy/CSM. |
+| Does not start from the stick | Another USB socket. In the firmware (BIOS), allow USB boot. Where it can be chosen, UEFI mode is better; an old machine without UEFI works, too. |
 | "Secure Boot" error | Update the firmware. If that does not help, switch Secure Boot off there. |
 | The installer does not see the disk | Set the storage mode in the firmware to AHCI, not RAID / Intel RST. |
 | Black screen | Choose *safe graphics* in the start menu. The menu shows by itself after three starts that failed. |

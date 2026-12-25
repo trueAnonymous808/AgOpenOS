@@ -215,7 +215,7 @@ A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 
 | Mi történik? | Mit tegyél? |
 |---|---|
-| Nem indul a pendrive-ról | Másik USB-aljzat. A BIOS-ban legyen engedve az USB indítás, és UEFI mód legyen (ne Legacy/CSM). |
+| Nem indul a pendrive-ról | Másik USB-aljzat. A BIOS-ban legyen engedve az USB indítás. Ha választható, az UEFI mód a jobb, de UEFI nélküli régi gépen is működik. |
 | „Secure Boot" hiba | Frissítsd a BIOS-t. Ha nem segít, kapcsold ki a Secure Bootot a BIOS-ban. |
 | A telepítő nem látja a lemezt | A BIOS-ban a tároló módja legyen AHCI, ne RAID / Intel RST. |
 | Fekete a kép | Indításkor a menüben válaszd a *safe graphics* sort. A menü három sikertelen indulás után magától megjelenik. |

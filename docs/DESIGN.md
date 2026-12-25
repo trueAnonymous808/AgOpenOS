@@ -28,6 +28,8 @@ power cut. Only `/data` is written. It is journaled and is checked in the initra
 
 `shim -> GRUB -> kernel -> boot=aow (initramfs) -> systemd -> agopenweb + aow-system -> aow-kiosk`
 
+Without UEFI the old BIOS starts the same GRUB menu from the first sector and the gap before the first partition (`bios.py`); no Secure Boot there.
+
 What takes time runs side by side: while `aow-boot` applies the settings and `aow-screen` waits for the graphics
 driver, the screen's session starts already, and `kiosk` waits for both before it opens the screen. Our Python parts are
 compiled when the image is built (`start.py`). The screen's session does not wait for the network. GRUB does not wait for a key; its menu comes by itself after failed starts.

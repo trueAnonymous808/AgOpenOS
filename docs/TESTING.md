@@ -10,7 +10,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 
 ## In the virtual machine
 
-`tests/vm/run.py`, six scenarios:
+`tests/vm/run.py`, each scenario on a computer of its own:
 
 - **main** (Secure Boot on): a 1920x1280 screen; starts the stick, tries touch, mouse and
   keyboard, installs by touch and mouse, starts the installed
@@ -25,6 +25,16 @@ summary page. The records (`vm-records`) hold screenshots and logs.
   the code, the field handed over, strips both ways, the work log and the trace of the drive, sections off and on again, the picture on the map, the relay gone and back.
 - **start**: how long it takes from switching on to the map, on a disk as slow as a cheap tablet's
   (9 s in the virtual machine; it was 14 s in 26.12.22.1).
+- **bios**: an old machine without UEFI and with a disk that was used before: installed after a power cut in the middle of
+  the installation, started, an update that does not start gives way to the one before; the same disk starts with UEFI, too.
+- **faults**: a program that hangs, killed services, a stick pulled while saving, bringing back and updating, a damaged
+  update, power cuts while updating, a full storage, damaged settings, a wrong clock, a storage that can not be written.
+- **links**: the receiver, the network card, a phone's internet and WiFi go away and come back, for a moment and for long.
+- **crash**: the guidance program dies, hangs or loses its power during a job, and the job goes on.
+- **cuts**, **cuts2**: 26 power cuts each at random moments of work, saving, copying and updating; every field is compared
+  byte by byte, then all of it goes to a stick, is wiped and brought back.
+- **day** (by hand only): hours of work with a moving receiver on a machine with 2 GB of memory; memory, processor,
+  threads, and how evenly the steering commands come. Its second half runs on another computer.
 - **repair**: the first steps after the installation; start partition and system overwritten, repaired with the data kept and a forgotten PIN removed, 2 GB of memory,
   safe graphics; 1024x600 and 2880x1920 screens.
 
