@@ -24,6 +24,9 @@ on:
       scenarios:
         description: Which tests in the virtual machines (a release always runs all of them)
         default: main update repair remote bios faults links cuts cuts2 together start
+      hours:
+        description: How long the scenario "day" works (not in the usual run; half of it on a second computer)
+        default: '8'
 
 permissions:
   contents: read
@@ -151,14 +154,15 @@ jobs:
   try:
     needs: [plan, image]
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: ${{ matrix.scenario == 'day' && 350 || 100 }}
     strategy:
       fail-fast: false
       matrix:
         scenario: ${{ fromJSON(needs.plan.outputs.scenarios) }}
     env:
       VERSION: ${{ needs.plan.outputs.version }}
-    steps:
+      HOURS: ${{ inputs.hours || 8 }}
+    steps: &steps
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: agopenos, path: out }
@@ -187,11 +191,14 @@ jobs:
       - if: needs.image.outputs.throwaway == 'yes'
         uses: actions/download-artifact@v4
         with: { name: throwaway-key, path: keys }
+      - if: matrix.scenario == 'evening'
+        uses: actions/download-artifact@v4
+        with: { name: day, path: day }
       - name: Try it in a virtual machine
         run: |
           set -o pipefail; mkdir -p out/vm; s=${{ matrix.scenario }}; fail=0
           python3 tests/vm/run.py --scenario $s --image "out/agopenos-$VERSION.img.gz" --app "out/agopenos-program-$VERSION.aowapp" \
-            --key keys/update.key $DOWNLOAD --out out/vm/$s 2>&1 | tee out/vm/$s.log || fail=1
+            --key keys/update.key $DOWNLOAD --hours "$HOURS" --day day --out out/vm/$s 2>&1 | tee out/vm/$s.log || fail=1
           cat out/vm/$s/result.md >> "$GITHUB_STEP_SUMMARY" || true
           grep '^START' out/vm/$s.log >> "$GITHUB_STEP_SUMMARY" || true
           exit $fail
@@ -205,6 +212,31 @@ jobs:
             out/vm/*/*.png
             out/vm/*/*.log
             out/vm/*/result.md
+      - if: matrix.scenario == 'day'
+        uses: actions/upload-artifact@v4
+        with:
+          name: day
+          path: |
+            out/vm/day/asleep
+            out/vm/day/day.json
+            out/vm/day/vars.fd
+            out/vm/day/disk.img.zst
+          retention-days: 2
+          compression-level: 0
+
+  # A computer here works six hours at most: the machine goes to sleep on the first one and goes on on this one.
+  evening:
+    if: contains(fromJSON(needs.plan.outputs.scenarios), 'day')
+    needs: [plan, image, try]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      matrix:
+        scenario: [evening]
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      HOURS: ${{ inputs.hours || 8 }}
+    steps: *steps
 
   release:
     if: github.ref_type == 'tag' || needs.plan.outputs.publish == 'true'

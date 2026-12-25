@@ -20,6 +20,7 @@ import random
 import re
 import shutil
 import socket
+import statistics
 import struct
 import subprocess
 import sys
@@ -67,7 +68,7 @@ def near(w, h, pixel, colour, left, top):
 class VM:
     last = None
 
-    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None, bios=False, pull=False):
+    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None, bios=False, pull=False, asleep=None, travels=False):
         self.screen = screen
         self.out, self.name, self.ports = out, name, ports
         self.serial_path, self.qmp_path = f"{out}/{name}.ser", f"{out}/{name}.qmp"
@@ -104,6 +105,14 @@ class VM:
             i = next(i for i, a in enumerate(args) if a.startswith("e1000e,"))
             args[i] += ",bus=slot"
             args[i - 1:i - 1] = ["-device", "pcie-root-port,id=slot,chassis=1"]
+        if travels:     # it goes on on another computer: a processor both have, as old as in the cheapest tablets, and a disk that can move
+            args[args.index("-cpu") + 1] = "Westmere,vendor=GenuineIntel"
+            i = next(i for i, a in enumerate(args) if a.startswith("filter-dump"))
+            del args[i - 1:i + 1]       # hours of packets are too many
+        if travels or bios:     # as in an old machine: its BIOS knows no NVMe
+            args[args.index("nvme,drive=disk,serial=AOWTEST,bootindex=2")] = "ide-hd,bus=ide.0,drive=disk,serial=AOWTEST,bootindex=2"
+        if asleep:
+            args += ["-incoming", f"exec:zstd -dc {asleep}"]
         if stick:
             args += ["-drive", f"if=none,id=stick,format=raw,file={stick},snapshot=on",
                      "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
@@ -251,6 +260,13 @@ class VM:
         return wait("a confirmed start", seconds,
                     lambda: self.out_of("systemctl show -P ActiveState aow-health") == "active", 2)
 
+    def sleep_into(self, path):
+        """The running machine, memory and all, into a file: VM(asleep=path) goes on from there."""
+        self.qmp("stop")
+        self.qmp("migrate", uri=f"exec:zstd -T0 -3 -c > {path}")
+        wait("the machine in its file", 900, lambda: (s := self.qmp("query-migrate")["status"]) == "completed" or s == "failed" and 1 / 0)
+        self.kill()
+
     def kill(self):
         """Pull the plug."""
         self.proc.kill()
@@ -292,6 +308,25 @@ class VM:
 
 
 SHELL = " systemd.debug_shell=/dev/ttyS0"
+FIRST_PART = "$(ls /dev/disk/by-id/*AOWTEST*-part1 | head -n 1)"
+
+
+class Gaps:
+    """How evenly something comes: how many, and the longest wait between two."""
+
+    def __init__(self):
+        self.count, self.longest, self.last = 0, 0, None
+
+    def one(self):
+        now = time.monotonic()
+        if self.last is not None:
+            self.longest = max(self.longest, now - self.last)
+        self.count, self.last = self.count + 1, now
+
+    def take(self):
+        got = self.count, round(self.longest, 2)
+        self.count, self.longest = 0, 0
+        return got
 
 
 class Module:
@@ -300,6 +335,7 @@ class Module:
 
     def __init__(self, ports, address):
         self.address, self.heard, self.to, self.silent = address, [], ("127.0.0.1", ports[0]), False
+        self.steered = Gaps()
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", ports[1]))
         threading.Thread(target=self.run, daemon=True).start()
@@ -323,6 +359,8 @@ class Module:
             if target not in ("255.255.255.255", net + ".255", self.address) or data[:3] != b"\x80\x81\x7f":
                 continue        # not for this module, as its network chip sees it
             self.heard.append((source, target, data[3]))
+            if data[3] == 254:
+                self.steered.one()
             own = socket.inet_aton(self.address)
             if data[3] == 200:
                 self.send(net + ".255", bytes([128, 129, 126, 126, 5, 0, 0, 0, 0, 0, 71]))
@@ -419,7 +457,7 @@ def install(out, stick, ports, secure, by_touch=False, guide=False, used=False, 
         print(vm.out_of("journalctl -b --no-pager -u 'aow-do@*' | tail -40"))
         raise RuntimeError("installation failed")
     print(f"     installed in {time.time() - begun:.0f} s")
-    vm.sh(f"mkdir -p /mnt && mount /dev/nvme0n1p1 /mnt && sed -i 's|aow.data=[^ ]*|&{SHELL}|' "
+    vm.sh(f"mkdir -p /mnt && mount {FIRST_PART} /mnt && sed -i 's|aow.data=[^ ]*|&{SHELL}|' "
           "/mnt/EFI/debian/grub.cfg && umount /mnt")
     if not guide:       # the first steps would cover the map
         vm.sh("mount /dev/disk/by-partlabel/AOW-DATA /mnt && sed -i 's/\"guide\": *true/\"guide\": false/' /mnt/system/settings.json && umount /mnt")
@@ -1210,7 +1248,7 @@ def scenario_update(a, out, ports):
     rows = vm.api("report")["rows"]
     check("report: a proper shutdown is no fault", "cut" not in [r["what"] for r in rows], rows)
     vm.confirmed()
-    env = "mkdir -p /mnt; mount -o ro /dev/nvme0n1p1 /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
+    env = f"mkdir -p /mnt; mount -o ro {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
     fills(vm, 0.95)
     check("update: confirmed after a good start", "aow_trial" not in vm.out_of(env), vm.out_of(env))
 
@@ -1433,7 +1471,7 @@ def scenario_bios(a, out, ports):
     vm.kill()
     install(out, stick, ports, False, used=True, bios=True)
     check("used disk: installed after a power cut in the middle of it", True)
-    env = "mkdir -p /mnt; mount -o ro /dev/nvme0n1p1 /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
+    env = f"mkdir -p /mnt; mount -o ro {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
     vm = boot(out, disk, ports, "bios", bios=True)
     vm.program_up()
     check("old BIOS: starts from the disk", "no" in vm.out_of("test -d /sys/firmware/efi && echo yes || echo no"))
@@ -1571,7 +1609,7 @@ class Page:
         head = self.sock.recv(4096)
         if b" 101 " not in head.split(b"\r\n")[0]:
             raise RuntimeError(f"no WebSocket: {head[:200]}")
-        self.lock, self.open = threading.Lock(), True
+        self.lock, self.open, self.told = threading.Lock(), True, Gaps()
         for work in (self._drain, self._present):
             threading.Thread(target=work, daemon=True).start()
 
@@ -1579,7 +1617,7 @@ class Page:
         with contextlib.suppress(OSError):
             self.sock.settimeout(None)
             while self.sock.recv(1 << 20):
-                pass
+                self.told.one()
 
     def _present(self):
         with contextlib.suppress(OSError):
@@ -1867,7 +1905,7 @@ def scenario_faults(a, out, ports):
         f.write(bytes([byte[0] ^ 1]))
     s = make_stick(out, "damaged", mib, [damaged])
     os.unlink(damaged)
-    env = "mkdir -p /mnt; mount -o ro /dev/nvme0n1p1 /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; ls /mnt/agopenos/B; umount /mnt"
+    env = f"mkdir -p /mnt; mount -o ro {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; ls /mnt/agopenos/B; umount /mnt"
     vm.plug(s, "damaged")
     r = vm.job("update", {"source": "usb"}, 400)
     now = vm.out_of(env)
@@ -2114,14 +2152,165 @@ def at_rest(vm):
             print(f"     {used:6.2f} % of a core  {name}", flush=True)
 
 
-def sentences():
-    """What a receiver with an RTK fix says ten times a second, standing in a field."""
+def sentences(east=0.0, north=0.0, course=0.0, speed=0.0):
+    """What a receiver with an RTK fix says ten times a second; metres from the field's corner, km/h."""
     now = time.strftime("%H%M%S", time.gmtime()) + f".{int(time.time() * 10) % 10}0"
-    for text in (f"GNGGA,{now},4730.0000000,N,01900.0000000,E,4,20,0.6,120.0,M,40.0,M,1.0,0001", "GNVTG,0.0,T,,M,0.0,N,0.0,K,D"):
+    for text in (f"GNGGA,{now},47{30 + north / 1853.2:010.7f},N,019{east / 1253.6:010.7f},E,4,20,0.6,120.0,M,40.0,M,1.0,0001",
+                 f"GNVTG,{course:.1f},T,,M,{speed / 1.852:.2f},N,{speed:.2f},K,D"):
         total = 0
         for c in text.encode():
             total ^= c
         yield f"${text}*{total:02X}\r\n".encode()
+
+
+def rows(metres, length=600.0, width=5.5):
+    """Where a tractor is after so many metres of rows beside each other with a half circle between them: (east, north, course)."""
+    turn = math.pi * width / 2
+    n, s = divmod(metres, length + turn)
+    up = int(n) % 2 == 0
+    if s < length:
+        return n * width, s if up else length - s, 0.0 if up else 180.0
+    a = (s - length) / turn * math.pi
+    out = math.sin(a) * width / 2
+    return n * width + (1 - math.cos(a)) * width / 2, length + out if up else -out, (math.degrees(a) if up else 180 - math.degrees(a)) % 360
+
+
+MEASURE = r"""
+import glob, json, os, re, subprocess, sys, time
+def read(p):
+    try:
+        return open(p).read()
+    except OSError:
+        return ""
+out = {"free": int(re.search(r"MemAvailable:\s+(\d+)", read("/proc/meminfo")).group(1)) >> 10, "load": read("/proc/loadavg").split()[0],
+       "disk": os.statvfs("/data").f_bavail * 4 >> 10}
+for name, unit in (("program", "agopenweb"), ("screen", "aow-kiosk"), ("page", "aow-server")):
+    group = subprocess.run(["systemctl", "show", "-P", "ControlGroup", unit], capture_output=True, text=True).stdout.strip()
+    pids = {p for f in glob.glob("/sys/fs/cgroup" + group + "/**/cgroup.procs", recursive=True) for p in read(f).split()} if group else set()
+    if name == "screen":
+        pids |= {p for p in os.listdir("/proc") if p.isdigit() and "chromium" in read("/proc/" + p + "/cmdline")}
+    pss = ticks = threads = files = 0
+    for p in pids:
+        m = re.search(r"^Pss:\s+(\d+)", read("/proc/" + p + "/smaps_rollup"), re.M)
+        pss += int(m.group(1)) if m else 0
+        s = read("/proc/" + p + "/stat").rpartition(")")[2].split()
+        if s:
+            ticks += int(s[11]) + int(s[12])
+            threads += int(s[17])
+        try:
+            files += len(os.listdir("/proc/" + p + "/fd"))
+        except OSError:
+            pass
+    out[name] = [pss >> 10, ticks / 100, threads, files]
+out["restarts"] = subprocess.run(["systemctl", "show", "-P", "NRestarts", "agopenweb", "aow-kiosk"], capture_output=True, text=True).stdout.split()
+print(json.dumps(out))
+"""
+
+
+def work(vm, out, module, page, state, hours, every=300):
+    """Drives and looks. state: what is known so far, for the second half on another computer."""
+    going = threading.Event()
+    going.set()
+
+    def drive():
+        begun = time.monotonic()
+        while going.is_set():
+            metres = state["metres"] + (time.monotonic() - begun) * 8 / 3.6
+            for s in sentences(*rows(metres), 8.0):
+                module.send("192.168.5.255", s)
+            time.sleep(max(0.01, 0.1 - (time.monotonic() - begun) % 0.1))
+        state["metres"] = metres
+    driver = threading.Thread(target=drive)
+    driver.start()
+    code = base64.b64encode(MEASURE.encode()).decode()
+    vm.sh(f"echo {code} | base64 -d >/tmp/measure.py")
+    if not state["looks"]:
+        time.sleep(20)
+        page.send("field.new|Day")
+        time.sleep(3)
+        page.send("field.startJob|Day\tseeding\t\tseeding", "section.manual")
+        time.sleep(20)
+        vm.shot("work-begins")
+    last, end = None, time.monotonic() + hours * 3600
+    page.told.take(), module.steered.take()
+    while time.monotonic() < end:
+        begun = time.monotonic()
+        time.sleep(every)
+        module.heard.clear()
+        now = json.loads(vm.out_of("python3 /tmp/measure.py", 60))
+        took = time.monotonic() - begun
+        now["told"], now["steered"] = page.told.take(), module.steered.take()
+        now["cpu"] = {n: round((now[n][1] - last[n][1]) / took * 100, 1) for n in ("program", "screen", "page")} if last else None
+        last = now
+        state["looks"].append(now)
+        print(f"WORK {len(state['looks']) * every / 3600:.2f} h: memory program {now['program'][0]} screen {now['screen'][0]} page {now['page'][0]} free {now['free']} MB; "
+              f"cpu % {now['cpu']}; map frames {now['told']} steering {now['steered']} (count, longest wait s); threads {now['program'][2]} files {now['program'][3]}", flush=True)
+    vm.shot(f"work-{len(state['looks'])}")
+    going.clear()
+    driver.join()
+
+
+def scenario_day(a, out, ports):
+    """The first half of eight hours of work, on a machine with 2 GB; the second goes on on another computer: scenario_evening."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    wires = (ports[0] + 20, ports[0] + 21)
+    module = Module(wires, "192.168.5.126")
+    vm = boot(out, disk, ports, "day", module=wires, travels=True, memory=2048)
+    vm.program_up()
+    program_settings(vm, simulatorEnabled=False)
+    vm.confirmed()
+    state = {"metres": 0.0, "looks": []}
+    page = Page(ports[0])
+    work(vm, out, module, page, state, a.hours / 2)
+    page.close()
+    vm.sleep_into(f"{out}/asleep")
+    pathlib.Path(f"{out}/day.json").write_text(json.dumps(state))
+    subprocess.run(["zstd", "-q", "-T0", "-1", "--rm", disk], check=True)
+    check("the first half of the day", all(n == "0" for n in state["looks"][-1]["restarts"] if n), state["looks"][-1]["restarts"])
+
+
+def scenario_evening(a, out, ports):
+    """Goes on where scenario_day stopped: the same running machine, its files are in --day."""
+    ports = tuple(p - 1000 for p in ports)      # as they were
+    for name in ("asleep", "day.json", "vars.fd", "disk.img.zst"):
+        shutil.move(f"{a.day}/{name}", f"{out}/{name}")
+    subprocess.run(["zstd", "-q", "-d", "--sparse", "--rm", f"{out}/disk.img.zst"], check=True)
+    state = json.loads(pathlib.Path(f"{out}/day.json").read_text())
+    wires = (ports[0] + 20, ports[0] + 21)
+    module = Module(wires, "192.168.5.126")
+    vm = VM(out, "evening", f"{out}/disk.img", ports, module=wires, travels=True, memory=2048, asleep=f"{out}/asleep")
+    wait("the machine to go on", 300, lambda: vm.qmp("query-status")["status"] == "running")
+    wait("its shell", 60, lambda: "uid=0" in vm.sh("id", 5))
+    page = Page(ports[0])
+    work(vm, out, module, page, state, a.hours / 2)
+    looks = state["looks"]
+    pathlib.Path(f"{out}/looks.log").write_text("\n".join(map(json.dumps, looks)))
+    n = max(2, len(looks) // 8)         # an hour of eight
+    early, late = looks[n // 2:n // 2 + n], looks[-n:]      # not the first half hour: the start is still in it
+
+    def middle(part, fn):
+        return statistics.median(fn(x) for x in part if x["cpu"])
+    for name, more in (("program", 120), ("screen", 150), ("page", 15)):
+        x, y = (middle(p, lambda v: v[name][0]) for p in (early, late))
+        check(f"{a.hours} h of work: the memory of the {name} does not grow away ({x:.0f} -> {y:.0f} MB)", y - x <= more, (x, y))
+        x, y = (middle(p, lambda v: v["cpu"][name]) for p in (early, late))
+        check(f"{a.hours} h of work: the {name} needs no more of the processor ({x:.1f} -> {y:.1f} %)", y <= x * 1.3 + 2, (x, y))
+    for name, kind in ((2, "threads"), (3, "open files")):
+        x, y = (middle(p, lambda v: v["program"][name]) for p in (early, late))
+        check(f"{a.hours} h of work: no more {kind} ({x:.0f} -> {y:.0f})", y <= x + 10, (x, y))
+    for what in ("told", "steered"):
+        x, y = (middle(p, lambda v: v[what][0]) for p in (early, late))
+        check(f"{a.hours} h of work: as many {'pictures of the map' if what == 'told' else 'steering commands'} at the end ({x:.0f} -> {y:.0f})", y >= x * 0.9 > 0, (x, y))
+    longest = max(v["steered"][1] for v in looks)
+    check(f"{a.hours} h of work: the steering never waits for long ({longest} s)", longest < 1, [v["steered"][1] for v in looks])
+    check(f"{a.hours} h of work: nothing had to be started again", all(n == "0" for n in looks[-1]["restarts"] if n), looks[-1]["restarts"])
+    vm.program_up()
+    page.send("field.close")
+    time.sleep(5)
+    page.close()
+    vm.journal(3000)
+    vm.off()
 
 
 class Receiver:
@@ -2151,6 +2340,15 @@ class Receiver:
         self.vm.qmp("device_del", id="gps")
 
 
+def program_settings(vm, **change):
+    """The guidance program's own settings, changed while it does not run."""
+    code = ("import json; p = '/data/agopenweb/AgOpenWeb/appsettings.json'; d = json.load(open(p)); c = json.loads( + json.dumps(change) + ); "
+            "[d.__setitem__(next((k for k in d if k.lower() == n.lower()), n), v) for n, v in c.items()]; open(p, 'w').write(json.dumps(d))")
+    vm.sh("systemctl stop agopenweb")
+    vm.sh(f"echo {base64.b64encode(code.encode()).decode()} | base64 -d | python3 -; systemctl start agopenweb", 60)
+    vm.program_up()
+
+
 def scenario_links(a, out, ports):
     """Everything that is on a cable or on the air goes away in the middle of the work, and has to come back by itself."""
     stick = prepare_stick(a.image, out)
@@ -2159,6 +2357,7 @@ def scenario_links(a, out, ports):
     module = Module(wires, "192.168.5.126")
     vm = boot(out, disk, ports, "links", module=wires, pull=True)
     vm.program_up()
+    program_settings(vm, simulatorEnabled=False)      # while it is on, nobody misses a receiver
 
     def back(name, seconds, fn, detail=None):
         begun = time.time()
@@ -2166,7 +2365,7 @@ def scenario_links(a, out, ports):
             ok = wait(name, seconds, fn, 1)
         except TimeoutError:
             ok = False
-        check(f"{name}: back by itself", ok, "" if ok else detail and vm.out_of(detail))
+        check(f"{name}" + ("" if "noticed" in name else ": back by itself"), ok, "" if ok else detail and vm.out_of(detail))
         print(f"     {name}: after {time.time() - begun:.0f} s", flush=True)
         return ok
 
@@ -2186,7 +2385,8 @@ def scenario_links(a, out, ports):
     threading.Thread(target=speak, daemon=True).start()
     time.sleep(20)
     speaks.clear()
-    check("GPS on the cable: its silence is noticed", wait("the loss", 40, lambda: told("lost: gps") == "1"))
+    begun = "journalctl -b --no-pager -o cat | grep '^link ' | cat; ss -uanp | cat"
+    back("GPS on the cable falls silent, which is noticed", 40, lambda: told("lost: gps") == "1", begun)
     speaks.set()
     back("GPS on the cable", 30, lambda: told("back: gps") == "1", "journalctl -b --no-pager -o cat | grep '^link ' | cat")
 
@@ -2233,17 +2433,7 @@ def scenario_links(a, out, ports):
     speaks.clear()
 
     # The receiver on a USB cable of its own.
-    vm.sh("systemctl stop agopenweb")
-    vm.sh("""python3 - <<'X'
-import json
-p = "/data/agopenweb/AgOpenWeb/appsettings.json"
-d = json.load(open(p))
-key = next((k for k in d if k.lower() == "seriallinks"), "serialLinks")
-d[key] = [{"use": "gps", "port": "/dev/ttyUSB0", "baud": 115200, "on": True}]
-open(p, "w").write(json.dumps(d))
-X
-systemctl start agopenweb""")
-    vm.program_up()
+    program_settings(vm, serialLinks=[{"use": "gps", "port": "/dev/ttyUSB0", "baud": 115200, "on": True}])
     receiver = Receiver(vm)
 
     def hears():
@@ -2338,16 +2528,18 @@ def scenario_start(a, out, ports):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios", "cuts", "cuts2", "links"), required=True)
+    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios", "cuts", "cuts2", "links", "day", "evening"), required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
     p.add_argument("--download", action="store_true", help="also update from the newest release; needs the release key")
+    p.add_argument("--hours", type=float, default=8, help="of work, in the scenarios day and evening together")
+    p.add_argument("--day", help="what the scenario day left, for evening")
     p.add_argument("--out", required=True)
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000, "cuts": 29000, "cuts2": 29500, "links": 30000}[a.scenario]
+    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000, "cuts": 29000, "cuts2": 29500, "links": 30000, "day": 31000, "evening": 32000}[a.scenario]
     try:
         globals()["scenario_" + a.scenario](a, out, tuple(range(base, base + 5)))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing
