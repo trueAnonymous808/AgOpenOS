@@ -453,8 +453,12 @@ def mark(_):
 
 def local_name():
     """agopenos.local, or agopenos-2.local when there is another one on this network. Empty when nobody would answer."""
-    m = re.fullmatch(r's "([a-z0-9.-]+)"\s*', cmd("busctl", "--system", "--auto-start=no", "--timeout=2", "call", "org.freedesktop.Avahi", "/",
-                                                "org.freedesktop.Avahi.Server", "GetHostNameFqdn"))
+    try:
+        said = cmd("busctl", "--system", "--auto-start=no", "--timeout=2", "call", "org.freedesktop.Avahi", "/",
+                   "org.freedesktop.Avahi.Server", "GetHostNameFqdn")
+    except (OSError, subprocess.SubprocessError):       # not running: nobody may come in over WiFi
+        return ""
+    m = re.fullmatch(r's "([a-z0-9.-]+)"\s*', said)
     return f"http://{m[1]}:5174" if m else ""
 
 

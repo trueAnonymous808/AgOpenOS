@@ -110,8 +110,8 @@ felülnézetben. Az ottani nyilakkal jobban vagy kevésbé döntheted a térkép
 felülnézetet. A választás újraindítás után is megmarad.
 
 A gép márkáját és a munkagép fajtáját a program a nevükből találja ki, például „Fendt 724” vagy „Permetező 24 m”.
-Mást a programban választhatsz: koppints
-bal oldalt a képernyő képére, a választás a nézetek képei alatt van. Minden jármű és munkagép
+Mást a programban választhatsz: a jármű
+beállításainál a típus alatt, illetve a munkagép beállításainál. Minden jármű és munkagép
 megjegyzi a sajátját, és a veled dolgozó gépek is így látják.
 
 ## Munkanapló

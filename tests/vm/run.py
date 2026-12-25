@@ -147,6 +147,12 @@ class VM:
         w, h, pixel = self.pixels()
         return len({pixel(x, y) for y in range(h // 5, h * 3 // 5, 7) for x in range(w // 4, w * 3 // 4, 7)}) > 20
 
+    def system_shown(self):
+        """The System page: most of the middle is its own dark ground."""
+        w, h, pixel = self.pixels()
+        at = [pixel(x, y) for y in range(h // 5, h * 9 // 10, 7) for x in range(w // 4, w * 3 // 4, 7)]
+        return sum(all(abs(a - b) < 4 for a, b in zip(p, (15, 17, 21))) for p in at) > len(at) * 0.4
+
     def at(self, x, y):
         """A place on the page (always 1280 wide) as a device position."""
         return (("x", int(x * 32767 / 1280)), ("y", int(y * 32767 * self.screen[0] / 1280 / self.screen[1])))
@@ -637,7 +643,7 @@ def scenario_main(a, out, ports):
     check("report: how long the signal was away", 8 <= rows.get(("lost", "gps"), {"seconds": 0})["seconds"] <= 25, rows)
     vm.press(28, 170)
     time.sleep(2)
-    vm.press(150, 616)      # Service in the menu
+    vm.press(150, 744)      # Service in the menu
     time.sleep(6)
     vm.shot("4-went-wrong")
     vm.press(28, 60)        # back to the map: how bright it is is looked at next
@@ -1269,16 +1275,16 @@ def scenario_repair(a, out, ports):
     wait("the page", 60, lambda: "alive" in vm.sh("test -e /run/aow-system/page-alive && echo alive"))
     time.sleep(4)
     vm.shot("1-first-steps")
-    check("first steps: shown at the first start", vm.api("state")["settings"]["guide"] and not vm.map_drawn())
+    check("first steps: shown at the first start", vm.api("state")["settings"]["guide"] and vm.system_shown())
     vm.press(378, 232)      # next: WiFi
     time.sleep(4)
     vm.shot("2-wifi")
     vm.press(28, 60)        # to the map, and back
-    check("first steps: the map is behind them", wait("the map", 60, vm.map_drawn))
+    check("first steps: the map is behind them", wait("the map", 60, lambda: vm.map_drawn() and not vm.system_shown()))
     vm.press(28, 170)
     time.sleep(3)
     vm.shot("3-again")
-    check("first steps: they wait at the same place", not vm.map_drawn() and vm.api("state")["settings"]["guide"])
+    check("first steps: they wait at the same place", vm.system_shown() and vm.api("state")["settings"]["guide"])
     vm.job("settings", {"guide": False})
     vm.off()
     vm = boot(out, disk, ports, "before", screen=(1024, 600))
@@ -1544,7 +1550,7 @@ def scenario_together(a, out, ports):
             return [x for d in vm.job("worklog")["result"]["days"] for x in d["rows"] if x["field"] == "North 40"]
         until("work log: the program writes it", 50, log)
         done = (log() or [{}])[0]
-        check("work log: time, way and area of the strip", done.get("sim") and done["area"] > 100 and done["metres"] > 20 and done["moving"] >= done["working"] > 5, done)
+        check("work log: time, way and area of the strip", done.get("sim") and done["metres"] > 20 and 0.75 < done["area"] / done["metres"] < 1.1 and done["moving"] >= done["working"] > 5, done)
         trace = vm.out_of("cat /data/agopenweb/trace/*.csv | grep -c ';North 40;' || true")
         check("recorder: the drive is in the program's trace", int(trace or 0) > 10, trace)
 
@@ -1576,12 +1582,14 @@ def scenario_together(a, out, ports):
         blue.send("config.set|vehicle.type:2")
         until("together: the kind of the other machine and its sections", 15, lambda: (lambda f: f["machine"][10] == 2 and f["sections"] and set(f["sections"][2::3]) == {1})(one(terminal("status"))))
         blue.send("sim.stop")       # not far from the other one, so the map shows both
+        red.send("config.set|vehicle.look:case")       # the make, as chosen in the window of the vehicle
+        time.sleep(1)
         red.close()
         friend("set", look="claas,sprayer")
         vm.sh("systemctl start aow-kiosk", 60)
         wait("the map", 60, vm.map_drawn)
         until("together: how the other machine looks", 20, lambda: one(terminal("status"))["look"] == "claas,sprayer")
-        until("together: how this one looks", 40, lambda: terminal("status")["look"] == "aog,general")
+        until("together: how this one looks", 40, lambda: terminal("status")["look"] == "case,general")
         until("together: the driver sees strips of the other", 20, lambda: len(one(terminal("status", seen={})).get("strips", {}).get("rows", [])) >= 24)
 
         def seen():
@@ -1604,15 +1612,7 @@ def scenario_together(a, out, ports):
         vm.press(197, 250)
         until("tilted: the field ends in a sky", 20, lambda: before < 0.2 and sky() > 0.6)
         until("tilted: the other machine is on it", 20, seen)
-        # The make is chosen where 3D is switched on: the program keeps it, and the other machine is told.
         vm.shot("3-map-views")
-        vm.press(250, 531)
-        time.sleep(1)
-        vm.keys("c")
-        time.sleep(0.5)
-        vm.keys("ret")
-        until("3D map: this machine tells the make chosen in the menu of the views", 30, lambda: terminal("status")["look"] == "case,general")
-        vm.shot("3-map-views-chosen")
         vm.press(299, 250)      # flat again
         time.sleep(0.5)
         vm.press(94, 188)
