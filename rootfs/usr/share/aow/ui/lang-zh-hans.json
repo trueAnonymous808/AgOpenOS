@@ -395,5 +395,7 @@
 "err-locked": "未做任何更改：此操作需要 PIN。",
 "err-pin-wrong": "PIN 错误。",
 "err-pin-wait": "PIN 错误次数过多。请等一分钟。",
-"err-care": "本机电池不接受此充电上限。"
+"err-care": "本机电池不接受此充电上限。",
+"sh-join": "1. 手机已连接此 WiFi，或此 WiFi 由手机共享",
+"sh-none": "本机尚未连接 WiFi。请在上方选择一个。"
 }

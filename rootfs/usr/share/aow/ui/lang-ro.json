@@ -395,5 +395,7 @@
 "err-locked": "Nu s-a schimbat nimic: pentru asta este nevoie de PIN.",
 "err-pin-wrong": "PIN greșit.",
 "err-pin-wait": "Prea multe PIN-uri greșite. Așteptați un minut.",
-"err-care": "Bateria acestui calculator nu a acceptat limita."
+"err-care": "Bateria acestui calculator nu a acceptat limita.",
+"sh-join": "1. Telefonul este în acest WiFi sau îl partajează chiar el",
+"sh-none": "Acest calculator nu este încă în nicio rețea WiFi. Alegeți una mai sus."
 }

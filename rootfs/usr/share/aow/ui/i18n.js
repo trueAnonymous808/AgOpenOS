@@ -46,6 +46,7 @@ en: {
  'cc-range': 'The modules have addresses of another range, so the program can not talk to them.',
  'cc-twice': 'Another device on the cable has the same address as this machine.', 'cc-use': 'Change to {address}',
  'cc-steer': 'Steering', 'cc-machine': 'Machine', 'cc-imu': 'IMU', 'cc-gps': 'GPS', 'cc-other': 'Other device',
+ 'sh-join': '1. The phone is on this WiFi, or shares it itself', 'sh-none': 'This machine is on no WiFi yet. Choose one above.',
  'cw-title': 'Loose contact', 'cw-hint': 'Press Start and move the cables and plugs one after the other. A line turns red and a tone sounds when the contact is lost. Do it standing still.', 'cw-go': 'Start', 'cw-stop': 'Stop',
  'cw-cable': 'Network cable of this machine', 'cw-steady': 'steady', 'cw-lost': 'contact lost: {count}', 'cw-past': 'Short losses in the last 14 days, and where to look:', 'cw-none': 'None.',
  'cw-at-cable': 'The network cable of this machine: look at the plugs at both ends.', 'cw-at-all': 'Several modules at the same moment: look at the power they share and at the network switch.', 'cw-at-one': '{name}: look at its plug and its power.',

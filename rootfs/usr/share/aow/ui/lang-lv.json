@@ -395,5 +395,7 @@
 "err-locked": "Nekas netika mainīts: šim vajag PIN.",
 "err-pin-wrong": "Nepareizs PIN.",
 "err-pin-wait": "Pārāk daudz nepareizu PIN. Pagaidiet minūti.",
-"err-care": "Šīs iekārtas akumulators nepieņēma ierobežojumu."
+"err-care": "Šīs iekārtas akumulators nepieņēma ierobežojumu.",
+"sh-join": "1. Telefons ir šajā WiFi vai pats to kopīgo",
+"sh-none": "Šī iekārta vēl nav nevienā WiFi. Izvēlieties to augstāk."
 }

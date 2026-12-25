@@ -395,5 +395,7 @@
 "err-locked": "Ingenting ändrades: här behövs PIN.",
 "err-pin-wrong": "Fel PIN.",
 "err-pin-wait": "För många fel PIN. Vänta en minut.",
-"err-care": "Batteriet i den här datorn tog inte emot gränsen."
+"err-care": "Batteriet i den här datorn tog inte emot gränsen.",
+"sh-join": "1. Telefonen är på detta WiFi, eller delar det själv",
+"sh-none": "Den här datorn är inte på något WiFi än. Välj ett ovan."
 }

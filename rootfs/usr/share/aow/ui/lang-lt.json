@@ -395,5 +395,7 @@
 "err-locked": "Niekas nepakeista: tam reikia PIN.",
 "err-pin-wrong": "Neteisingas PIN.",
 "err-pin-wait": "Per daug neteisingų PIN. Palaukite minutę.",
-"err-care": "Šio įrenginio akumuliatorius nepriėmė apribojimo."
+"err-care": "Šio įrenginio akumuliatorius nepriėmė apribojimo.",
+"sh-join": "1. Telefonas yra šiame WiFi arba pats jį dalija",
+"sh-none": "Šis įrenginys dar neprijungtas prie WiFi. Pasirinkite tinklą aukščiau."
 }

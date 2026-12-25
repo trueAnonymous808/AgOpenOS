@@ -863,6 +863,9 @@ def wifi(vm):
         check("wifi: other devices are kept out until allowed", 'iifname "wl*"' not in closed)
         vm.job("settings", {"share": True})
         check("wifi: and let in when allowed", 'iifname "wl*" tcp dport 5174' in vm.out_of("nft list chain inet aow input"))
+        page = vm.api("wifi")["page"]
+        check("wifi: the page tells its address for a phone", re.fullmatch(r"http://10\.42\.\d+\.\d+:5174", page)
+              and vm.out_of(f"curl -s -m 10 -o /dev/null -w '%{{http_code}}' {page}/") == "200", page)
         vm.job("settings", {"share": False})
         vm.api("wifi/forget", {"ssid": "Test: farm"})
         check("wifi: forgotten", "Test: farm" not in vm.api("wifi")["saved"])

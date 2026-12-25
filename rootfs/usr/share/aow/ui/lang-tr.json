@@ -395,5 +395,7 @@
 "err-locked": "Hiçbir şey değiştirilmedi: bunun için PIN gerekiyor.",
 "err-pin-wrong": "Yanlış PIN.",
 "err-pin-wait": "Çok fazla yanlış PIN. Bir dakika bekleyin.",
-"err-care": "Bu cihazın pili bu sınırı kabul etmedi."
+"err-care": "Bu cihazın pili bu sınırı kabul etmedi.",
+"sh-join": "1. Telefon bu WiFi ağında veya ağı kendisi paylaşıyor",
+"sh-none": "Bu cihaz henüz bir WiFi ağında değil. Yukarıdan birini seçin."
 }

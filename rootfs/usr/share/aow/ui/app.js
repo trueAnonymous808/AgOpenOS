@@ -420,9 +420,14 @@ async function wifiPane(box) {
   const list = h('div'), again = h('button.btn', { onclick: () => fill(true) }, t('wifi-scan'));
   const radio = toggle(true, async on => { try { await api('wifi/radio', { on }); await sleep(1500); fill(on); } catch (e) { message(errText(e), true); return false; } });
   const net = h('span'), online = async () => { net.textContent = '…'; let ok = false; try { ok = (await api('internet')).ok; } catch { /* none */ } net.textContent = t(ok ? 'net-ok' : 'net-none'); };
+  // For a phone on the same WiFi: where the page is.
+  const page = h('div'); let at = null, makes = false;
+  const drawPage = () => page.replaceChildren(...(!state.settings.share || at === null ? [] : !at ? makes ? [] : [h('div.note', null, t('sh-none'))] : [h('div.qrs', null,
+    h('div', null, h('p', null, t('sh-join')), h('p', null, h('b', null, active))), h('div', null, h('p', null, t('hs-open')), qrPicture(at), h('p', null, own(at))))]));
+  let active = '';
   const nets = h('div', null, h('div.btns', null, again, h('button.btn', { onclick: () => ask({ ssid: '', security: 'WPA2', hidden: true }) }, t('wifi-other'))), list);
   box.append(field(t('wifi-on'), '', radio), field(t('net-title'), '', net), nets,
-    field(t('share'), t('share-hint'), toggle(state.settings.share, share => save({ share }))), ...ownWifi(on => { nets.hidden = on; if (!on && here(box)) fill(false); }));
+    field(t('share'), t('share-hint'), toggle(state.settings.share, async share => { const ok = await save({ share }); drawPage(); return ok; })), page, ...ownWifi(on => { nets.hidden = makes = on; if (here(box)) fill(false); }));
   function ask(net) {
     const name = h('input', { type: 'text', maxLength: 32, autocomplete: 'off' }), pw = h('input', { type: 'password', maxLength: 64, autocomplete: 'off' });
     const go = async () => {
@@ -449,6 +454,7 @@ async function wifiPane(box) {
     try {
       const w = await (scan ? api('wifi/scan', {}) : api('wifi'));
       radio.classList.toggle('on', w.radio); if (w.adapters > 1) nets.hidden = false;
+      at = w.page; active = (w.networks.find(n => n.active) || { ssid: '' }).ssid; drawPage();
       const seen = new Set(w.networks.map(n => n.ssid));
       const rows = w.networks.map(n => h('div.row' + (n.active ? '.on' : ''), null,
         h('div.name', { onclick: () => connect(n) }, n.ssid, h('small', null, joined([n.active ? t('wifi-connected') : n.saved ? t('wifi-saved') : '', n.security || t('wifi-open'), n.band + '\u00a0GHz', n.signal + '\u00a0%']))),

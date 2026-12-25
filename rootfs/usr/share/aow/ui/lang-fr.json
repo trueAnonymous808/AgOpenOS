@@ -395,5 +395,7 @@
 "err-locked": "Rien n’a été modifié : il faut le PIN pour cela.",
 "err-pin-wrong": "PIN incorrect.",
 "err-pin-wait": "Trop de PIN incorrects. Attendez une minute.",
-"err-care": "La batterie de cette machine n’a pas accepté la limite."
+"err-care": "La batterie de cette machine n’a pas accepté la limite.",
+"sh-join": "1. Le téléphone est sur ce WiFi, ou le partage lui-même",
+"sh-none": "Cette machine n'est encore sur aucun WiFi. Choisissez-en un ci-dessus."
 }

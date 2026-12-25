@@ -395,5 +395,7 @@
 "err-locked": "Nichts wurde geändert: Dafür braucht man die PIN.",
 "err-pin-wrong": "Falsche PIN.",
 "err-pin-wait": "Zu viele falsche PINs. Warte eine Minute.",
-"err-care": "Der Akku dieses Geräts hat die Grenze nicht angenommen."
+"err-care": "Der Akku dieses Geräts hat die Grenze nicht angenommen.",
+"sh-join": "1. Das Handy ist in diesem WiFi oder stellt es selbst bereit",
+"sh-none": "Dieses Gerät ist noch in keinem WiFi. Wähle oben eines aus."
 }

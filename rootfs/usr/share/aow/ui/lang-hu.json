@@ -395,5 +395,7 @@
 "err-locked": "Semmi nem változott: ehhez PIN-kód kell.",
 "err-pin-wrong": "Rossz PIN-kód.",
 "err-pin-wait": "Túl sok rossz PIN-kód. Várj egy percet.",
-"err-care": "A gép akkumulátora nem fogadta el a határt."
+"err-care": "A gép akkumulátora nem fogadta el a határt.",
+"sh-join": "1. A telefon ezen a WiFin van, vagy ő maga osztja meg",
+"sh-none": "Ez a gép még nincs WiFin. Válassz egyet fent."
 }

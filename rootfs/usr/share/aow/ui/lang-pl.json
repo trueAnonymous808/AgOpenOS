@@ -395,5 +395,7 @@
 "err-locked": "Niczego nie zmieniono: do tego potrzebny jest PIN.",
 "err-pin-wrong": "Błędny PIN.",
 "err-pin-wait": "Za dużo błędnych PIN-ów. Poczekaj minutę.",
-"err-care": "Akumulator tego komputera nie przyjął limitu."
+"err-care": "Akumulator tego komputera nie przyjął limitu.",
+"sh-join": "1. Telefon jest w tej sieci WiFi albo sam ją udostępnia",
+"sh-none": "Ten komputer nie jest jeszcze w żadnej sieci WiFi. Wybierz ją powyżej."
 }

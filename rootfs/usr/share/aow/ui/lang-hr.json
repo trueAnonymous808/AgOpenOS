@@ -395,5 +395,7 @@
 "err-locked": "Ništa nije promijenjeno: za ovo je potreban PIN.",
 "err-pin-wrong": "Pogrešan PIN.",
 "err-pin-wait": "Previše pogrešnih PIN-ova. Pričekajte minutu.",
-"err-care": "Baterija ovog uređaja nije prihvatila ograničenje."
+"err-care": "Baterija ovog uređaja nije prihvatila ograničenje.",
+"sh-join": "1. Telefon je na ovom WiFi-ju ili ga sam dijeli",
+"sh-none": "Ovaj uređaj još nije ni na jednom WiFi-ju. Odaberite ga iznad."
 }

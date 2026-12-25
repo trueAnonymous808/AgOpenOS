@@ -395,5 +395,7 @@
 "err-locked": "Mitään ei muutettu: tähän tarvitaan PIN.",
 "err-pin-wrong": "Väärä PIN.",
 "err-pin-wait": "Liian monta väärää PIN-koodia. Odota minuutti.",
-"err-care": "Tämän laitteen akku ei hyväksynyt rajaa."
+"err-care": "Tämän laitteen akku ei hyväksynyt rajaa.",
+"sh-join": "1. Puhelin on tässä WiFissä tai jakaa sen itse",
+"sh-none": "Tämä laite ei ole vielä missään WiFissä. Valitse verkko yltä."
 }

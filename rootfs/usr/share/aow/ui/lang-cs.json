@@ -395,5 +395,7 @@
 "err-locked": "Nic se nezměnilo: k tomu je potřeba PIN.",
 "err-pin-wrong": "Špatný PIN.",
 "err-pin-wait": "Příliš mnoho špatných PINů. Počkejte minutu.",
-"err-care": "Baterie tohoto zařízení omezení nepřijala."
+"err-care": "Baterie tohoto zařízení omezení nepřijala.",
+"sh-join": "1. Telefon je na této WiFi, nebo ji sám sdílí",
+"sh-none": "Toto zařízení zatím není na žádné WiFi. Vyberte ji výše."
 }

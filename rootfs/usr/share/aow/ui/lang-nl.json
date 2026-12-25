@@ -395,5 +395,7 @@
 "err-locked": "Er is niets veranderd: hiervoor is de PIN nodig.",
 "err-pin-wrong": "Verkeerde PIN.",
 "err-pin-wait": "Te vaak een verkeerde PIN. Wacht een minuut.",
-"err-care": "De accu van deze computer heeft de grens niet overgenomen."
+"err-care": "De accu van deze computer heeft de grens niet overgenomen.",
+"sh-join": "1. De telefoon zit op deze WiFi, of deelt die zelf",
+"sh-none": "Deze computer zit nog niet op een WiFi. Kies er hierboven een."
 }

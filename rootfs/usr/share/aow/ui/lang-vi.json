@@ -395,5 +395,7 @@
 "err-locked": "Không có gì thay đổi: việc này cần PIN.",
 "err-pin-wrong": "Sai PIN.",
 "err-pin-wait": "Sai PIN quá nhiều lần. Đợi một phút.",
-"err-care": "Pin của máy này không nhận giới hạn đó."
+"err-care": "Pin của máy này không nhận giới hạn đó.",
+"sh-join": "1. Điện thoại đang dùng WiFi này, hoặc chính nó phát WiFi này",
+"sh-none": "Máy này chưa vào WiFi nào. Hãy chọn một mạng ở trên."
 }

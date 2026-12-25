@@ -60,6 +60,9 @@ Switch on **System > WiFi > WiFi of this machine**. Read the first QR code with 
 the second one to open the page. If the phone says there is no internet, stay connected. Meanwhile the machine is on
 no other WiFi: NTRIP then needs another way to the internet, such as a phone or modem on USB.
 
+On a WiFi that both are on, such as one at home or the phone's own, switch on **System > WiFi > Other devices on WiFi** instead. The
+machine then stays on that WiFi and keeps its internet. Below the switch stand a QR code and the address of the page.
+
 ## Every day
 
 - **System > Before work** shows on one page whether GPS, the correction (NTRIP), the modules, the internet and the power

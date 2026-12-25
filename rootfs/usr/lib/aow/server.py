@@ -113,8 +113,10 @@ def wifi_list():
         old = nets.get(ssid)
         if not old or (net["active"], net["signal"]) > (old["active"], old["signal"]):
             nets[ssid] = net
-    adapters = sum(d["type"] == "wifi" for d in devices().values())
-    return {"radio": cmd("nmcli", "radio", "wifi").strip() == "enabled", "adapter": adapters > 0, "adapters": adapters,
+    cards = {name: d for name, d in devices().items() if d["type"] == "wifi"}
+    adapters, joined = len(cards), [name for name, d in cards.items() if d["state"] == "connected" and d["connection"] != "own-wifi"]
+    here = address(joined[0]).partition("/")[0] if joined else ""
+    return {"page": f"http://{here}:5174" if here else "", "radio": cmd("nmcli", "radio", "wifi").strip() == "enabled", "adapter": adapters > 0, "adapters": adapters,
             "networks": sorted(nets.values(), key=lambda n: (not n["active"], -n["signal"])),
             "saved": sorted(saved)}
 

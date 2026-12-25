@@ -395,5 +395,7 @@
 "err-locked": "Nada foi alterado: é preciso o PIN para isso.",
 "err-pin-wrong": "PIN errado.",
 "err-pin-wait": "Muitos PINs errados. Espere um minuto.",
-"err-care": "A bateria deste computador não aceitou o limite."
+"err-care": "A bateria deste computador não aceitou o limite.",
+"sh-join": "1. O celular está neste WiFi, ou é ele que o compartilha",
+"sh-none": "Este computador ainda não está em nenhum WiFi. Escolha um acima."
 }

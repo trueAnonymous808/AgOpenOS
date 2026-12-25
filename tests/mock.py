@@ -47,7 +47,7 @@ def connect(req):
 
 
 def wifi():
-    return {"radio": True, "adapter": True, "adapters": 1, "saved": [n[0] for n in NETS if n[4]] + ["Muhely"], "networks": [
+    return {"page": "http://192.168.1.50:5174" if USED["ssid"] else "", "radio": True, "adapter": True, "adapters": 1, "saved": [n[0] for n in NETS if n[4]] + ["Muhely"], "networks": [
         {"ssid": s, "signal": g, "security": sec, "band": "5" if f[0] == "5" else "2.4", "saved": sv,
          "active": s == USED["ssid"]} for s, g, sec, f, sv in NETS]}
 

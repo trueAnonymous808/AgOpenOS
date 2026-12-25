@@ -61,6 +61,9 @@ Kapcsold be: **Rendszer → WiFi → Ennek a gépnek a WiFije**. Az első QR-kó
 WiFire, a másodikkal megnyílik az oldal. Ha a telefon azt írja, hogy nincs internet, akkor is maradj rajta. Közben a
 gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB-n bedugott telefon vagy modem.
 
+Ha a gép és a telefon ugyanazon a WiFin van (otthon, vagy a telefon megosztott netjén), inkább ezt kapcsold be: **Rendszer → WiFi →
+Más eszközök WiFin**. Így a gép rajta marad azon a WiFin, és megmarad az internete. A kapcsoló alatt ott a QR-kód és az oldal címe.
+
 ## Mindennapi használat
 
 - **Rendszer → Munka előtt**: egy oldalon látszik, rendben van-e a GPS, a korrekció (NTRIP), a modulok, az internet és
