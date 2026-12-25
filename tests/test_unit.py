@@ -254,6 +254,39 @@ class Fetch(unittest.TestCase):
 
 
 class Watch(unittest.TestCase):
+    def test_a_wifi_that_was_given_up_is_tried_again(self):
+        asked = []
+        answers = {("nmcli", "-t", "-f", "DEVICE,STATE"): "wlan0:disconnected\neth0:connected\n",
+                   ("nmcli", "-t", "-f", "UUID,TYPE,AUTOCONNECT,ACTIVE"): "u1:802-11-wireless:yes:no\nu2:802-11-wireless:yes:no\nu3:802-3-ethernet:yes:yes\nu4:802-11-wireless:no:no\n"}
+
+        def out(*cmd):
+            if "up" in cmd:
+                asked.append(cmd)
+            elif "SSID" in cmd:
+                return "Neighbour\nTest: farm\n"
+            elif "802-11-wireless.ssid" in cmd:
+                return {"u1": "Test: farm\n", "u2": "Own\n"}[cmd[-1]]
+            elif "802-11-wireless.mode" in cmd:
+                return {"u1": "infrastructure\n", "u2": "ap\n"}[cmd[-1]]
+            return answers.get(cmd[:4], "")
+        with tempfile.TemporaryDirectory() as net, mock.patch.object(watch, "NET", net), mock.patch.object(watch, "out", out), \
+                mock.patch.object(watch.time, "monotonic", lambda: self.now):
+            os.makedirs(f"{net}/wlan0/wireless")
+            os.makedirs(f"{net}/eth0")
+            state = pathlib.Path(f"{net}/wlan0/operstate")
+            wifi = watch.Wifi()
+            for self.now, up, tries in ((0, "up", 0), (100, "down", 0), (140, "down", 0), (146, "down", 1), (180, "down", 1), (192, "dormant", 2),
+                                        (200, "up", 2), (300, "down", 2), (344, "down", 2), (345, "down", 3)):
+                state.write_text(up + "\n")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    watch.look_after_wifi(wifi, {})
+                self.assertEqual(len(asked), tries, self.now)
+            self.assertEqual(asked[0], ("nmcli", "--wait", "0", "connection", "up", "uuid", "u1", "ifname", "wlan0"))
+            answers["nmcli", "-t", "-f", "DEVICE,STATE"] = "wlan0:unavailable\n"      # switched off: it stays off
+            self.now = 400
+            watch.look_after_wifi(wifi, {})
+            self.assertEqual(len(asked), 3)
+
     def test_frozen_page(self):
         s = watch.Screen()
         got = [s.step(t, "a", min(t, 40), True) for t in range(0, 100, 5)]

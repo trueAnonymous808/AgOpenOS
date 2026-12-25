@@ -3,6 +3,7 @@
 
   The screen:  a page that froze or crashed is started again; the browser itself does not do that.
   The power:   when the machine's power is gone for some minutes, it shuts down properly (a setting).
+  The WiFi:    a network we know is joined again, also when NetworkManager has given up on it.
   The trace:   how the machine itself is, every 10 s, to find a fault later (records.py saves it).
 """
 import glob
@@ -22,6 +23,7 @@ NEVER = 120         # seconds for a new screen to come alive at all
 HUNG = f"{RUN}/kiosk-hung"
 POWER = f"{RUN}/power.json"
 STAY = f"{SYSRUN}/stay-on"
+NET = "/sys/class/net"
 CPUS = os.environ.get("AOW_CPUS", "/sys/devices/system/cpu")
 
 
@@ -63,6 +65,47 @@ class Power:
         if self.lost is None or not minutes or stay:
             return None
         return max(0, int(self.lost + minutes * 60 - now))
+
+
+class Wifi:
+    """At the edge of a WiFi the greeting with the password fails, and NetworkManager takes the password for wrong:
+    without a person to ask it never tries again. Here a network that is there and is known is tried again and again."""
+    EVERY = 45
+
+    def __init__(self):
+        self.down = {}      # card: since when it is without a network, or was tried
+
+    def step(self, now):
+        """The cards that are without a network for so long that something has to be done. Reads two files, no more."""
+        due = []
+        for card in (os.path.basename(os.path.dirname(p)) for p in glob.glob(f"{NET}/*/wireless")):
+            if first(f"{NET}/{card}/operstate") == "up":
+                self.down.pop(card, None)
+            elif now - self.down.setdefault(card, now) >= self.EVERY:
+                self.down[card] = now
+                due.append(card)
+        return due
+
+
+def look_after_wifi(wifi, _):
+    for card in wifi.step(time.monotonic()):
+        states = dict(ln.split(":", 1) for ln in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines() if ":" in ln)
+        if states.get(card) != "disconnected":      # switched off, or just at it
+            continue
+        known = {}
+        for ln in out("nmcli", "-t", "-f", "UUID,TYPE,AUTOCONNECT,ACTIVE", "connection", "show").splitlines():
+            uuid, kind, auto, active = (ln.split(":") + [""] * 4)[:4]
+            if kind == "802-11-wireless" and auto == "yes" and active == "no":
+                ssid, mode = (out("nmcli", "-e", "no", "-g", f"802-11-wireless.{k}", "connection", "show", uuid).rstrip("\n") for k in ("ssid", "mode"))
+                if mode != "ap":
+                    known[ssid] = uuid
+        if not known:
+            continue
+        for ssid in out("nmcli", "-e", "no", "-g", "SSID", "device", "wifi", "list", "ifname", card, "--rescan", "yes").splitlines():
+            if ssid in known:       # the strongest is the first
+                print("a WiFi we know is here, but was not joined: trying it again", flush=True)
+                out("nmcli", "--wait", "0", "connection", "up", "uuid", known[ssid], "ifname", card)
+                break
 
 
 class Trace:
@@ -215,10 +258,10 @@ def look_after_own_wifi(waits, _):
 def main():
     for path in (POWER, HUNG):
         remove(path)
-    screen, power, trace, state = Screen(), Power(), Trace(), {"hung": 0, "last": 0, "shown": False}
+    screen, power, wifi, trace, state = Screen(), Power(), Wifi(), Trace(), {"hung": 0, "last": 0, "shown": False}
     while True:
         time.sleep(EVERY)
-        for task, thing in ((look_after_screen, screen), (look_after_power, power), (look_after_own_wifi, f"{RUN}/own-wifi-waits"),
+        for task, thing in ((look_after_screen, screen), (look_after_power, power), (look_after_own_wifi, f"{RUN}/own-wifi-waits"), (look_after_wifi, wifi),
                             (lambda t, _: t.step(time.monotonic(), machine_now), trace)):
             try:
                 task(thing, state)
