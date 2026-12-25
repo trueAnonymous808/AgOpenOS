@@ -2184,7 +2184,7 @@ def read(p):
     except OSError:
         return ""
 out = {"free": int(re.search(r"MemAvailable:\s+(\d+)", read("/proc/meminfo")).group(1)) >> 10, "load": read("/proc/loadavg").split()[0],
-       "worked": sum(os.path.getsize(f) for f in glob.glob("/data/agopenweb/AgOpenWeb/Fields/Day/**/coverage/*", recursive=True)) >> 10,
+       "bytes": sum(os.path.getsize(f) for f in glob.glob("/data/agopenweb/AgOpenWeb/Fields/Day/**/coverage/*", recursive=True)),
        "disk": os.statvfs("/data").f_bavail * 4 >> 10}
 for name, unit in (("program", "agopenweb"), ("screen", "aow-kiosk"), ("page", "aow-system")):
     group = subprocess.run(["systemctl", "show", "-P", "ControlGroup", unit], capture_output=True, text=True).stdout.strip()
@@ -2229,7 +2229,9 @@ def work(vm, module, state, hours, every=300):
     if not state["looks"]:
         time.sleep(20)
         driver(vm, "field.new|Day", 3, "field.startJob|Day\tseeding\t\tseeding", 1, "section.manual")
-        time.sleep(20)
+        saved = lambda: json.loads(vm.out_of("python3 /tmp/measure.py", 60))["bytes"]      # noqa: E731
+        first = saved()
+        wait("more and more worked ground", 150, lambda: saved() > first + 500, 10)
         vm.shot("work-begins")
     page = Page(vm.ports[0])       # a phone beside the screen, which only looks
     time.sleep(2)
@@ -2245,7 +2247,7 @@ def work(vm, module, state, hours, every=300):
         now["cpu"] = {n: round((now[n][1] - last[n][1]) / took * 100, 1) for n in ("program", "screen", "page")} if last else None
         last = now
         state["looks"].append(now)
-        print(f"WORK {len(state['looks']) * every / 3600:.2f} h: memory program {now['program'][0]} screen {now['screen'][0]} page {now['page'][0]} free {now['free']} MB; worked {now['worked']} KB; "
+        print(f"WORK {len(state['looks']) * every / 3600:.2f} h: memory program {now['program'][0]} screen {now['screen'][0]} page {now['page'][0]} free {now['free']} MB; worked {now['bytes']} bytes; "
               f"cpu % {now['cpu']}; map frames {now['told']} steering {now['steered']} (count, longest wait s); threads {now['program'][2]} files {now['program'][3]}", flush=True)
     vm.shot(f"work-{len(state['looks'])}")
     going.clear()
@@ -2264,6 +2266,8 @@ def driver(vm, *commands):
         else:
             time.sleep(c)
     time.sleep(0.5)
+    page.send("control.release")    # handed over: when the page in control just goes, the program switches the sections off
+    time.sleep(0.3)
     page.close()
     vm.sh("systemctl start aow-kiosk")
 
@@ -2294,7 +2298,8 @@ def scenario_crash(a, out, ports):
     program_settings(vm, simulatorEnabled=False)
     time.sleep(10)
     driver(vm, "field.new|Crash", 3, "field.startJob|Crash\tseeding\t\tseeding", 1, "section.manual")
-    before = wait("the first saved work", 90, lambda: done(vm))
+    first = wait("the first saved work", 90, lambda: done(vm))
+    before = wait("more and more worked ground", 120, lambda: (now := done(vm)) and sum(now.values()) > sum(first.values()) and now, 5)
     for what, how in (("dies", "systemctl kill -s KILL agopenweb"), ("hangs", "systemctl kill -s STOP agopenweb"), ("loses its power", "")):
         if how:
             pid = vm.out_of("systemctl show -P MainPID agopenweb")
@@ -2381,7 +2386,7 @@ def scenario_evening(a, out, ports):
     for what in ("told", "steered"):
         x, y = (middle(p, lambda v: v[what][0]) for p in (early, late))
         check(f"{a.hours} h of work: as many {'pictures of the map' if what == 'told' else 'steering commands'} at the end ({x:.0f} -> {y:.0f})", y >= x * 0.9 > 0, (x, y))
-    grown = [v["worked"] for v in looks]
+    grown = [v["bytes"] for v in looks]
     check(f"{a.hours} h of work: the worked ground is saved all the time", all(y > x for x, y in zip(grown, grown[1:])), grown)
     longest = max(v["steered"][1] for v in looks)
     check(f"{a.hours} h of work: the steering never waits for long ({longest} s)", longest < 1, [v["steered"][1] for v in looks])
