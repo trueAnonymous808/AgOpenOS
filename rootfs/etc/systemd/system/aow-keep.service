@@ -1,12 +1,13 @@
 [Unit]
 Description=AgOpenOS: keep a copy of the fields
+After=aow-boot.service
 RequiresMountsFor=/data
 
 [Service]
 Type=oneshot
 User=agopenweb
 Group=agopenweb
-ExecStart=/usr/bin/python3 /usr/lib/aow/helper.py keep-as-program
+ExecStart=/usr/bin/python3 /usr/lib/aow/start.py helper keep-as-program
 Nice=19
 IOSchedulingClass=idle
 NoNewPrivileges=true

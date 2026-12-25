@@ -1,0 +1,15 @@
+[Unit]
+Description=AgOpenOS: wait for the screen and tie its touch to it
+DefaultDependencies=no
+After=systemd-remount-fs.service systemd-udevd.service systemd-tmpfiles-setup.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/aow/screen-ready
+TimeoutStartSec=30
+
+[Install]
+WantedBy=sysinit.target

@@ -71,7 +71,7 @@ name='<text x="72.76" y="174" text-anchor="middle" font-family="Noto Sans" font-
 sed -e 's|viewBox="0 0 145.52083 145.52084"|viewBox="0 0 145.52 182"|' -e "s|</svg>|$name</svg>|" "$R/usr/share/aow/ui/logo.svg" >"$WORK/start.svg"
 grep -q 'viewBox="0 0 145.52 182"' "$WORK/start.svg" && grep -q AgOpenOS "$WORK/start.svg"
 FONTCONFIG_FILE=$WORK/fonts.conf rsvg-convert -w 480 -h 600 -b black "$WORK/start.svg" | pngtopnm >"$R/usr/share/aow/logo.ppm"
-chmod 0755 "$R"/usr/lib/aow/{run-app,kiosk,browser,splash} "$R/etc/initramfs-tools/hooks/aow" \
+chmod 0755 "$R"/usr/lib/aow/{run-app,kiosk,browser,splash,screen-ready} "$R/etc/initramfs-tools/hooks/aow" \
 	"$R/etc/initramfs-tools/scripts/init-top/aow-splash"
 chmod 0644 "$R/usr/share/aow/logo.ppm"
 chmod 0440 "$R/etc/sudoers.d/aow-service"
@@ -111,7 +111,7 @@ printf '127.0.0.1 localhost\n127.0.1.1 agopen\n::1 localhost\n' >/etc/hosts
 echo 'LANG=C.UTF-8' >/etc/default/locale
 : >/etc/fstab
 systemctl set-default graphical.target
-systemctl enable aow-boot aow-readahead agopenweb aow-system aow-kiosk aow-health aow-watch aow-buttons aow-keep.timer NetworkManager systemd-timesyncd
+systemctl enable aow-boot aow-screen aow-readahead agopenweb aow-system aow-kiosk aow-health aow-watch aow-buttons aow-keep.timer NetworkManager systemd-timesyncd
 systemctl disable ssh.service nftables.service || true
 # Only while other devices may come in: helper.py starts it (firewall).
 systemctl disable avahi-daemon.service avahi-daemon.socket
@@ -137,7 +137,9 @@ S
 echo "==> Checks"
 in_root visudo -cq
 in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import buttons, common, helper, records, server, watch, dbus'
-in_root systemd-analyze verify --man=no aow-boot.service aow-readahead.service agopenweb.service aow-system.service \
+# Compiled here once, not on the tablet at every start. The root is read-only: nobody has to compare them with the source.
+in_root python3 -m compileall -q --invalidation-mode unchecked-hash /usr/lib/aow
+in_root systemd-analyze verify --man=no aow-boot.service aow-screen.service aow-readahead.service agopenweb.service aow-system.service \
 	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-buttons.service aow-keep.service aow-keep.timer aow-do@settings.service
 missing=$(in_root sh -c 'find /opt/agopenweb -maxdepth 1 -name "*.so" -exec ldd {} + 2>/dev/null | grep "not found"' | sort -u || true)
 [ -z "$missing" ] || printf 'note, libraries the program does not find:\n%s\n' "$missing"

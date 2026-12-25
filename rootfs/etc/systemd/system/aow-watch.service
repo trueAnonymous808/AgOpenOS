@@ -6,7 +6,7 @@ StartLimitIntervalSec=0
 [Service]
 # Later than the map: the first seconds belong to the browser. The log is written out once before that, so
 # that a loss of power soon after the start (the engine is cranked) is not forgotten.
-ExecStart=/bin/sh -c 'sleep 10; journalctl --sync; sleep 10; exec /usr/bin/python3 /usr/lib/aow/watch.py'
+ExecStart=/bin/sh -c 'sleep 10; journalctl --sync; sleep 10; exec /usr/bin/python3 /usr/lib/aow/start.py watch'
 Restart=always
 RestartSec=5
 

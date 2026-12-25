@@ -24,8 +24,8 @@ echo "output=$out mode=$mode rotate=$rot scale=$scale soft=$AOW_SOFT"
 
 [ -n "$AOW_SOFT" ] && gpu="--disable-gpu-compositing --use-angle=swiftshader --enable-unsafe-swiftshader" ||
 	gpu="--ignore-gpu-blocklist --enable-gpu-rasterization"
-until token=$(cat /run/aow/ui-token 2>/dev/null) && [ -n "$token" ]; do sleep 0.2; done
-until curl -fs -o /dev/null http://127.0.0.1:5180/health; do sleep 0.2; done
+until token=$(cat /run/aow/ui-token 2>/dev/null) && [ -n "$token" ]; do sleep 0.05; done
+until curl -fs -o /dev/null http://127.0.0.1:5180/health; do sleep 0.05; done
 
 # shellcheck disable=SC2086
 exec /usr/bin/chromium --ozone-platform=wayland --kiosk --no-first-run --no-default-browser-check \

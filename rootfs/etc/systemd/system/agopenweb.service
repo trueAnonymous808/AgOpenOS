@@ -8,7 +8,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=notify
 NotifyAccess=all
-ExecStartPre=+/usr/bin/python3 /usr/lib/aow/helper.py app-select
+ExecStartPre=+/usr/bin/python3 /usr/lib/aow/start.py helper app-select
 ExecStart=/usr/lib/aow/run-app
 User=agopenweb
 Group=agopenweb

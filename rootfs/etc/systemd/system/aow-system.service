@@ -5,7 +5,7 @@ Wants=NetworkManager.service
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/usr/bin/python3 /usr/lib/aow/server.py
+ExecStart=/usr/bin/python3 /usr/lib/aow/start.py server
 User=aowsys
 Group=aowsys
 # agopenweb: for /run/agopenweb/together.sock; its data stays out of reach, see below.

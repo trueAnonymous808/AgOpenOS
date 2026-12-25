@@ -570,7 +570,7 @@ def scenario_main(a, out, ports):
     check("network: the System service does not answer on the cable", fetch(ports[2], "/health") == 0)
     check("network: SSH is off", fetch(ports[3]) == 0)
     check("api: refuses without the token", vm.api("state", token="wrong").get("error") == "forbidden")
-    who = vm.out_of("ps -o user= -C AgOpenWeb.Desktop; ps -eo user,args | grep server.py | grep -v grep | cut -d' ' -f1")
+    who = vm.out_of("ps -o user= -C AgOpenWeb.Desktop; ps -eo user,args | grep 'start.py server' | grep -v grep | cut -d' ' -f1")
     check("services run without root", "root" not in who, who)
     denied = vm.out_of("runuser -u aowsys -- systemctl --no-ask-password restart ssh.service 2>&1; "
                        "runuser -u aowsys -- systemctl --no-ask-password start aow-do@boot.service 2>&1; true")
@@ -1688,7 +1688,8 @@ def scenario_start(a, out, ports):
         if i == 1:
             print(vm.out_of("systemd-analyze time; systemd-analyze blame --no-pager | head -n 25; "
                             "systemd-analyze critical-chain --no-pager aow-kiosk.service agopenweb.service; "
-                            "ls -l /usr/share/aow/efi /usr/lib/aow; find /usr/lib/python3 -name '*.pyc' | wc -l; "
+                            "ls -l /usr/share/aow/efi /usr/lib/aow; find /usr/lib/python3 -name '*.pyc' | wc -l; ls /usr/lib/aow/__pycache__ /usr/lib/python3.*/__pycache__ | wc -l; "
+                            "for i in 1 2 3; do python3 -c 'import subprocess as s, time; b = time.time(); s.run([\"python3\", \"/usr/lib/aow/start.py\", \"helper\", \"app-select\"]); print(\"app-select\", round(time.time() - b, 3))'; done; "
                             "cat /usr/bin/chromium; ls /etc/chromium.d; ls -lL /usr/lib/chromium/chromium", 60))
             vm.journal(5000)
         if i == 2:

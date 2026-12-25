@@ -2,13 +2,15 @@
 Description=AgOpenOS: prepare data and apply the settings
 DefaultDependencies=no
 After=systemd-remount-fs.service systemd-udevd.service systemd-tmpfiles-setup.service
-Before=basic.target NetworkManager.service nftables.service
+# Not before basic.target: the screen's session starts meanwhile, and kiosk waits for the end of this.
+Conflicts=shutdown.target
+Before=NetworkManager.service nftables.service avahi-daemon.service ssh.service agopenweb.service aow-system.service shutdown.target
 RequiresMountsFor=/data
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/python3 /usr/lib/aow/helper.py boot
+ExecStart=/usr/bin/python3 /usr/lib/aow/start.py helper boot
 
 [Install]
 WantedBy=sysinit.target

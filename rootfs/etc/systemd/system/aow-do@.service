@@ -6,6 +6,6 @@ CollectMode=inactive-or-failed
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /usr/lib/aow/helper.py job %i
+ExecStart=/usr/bin/python3 /usr/lib/aow/start.py helper job %i
 TimeoutStartSec=45min
 PrivateTmp=true

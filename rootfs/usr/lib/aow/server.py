@@ -41,7 +41,7 @@ MAX_UPDATE = 3 * 1000 ** 3
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml"}
 LOGS = {"program": ["-u", "agopenweb"], "screen": ["-u", "aow-kiosk"],
-        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-buttons", "-u", "aow-do@*"],
+        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-screen", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-buttons", "-u", "aow-do@*"],
         "network": ["-u", "NetworkManager", "-u", "wpa_supplicant"], "kernel": ["-k"]}
 
 
@@ -991,9 +991,13 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
 
-if __name__ == "__main__":
+def main():
     STATE.start()
     if not is_live():
         threading.Thread(target=DL.look, daemon=True).start()
         threading.Thread(target=STICK.run, daemon=True).start()
     Server(("127.0.0.1", PORT), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

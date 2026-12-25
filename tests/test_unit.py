@@ -1452,5 +1452,26 @@ def tearDownModule():
     shutil.rmtree(TMP, ignore_errors=True)
 
 
+class StartTests(unittest.TestCase):
+    def test_every_unit_starts_a_part_that_is_there(self):
+        used = set()
+        for unit in (TOP / "rootfs/etc/systemd/system").glob("*.service"):
+            text = unit.read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"/usr/lib/aow/(helper|server|watch|buttons)\.py", unit.name)     # compiled anew each time
+            used |= set(re.findall(r"/usr/lib/aow/start\.py (\S+)", text))
+        self.assertEqual({"helper", "server", "watch", "buttons"}, {u.strip("'") for u in used})
+        for name in used:
+            source = (TOP / f"rootfs/usr/lib/aow/{name.strip(chr(39))}.py").read_text(encoding="utf-8")
+            self.assertIn("\ndef main():", source, name)
+
+    @unittest.skipUnless(helper, "needs Linux")
+    def test_the_screen_is_let_go_also_when_the_settings_fail(self):
+        with tempfile.TemporaryDirectory() as run, mock.patch.object(helper, "RUN", run), \
+                mock.patch.object(helper, "prepare", side_effect=OSError):
+            with self.assertRaises(OSError):
+                helper.boot()
+            self.assertTrue(os.path.exists(f"{run}/boot-done"))
+
+
 if __name__ == "__main__":
     unittest.main()

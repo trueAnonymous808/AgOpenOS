@@ -12,6 +12,7 @@ import contextlib
 import fcntl
 import grp
 import hashlib
+import importlib
 import ipaddress
 import json
 import os
@@ -26,15 +27,9 @@ import stat
 import struct
 import subprocess
 import sys
-import tarfile
 import time
-import urllib.request
-import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import records
-import report as faults
-import share
 from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
                     LSBLK, ZONEINFO, charge_limits, clean_settings, is_live, level_now, load_settings, parent_disk, pin_hash, read_json,
                     valid_wired, wired_command, write_json)
@@ -51,6 +46,18 @@ STICK_LABEL = "AGOPENOS"
 
 def run(*cmd, check=True, **kw):
     return subprocess.run(cmd, check=check, text=True, capture_output=True, **kw).stdout
+
+
+class Later:
+    """A library that is loaded when it is first used: the start of the machine has no use for these."""
+    def __init__(self, name):
+        self.library = name
+
+    def __getattr__(self, key):
+        return getattr(importlib.import_module(self.library), key)
+
+
+records, faults, share, tarfile, urlrequest, zipfile = map(Later, ("records", "report", "share", "tarfile", "urllib.request", "zipfile"))
 
 
 def quiet(*cmd, **kw):
@@ -78,7 +85,16 @@ def walk(devs):
 # ---------------------------------------------------------------- boot
 
 def boot():
+    """The screen starts meanwhile and waits for "boot-done" (kiosk), whether all went well or not."""
     os.makedirs(RUN, exist_ok=True)
+    try:
+        prepare()
+    finally:
+        with open(f"{RUN}/boot-done", "w"):
+            pass
+
+
+def prepare():
     kiosk, sysu, app = (pwd.getpwnam(n) for n in ("kiosk", "aowsys", "agopenweb"))
     # chown only the directory itself: contents already belong to their service.
     for path, user, mode in (("agopenweb", app, 0o755), ("agopenweb/AgOpenWeb", app, 0o755),
@@ -586,16 +602,6 @@ def apply_settings(settings, early=False, before=None):
     if changed & {"rotate", "scale"}:
         with open(f"{RUN}/display.env", "w") as f:
             f.write(f"ROTATE={settings['rotate']}\nSCALE={settings['scale']}\n")
-        # wlroots turns touch points with the picture only for a touch screen tied to an output.
-        os.makedirs("/run/udev/rules.d", exist_ok=True)
-        outputs = [d.split("-", 1)[1] for d in sorted(os.listdir("/sys/class/drm"))
-                   if re.fullmatch(r"card\d+-(eDP|DSI|LVDS).*", d)] if os.path.isdir("/sys/class/drm") else []
-        with open("/run/udev/rules.d/90-aow-touch.rules", "w") as f:
-            if outputs:
-                f.write('SUBSYSTEM=="input", ENV{ID_INPUT_TOUCHSCREEN}=="1", '
-                        f'ENV{{WL_OUTPUT}}="{outputs[0]}"\n')
-        quiet("udevadm", "control", "--reload")
-        quiet("udevadm", "trigger", "--subsystem-match=input")
         if not early:
             # The page has to reach its last answer before the screen starts again.
             subprocess.Popen(["systemd-run", "--on-active=2", "systemctl", "restart", "aow-kiosk"],
@@ -723,7 +729,7 @@ def health():
         time.sleep(3)
         ok = True
         try:
-            urllib.request.urlopen("http://127.0.0.1:5174/", timeout=2).read(64)
+            urlrequest.urlopen("http://127.0.0.1:5174/", timeout=2).read(64)
             ok = time.time() - os.path.getmtime(f"{SYSRUN}/page-alive") < 30
         except OSError:
             ok = False
@@ -1623,6 +1629,11 @@ def job_usb_logs(req, report):
         raise BadRequest("usb-full" if e.errno == 28 else "usb-error") from None
 
 
+# How long this machine took to start, and with what.
+START_TIMES = (["systemd-analyze", "time"], ["systemd-analyze", "--no-pager", "blame"],
+               ["systemd-analyze", "--no-pager", "critical-chain", "aow-kiosk.service", "agopenweb.service"])
+
+
 def save_logs():
     with usb_mounted(True) as usb:
         os.makedirs(f"{usb}/AgOpenOS", exist_ok=True)
@@ -1635,7 +1646,7 @@ def save_logs():
                 f.write(f"no summary: {type(e).__name__}: {e}\n")
             f.flush()
             for cmd in (["lspci", "-nnk"], ["lsusb"], ["lsblk", "-o", "NAME,SIZE,MODEL,PARTLABEL,FSTYPE"],
-                        ["nmcli", "device"], ["cat", "/proc/bus/input/devices"], ["cat", f"{RUN}/fsck.log"],
+                        ["nmcli", "device"], ["cat", "/proc/bus/input/devices"], ["cat", f"{RUN}/fsck.log"], *START_TIMES,
                         ["journalctl", "--no-pager", "-o", "short-iso", "-n", "20000"]):
                 f.write(f"\n===== {' '.join(cmd)}\n")
                 f.flush()
@@ -1689,7 +1700,7 @@ def job_usb_record(req, report):
             except Exception as e:      # the rest matters more than its summary
                 z.writestr("faults.txt", f"no summary: {type(e).__name__}: {e}\n")
             output(z, "machine.txt", ["uname", "-a"], ["lspci", "-nnk"], ["lsusb"], ["lsblk", "-o", "NAME,SIZE,MODEL,PARTLABEL,FSTYPE"], ["df", "-h"],
-                   ["ip", "addr"], ["nmcli", "device"], ["cat", "/proc/bus/input/devices"], ["cat", f"{RUN}/fsck.log"])
+                   ["ip", "addr"], ["nmcli", "device"], ["cat", "/proc/bus/input/devices"], ["cat", f"{RUN}/fsck.log"], *START_TIMES)
             report("copy", 0.1)
             output(z, "journal.txt", ["journalctl", "--no-pager", "-o", "short-iso", "-n", "300000", f"--since=@{int(since)}"])
             report("copy", 0.4)
@@ -2029,7 +2040,7 @@ def job(name):
         raise
 
 
-if __name__ == "__main__":
+def main():
     what = sys.argv[1] if len(sys.argv) > 1 else ""
     if what == "boot":
         boot()
@@ -2056,3 +2067,7 @@ if __name__ == "__main__":
             keep_as_program()
     else:
         sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

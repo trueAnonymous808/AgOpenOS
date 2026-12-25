@@ -5,7 +5,7 @@ After=aow-kiosk.service agopenweb.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/python3 /usr/lib/aow/helper.py health
+ExecStart=/usr/bin/python3 /usr/lib/aow/start.py helper health
 TimeoutStartSec=10min
 
 [Install]
