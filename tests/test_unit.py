@@ -30,6 +30,7 @@ os.makedirs(f"{TMP}/data/system")
 os.makedirs(f"{TMP}/data/apps")
 shutil.copytree(TOP / "rootfs/usr/share/aow/ui", f"{TMP}/share/ui")
 sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
+import bios  # noqa: E402
 import common  # noqa: E402
 import light  # noqa: E402
 import records  # noqa: E402
@@ -1564,6 +1565,30 @@ class OwnWifiTests(unittest.TestCase):
         self.know()
         helper.own_wifi_at_start()
         self.assertFalse(os.path.exists(self.waits) or os.path.exists(f"{self.dir}/nm/own-wifi.nmconnection"))
+
+
+class Bios(unittest.TestCase):
+    def test_in_front_of_the_partitions(self):
+        with tempfile.TemporaryDirectory() as d:
+            boot, core, disk = (pathlib.Path(f"{d}/{n}") for n in ("boot", "core", "disk"))
+            boot.write_bytes(b"\xeb\x63" + b"b" * 508 + b"\x55\xaa")
+            core.write_bytes(b"c" * 1300)
+            table = b"SIGN\0\0" + bytes.fromhex("000002 00 ee ffffff 01000000 ffffffff") + bytes(48) + b"\x55\xaa"
+            old = b"o" * 440 + table + b"EFI PART" + b"g" * (33 * 512 - 8) + b"x" * (1 << 20)
+            disk.write_bytes(old)
+            bios.write(disk, boot, core)
+            bios.write(disk, boot, core)        # a repair does it again
+            new = disk.read_bytes()
+            self.assertEqual((new[:2], new[3:90], new[0x5C:0x68]), (b"\xeb\x63", b"o" * 87, b"\x22" + bytes(7) + b"bb\x90\x90"))
+            self.assertEqual((new[440:462], new[462:466], new[478:512]), (table[:22], b"\x80\0\x02\0", bytes(32) + b"\x55\xaa"))
+            self.assertEqual(new[512:34 * 512], old[512:34 * 512])
+            self.assertEqual(new[34 * 512 + 500:34 * 512 + 508], b"\x23" + bytes(7))
+            self.assertEqual(new[37 * 512:], old[37 * 512:])
+            for bad in (b"c" * (2015 * 512), b""):
+                core.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    bios.write(disk, boot, core)
+            self.assertEqual(disk.read_bytes(), new)
 
 
 @unittest.skipUnless(helper, "needs Linux")

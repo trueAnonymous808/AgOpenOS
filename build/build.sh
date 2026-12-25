@@ -152,7 +152,7 @@ S
 
 echo "==> Checks"
 in_root visudo -cq
-in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import buttons, common, helper, records, server, watch, dbus'
+in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import bios, buttons, common, helper, records, server, watch, dbus'
 # Compiled here once, not on the tablet at every start. The root is read-only: nobody has to compare them with the source.
 in_root python3 -m compileall -q --invalidation-mode unchecked-hash /usr/lib/aow
 in_root systemd-analyze verify --man=no aow-boot.service aow-screen.service aow-readahead.service agopenweb.service aow-system.service \
@@ -170,6 +170,10 @@ cp /usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed "$efi/grubx64.efi"
 # Older Atom tablets: a 64-bit processor behind 32-bit firmware. Not signed.
 grub-mkimage -O i386-efi -p /EFI/debian -o "$efi/bootia32.efi" part_gpt part_msdos fat normal linux \
 	loadenv test echo search search_label configfile efifwsetup efi_gop efi_uga all_video boot sleep minicmd
+# Machines without UEFI (bios.py puts it in front of the partitions).
+cp /usr/lib/grub/i386-pc/boot.img "$efi/bios-boot.img"
+grub-mkimage -O i386-pc -p '(,gpt1)/EFI/debian' -o "$efi/bios-core.img" biosdisk part_gpt part_msdos fat normal linux \
+	loadenv test echo search search_label configfile all_video vbe boot sleep minicmd reboot
 cp "$R"/boot/vmlinuz-* "$P/vmlinuz"
 cp "$R"/boot/initrd.img-* "$P/initrd.img"
 : >"$R/etc/machine-id"
@@ -234,6 +238,7 @@ label: gpt
 start=1MiB, size=${mib}MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=AGOPENOS
 S
 dd if="$fat" of="$stick" bs=1M seek=1 conv=notrunc status=none
+python3 -B rootfs/usr/lib/aow/bios.py "$stick" "$efi/bios-boot.img" "$efi/bios-core.img"
 gzip -6 -n -c "$stick" >"$OUT/agopenos-$VERSION.img.gz"
 (cd "$OUT" && sha256sum "agopenos-$VERSION.img.gz" "agopenos-$VERSION.aowup" "agopenos-program-$VERSION.aowapp" >SHA256SUMS)
 ls -lh "$OUT"

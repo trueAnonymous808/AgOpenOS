@@ -59,7 +59,7 @@ class Later:
         return getattr(importlib.import_module(self.library), key)
 
 
-records, faults, share, tarfile, urlrequest, zipfile = map(Later, ("records", "report", "share", "tarfile", "urllib.request", "zipfile"))
+bios, records, faults, share, tarfile, urlrequest, zipfile = map(Later, ("bios", "records", "report", "share", "tarfile", "urllib.request", "zipfile"))
 
 
 def quiet(*cmd, **kw):
@@ -1073,6 +1073,12 @@ def job_install(req, report):
         for s in "AB":
             write_json(f"{ESP}/agopenos/{s}/version.json", payload.manifest)
         grubenv_write(f"{ESP}/agopenos/grubenv", {"aow_slot": "A"})
+    try:
+        bios.write(path, f"{SHARE}/efi/bios-boot.img", f"{SHARE}/efi/bios-core.img")
+    except (OSError, ValueError) as e:
+        print(f"starts with UEFI only: {e}", file=sys.stderr)
+        if not os.path.isdir("/sys/firmware/efi"):
+            raise BadRequest("write-error") from None       # this machine could not start it
 
     report("finish", 1)
     if mode == "install":

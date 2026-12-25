@@ -66,7 +66,7 @@ def near(w, h, pixel, colour, left, top):
 class VM:
     last = None
 
-    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None):
+    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None, bios=False):
         self.screen = screen
         self.out, self.name, self.ports = out, name, ports
         self.serial_path, self.qmp_path = f"{out}/{name}.ser", f"{out}/{name}.qmp"
@@ -102,6 +102,8 @@ class VM:
         if stick:
             args += ["-drive", f"if=none,id=stick,format=raw,file={stick},snapshot=on",
                      "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
+        if bios:        # QEMU's own SeaBIOS: without the two flash chips and what belongs to them
+            args = [a for i, a in enumerate(args) if not any("pflash" in x for x in (a, *args[i + 1:i + 2]))]
         for p in (self.serial_path, self.qmp_path):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(p)
@@ -335,10 +337,11 @@ def prepare_stick(image, out):
     return stick
 
 
-def install(out, stick, ports, secure, by_touch=False, guide=False, **kw):
+def install(out, stick, ports, secure, by_touch=False, guide=False, used=False, **kw):
     disk = f"{out}/disk.img"
-    with open(disk, "wb") as f:
-        f.truncate(16 * 1000 ** 3)
+    if not used:
+        with open(disk, "wb") as f:
+            f.truncate(16 * 1000 ** 3)
     vm = VM(out, "stick", disk, ports, stick=stick, secure=secure, **kw)
     vm.ready(240)
     wait("the installer page", 120, lambda: "alive" in vm.sh("test -e /run/aow-system/page-alive && echo alive"))
@@ -1403,6 +1406,58 @@ def scenario_repair(a, out, ports):
     vm.off()
 
 
+def scenario_bios(a, out, ports):
+    """An old machine without UEFI, with a disk that was used before, and a power cut in the middle of the installation."""
+    stick = prepare_stick(a.image, out)
+    disk = f"{out}/disk.img"
+    with open(disk, "wb") as f:
+        f.truncate(16 * 1000 ** 3)
+    subprocess.run(["sfdisk", "-q", disk], check=True, text=True, input="label: dos\nstart=2048, size=1G, type=7, bootable\nsize=4G, type=83\nsize=2G, type=82\n")
+    old = f"{out}/old.img"
+    with open(old, "wb") as f:
+        f.truncate(4 << 30)
+    subprocess.run(["mkfs.ext4", "-q", "-F", "-L", "OLD", old], check=True)
+    subprocess.run(["dd", f"if={old}", f"of={disk}", "bs=1M", "seek=1025", "conv=notrunc,sparse", "status=none"], check=True)
+    os.unlink(old)
+    vm = VM(out, "cut-stick", disk, ports, stick=stick, bios=True)
+    vm.ready(240)
+    check("old BIOS: the stick starts", "no" in vm.out_of("test -d /sys/firmware/efi && echo yes || echo no"))
+    d = wait("the disk", 60, lambda: vm.api("disks")["disks"])[0]
+    vm.api("job/install", {"mode": "install", "disk": d["disk"], "size": d["size"], "serial": d["serial"]})
+    wait("the middle of it", 300, lambda: 0.2 < (vm.api("job/install").get("progress") or 0) < 0.9, 0.5)
+    vm.kill()
+    install(out, stick, ports, False, used=True, bios=True)
+    check("used disk: installed after a power cut in the middle of it", True)
+    env = "mkdir -p /mnt; mount -o ro /dev/nvme0n1p1 /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
+    vm = boot(out, disk, ports, "bios", bios=True)
+    vm.program_up()
+    check("old BIOS: starts from the disk", "no" in vm.out_of("test -d /sys/firmware/efi && echo yes || echo no"))
+    vm.confirmed()
+    vm.shot("1-map")
+    check("old BIOS: the map is drawn", vm.map_drawn())
+    check("old BIOS: the start is confirmed", "aow_starts" not in vm.out_of(env), vm.out_of(env))
+    junk = f"{out}/junk"
+    pathlib.Path(junk).write_bytes(os.urandom(5 << 20))
+    names = ("vmlinuz", "initrd.img")
+    subprocess.run(["mcopy", "-i", f"{stick}@@1M", *(f"::/agopenos/{n}" for n in names), out], check=True)
+    bad = signed(out, "bad.aowup", a.key, "system", "test-3", {**{n: f"{out}/{n}" for n in names}, "rootfs.squashfs": junk})
+    vm.plug(make_stick(out, "bad", 400, [bad]), "bad")
+    r = vm.job("update", {"source": "usb"}, 300)
+    check("old BIOS: an update is written", r["state"] == "done", r)
+    vm.unplug("bad")
+    vm.sh("systemctl reboot --no-block")
+    time.sleep(20)
+    vm.ready(240)
+    vm.program_up()
+    check("old BIOS: a system that does not start gives way to the one before",
+          vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=A" and "aow_failed=1" in vm.out_of(env), vm.out_of(env))
+    vm.off()
+    vm = boot(out, disk, ports, "uefi")       # the same disk in a newer machine
+    vm.program_up()
+    check("installed on an old machine: starts on one with UEFI, too", "yes" in vm.out_of("test -d /sys/firmware/efi && echo yes || echo no"))
+    vm.off()
+
+
 def find_sign(raw, width):
     """The yellow sign in a picture: rows with one unbroken yellow line, so that an icon with some yellow in it does not count."""
     rows = []
@@ -1940,7 +1995,7 @@ def scenario_start(a, out, ports):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults"), required=True)
+    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios"), required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
@@ -1949,7 +2004,7 @@ def main():
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000}[a.scenario]
+    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000}[a.scenario]
     try:
         globals()["scenario_" + a.scenario](a, out, tuple(range(base, base + 5)))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing
