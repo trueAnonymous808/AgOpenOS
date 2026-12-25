@@ -21,7 +21,7 @@ en: {
  'rd-ntrip': 'Correction (NTRIP)', 'rd-ntrip-none': 'no data arrives', 'rd-modules': 'Modules', 'rd-silent': 'not heard: {names}',
  'rd-power': 'Power', 'rd-plugged': 'plugged in', 'rd-battery': 'runs on its battery: {percent}%',
  'm-wifi': 'WiFi', 'm-wired': 'Cable network', 'm-mobile': 'Mobile internet', 'm-screen': 'Screen and sound', 'm-region': 'Language and time',
- 'm-usb': 'USB stick', 'm-update': 'Updates', 'm-service': 'Service', 'm-power': 'Restart, shut down',
+ 'm-usb': 'Save and restore', 'm-net': 'Networks', 'm-look': 'Screen and language', 'm-update': 'Updates', 'm-service': 'Service', 'm-power': 'Restart, shut down',
  'cancel': 'Cancel', 'ok': 'OK', 'back': 'Back', 'close': 'Close', 'working': 'Working…', 'saved': 'Saved.', 'done': 'Done.', 'next': 'Next',
  'wifi-on': 'WiFi', 'wifi-scan': 'Search again', 'wifi-scanning': 'Searching…', 'wifi-none': 'No WiFi network found.',
  'wifi-no-adapter': 'This machine has no WiFi, or Linux has no driver for it. A USB WiFi stick can help.',

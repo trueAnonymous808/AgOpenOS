@@ -51,22 +51,22 @@ Telepítés után a gép végigvezet az **első lépéseken**: nyelv és idő, W
 lépésnél látszik, működik-e. A **Később** gombbal kiléphetsz; újra: **Rendszer → Munka előtt → Beállítás lépésről lépésre**.
 Ugyanez kézzel:
 
-1. **Rendszer → WiFi**: válaszd ki a hálózatot, írd be a jelszót. A telefon megosztott internete is jó.
-2. **Rendszer → Kábeles hálózat**: a gép címe alapból `192.168.5.10`. Az AgOpenGPS modulokhoz ez így
+1. **Rendszer → Hálózatok → WiFi**: válaszd ki a hálózatot, írd be a jelszót. A telefon megosztott internete is jó.
+2. **Rendszer → Hálózatok → Kábeles hálózat**: a gép címe alapból `192.168.5.10`. Az AgOpenGPS modulokhoz ez így
    jó. A WiFi közben is megy, a kettő nem zavarja egymást.
-3. **Rendszer → Nyelv és idő**: időzóna, WiFi régió.
+3. **Rendszer → Képernyő és nyelv → Nyelv és idő**: időzóna, WiFi régió.
 4. **Rendszer → Táblák → Pendrive**: jelöld ki a régi tábláidat, majd **Másolás erre a gépre**. KML és
    ISO-XML fájlt is áthoz: abból a sorvezető programban készíthetsz táblát.
 5. **Vezetés**: jármű, munkagép, NTRIP beállítása. A bal felső „Modulok" lámpa zöld, ha mindegyik modul él.
 
 ## A sorvezető oldala telefonon vagy tableten
 
-Kapcsold be: **Rendszer → WiFi → Ennek a gépnek a WiFije**. Az első QR-kódot olvasd be a telefon kamerájával, ezzel csatlakozik a
+Kapcsold be: **Rendszer → Hálózatok → WiFi → Ennek a gépnek a WiFije**. Az első QR-kódot olvasd be a telefon kamerájával, ezzel csatlakozik a
 WiFire, a másodikkal megnyílik az oldal. Ha a telefon azt írja, hogy nincs internet, akkor is maradj rajta. Közben a
 gép nincs másik WiFin: az NTRIP-hez ilyenkor más internet kell, például USB-n bedugott telefon vagy modem.
 Indításkor az ismert WiFi az első: ha a közelben van, a gép arra csatlakozik, és a sajátját kikapcsolja. Ha nincs, kb. fél perc múlva indul a sajátja.
 
-Ha a gép és a telefon ugyanazon a WiFin van (otthon, vagy a telefon megosztott netjén), inkább ezt kapcsold be: **Rendszer → WiFi →
+Ha a gép és a telefon ugyanazon a WiFin van (otthon, vagy a telefon megosztott netjén), inkább ezt kapcsold be: **Rendszer → Hálózatok → WiFi →
 Más eszközök WiFin**. Így a gép rajta marad azon a WiFin, és megmarad az internete. A kapcsoló alatt ott a QR-kód és az oldal címe.
 
 Gyorsabban: koppints bal alul az **órára**, majd a **Telefon csatlakoztatása** gombra. Ott is ott vannak a QR-kódok. Sok telefonon
@@ -74,7 +74,7 @@ a `http://agopenos.local:5174` név is működik, és ez minden WiFin ugyanaz; n
 
 ## Mobilnet a gépben lévő SIM-kártyával
 
-Ha a gépben LTE modem van (sok Dell Latitude ilyen), a menüben megjelenik a **Rendszer → Mobilnet** oldal. Kapcsold be, és ha kéri,
+Ha a gépben LTE modem van (sok Dell Latitude ilyen), a menüben megjelenik a **Rendszer → Hálózatok → Mobilnet** oldal. Kapcsold be, és ha kéri,
 írd be a SIM-kártya PIN-kódját. Ezt csak egyszer kell: a gép utána kikapcsolja a kártya PIN-kérését. Az APN mezőt hagyd üresen, csak
 akkor írj bele, ha magától nem csatlakozik. Ha a gép WiFin van, az az első, a mobilnet akkor veszi át, amikor nincs WiFi.
 Ha nincs ilyen oldal, a rendszer nem talált modemet. Néhány modemet a gyártója lezárt, az ilyen nem indul el.
@@ -88,7 +88,7 @@ Ha nincs ilyen oldal, a rendszer nem talált modemet. Néhány modemet a gyárt�
 - Ha a program vagy a képernyő lefagy vagy leáll, magától újraindul; a lefagyott képernyő kb. fél perc után.
   Ilyenkor az automata kormányzás kikapcsol.
 - A tablet hangerő- és fényerőgombjai működnek, a szintet egy sáv mutatja.
-- **Rendszer → Képernyő és hang → Automatikus fényerő**: nappal világos, éjjel sötétebb, a tablet fényérzékelője vagy a
+- **Rendszer → Képernyő és nyelv → Képernyő és hang → Automatikus fényerő**: nappal világos, éjjel sötétebb, a tablet fényérzékelője vagy a
   napkelte és napnyugta szerint. A nappalit nappal, az éjszakait éjjel állítsd be, a csúszkával vagy a gombokkal. Alapból ki van kapcsolva.
 - Bal alul az **órára** koppintva ott a fényerő, a hangerő és a kikapcsolás. Kábeles monitornál maga a kép
   lesz sötétebb; a monitor saját gombjai több áramot spórolnak.
@@ -99,16 +99,16 @@ Ha nincs ilyen oldal, a rendszer nem talált modemet. Néhány modemet a gyárt�
 - Az akkumulátoros gép, ami a gyújtásról kap áramot, magától is kikapcsolhat pár perccel az áram elvétele után:
   **Rendszer → Újraindítás, kikapcsolás**. Alapból ez ki van kapcsolva.
 - Ugyanott a **Töltés csak 80%-ig** kíméli az akkut, ha a gép mindig töltőn van. Csak olyan gépen látszik, ami tudja.
-- **Rendszer → A gép kipróbálása**: érintés, hang, gombok, akku, és ami be van dugva, egy oldalon.
+- **Rendszer → Szerviz → A gép kipróbálása**: érintés, hang, gombok, akku, és ami be van dugva, egy oldalon.
 - Véletlenül töröltél egy táblát? A **Rendszer → Táblák** oldalon a megőrzött másolatok közül visszahozhatod. Ott van
   minden tábla másolata is az utolsó 5 olyan napról, amikor valami változott.
-- **Rendszer → Pendrive → Táblák mentése magától**: hagyj bent egy pendrive-ot, és óránként friss másolat kerül rá.
+- **Rendszer → Táblák → Mentés és visszatöltés → Táblák mentése magától**: hagyj bent egy pendrive-ot, és óránként friss másolat kerül rá.
   Amíg bal oldalt villog a pendrive jele, ne húzd ki. Alapból ez ki van kapcsolva.
 - A megőrzött másolatok ugyanazon a gépen vannak. Mentsd a táblákat időnként pendrive-ra is (**Rendszer → Táblák**, vagy
-  mindent egyben: **Rendszer → Pendrive**).
+  mindent egyben: **Rendszer → Táblák → Mentés és visszatöltés**).
 - Új gépre a **teljes mentés** visz át: benne vannak a táblák, a program beállításai, és a rendszer nyelve, időzónája és
   kábelcíme is. A WiFi-jelszavak nincsenek benne.
-- Internet nélkül egyes tabletek elfelejtik az időt: a **Rendszer → Nyelv és idő** oldalon beállíthatod.
+- Internet nélkül egyes tabletek elfelejtik az időt: a **Rendszer → Képernyő és nyelv → Nyelv és idő** oldalon beállíthatod.
 
 ### 3D-s térkép
 
@@ -124,13 +124,13 @@ megjegyzi a sajátját, és a veled dolgozó gépek is így látják.
 
 ## Munkanapló
 
-**Rendszer → Munkanapló**: naponta látszik, melyik táblán, melyik géppel, mennyi ideig és hány hektárt dolgoztál. Magától íródik,
+**Rendszer → Táblák → Munkanapló**: naponta látszik, melyik táblán, melyik géppel, mennyi ideig és hány hektárt dolgoztál. Magától íródik,
 amíg tábla és munka van megnyitva, és a gép mozog; a szimulátor nem számít bele. Az átfedés kétszer számít a területbe.
 Pendrive-ra Excel-táblázatként mentheted, egy hónapot vagy az összeset.
 
 ## Érintkezési hiba keresése
 
-**Rendszer → Kábeles hálózat → Érintkezési hiba**. Állj meg, nyomd meg az **Indítás** gombot, és mozgasd meg egymás után a
+**Rendszer → Hálózatok → Kábeles hálózat → Érintkezési hiba**. Állj meg, nyomd meg az **Indítás** gombot, és mozgasd meg egymás után a
 kábeleket és a csatlakozókat. Amelyik elveszti a kapcsolatot, annak a sora piros lesz, és egy hang is szól, így nem kell
 odanézned. Alatta az áll, mi szakadt meg rövid időre az utolsó 14 napban, és hol keresd: ennek a gépnek a hálózati
 kábelénél, a modulok közös áramánál vagy hálózati elosztójánál, vagy egy modul csatlakozójánál.
@@ -160,14 +160,14 @@ kipróbálja az újat, és ha minden teszt jó, kiadja. Másnap a **Frissítés 
 ## Traktorok és munkagépek pendrive-on
 
 A traktorok és a munkagépek minden beállításukkal ugyanúgy átvihetők, mint a táblák: egyenként a **Rendszer → Táblák**
-oldalon, vagy mind egyszerre: **Rendszer → Pendrive → Traktorok és munkagépek**. A program saját „USB stick” gombja
+oldalon, vagy mind egyszerre: **Rendszer → Táblák → Mentés és visszatöltés → Traktorok és munkagépek**. A program saját „USB stick” gombja
 is ide hoz. Semmit nem ír felül: az azonos nevű, de más
 beállítású gép „Név (2)” néven jön be. A windowsos AgOpenWebbel írt pendrive itt is olvasható, és fordítva. Ha egy
 másik traktor beállításait töltöd be, elindulás előtt nézd át a méreteket és a kormányzást.
 
 ## Táblák átadása másik gépre, pendrive nélkül
 
-A két gép legyen ugyanazon a WiFin. Ha nincs router, az egyik gép csináljon WiFit (**Rendszer → WiFi →
+A két gép legyen ugyanazon a WiFin. Ha nincs router, az egyik gép csináljon WiFit (**Rendszer → Hálózatok → WiFi →
 Ennek a gépnek a WiFije**), a másik pedig csatlakozzon rá.
 
 1. Amelyik kapja a táblákat, azon: **Rendszer → Táblák → Átvétel másik gépről**. Megjelenik egy nyolc
@@ -202,7 +202,7 @@ Amit a gépek egymásnak küldenek, az titkosítva megy. A szerverek, amelyek to
 
 Ha elakadsz, valaki messziről is beléphet a gépedre:
 
-1. Állj meg a géppel, és legyen internet (**Rendszer → WiFi**).
+1. Állj meg a géppel, és legyen internet (**Rendszer → Hálózatok → WiFi**).
 2. **Rendszer → Szerviz → Távsegítség → Bekapcsolás**. Megjelenik egy szám és egy jelszó.
 3. A segítő a saját gépén vagy telefonján megnyitja az ingyenes [RustDesk](https://rustdesk.com) programot,
    beírja a számot, majd a jelszót.
@@ -221,8 +221,8 @@ A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 | Fekete a kép | Indításkor a menüben válaszd a *safe graphics* sort. A menü három sikertelen indulás után magától megjelenik. |
 | Fehér vagy üres a térkép | Szintén a *safe graphics*. Lassabb, de rajzol. |
 | Nincs WiFi | Lehet, hogy a chipet nem ismeri a Linux. Egy USB-s WiFi adapter (Intel, MediaTek vagy Atheros chip) megoldja. |
-| A „Modulok" lámpa nem zöld | A **Rendszer → Kábeles hálózat** oldalon a **Kábel ellenőrzése** kiírja, ki van a kábelen. Ha a gép címe a rossz, egy gombnyomással átállítható. |
-| Kicsi vagy nagy minden | **Rendszer → Képernyő és hang → Minden mérete** |
+| A „Modulok" lámpa nem zöld | A **Rendszer → Hálózatok → Kábeles hálózat** oldalon a **Kábel ellenőrzése** kiírja, ki van a kábelen. Ha a gép címe a rossz, egy gombnyomással átállítható. |
+| Kicsi vagy nagy minden | **Rendszer → Képernyő és nyelv → Képernyő és hang → Minden mérete** |
 | El sem indul | Telepítő pendrive → **Javítás**. A táblák és a beállítások megmaradnak. |
 | Történt valami, és nem tudod, mi | **Rendszer → Szerviz**, legfelül a „Mi volt a baj?” lista: áramkimaradás, leállt program, elnémult GPS, korrekció vagy modul, hányszor és mikor utoljára. |
 | Rosszul kormányoz, vagy épp most van valami baj | Koppints az **órára**, majd a **Most baj van** gombra: feljegyzi az időpontot. |

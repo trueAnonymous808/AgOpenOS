@@ -50,23 +50,23 @@ After the installation the machine leads you through the **first steps**: langua
 correction. Each step shows whether it works. **Later** ends it; **System > Before work > Set up step by step** brings it back.
 The same by hand:
 
-1. **System > WiFi**: choose the network, type the password. A phone's hotspot works too.
-2. **System > Cable network**: the machine is `192.168.5.10`, which suits AgOpenGPS modules as they
+1. **System > Networks > WiFi**: choose the network, type the password. A phone's hotspot works too.
+2. **System > Networks > Cable network**: the machine is `192.168.5.10`, which suits AgOpenGPS modules as they
    come. WiFi works at the same time.
-3. **System > Language and time**: time zone, WiFi region.
+3. **System > Screen and language > Language and time**: time zone, WiFi region.
 4. **System > Fields > USB stick**: choose your old fields, then **Copy to this machine**. It brings KML and
    ISO-XML files too: make a field from them in the guidance program.
 5. **Guidance**: set up the vehicle, the tool and NTRIP. "Modules" at the top is green when all are alive.
 
 ## The guidance page on a phone or tablet
 
-Switch on **System > WiFi > WiFi of this machine**. Read the first QR code with the phone's camera to join the WiFi, then
+Switch on **System > Networks > WiFi > WiFi of this machine**. Read the first QR code with the phone's camera to join the WiFi, then
 the second one to open the page. If the phone says there is no internet, stay connected. Meanwhile the machine is on
 no other WiFi: NTRIP then needs another way to the internet, such as a phone or modem on USB.
 At a start a WiFi it knows goes first: when that is near, the machine joins it and switches its own off. When it is not, its own
 comes up after about half a minute.
 
-On a WiFi that both are on, such as one at home or the phone's own, switch on **System > WiFi > Other devices on WiFi** instead. The
+On a WiFi that both are on, such as one at home or the phone's own, switch on **System > Networks > WiFi > Other devices on WiFi** instead. The
 machine then stays on that WiFi and keeps its internet. Below the switch stand a QR code and the address of the page.
 
 Faster: touch the **clock** at the bottom left, then **Connect a phone**. The same QR codes are there. On many phones the name
@@ -74,7 +74,7 @@ Faster: touch the **clock** at the bottom left, then **Connect a phone**. The sa
 
 ## Mobile internet with the SIM card in the machine
 
-With an LTE modem inside, as in many Dell Latitudes, the menu shows **System > Mobile internet**. Switch it on and type the PIN of
+With an LTE modem inside, as in many Dell Latitudes, the menu shows **System > Networks > Mobile internet**. Switch it on and type the PIN of
 the SIM card if it asks. That is needed once: the machine then switches off the card's PIN request. Leave the APN empty unless it
 does not connect by itself. On a WiFi, that goes first; mobile internet takes over when there is none.
 Without this page the system found no modem. Some modems are locked by their maker and do not start.
@@ -88,7 +88,7 @@ Without this page the system found no modem. Some modems are locked by their mak
 - If the program or the screen freezes or stops, it starts again by itself, a frozen screen after about half a
   minute. AutoSteer is off after that.
 - The volume and brightness buttons of the tablet work, and a bar shows the level.
-- **System > Screen and sound > Brightness by itself**: bright by day, darker at night, by the light sensor of the tablet or
+- **System > Screen and language > Screen and sound > Brightness by itself**: bright by day, darker at night, by the light sensor of the tablet or
   by sunrise and sunset. Set the day by day and the night at night, with the slider or the buttons. It is off as it comes.
 - Touch the **clock** at the bottom left for brightness, volume and shutting down. With a monitor on a cable the
   picture itself gets darker; its own buttons save more power.
@@ -100,16 +100,16 @@ Without this page the system found no modem. Some modems are locked by their mak
   power is gone: **System > Restart, shut down**. It is off as it comes.
 - **Charge only to 80%**, on the same page, keeps a battery young that is always plugged in. The switch is only there
   on a machine that can do it.
-- **System > Try the machine**: touch screen, sound, buttons, battery and what is plugged in, all on one page.
+- **System > Service > Try the machine**: touch screen, sound, buttons, battery and what is plugged in, all on one page.
 - Deleted a field by mistake? **System > Fields > Kept copies** brings it back. There is a copy of all fields there
   too, from each of the last 5 days on which something changed.
-- **System > USB stick > Copy fields by itself**: leave a stick in, and it gets a new copy every hour. Do not pull it
+- **System > Fields > Save and restore > Copy fields by itself**: leave a stick in, and it gets a new copy every hour. Do not pull it
   out while the small stick on the left blinks. It is off as it comes.
 - The kept copies are on the same machine. Copy your fields to a stick now and then (**System > Fields**, or all in
-  one: **System > USB stick**).
+  one: **System > Fields > Save and restore**).
 - **Full backup** is the way to a new machine: it takes along the fields, the settings of the program, and the
   language, time zone and cable address of the system. The WiFi passwords are not in it.
-- Without internet some tablets lose the time: set it in **System > Language and time**.
+- Without internet some tablets lose the time: set it in **System > Screen and language > Language and time**.
 
 ### The map in 3D
 
@@ -123,13 +123,13 @@ in the settings of the vehicle under its type, and in the settings of the tool. 
 
 ## Work log
 
-**System > Work log** shows day by day which field you worked, with which machine, how long and how many hectares. It writes itself
+**System > Fields > Work log** shows day by day which field you worked, with which machine, how long and how many hectares. It writes itself
 while a field and a job are open and the machine moves; the simulator does not count. Overlaps count twice in the area.
 **Save to USB stick** makes an Excel table of a month or of everything.
 
 ## A cable that loses contact
 
-**System > Cable network > Loose contact**. Stand still, press **Start**, and move the cables and plugs one after the
+**System > Networks > Cable network > Loose contact**. Stand still, press **Start**, and move the cables and plugs one after the
 other. The line of what loses contact turns red, and a tone sounds, so you need not look. Below it stands what lost
 contact for a short time in the last 14 days, and where to look: this machine's network cable, the power or the switch that
 several modules share, or the plug of one module.
@@ -159,13 +159,13 @@ for updates** finds it.
 ## Vehicles and tools on a stick
 
 Vehicles and tools, with all their settings, go to a stick and back like the fields: one by one under
-**System > Fields**, or all in one under **System > USB stick > Vehicles and tools**. The program's own button "USB stick" leads there too. Nothing is written over: one of
+**System > Fields**, or all in one under **System > Fields > Save and restore > Vehicles and tools**. The program's own button "USB stick" leads there too. Nothing is written over: one of
 the same name with other settings comes in as "Name (2)". A stick written by AgOpenWeb on Windows can be read here, and
 the other way round. After another tractor's settings are loaded, check the measures and the steering before you drive.
 
 ## Fields to another terminal, without a stick
 
-Both terminals must be on the same WiFi. Without a router, one of them makes the WiFi (**System > WiFi >
+Both terminals must be on the same WiFi. Without a router, one of them makes the WiFi (**System > Networks > WiFi >
 WiFi of this machine**) and the other joins it.
 
 1. On the one that gets the fields: **System > Fields > Get from another machine**. A code of eight digits
@@ -199,7 +199,7 @@ What the machines tell each other is encrypted between them. The servers that pa
 
 Someone far away can look at your machine and use it:
 
-1. Stop the machine and have internet (**System > WiFi**).
+1. Stop the machine and have internet (**System > Networks > WiFi**).
 2. **System > Service > Remote help > Switch on**. A number and a password appear.
 3. The helper opens the free [RustDesk](https://rustdesk.com) program on a computer or phone, types the
    number, then the password.
@@ -218,8 +218,8 @@ connection is made through RustDesk's public servers, encrypted.
 | Black screen | Choose *safe graphics* in the start menu. The menu shows by itself after three starts that failed. |
 | The map stays white or empty | The same *safe graphics*. Slower, but it draws. |
 | No WiFi | Linux may not know the chip. A USB WiFi adapter (Intel, MediaTek or Atheros chip) solves it. |
-| "Modules" is not green | **System > Cable network > Cable check** tells who is on the cable. If the address of the machine is what is wrong, one press puts it right. |
-| Everything too small or too big | **System > Screen and sound > Size of everything** |
+| "Modules" is not green | **System > Networks > Cable network > Cable check** tells who is on the cable. If the address of the machine is what is wrong, one press puts it right. |
+| Everything too small or too big | **System > Screen and language > Screen and sound > Size of everything** |
 | Does not start at all | Installer stick, then **Repair**. Fields and settings stay. |
 | Something happened and you do not know what | **System > Service > What went wrong**: loss of power, a program that stopped, GPS, correction or a module that went silent, how often and when the last time. |
 | It steers badly, or something is wrong just now | Touch the **clock**, then **Something is wrong now**: it notes the time. |

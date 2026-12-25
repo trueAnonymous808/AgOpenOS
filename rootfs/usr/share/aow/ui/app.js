@@ -149,7 +149,7 @@ function show(what) {
   $('system').hidden = !sys;
   $('tab-system').classList.toggle('on', sys); $('tab-program').classList.toggle('on', !sys);
   tellCovered();
-  if (sys) openPane(pane || 'wifi'); else { osk.close(); pane = pane.split('!')[0]; if (frame) frame.focus(); }
+  if (sys) openPane(pane || 'ready'); else { osk.close(); pane = pane.split('!')[0]; if (frame) frame.focus(); }
 }
 function strip() {
   const s = state, w = s.wifi;
@@ -392,10 +392,27 @@ function sliders() {
 /* ---- System tab */
 const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, mobile: mobilePane, screen: screenPane, region: regionPane, fields: fieldsPane, worklog: worklogPane, together: togetherPane, usb: usbPane, update: updatePane, test: testPane, service: servicePane, power: powerPane };
 const HIDDEN = { guide: guidePane };      // not in the menu
+/* The menu: [its pages, icon, text, a space above it]. More than one page: tabs on top of them. */
+const MENU = [
+  [['ready'], 'M4 12.5l5 5L20 6.5'],
+  [['fields', 'worklog', 'usb'], 'M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3zM9 4v13M15 7v13'],
+  [['together'], 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-4 3-6 6-6s6 2 6 6M16 11a3 3 0 1 0-1-5.8M17 14.2c3 .4 5 2.4 5 5.8'],
+  [['wifi', 'mobile', 'wired'], 'M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5v.1', 'net', true],
+  [['screen', 'region'], 'M3 5h18v12H3zM9 21h6M12 17v4', 'look'],
+  [['update'], 'M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 20h16', '', true],
+  [['service', 'test'], 'M20.5 7.5a5.5 5.5 0 0 1-7.6 5.1L6.4 19a2 2 0 0 1-2.9-2.9l6.5-6.5a5.5 5.5 0 0 1 7-7.3l-3.2 3.2.5 2.9 2.9.5 3.2-3.2c.1.6.1 1.2.1 1.8z'],
+  [['power'], 'M12 3v9M6.5 7a8 8 0 1 0 11 0']];
+function icon(d) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(svg.namespaceURI, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); path.setAttribute('d', d); svg.append(path); return svg;
+}
+const there = k => k !== 'mobile' || state.modem;
 async function openPane(name) {
   pane = name; osk.close();
-  $('menu').replaceChildren(...Object.keys(PANES).filter(k => k !== 'mobile' || state.modem).map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k), k === 'update' ? h('i.dot', { hidden: !state.newer }) : '')));
-  const box = h('div'); $('pane').replaceChildren(h('h1', null, t('m-' + name)), box); $('pane').scrollTop = 0;
+  $('menu').replaceChildren(...MENU.map(([pages, d, text, space]) => h('button' + (pages.includes(name) ? '.on' : '') + (space ? '.space' : ''), { onclick: () => openPane(pages[0]) },
+    icon(d), h('span', null, t('m-' + (text || pages[0]))), pages[0] === 'update' ? h('i.dot', { hidden: !state.newer }) : '')));
+  const tabs = (MENU.find(m => m[0].includes(name)) || [[]])[0].filter(there);
+  const box = h('div'); $('pane').replaceChildren(tabs.length > 1 ? h('div.tabs', null, ...tabs.map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k)))) : h('h1', null, t('m-' + name)), box); $('pane').scrollTop = 0;
   try { await (PANES[name] || HIDDEN[name])(box); } catch (e) { box.replaceChildren(h('div.note.bad', null, errText(e))); }
 }
 const here = box => box.isConnected && !$('system').hidden;
