@@ -1986,7 +1986,7 @@ def scenario_faults(a, out, ports):
         ready_for_work(vm, f"the clock says {when[:4]}: work goes on")
 
     # The storage gives up: the kernel then lets nobody write any more
-    vm.sh("mount -o remount,ro /data")
+    vm.sh("echo u >/proc/sysrq-trigger; sleep 2; ! touch /data/x 2>/dev/null")     # what a disk error does, too
     check("storage read-only: is shown", vm.api("state")["dataFailed"] is True)
     r = vm.job("settings", {"volume": 20}, 40)
     check("storage read-only: a setting that can not be saved is told", r["state"] == "failed", r)
