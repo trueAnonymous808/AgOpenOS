@@ -1,7 +1,6 @@
 [Unit]
 Description=AgOpenOS screen (cage + Chromium)
-# Not after systemd-user-sessions: that waits for the network. Not after aow-boot either: the session takes
-# its time to start, and kiosk waits for aow-boot and aow-screen before it opens the screen.
+# Not after aow-boot: the session takes its time to start, and kiosk waits for aow-boot and aow-screen before it opens the screen.
 After=systemd-logind.service
 Wants=aow-system.service
 Conflicts=getty@tty1.service

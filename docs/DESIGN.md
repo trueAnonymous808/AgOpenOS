@@ -30,7 +30,7 @@ power cut. Only `/data` is written. It is journaled and is checked in the initra
 
 What takes time runs side by side: while `aow-boot` applies the settings and `aow-screen` waits for the graphics
 driver, the screen's session starts already, and `kiosk` waits for both before it opens the screen. Our Python parts are
-compiled when the image is built (`start.py`). GRUB does not wait for a key; its menu comes by itself after failed starts.
+compiled when the image is built (`start.py`). The screen's session does not wait for the network. GRUB does not wait for a key; its menu comes by itself after failed starts.
 The saved logs tell how long the machine took to start and with what.
 
 GRUB reads `aow_slot`. After a system update the new slot is on trial: when it does not report a

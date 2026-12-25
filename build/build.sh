@@ -120,6 +120,11 @@ grep -q '^host-name=agopenos$' /etc/avahi/avahi-daemon.conf
 systemctl mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer \
 	e2scrub_all.timer e2scrub_reap.service fstrim.timer systemd-networkd-wait-online.service \
 	NetworkManager-wait-online.service sleep.target suspend.target hibernate.target hybrid-sleep.target
+# The screen's session waits for this one, and this one for the network, which the screen does not need. "After" can
+# not be taken back in a drop-in, so the whole unit is copied without it.
+grep -q '^After=.*network\.target' /usr/lib/systemd/system/systemd-user-sessions.service
+sed '/^After=/s/ *\bnetwork\.target//' /usr/lib/systemd/system/systemd-user-sessions.service >/etc/systemd/system/systemd-user-sessions.service
+! grep -q '^After=.*network' /etc/systemd/system/systemd-user-sessions.service
 # Never started by itself: aow-remote.service does, from the Service page.
 dpkg -i /tmp/rustdesk.deb
 rm -f /usr/lib/systemd/system/rustdesk.service /etc/systemd/system/multi-user.target.wants/rustdesk.service
