@@ -198,11 +198,24 @@ route-metric=750
 
 def seed_network():
     for name, text in (("modules", WIRED), ("usb-internet", USBNET), ("mobile", MOBILE)):
-        path = f"{DATA}/nm/{name}.nmconnection"
-        if not os.path.exists(path) or os.path.getsize(path) == 0:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as f:
-                f.write(text)
+        path, copy = f"{DATA}/nm/{name}.nmconnection", f"{DATA}/state/{name}.nmconnection"
+        now, kept = sound_profile(path), sound_profile(copy)
+        if now is None:         # the first start, or damaged: without it the modules would be out of reach
+            now = kept or text
+            write_file(path, now, 0o600)
+        if now != kept:         # the address may be one that was typed in, so it is kept twice
+            with contextlib.suppress(OSError):      # full: the profile itself is there
+                write_file(copy, now, 0o600)
+
+
+def sound_profile(path):
+    """The text of a network profile, None when it is not there or is none."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, ValueError):
+        return None
+    return text if "\0" not in text and all(re.search(p, text, re.M) for p in (r"^\[connection\]$", r"^uuid=\S", r"^type=\S", r"^\[ipv4\]$")) else None
 
 
 def seed_clock():

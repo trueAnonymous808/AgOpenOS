@@ -1633,6 +1633,28 @@ class DamagedOrFull(unittest.TestCase):
             pathlib.Path(self.state).write_text(text)
             self.assertEqual(self.chosen(), "agopenweb", text)
 
+    def test_a_damaged_network_profile(self):
+        """Without the cable's profile no module is within reach; the address may be one that was typed in."""
+        os.makedirs(f"{self.dir}/state")
+        path = pathlib.Path(f"{self.dir}/nm/modules.nmconnection")
+        helper.seed_network()
+        self.assertEqual(path.read_text(), helper.WIRED)
+        mine = helper.WIRED.replace("192.168.5.10/24", "192.168.1.10/24")
+        path.write_text(mine)
+        helper.seed_network()       # a start with it
+        for text in ("", "\0" * 400, mine[:60], "\udcff"):
+            path.write_bytes(text.encode("utf-8", "surrogateescape"))
+            helper.seed_network()
+            self.assertEqual(path.read_text(), mine, repr(text[:20]))
+        pathlib.Path(f"{self.dir}/state/modules.nmconnection").write_text("\0")
+        path.write_text("\0")
+        helper.seed_network()       # both are damaged: as it came
+        self.assertEqual(path.read_text(), helper.WIRED)
+        with self.full():
+            path.write_text(mine)
+            helper.seed_network()
+        self.assertEqual(path.read_text(), mine)
+
     def test_no_room_to_count_the_tries(self):
         """A new program whose starts can not be counted could fail for ever: the one before it runs."""
         common.write_json(self.state, {"current": "v2", "previous": "v1", "trial": True, "tries": 1})

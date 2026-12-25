@@ -23,7 +23,7 @@ on:
         default: develop
       scenarios:
         description: Which tests in the virtual machines (a release always runs all of them)
-        default: main update repair remote bios faults cuts cuts2 together start
+        default: main update repair remote bios faults links cuts cuts2 together start
 
 permissions:
   contents: read
@@ -35,7 +35,7 @@ concurrency:
 env:
   APP_REPO: ${{ github.repository_owner }}/AgOpenWeb
   APP_REF: ${{ inputs.app_ref || 'develop' }}
-  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults cuts cuts2 together start' }}
+  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults links cuts cuts2 together start' }}
 
 jobs:
   plan:

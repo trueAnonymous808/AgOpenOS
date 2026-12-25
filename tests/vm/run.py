@@ -67,7 +67,7 @@ def near(w, h, pixel, colour, left, top):
 class VM:
     last = None
 
-    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None, bios=False):
+    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None, bios=False, pull=False):
         self.screen = screen
         self.out, self.name, self.ports = out, name, ports
         self.serial_path, self.qmp_path = f"{out}/{name}.ser", f"{out}/{name}.qmp"
@@ -100,6 +100,10 @@ class VM:
                 args[i - 1:i - 1] = ["-netdev", f"hubport,id={h},hubid=0{other}"]
             args[i - 1:i - 1] = ["-netdev", "dgram,id=m,local.type=inet,local.host=127.0.0.1,"
                                  f"local.port={module[0]},remote.type=inet,remote.host=127.0.0.1,remote.port={module[1]}"]
+        if pull:        # the network card sits where it can be taken out while the machine runs
+            i = next(i for i, a in enumerate(args) if a.startswith("e1000e,"))
+            args[i] += ",bus=slot"
+            args[i - 1:i - 1] = ["-device", "pcie-root-port,id=slot,chassis=1"]
         if stick:
             args += ["-drive", f"if=none,id=stick,format=raw,file={stick},snapshot=on",
                      "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
@@ -1846,7 +1850,7 @@ def scenario_faults(a, out, ports):
     vm.unplug("p3")
     r = end("usb-import")
     check("stick pulled while bringing back: is told as an error", r.get("error") == "usb-error", r)
-    check("stick pulled while bringing back: no half field is left", vm.out_of(f"ls -A {fields}; for f in {fields}/*/; do ls $f | wc -l; done | sort -u").split()[-1:] in ([], ["40"])
+    check("stick pulled while bringing back: no half field is left", set(vm.out_of(f"find {fields} -mindepth 1 -maxdepth 1 -type d | while read f; do ls \"$f\" | wc -l; done").split()) <= {"40"}
           and ".import" not in vm.out_of(f"ls -A {fields}"), vm.out_of(f"ls -lA {fields}"))
     vm.plug(data, "p4")
     r = vm.job("usb-import", {"what": "fields"})
@@ -1908,16 +1912,24 @@ def scenario_faults(a, out, ports):
     vm.sh("""echo '{"on": true, "card": "wlan0", "ssid": "AgOpenOS-1234", "password": "abcdefgh23"}' >/data/state/hotspot.json; systemctl restart aow-boot; sync""")
     own = vm.out_of("cat /data/nm/own-wifi.nmconnection")
     vm.sh("dd if=/dev/zero of=/data/filler bs=4M 2>/dev/null; dd if=/dev/zero of=/data/filler2 bs=4k 2>/dev/null; sync; df -B1 /data", 280)
-    r = vm.job("settings", {"volume": 50})
-    check("storage full: a setting that can not be saved is told", r.get("error") == "disk-full" and vm.api("state")["settings"]["volume"] == 35, r)
+    for volume in (50, 51, 52):     # a block or two may get free again: what counts is that it says what is true
+        vm.sh("dd if=/dev/zero of=/data/filler2 bs=4k oflag=append conv=notrunc 2>/dev/null; true")
+        before = vm.api("state")["settings"]["volume"]
+        r = vm.job("settings", {"volume": volume})
+        now = json.loads(vm.out_of("cat /data/state/settings.json"))["volume"]
+        check(f"storage full: says truly whether a setting was saved ({r.get('error', 'saved')})",
+              (r.get("error"), now) in (("disk-full", before), (None, volume)), (before, now, r))
     check("storage full: no scraps", vm.out_of("find /data/state /data/system /data/apps -name '*.tmp' | wc -l") == "0")
     vm.kill()
     vm = boot(out, disk, ports, "full")
     ready_for_work(vm, "storage full: starts, and is ready for work")
     s = vm.api("state")
-    check("storage full: the settings are there", s["settings"]["timezone"] == "Europe/Budapest" and "Budapest" in vm.out_of("readlink /etc/localtime") and "full" in str(s.get("warn", s)), s)
+    check("storage full: the settings are there", s["settings"]["timezone"] == "Europe/Budapest" and "Budapest" in vm.out_of("readlink /etc/localtime"), s)
+    check("storage full: is shown", wait("the warning", 40, lambda: "full" in vm.api("state")["warn"]))
     check("storage full: its own WiFi is not lost", vm.out_of("cat /data/nm/own-wifi.nmconnection") == own)
     vm.sh("rm /data/filler /data/filler2")
+    vm.api("wired", {"mode": "static", "address": "192.168.5.10", "prefix": 24, "gateway": "192.168.5.7"})
+    vm.sh("systemctl restart aow-boot")      # a start with the address that was typed in
     check("storage full: with room again it saves", vm.job("settings", {"volume": 50})["state"] == "done")
 
     # What was saved is damaged
@@ -1926,6 +1938,7 @@ def scenario_faults(a, out, ports):
     vm.kill()
     vm = boot(out, disk, ports, "damaged-state")
     ready_for_work(vm, "damaged settings: starts, and is ready for work")
+    check("damaged settings: the cable's address is as it was typed in", vm.api("wired").get("gateway") == "192.168.5.7", vm.api("wired"))
     check("damaged settings: can be set anew", vm.job("settings", {"volume": 45})["state"] == "done" and vm.api("state")["settings"]["volume"] == 45)
 
     # The clock is wrong, and jumps
@@ -2101,6 +2114,196 @@ def at_rest(vm):
             print(f"     {used:6.2f} % of a core  {name}", flush=True)
 
 
+def sentences():
+    """What a receiver with an RTK fix says ten times a second, standing in a field."""
+    now = time.strftime("%H%M%S", time.gmtime()) + f".{int(time.time() * 10) % 10}0"
+    for text in (f"GNGGA,{now},4730.0000000,N,01900.0000000,E,4,20,0.6,120.0,M,40.0,M,1.0,0001", "GNVTG,0.0,T,,M,0.0,N,0.0,K,D"):
+        total = 0
+        for c in text.encode():
+            total ^= c
+        yield f"${text}*{total:02X}\r\n".encode()
+
+
+class Receiver:
+    """A GNSS receiver on a USB cable (QEMU's FTDI adapter)."""
+
+    def __init__(self, vm):
+        self.vm, path = vm, f"{vm.out}/gps.sock"
+        vm.qmp("chardev-add", id="gps", backend={"type": "socket", "data": {
+            "addr": {"type": "unix", "data": {"path": path}}, "server": True, "wait": False}})
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.connect(path)
+        self.sock.setblocking(False)
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        while True:
+            with contextlib.suppress(BlockingIOError):
+                self.sock.sendall(b"".join(sentences()))
+            with contextlib.suppress(BlockingIOError):
+                self.sock.recv(65536)
+            time.sleep(0.1)
+
+    def plug(self):
+        self.vm.qmp("device_add", driver="usb-serial", bus="xhci.0", chardev="gps", id="gps", **{"always-plugged": True})
+
+    def pull(self):
+        self.vm.qmp("device_del", id="gps")
+
+
+def scenario_links(a, out, ports):
+    """Everything that is on a cable or on the air goes away in the middle of the work, and has to come back by itself."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    wires = (ports[0] + 20, ports[0] + 21)
+    module = Module(wires, "192.168.5.126")
+    vm = boot(out, disk, ports, "links", module=wires, pull=True)
+    vm.program_up()
+
+    def back(name, seconds, fn, detail=None):
+        begun = time.time()
+        try:
+            ok = wait(name, seconds, fn, 1)
+        except TimeoutError:
+            ok = False
+        check(f"{name}: back by itself", ok, "" if ok else detail and vm.out_of(detail))
+        print(f"     {name}: after {time.time() - begun:.0f} s", flush=True)
+        return ok
+
+    def told(what):
+        return vm.out_of(f"journalctl -b --no-pager -o cat | grep -c '^link {what}' || true")
+
+    # The receiver and the steer module, both on the cable.
+    speaks = threading.Event()
+    speaks.set()
+
+    def speak():
+        while True:
+            if speaks.is_set():
+                for s in sentences():
+                    module.send("192.168.5.255", s)
+            time.sleep(0.1)
+    threading.Thread(target=speak, daemon=True).start()
+    time.sleep(20)
+    speaks.clear()
+    check("GPS on the cable: its silence is noticed", wait("the loss", 40, lambda: told("lost: gps") == "1"))
+    speaks.set()
+    back("GPS on the cable", 30, lambda: told("back: gps") == "1", "journalctl -b --no-pager -o cat | grep '^link ' | cat")
+
+    # The network card itself: an adapter on USB whose plug is loose, or a cable's end.
+    hello = ("192.168.5.10", "192.168.5.255", 200)
+    for away in (3, 60):
+        vm.qmp("device_del", id="net0")
+        wait("the card to be gone", 30, lambda: "192.168.5.10" not in vm.out_of("ip -4 addr"))
+        time.sleep(away)
+        vm.qmp("device_add", driver="e1000e", netdev="h0", id="net0", bus="slot")
+        module.heard.clear()
+        back(f"modules after {away} s without the network card", 60, lambda: hello in module.heard,
+             "ip addr; nmcli device | cat; journalctl -b --no-pager -u NetworkManager | tail -n 30")
+        back(f"GPS after {away} s without the network card", 40, lambda: told("back: gps") == told("lost: gps"),
+             "journalctl -b --no-pager -o cat | grep '^link ' | cat")
+        check("the page is on the cable again, too", wait("the page", 30, lambda: fetch(ports[0]) == 200))
+
+    # The service that looks after the networks dies.
+    vm.sh("systemctl kill -s KILL NetworkManager; sleep 1")
+    module.heard.clear()
+    back("the networks after their service died", 60, lambda: hello in module.heard and vm.api("wifi") and
+         vm.out_of("systemctl is-active NetworkManager || true") == "active", "systemctl status NetworkManager --no-pager | cat")
+
+    # A phone that shares its internet over USB.
+    vm.qmp("netdev_add", type="user", id="phone", net="10.9.0.0/24", host="10.9.0.2")
+
+    def phone(on):
+        if on:
+            vm.qmp("device_add", driver="usb-net", bus="xhci.0", netdev="phone", id="phone")
+        else:
+            vm.qmp("device_del", id="phone")
+
+    def by_phone():
+        return " via 10.9.0.2 " in vm.out_of("ip route get 1.1.1.1 2>&1 | cat")
+    phone(True)
+    if back("internet from a phone on USB (first time)", 60, by_phone, "ip addr; ip route; nmcli device | cat"):
+        for away in (1, 45):
+            phone(False)
+            wait("the phone to be gone", 20, lambda: not by_phone())
+            time.sleep(away)
+            phone(True)
+            back(f"internet from a phone on USB after {away} s", 60, by_phone, "ip addr; ip route; nmcli device | cat")
+    phone(False)
+    speaks.clear()
+
+    # The receiver on a USB cable of its own.
+    vm.sh("systemctl stop agopenweb")
+    vm.sh("""python3 - <<'X'
+import json
+p = "/data/agopenweb/AgOpenWeb/appsettings.json"
+d = json.load(open(p))
+key = next((k for k in d if k.lower() == "seriallinks"), "serialLinks")
+d[key] = [{"use": "gps", "port": "/dev/ttyUSB0", "baud": 115200, "on": True}]
+open(p, "w").write(json.dumps(d))
+X
+systemctl start agopenweb""")
+    vm.program_up()
+    receiver = Receiver(vm)
+
+    def hears():
+        said = vm.out_of("curl -s -m 5 -X POST -d '' 'http://127.0.0.1:5174/agio?what=com.look'")
+        with contextlib.suppress(ValueError, KeyError, StopIteration):
+            return next(row for row in json.loads(said)["links"] if row["use"] == "gps")["hears"]
+        return False
+    where = "ls -l /dev/ttyUSB* /dev/serial/by-id 2>&1; curl -s -m 5 -X POST -d '' 'http://127.0.0.1:5174/agio?what=com.look'; dmesg | tail -n 12"
+    receiver.plug()
+    back("GPS on USB (first time)", 40, hears, where)
+    for i, away in enumerate((0, 0.3, 1, 5, 40, 0, 0)):
+        receiver.pull()
+        time.sleep(away)
+        receiver.plug()
+        time.sleep(4)           # what was heard before does not count
+        back(f"GPS on USB after {away} s ({i + 1})", 40, hears, where)
+    receiver.pull()
+
+    # WiFi
+    vm.sh("modprobe mac80211_hwsim radios=2 && sleep 3")
+    vm.sh("nmcli connection add type wifi ifname wlan1 con-name ap autoconnect no ssid 'Test: farm' 802-11-wireless.mode ap "
+          "802-11-wireless.band bg wifi-sec.key-mgmt wpa-psk wifi-sec.psk secretpass1 ipv4.method shared ipv4.addresses 10.77.0.1/24")
+
+    def ap(up=True, password="secretpass1"):
+        if up:
+            vm.sh(f"nmcli connection modify ap wifi-sec.psk {password}; nft insert rule inet aow input iifname wlan1 accept; "
+                  "nmcli --wait 30 connection up ap", 45)
+        else:
+            vm.sh("nmcli connection down ap | cat")
+
+    def joined():
+        return "10.77." in vm.out_of("ip -4 addr show wlan0 2>&1 | cat")
+    ap()
+    wait("the network in the list", 60, lambda: [n for n in vm.api("wifi/scan", {})["networks"] if n["ssid"] == "Test: farm"])
+    r = vm.api("wifi/connect", {"ssid": "Test: farm", "password": "secretpass1", "security": "WPA2"}, 70)
+    check("WiFi: connected", r == {} and wait("an address", 20, joined), r)
+    log = "nmcli device | cat; journalctl -b --no-pager -u NetworkManager -u wpa_supplicant | tail -n 40"
+    for away in (5, 90):
+        ap(False)
+        wait("WiFi to be gone", 60, lambda: not joined())
+        time.sleep(away)
+        ap()
+        back(f"WiFi after {away} s", 100, joined, log)
+    # At the edge of its reach the greeting with the password fails again and again, as if the password were wrong.
+    ap(password="another-one")
+    time.sleep(150)
+    ap()
+    back("WiFi after 150 s of failed greetings", 100, joined, log)
+    vm.sh("pkill -KILL wpa_supplicant; sleep 2")
+    ap()
+    back("WiFi after its service died", 100, joined, log)
+    vm.sh("modprobe -r mac80211_hwsim; sleep 5; modprobe mac80211_hwsim radios=2; sleep 3")
+    ap()
+    back("WiFi after its card was gone", 100, joined, log)
+    failed = vm.out_of("systemctl --failed --no-legend --plain | grep -v aow-do@ | cat")
+    check("nothing gave up meanwhile", not failed, failed)
+    vm.journal(3000)
+    vm.off()
+
+
 def scenario_start(a, out, ports):
     """How long a start takes, on a disk as slow as the eMMC of a cheap tablet. Not part of the usual run."""
     stick = prepare_stick(a.image, out)
@@ -2135,7 +2338,7 @@ def scenario_start(a, out, ports):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios", "cuts", "cuts2"), required=True)
+    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios", "cuts", "cuts2", "links"), required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
@@ -2144,7 +2347,7 @@ def main():
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000, "cuts": 29000, "cuts2": 29500}[a.scenario]
+    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000, "cuts": 29000, "cuts2": 29500, "links": 30000}[a.scenario]
     try:
         globals()["scenario_" + a.scenario](a, out, tuple(range(base, base + 5)))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing
