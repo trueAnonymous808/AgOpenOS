@@ -2184,6 +2184,7 @@ def read(p):
     except OSError:
         return ""
 out = {"free": int(re.search(r"MemAvailable:\s+(\d+)", read("/proc/meminfo")).group(1)) >> 10, "load": read("/proc/loadavg").split()[0],
+       "worked": sum(os.path.getsize(f) for f in glob.glob("/data/agopenweb/AgOpenWeb/Fields/Day/**/coverage/*", recursive=True)) >> 10,
        "disk": os.statvfs("/data").f_bavail * 4 >> 10}
 for name, unit in (("program", "agopenweb"), ("screen", "aow-kiosk"), ("page", "aow-system")):
     group = subprocess.run(["systemctl", "show", "-P", "ControlGroup", unit], capture_output=True, text=True).stdout.strip()
@@ -2208,7 +2209,7 @@ print(json.dumps(out))
 """
 
 
-def work(vm, out, module, page, state, hours, every=300):
+def work(vm, module, state, hours, every=300):
     """Drives and looks. state: what is known so far, for the second half on another computer."""
     going = threading.Event()
     going.set()
@@ -2221,17 +2222,17 @@ def work(vm, out, module, page, state, hours, every=300):
                 module.send("192.168.5.255", s)
             time.sleep(max(0.01, 0.1 - (time.monotonic() - begun) % 0.1))
         state["metres"] = metres
-    driver = threading.Thread(target=drive)
-    driver.start()
+    wheels = threading.Thread(target=drive)
+    wheels.start()
     code = base64.b64encode(MEASURE.encode()).decode()
     vm.sh(f"echo {code} | base64 -d >/tmp/measure.py")
     if not state["looks"]:
         time.sleep(20)
-        page.send("field.new|Day")
-        time.sleep(3)
-        page.send("field.startJob|Day\tseeding\t\tseeding", "section.manual")
+        driver(vm, "field.new|Day", 3, "field.startJob|Day\tseeding\t\tseeding", 1, "section.manual")
         time.sleep(20)
         vm.shot("work-begins")
+    page = Page(vm.ports[0])       # a phone beside the screen, which only looks
+    time.sleep(2)
     last, end = None, time.monotonic() + hours * 3600
     page.told.take(), module.steered.take()
     while time.monotonic() < end:
@@ -2244,11 +2245,27 @@ def work(vm, out, module, page, state, hours, every=300):
         now["cpu"] = {n: round((now[n][1] - last[n][1]) / took * 100, 1) for n in ("program", "screen", "page")} if last else None
         last = now
         state["looks"].append(now)
-        print(f"WORK {len(state['looks']) * every / 3600:.2f} h: memory program {now['program'][0]} screen {now['screen'][0]} page {now['page'][0]} free {now['free']} MB; "
+        print(f"WORK {len(state['looks']) * every / 3600:.2f} h: memory program {now['program'][0]} screen {now['screen'][0]} page {now['page'][0]} free {now['free']} MB; worked {now['worked']} KB; "
               f"cpu % {now['cpu']}; map frames {now['told']} steering {now['steered']} (count, longest wait s); threads {now['program'][2]} files {now['program'][3]}", flush=True)
     vm.shot(f"work-{len(state['looks'])}")
     going.clear()
-    driver.join()
+    wheels.join()
+    page.close()
+
+
+def driver(vm, *commands):
+    """What the person at the screen presses: only one page has control, so the screen's own makes room for it."""
+    vm.sh("systemctl stop aow-kiosk", 60)
+    page = Page(vm.ports[0])
+    time.sleep(1.5)
+    for c in commands:
+        if isinstance(c, str):
+            page.send(c)
+        else:
+            time.sleep(c)
+    time.sleep(0.5)
+    page.close()
+    vm.sh("systemctl start aow-kiosk")
 
 
 def scenario_crash(a, out, ports):
@@ -2271,23 +2288,14 @@ def scenario_crash(a, out, ports):
         got = vm.out_of("cd /data/agopenweb/AgOpenWeb/Fields && find . -path '*overage*' -type f -printf '%s %h\\n' | awk '{s[$2]+=$1} END {for (k in s) print s[k], k}' | sort -k2")
         return {row.split(" ", 1)[1]: int(row.split()[0]) for row in got.splitlines() if row[:1].isdigit()}
 
-    def on(vm):
-        page = Page(ports[0])
-        time.sleep(1)
-        page.send("section.manual")         # what a driver does after a stop: the sections on again
-        return page
     threading.Thread(target=drive, daemon=True).start()
     vm = boot(out, disk, ports, "crash", module=wires)
     vm.program_up()
     program_settings(vm, simulatorEnabled=False)
     time.sleep(10)
-    page = on(vm)
-    page.send("section.manual", "field.new|Crash")
-    time.sleep(3)
-    page.send("field.startJob|Crash\tseeding\t\tseeding", "section.manual")
+    driver(vm, "field.new|Crash", 3, "field.startJob|Crash\tseeding\t\tseeding", 1, "section.manual")
     before = wait("the first saved work", 90, lambda: done(vm))
     for what, how in (("dies", "systemctl kill -s KILL agopenweb"), ("hangs", "systemctl kill -s STOP agopenweb"), ("loses its power", "")):
-        page.open = False
         if how:
             pid = vm.out_of("systemctl show -P MainPID agopenweb")
             vm.sh(how)
@@ -2302,7 +2310,7 @@ def scenario_crash(a, out, ports):
         kept = done(vm)
         check(f"the program {what} during a job: what was worked is there", all(kept.get(k, 0) >= n * 0.9 for k, n in before.items()), (before, kept))
         time.sleep(5)
-        page = on(vm)
+        driver(vm, "section.manual")            # what a driver does after a stop: the sections on again
         time.sleep(75)          # it is saved every 30 s
         vm.shot("after-" + what.replace(" ", "-"))
         after = done(vm)
@@ -2324,9 +2332,7 @@ def scenario_day(a, out, ports):
     program_settings(vm, simulatorEnabled=False)
     vm.confirmed()
     state = {"metres": 0.0, "looks": []}
-    page = Page(ports[0])
-    work(vm, out, module, page, state, a.hours / 2)
-    page.close()
+    work(vm, module, state, a.hours / 2)
     vm.sleep_into(f"{out}/asleep")
     pathlib.Path(f"{out}/day.json").write_text(json.dumps(state))
     subprocess.run(["zstd", "-q", "-T0", "-1", "--rm", disk], check=True)
@@ -2346,8 +2352,7 @@ def scenario_evening(a, out, ports):
     wait("the machine from its file", 300, lambda: vm.qmp("query-status")["status"] != "inmigrate")
     vm.qmp("cont")
     wait("its shell", 60, lambda: "uid=0" in vm.sh("id", 5))
-    page = Page(ports[0])
-    work(vm, out, module, page, state, a.hours / 2)
+    work(vm, module, state, a.hours / 2)
     looks = state["looks"]
     pathlib.Path(f"{out}/looks.log").write_text("\n".join(map(json.dumps, looks)))
     n = max(2, len(looks) // 8)         # an hour of eight
@@ -2366,13 +2371,13 @@ def scenario_evening(a, out, ports):
     for what in ("told", "steered"):
         x, y = (middle(p, lambda v: v[what][0]) for p in (early, late))
         check(f"{a.hours} h of work: as many {'pictures of the map' if what == 'told' else 'steering commands'} at the end ({x:.0f} -> {y:.0f})", y >= x * 0.9 > 0, (x, y))
+    grown = [v["worked"] for v in looks]
+    check(f"{a.hours} h of work: the worked ground is saved all the time", all(y > x for x, y in zip(grown, grown[1:])), grown)
     longest = max(v["steered"][1] for v in looks)
     check(f"{a.hours} h of work: the steering never waits for long ({longest} s)", longest < 1, [v["steered"][1] for v in looks])
     check(f"{a.hours} h of work: nothing had to be started again", all(n == "0" for n in looks[-1]["restarts"] if n), looks[-1]["restarts"])
     vm.program_up()
-    page.send("field.close")
-    time.sleep(5)
-    page.close()
+    driver(vm, "field.close", 5)
     vm.journal(3000)
     vm.off()
 
