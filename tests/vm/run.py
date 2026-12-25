@@ -2316,6 +2316,16 @@ def scenario_crash(a, out, ports):
         after = done(vm)
         check(f"the program {what} during a job: the same job goes on by itself", len(after) == 1 and all(after.get(k, 0) > n for k, n in kept.items()), (kept, after))
         before = after or before
+    empty = vm.out_of("find /data/agopenweb/AgOpenWeb -type f -size 0 | head")
+    check("crashes during a job: no file of the program is left empty", not empty, empty)
+    # Switched off as one does in the evening: nothing is open in the morning.
+    vm.off()
+    vm = boot(out, disk, ports, "crash-morning", module=wires)
+    vm.program_up()
+    kept = done(vm)
+    driver(vm, "section.manual")
+    time.sleep(45)
+    check("switched off as usual: no job goes on by itself", kept and done(vm) == kept, (kept, done(vm)))
     driving = False
     vm.journal(1500)
     vm.off()
