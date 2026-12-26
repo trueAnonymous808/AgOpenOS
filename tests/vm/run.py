@@ -2694,6 +2694,20 @@ def program_settings(vm, **change):
     vm.program_up()
 
 
+def fresh_pages(log):
+    """The pages that this start of the program gave out, from its log with the seconds since the start of the machine."""
+    listens, pages = None, set()
+    for line in log.splitlines():
+        if not (at := re.match(r"\[ *([\d.]+)\]", line)):
+            continue
+        if listens is None and "Hosting starting" in line:
+            listens = float(at[1])
+        m = re.search(r"page: page (\w+) loaded ([\d.]+) s ago", line)
+        if m and listens is not None and float(at[1]) - float(m[2]) > listens:
+            pages.add(m[1])
+    return sorted(pages)
+
+
 def scenario_links(a, out, ports):
     """Everything that is on a cable or on the air goes away in the middle of the work, and has to come back by itself."""
     stick = prepare_stick(a.image, out)
@@ -2719,11 +2733,10 @@ def scenario_links(a, out, ports):
 
     # The program starts anew just as the screen has loaded it, or is about to: the screen follows at once.
     # A page from before links itself to the new program at first, and is then loaded once more: it may be another version.
-    # So what counts are the pages loaded since this start of the program.
+    # So what counts are the pages it gave out itself: those loaded since it listens. The last ones of the program before
+    # it can be younger than its process.
     def screens():
-        lines = vm.out_of("journalctl --no-pager -o short-monotonic _SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID agopenweb) | cat").splitlines()
-        at = [(float(m[1]), re.search(r"page: page (\w+) loaded ([\d.]+) s ago", line)) for line in lines if (m := re.match(r"\[ *([\d.]+)\]", line))]
-        return sorted({m[1] for when, m in at if m and when - float(m[2]) > at[0][0]})
+        return fresh_pages(vm.out_of("journalctl --no-pager -o short-monotonic _SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID agopenweb) | cat"))
     for after in (0, 0.5, 1, 1.5, 2, 3):
         vm.sh("systemctl restart aow-system aow-kiosk", 60)
         wait("the service of the page", 30, lambda: vm.api("state").get("settings"), 0.1)
