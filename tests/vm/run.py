@@ -2904,8 +2904,12 @@ def help_menu(vm, out):
         for x, at in ((92, 96), (315, 553), (315, y)):
             vm.touch(x, at)
             time.sleep(2)
+            if at == 553:
+                vm.shot(name + "-menu")
         time.sleep(8)
         vm.shot(name)
+    wait("the page", 90, vm.map_drawn)
+    time.sleep(3)
     link(142, "help-1-documentation")
     w, h, pixel = vm.pixels()
     colours = len({pixel(x, y) for x in range(80, 1260, 7) for y in range(90, 780, 7)})
