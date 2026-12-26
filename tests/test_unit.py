@@ -1000,7 +1000,9 @@ class Helper(unittest.TestCase):
         put(f"{ours}/Fields/OnStick/f")
         put(f"{here}/Vehicles/blue.json", '{"old": 1}')
         put(f"{here}/Vehicles/Same.json", '{"new": 1}')
-        put(f"{here}/Vehicles/Blue (2).RtkBridge.csv", "of a deleted one")
+        left = [f"{here}/Vehicles/Blue (2).{e}" for e in ("RtkBridge.csv", "AutoSteer.json.bak", "json.bak")]
+        for path in left:
+            put(path, '{"of": "a deleted one"}')
         put(f"{here}/Tools/Drill.json")
         self.assertEqual(helper.find_exports(usb), [theirs, ours])
         self.assertEqual([(v["name"], v["same"]) for v in helper.describe_profiles(theirs, "vehicles")], [("Blue", False), ("Same", True)])
@@ -1019,7 +1021,8 @@ class Helper(unittest.TestCase):
             report = lambda *_: None      # noqa: E731
             self.assertEqual(helper.job_usb_import({"what": "machines"}, report), {"added": 2, "kept": 1})
             self.assertEqual((get(f"{here}/Vehicles/blue.json"), get(f"{here}/Vehicles/Blue (2).json")), ('{"old": 1}', '{"new": 1}'))
-            self.assertTrue(os.path.exists(f"{here}/Vehicles/Blue (2).Forward.csv") and not os.path.exists(f"{here}/Vehicles/Blue (2).RtkBridge.csv"))
+            self.assertTrue(os.path.exists(f"{here}/Vehicles/Blue (2).Forward.csv"))
+            self.assertEqual([p for p in left if os.path.exists(p)], [])
             self.assertEqual(helper.job_usb_import({"what": "machines"}, report), {"added": 0, "kept": 3})      # not a third one
             self.assertFalse(os.path.exists(f"{here}/Fields/OnStick"))
             self.assertEqual(helper.job_usb_import({"what": "fields"}, report)["added"], 1)

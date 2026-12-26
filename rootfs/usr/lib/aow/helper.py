@@ -1295,9 +1295,11 @@ def bring_in_profile(top, kind, name):
         return False
     folder, endings = PROFILES[kind]
     os.makedirs(f"{APP_DATA}/{folder}", exist_ok=True)
-    for e in endings[1:]:
+    # Left by a deleted one of this name. The program reads a .bak when the file itself is missing: that
+    # would be another tractor's steering.
+    for e in (*endings[1:], *(f"{e}.bak" for e in endings)):
         with contextlib.suppress(FileNotFoundError):
-            os.unlink(f"{APP_DATA}/{folder}/{to}{e}")       # left by a deleted one of this name
+            os.unlink(f"{APP_DATA}/{folder}/{to}{e}")
     return all([bring_in(p, f"{APP_DATA}/{folder}/{to}{e}") for e, p in profile_files(top, kind, name)])
 
 
