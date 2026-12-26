@@ -2851,7 +2851,8 @@ def isobus(vm):
     def heard():
         """The other end of the cable: what comes within 15 s."""
         return int(vm.out_of("timeout 15 candump -L can1 >/run/candump; wc -l </run/candump", 40) or 0)
-    ask("iso.start")
+    program_settings(vm, isobusRuns=True)       # as the button "Start" leaves it
+    time.sleep(5)
     n = heard()
     check("isobus: the task controller speaks on the bus", n > 3, (n, ask("iso.look")))
     vm.sh("d=$(readlink -f /sys/class/net/can0/device); echo $d >/run/can; echo 1 >$d/remove; sleep 5; echo 1 >/sys/bus/pci/rescan")
@@ -2860,7 +2861,7 @@ def isobus(vm):
     time.sleep(12)
     n = heard()
     check("isobus: and again after the adapter was away", ready() and n > 3, (n, cards(), ask("iso.look"), vm.out_of("journalctl -b -o cat -u 'aow-can@*' | cat")))
-    ask("iso.stop")
+    program_settings(vm, isobusRuns=False)
     # The cheap ones are a serial port: here the test itself is a USB-CAN analyzer, plugged into a USB socket.
     s = socket.socket(socket.AF_UNIX)
     s.connect(f"{vm.out}/adapter.sock")
@@ -2900,8 +2901,8 @@ def help_menu(vm, out):
         w, h, pixel = vm.pixels()
         return all(p[2] > 180 and p[0] < 100 for p in (pixel(70, 14), pixel(140, 14)))      # the blue button
 
-    def link(y, name):
-        for x, at in ((92, 96), (315, 553), (315, y)):
+    def link(y, name, menu=((92, 96), (315, 553))):
+        for x, at in (*menu, (315, y)):
             vm.touch(x, at)
             time.sleep(2)
             if at == 553:
@@ -2910,14 +2911,20 @@ def help_menu(vm, out):
         vm.shot(name)
     wait("the page", 90, vm.map_drawn)
     time.sleep(3)
-    link(142, "help-1-documentation")
+    link(142, "help-0-no-internet")         # the cable of the modules is no way into the internet
+    w, h, pixel = vm.pixels()
+    check("help: without internet it is said", back() and pixel(58, 108)[0] > 180 > 100 > pixel(58, 108)[1], pixel(58, 108))
+    vm.touch(106, 36)
+    time.sleep(2)
+    vm.sh("ip route add default via 192.168.5.2; echo nameserver 192.168.5.3 >/etc/resolv.conf")
+    link(142, "help-1-documentation", ())       # the menu is still open
     w, h, pixel = vm.pixels()
     colours = len({pixel(x, y) for x in range(80, 1260, 7) for y in range(90, 780, 7)})
     check("help: the documentation opens", back() and colours > 40, (back(), colours))
     vm.touch(106, 36)
     time.sleep(2)
     check("help: and back again", not back())
-    link(196, "help-2-phone")
+    link(196, "help-2-phone", ())
     got = subprocess.run(["zbarimg", "-q", "--raw", f"{out}/{vm.name}-help-2-phone.png"], capture_output=True, text=True).stdout.strip()
     check("help: another link comes as a code for the phone", got == "https://github.com/AgOpenGPS-Official/AgOpenWeb", got)
     vm.touch(865, 442)

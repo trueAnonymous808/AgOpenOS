@@ -10,6 +10,7 @@ using AgOpenWeb.Models.Base;
 using AgOpenWeb.Models.Configuration;
 using AgOpenWeb.Models.State;
 using AgOpenWeb.Models.Tool;
+using AgOpenWeb.Services.Isobus;
 using AgOpenWeb.Services;
 using AgOpenWeb.Services.Interfaces;
 
@@ -237,9 +238,23 @@ public sealed class Together : IDisposable
             Recorder.Start(Get<ApplicationState>(), Get<ConfigurationStore>(), Get<IJobService>(), coverage, Get<ISectionControlService>(), Get<IAutoSteerService>(), Log);
             var dir = Path.Combine(Path.GetDirectoryName(AppDataRoot.Documents)!, "together");
             var together = new Together(guidance, coverage, dir, Log);
+            if (sp.GetService(typeof(TaskControllerProcess)) is TaskControllerProcess isobus) together.CardCame = (card, again) => CardCameFor(isobus, card, again, Log);
             if (Environment.GetEnvironmentVariable("AOW_TOGETHER") is { Length: > 0 } socket) _ = Task.Run(() => together.Listen(socket));
         }
         catch (Exception e) { Console.WriteLine("[together] does not start: " + e.Message); }       // guidance goes on without it
+    }
+
+    /// <summary>A CAN card was switched on (rootfs/usr/lib/aow/can): its name, and whether that was while the program ran.</summary>
+    public Action<string, bool>? CardCame { get; set; }
+
+    // A task controller that was left on ended when it found no card, or still holds one that is gone.
+    private static void CardCameFor(TaskControllerProcess isobus, string card, bool again, Action<string> log)
+    {
+        var now = isobus.Look(int.MaxValue);
+        if (card != "can" + (now.Channel - 1) || now.Running && !again) return;
+        isobus.Stop();
+        isobus.Start();
+        log(card + " is there: the ISOBUS task controller was started anew");
     }
 
     public void Dispose()
@@ -830,6 +845,9 @@ public sealed class Together : IDisposable
             var f = _friends.FirstOrDefault(x => x.Id == (string?)ask["id"]);
             switch ((string?)ask["do"])
             {
+                case "isobus":
+                    if (CardCame is { } came && (string?)ask["card"] is { } card) { var again = (bool?)ask["again"] ?? false; _ = Task.Run(() => came(card, again)); }
+                    return new JsonObject { ["ok"] = true };
                 case "status": return Status(ask["seen"] as JsonObject);
                 case "set":
                     if (ask["on"] is { } on) _on = (bool)on;
