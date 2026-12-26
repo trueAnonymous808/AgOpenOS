@@ -1619,7 +1619,6 @@ class Page:
         with contextlib.suppress(OSError):
             self.sock.settimeout(None)
             while got := self.sock.recv(1 << 20):
-                self.told.one()
                 self.heard = (self.heard + got)[-4_000_000:]
                 self._weigh(got)
 
@@ -1643,6 +1642,8 @@ class Page:
             if size:
                 self.kind, self.left = self.head[-1], size - 1
                 self.sizes[self.kind] += 1
+                if self.kind == 2:      # where the tractor is, ten times a second
+                    self.told.one()
             self.head = b""
 
     def weights(self):
@@ -2473,8 +2474,9 @@ def scenario_weak(a, out, ports):
     per_second, longest = min(v["steered"][0] for v in looks) / 120, max(v["steered"][1] for v in looks)
     check(f"weak machine: steering commands as often as ever ({per_second:.0f} a second)", per_second > 95, [v["steered"] for v in looks])
     check(f"weak machine: the steering never waits for long ({longest} s)", longest < 0.5, [v["steered"] for v in looks])
-    frames, gap = min(v["told"][0] for v in looks) / 120, max(v["told"][1] for v in looks)
-    check(f"weak machine: the map gets its positions ({frames:.0f} a second, longest wait {gap} s)", frames > 5 and gap < 1, [v["told"] for v in looks])
+    frames, gap = min(v["told"][0] for v in looks) / 120, max(v["told"][1] for v in looks)       # another page, which draws nothing
+    check(f"weak machine: a page gets the position ({frames:.1f} times a second, longest wait {gap} s)", frames > 9 and gap < 1, [v["told"] for v in looks])
+    kept_up(vm, state, "weak machine")
     check("weak machine: nothing had to be started again", all(n == "0" for n in looks[-1]["restarts"] if n), looks[-1]["restarts"])
     vm.journal(3000)
     vm.off()
