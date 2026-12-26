@@ -2718,8 +2718,12 @@ def scenario_links(a, out, ports):
         return vm.out_of(f"journalctl -b --no-pager -o cat | grep -c '^link {what}' || true")
 
     # The program starts anew just as the screen has loaded it, or is about to: the screen follows at once.
+    # A page from before links itself to the new program at first, and is then loaded once more: it may be another version.
+    # So what counts are the pages loaded since this start of the program.
     def screens():
-        return int(vm.out_of("journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID agopenweb) | grep -c 'connected from 127.0.0.1' || true"))
+        lines = vm.out_of("journalctl --no-pager -o short-monotonic _SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID agopenweb) | cat").splitlines()
+        at = [(float(m[1]), re.search(r"page: page (\w+) loaded ([\d.]+) s ago", line)) for line in lines if (m := re.match(r"\[ *([\d.]+)\]", line))]
+        return sorted({m[1] for when, m in at if m and when - float(m[2]) > at[0][0]})
     for after in (0, 0.5, 1, 1.5, 2, 3):
         vm.sh("systemctl restart aow-system aow-kiosk", 60)
         wait("the service of the page", 30, lambda: vm.api("state").get("settings"), 0.1)
@@ -2727,7 +2731,7 @@ def scenario_links(a, out, ports):
         vm.sh("systemctl restart agopenweb", 60)
         back(f"the screen after a restart of the program ({after} s)", 20, screens, "journalctl -b --no-pager -o cat | grep -a Browser | tail -n 5")
         time.sleep(12)
-        check(f"the screen loads the program once ({after} s)", screens() == 1, screens())
+        check(f"the screen loads the program once ({after} s)", len(screens()) == 1, screens())
 
     # The receiver and the steer module, both on the cable.
     speaks = threading.Event()
