@@ -2487,6 +2487,45 @@ def kept_up(vm, state, name):
     check(f"{name}: the screen was never cut off", not cut, cut)
 
 
+def scenario_lost(a, out, ports):
+    """The screen loses the program for a moment in the middle of the work: that switches the sections off, and the driver has to be told."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    wires = (ports[0] + 20, ports[0] + 21)
+    module = Module(wires, "192.168.5.126")
+    begun, driving = time.monotonic(), True
+
+    def drive():
+        while driving:
+            for s in sentences(*rows((time.monotonic() - begun) * 10 / 3.6), 10.0):
+                module.send("192.168.5.255", s)
+            time.sleep(0.1)
+    threading.Thread(target=drive, daemon=True).start()
+    vm = boot(out, disk, ports, "lost", module=wires)
+    vm.program_up()
+    program_settings(vm, simulatorEnabled=False)
+    time.sleep(10)
+    driver(vm, "field.new|Lost", 3, "field.startJob|Lost\tseeding\t\tseeding", 1)
+    page = Page(ports[0])       # a phone beside the screen, which only looks
+    for what, how in (("freezes for five seconds", "pkill -STOP chromium; sleep 5; pkill -CONT chromium"),
+                      ("loses its link", "ss -K 'dst 127.0.0.1 and dport = 5174'")):
+        sections_on(vm)
+        time.sleep(5)
+        page.heard = b""
+        did = vm.out_of(how + " 2>&1; true", 60)
+        told = False
+        for n in range(20):
+            told = told or b"turned off at" in page.heard
+            if n in (3, 8, 19):     # what the driver sees, and for how long
+                vm.shot(f"{what.split()[0]}-{n}")
+            time.sleep(0.5)
+        check(f"the screen {what}: the driver is told that the sections went off", told, (did, page.heard[-200:]))
+    page.close()
+    driving = False
+    vm.journal(1500)
+    vm.off()
+
+
 def scenario_acres(a, out, ports):
     """As much worked ground as in a long day, in three quarters of an hour: ten times as fast."""
     stick = prepare_stick(a.image, out)
