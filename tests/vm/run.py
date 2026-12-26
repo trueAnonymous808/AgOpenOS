@@ -2252,24 +2252,37 @@ print(json.dumps(out))
 """
 
 
+def moved(seen, end):
+    """How many pixels the ground beside the tractor is away from where it is in the end. The map may still turn a little after a stop
+    (a part of a degree, seen for more than a minute on a weak machine): that is not the tractor being somewhere else."""
+    tall = len(end)
+
+    def unlike(by):
+        rows = range(max(0, by), min(tall, tall + by), 3)
+        return sum(abs(p - q) for y in rows for p, q in zip(seen[y - by], end[y])) / len(rows)
+    return abs(min(range(-60, 61), key=lambda by: (unlike(by), abs(by))))
+
+
 def late(vm, name):
     """The tractor has just stopped: (seconds until the speed on the screen has stopped changing, until the map has).
-    The speed is what the program told last, so that is how late the screen is; the map may turn or glide a little after a stop."""
+    The speed is what the program told last, so that is how late the screen is."""
     def look():
         w, h, pixel = vm.pixels()
         return ([pixel(x, y) for x in range(1056, 1108) for y in range(4, 30)],
-                [pixel(x, y) for x in range(150, 1050, 9) for y in range(60, 620, 9)])
-    begun, before, last, shots = time.monotonic(), look(), [0.0, 0.0], [2, 10, 30]
-    while (now := time.monotonic() - begun) < max(15, min(max(last) + 5, 120)):
+                [[sum(pixel(x, y)) for x in range(560, 650, 3)] for y in range(260, 560)])
+    begun, before, last, shots, maps = time.monotonic(), look(), [0.0, 0.0], [2, 10, 30], []
+    while (now := time.monotonic() - begun) < max(32, min(last[0] + 15, 120)):
         time.sleep(0.4)
         seen = look()
-        for n in (0, 1):
-            if sum(a != b for a, b in zip(seen[n], before[n])) > 20:
-                last[n] = round(time.monotonic() - begun, 1)
+        maps.append((round(time.monotonic() - begun, 1), seen[1]))
+        if sum(a != b for a, b in zip(seen[0], before[0])) > 20:
+            last[0] = maps[-1][0]
         before = seen
         if shots and now > shots[0]:
             vm.shot(f"stopped-{name}-{shots.pop(0)}")
-    print(f"     {name}: after the stop the speed changed for {last[0]} s, the map for {last[1]} s", flush=True)
+    away = [(at, moved(ground, maps[-1][1])) for at, ground in maps]
+    last[1] = max((at for at, by in away if by > 4), default=0.0)
+    print(f"     {name}: after the stop the speed changed for {last[0]} s, the map moved for {last[1]} s {away[:8]}", flush=True)
     return last
 
 
