@@ -13,6 +13,7 @@ import collections
 import contextlib
 import gzip
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -1087,7 +1088,8 @@ def written(vm):
     check("fault data: all of it in one file", r["state"] == "done" and kinds >= {"README.txt", "version.json", "machine.txt", "faults.txt", "journal.txt", "system", "program", "drive", "worklog", "settings"}
           and "drive/link.csv" not in names, (r, sorted(kinds), names[:40]))
     if names:
-        told = look(r["result"]["folder"], "print('MARKED' in z.read('faults.txt').decode(), [len(z.read(n)) > 200 for n in z.namelist() if n.split('/')[0] in ('system', 'program')], "
+        told = look(r["result"]["folder"], "print('MARKED' in z.read('faults.txt').decode(), [z.read(n).count(b'\\n') > 1 for n in z.namelist() if n.split('/')[0] in ('system', 'program')], "
+                    "[any(len(z.read(n)) > 200 for n in z.namelist() if n.startswith(d)) for d in ('system/', 'program/')], "
                     "b'aow-system' in z.read('journal.txt') or b'server.py' in z.read('journal.txt') or len(z.read('journal.txt')) > 9999)")
         check("fault data: the marked moment and the traces are in it", told.startswith("True") and "False" not in told, told)
         print("     system trace:", vm.out_of("tail -n 2 /data/system/trace/*.csv | cut -c1-200"), flush=True)
@@ -1606,7 +1608,9 @@ def scenario_remote(a, out, ports):
 class Page:
     """A page of the guidance program without a screen: takes control and sends its commands."""
 
-    def __init__(self, port):
+    def __init__(self, port, claims=False):
+        """claims: takes a free seat again by itself, as the program's own page does (control.js, claimSeatIfFree)."""
+        self.claims = claims
         self.sock = socket.create_connection(("127.0.0.1", port), 10)
         self.sock.sendall(f"GET /ws HTTP/1.1\r\nHost: localhost:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                           f"Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
@@ -1655,8 +1659,12 @@ class Page:
 
     def _present(self):
         with contextlib.suppress(OSError):
-            while self.open:
+            for beat in itertools.count():
+                if not self.open:
+                    break
                 self.send("control.presence")
+                if self.claims and beat % 4 == 0:       # refused while another screen has it
+                    self.send("control.acquire|Browser")
                 time.sleep(0.5)
 
     def send(self, *commands):
@@ -2083,7 +2091,7 @@ def scenario_cuts(a, out, ports, seed=1, cuts=26):
         """After a power cut the program opens the field again that was worked on, and goes on writing to it. Closed by the
         driver nothing of it may be less, and from then on nobody writes to it any more. Returns the page and what is there."""
         vm.sh("systemctl stop aow-kiosk", 60)
-        page, before = Page(ports[0]), look(vm)["fields"]
+        page, before = Page(ports[0], claims=True), look(vm)["fields"]
         time.sleep(1)
         page.send("field.close")
         time.sleep(6)
@@ -2124,8 +2132,12 @@ def scenario_cuts(a, out, ports, seed=1, cuts=26):
         time.sleep(0.5)
         name = f"Cut {i}"
         page.send(f"field.new|{name}")
-        with contextlib.suppress(TimeoutError):
-            wait("the field", 15, lambda: vm.out_of(f"ls '/data/agopenweb/AgOpenWeb/Fields/{name}'"), 0.5)
+        try:
+            wait("the field", 15, lambda: vm.out_of(f"ls '/data/agopenweb/AgOpenWeb/Fields/{name}' 2>/dev/null"), 0.5)
+        except TimeoutError:        # without it this cut would try nothing
+            print(f"     cut {i}: the new field was not made", flush=True)
+            lost.append((i, ["the new field was not made"]))
+            vm.journal(600)
         time.sleep(1)
         page.send(f"field.startJob|{name}\tseeding\t\tseeding", "section.manual", *["sim.speedUp"] * 30)
         what = ("work", "save", "settings", "copy", "restore", "update", "delete")[i % 7]
