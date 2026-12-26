@@ -2315,6 +2315,8 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
         print(f"WORK {len(state['looks']) * every / 3600:.2f} h: memory program {now['program'][0]} screen {now['screen'][0]} page {now['page'][0]} free {now['free']} MB; worked {now['bytes']} bytes; "
               f"cpu % {now['cpu']}; map frames {now['told']} steering {now['steered']} (count, longest wait s); threads {now['program'][2]} files {now['program'][3]}; load {now['load']}; MB {now['where']}; bytes by kind {now['sizes']}", flush=True)
     vm.shot(f"work-{len(state['looks'])}")
+    # Where a late picture waits: Recv-Q is with the browser, Send-Q with the program's side of the link.
+    print(vm.out_of("ss -tn '( sport = 5174 or dport = 5174 )'"), flush=True)
     halt.set()
     state["late"] = late(vm)
     going.clear()
