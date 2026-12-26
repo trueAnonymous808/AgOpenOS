@@ -1,0 +1,9 @@
+[Unit]
+Description=AgOpenOS: serial CAN adapter %i
+BindsTo=dev-%i.device
+After=dev-%i.device
+
+[Service]
+# -s5: 250 kbit/s, the speed of the ISOBUS. The card gets the first free name.
+ExecStart=/bin/sh -c 'n=0; while [ -e /sys/class/net/can$n ]; do n=$((n + 1)); done; exec slcand -F -o -c -s5 /dev/%i can$n'
+ExecStartPost=/bin/sh -c 'sleep 1; for c in /sys/class/net/can*; do [ "$(cat $c/operstate)" != down ] || ip link set "${c##*/}" up; done'

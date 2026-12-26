@@ -69,7 +69,7 @@ def near(w, h, pixel, colour, left, top):
 class VM:
     last = None
 
-    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None, bios=False, pull=False, asleep=None, travels=False):
+    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None, bios=False, pull=False, asleep=None, travels=False, can=False):
         self.screen = screen
         self.out, self.name, self.ports = out, name, ports
         self.serial_path, self.qmp_path = f"{out}/{name}.ser", f"{out}/{name}.qmp"
@@ -102,6 +102,8 @@ class VM:
                 args[i - 1:i - 1] = ["-netdev", f"hubport,id={h},hubid=0{other}"]
             args[i - 1:i - 1] = ["-netdev", "dgram,id=m,local.type=inet,local.host=127.0.0.1,"
                                  f"local.port={module[0]},remote.type=inet,remote.host=127.0.0.1,remote.port={module[1]}"]
+        if can:         # an adapter with two channels, on a bus of its own each; wired together inside
+            args += ["-object", "can-bus,id=bus0", "-device", "kvaser_pci,canbus=bus0", "-device", "kvaser_pci,canbus=bus0"]
         if pull:        # the network card sits where it can be taken out while the machine runs
             i = next(i for i, a in enumerate(args) if a.startswith("e1000e,"))
             args[i] += ",bus=port1"
@@ -2812,6 +2814,36 @@ def scenario_links(a, out, ports):
     vm.off()
 
 
+def isobus(vm):
+    """A CAN adapter is switched on by itself, the task controller of the program speaks on it, and does so again after it was away."""
+    def ask(what):
+        return vm.out_of(f"curl -s -m 5 -X POST -d '' 'http://127.0.0.1:5174/agio?what={what}'")
+
+    def cards():
+        return vm.out_of("ip -d link show type can | cat")
+
+    def ready():
+        return cards().count("bitrate 250000") == 2 and cards().count("state UP") == 2
+    with contextlib.suppress(TimeoutError):
+        wait("the CAN cards", 30, ready)
+    check("isobus: the adapter is ready, at 250 kbit/s", ready(), cards() + vm.out_of("journalctl -b -o cat -u 'aow-can@*' | cat; lspci -k | grep -i -A3 can | cat; systemctl --failed | cat"))
+    check("isobus: the test page tells of it", len(vm.api("test")["can"]) == 2, vm.api("test"))
+
+    def heard():
+        """The other end of the cable: what comes within 15 s."""
+        return int(vm.out_of("timeout 15 candump -L can1 | wc -l", 40) or 0)
+    ask("iso.start")
+    n = heard()
+    check("isobus: the task controller speaks on the bus", n > 3, (n, ask("iso.look")))
+    vm.sh("d=$(readlink -f /sys/class/net/can0/device); echo $d >/run/can; echo 1 >$d/remove; sleep 5; echo 1 >/sys/bus/pci/rescan")
+    with contextlib.suppress(TimeoutError):
+        wait("the CAN card again", 30, ready)
+    time.sleep(12)
+    n = heard()
+    check("isobus: and again after the adapter was away", ready() and n > 3, (n, cards(), ask("iso.look"), vm.out_of("journalctl -b -o cat -u 'aow-can@*' | cat")))
+    ask("iso.stop")
+
+
 def help_menu(vm, out):
     """The links of the program's help: the documentation opens in here, the others as a code for a phone."""
     def back():
@@ -2841,8 +2873,9 @@ def scenario_wifi(a, out, ports):
     """Routers that are not as simple as the hotspot of a phone."""
     stick = prepare_stick(a.image, out)
     disk = install(out, stick, ports, False)
-    vm = boot(out, disk, ports, "wifi")
+    vm = boot(out, disk, ports, "wifi", can=True)
     vm.program_up()
+    isobus(vm)
     help_menu(vm, out)
     check("country: chosen", vm.job("settings", {"country": "HU"})["state"] == "done")
     vm.sh("sync")

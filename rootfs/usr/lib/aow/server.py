@@ -576,7 +576,8 @@ def machine_test(_):
             usb.append(" ".join(filter(None, (read(f"{d}/manufacturer"), read(f"{d}/product")))) or read(f"{d}/idVendor") + ":" + read(f"{d}/idProduct"))
     cells = [d for d in sorted(glob.glob(f"{SUPPLIES}/*")) if read(f"{d}/type") == "Battery" and read(f"{d}/scope") != "Device"]
     kinds = [d["type"] for d in devices().values()]
-    return {"wifi": kinds.count("wifi"), "wired": kinds.count("ethernet"), "usb": usb, "light": light.lux(),
+    can = [f"{os.path.basename(p)} ({read(p + '/operstate')})" for p in sorted(glob.glob("/sys/class/net/can*"))]
+    return {"wifi": kinds.count("wifi"), "wired": kinds.count("ethernet"), "usb": usb, "can": can, "light": light.lux(),
             "serial": [os.path.basename(p) for p in sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))],
             "battery": health_of(cells[0]) if cells else None, "care": bool(charge_limits())}
 

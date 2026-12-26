@@ -1,0 +1,20 @@
+#!/bin/sh
+# can <card>: switches a CAN card on at the speed of the ISOBUS, 250 kbit/s (aow-can@.service).
+card=$1 app=http://127.0.0.1:5174/agio
+# With restart-ms it comes back by itself after a short circuit on the bus; not every driver can.
+ip link set "$card" type can bitrate 250000 restart-ms 100 2>/dev/null ||
+	ip link set "$card" type can bitrate 250000 || echo "$card: keeps its speed"
+ip link set "$card" txqueuelen 500 up || exit 1
+echo "$card is ready"
+
+# A task controller that was left on ended when it found no card, or holds one that is gone: started anew.
+ask() { curl -s -m 5 -X POST -d '' "$app?what=$1"; }
+grep -qi '"IsobusRuns": *true' /data/agopenweb/AgOpenWeb/appsettings.json 2>/dev/null || exit 0
+n=0
+until ask iso.look | grep -q '"running"'; do
+	n=$((n + 1)); [ $n -lt 60 ] || exit 0
+	sleep 2
+done
+sleep 3
+ask iso.stop >/dev/null; ask iso.start >/dev/null
+echo "$card: the task controller was started anew"

@@ -1,0 +1,10 @@
+[Unit]
+Description=AgOpenOS: CAN card %i for the ISOBUS
+BindsTo=sys-subsystem-net-devices-%i.device
+After=sys-subsystem-net-devices-%i.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/aow/can %i
+TimeoutStartSec=3min

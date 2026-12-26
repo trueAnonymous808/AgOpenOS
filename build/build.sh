@@ -71,7 +71,7 @@ name='<text x="72.76" y="174" text-anchor="middle" font-family="Noto Sans" font-
 sed -e 's|viewBox="0 0 145.52083 145.52084"|viewBox="0 0 145.52 182"|' -e "s|</svg>|$name</svg>|" "$R/usr/share/aow/ui/logo.svg" >"$WORK/start.svg"
 grep -q 'viewBox="0 0 145.52 182"' "$WORK/start.svg" && grep -q AgOpenOS "$WORK/start.svg"
 FONTCONFIG_FILE=$WORK/fonts.conf rsvg-convert -w 480 -h 600 -b black "$WORK/start.svg" | pngtopnm >"$R/usr/share/aow/logo.ppm"
-chmod 0755 "$R"/usr/lib/aow/{run-app,kiosk,browser,splash,screen-ready} "$R/etc/initramfs-tools/hooks/aow" \
+chmod 0755 "$R"/usr/lib/aow/{run-app,can,kiosk,browser,splash,screen-ready} "$R/etc/initramfs-tools/hooks/aow" \
 	"$R/etc/initramfs-tools/scripts/init-top/aow-splash"
 chmod 0644 "$R/usr/share/aow/logo.ppm"
 chmod 0440 "$R/etc/sudoers.d/aow-service"

@@ -1,0 +1,8 @@
+# A CAN adapter is the way to the ISOBUS. The task controller that comes with AgOpenWeb wants its card switched on, at the
+# speed of the ISOBUS: aow-can@.service. Most adapters are a network card at once (PEAK, InnoMaker, candleLight, Kvaser...).
+ACTION=="add|move", SUBSYSTEM=="net", KERNEL=="can*", ATTR{type}=="280", TAG+="systemd", ENV{SYSTEMD_WANTS}+="aow-can@$name.service"
+# These are a serial port that speaks the text protocol "slcan": CANtact and CANable with their first firmware. Nobody else
+# may take the port, or it would be asked for a GPS receiver.
+ACTION!="remove", SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="ad50", ATTRS{idProduct}=="60c4", ENV{AOW_SLCAN}="1"
+ACTION!="remove", SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="16d0", ATTRS{idProduct}=="117e", ENV{AOW_SLCAN}="1"
+ENV{AOW_SLCAN}=="1", GROUP="root", MODE="0600", TAG+="systemd", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{SYSTEMD_WANTS}+="aow-slcan@$name.service"
