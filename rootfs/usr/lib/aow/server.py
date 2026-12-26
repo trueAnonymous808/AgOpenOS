@@ -1014,7 +1014,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-src http://localhost:5174; "
+        self.send_header("Content-Security-Policy", "default-src 'self'; frame-src http://localhost:5174 https://docs.agopenweb.org; "
                          "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(data)

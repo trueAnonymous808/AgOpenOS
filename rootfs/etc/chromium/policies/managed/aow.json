@@ -1,6 +1,6 @@
 {
   "URLBlocklist": ["*"],
-  "URLAllowlist": ["http://localhost:5174", "http://localhost:5180", "http://127.0.0.1:5174", "blob:*", "data:*"],
+  "URLAllowlist": ["http://localhost:5174", "http://localhost:5180", "http://127.0.0.1:5174", "https://docs.agopenweb.org", "blob:*", "data:*"],
   "DeveloperToolsAvailability": 2,
   "AllowFileSelectionDialogs": false,
   "DownloadRestrictions": 3,

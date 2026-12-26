@@ -40,6 +40,12 @@
     e.preventDefault(); e.stopPropagation();
     if (type === 'click') parent.postMessage({ open: 'usb' }, SYSTEM);
   }, true);
+  // There is no second window here either: the system shows a link, or a code for a phone to open it.
+  window.open = url => { parent.postMessage({ link: new URL(url, location.href).href }, SYSTEM); return null; };
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[target=_blank][href]');
+    if (a) { e.preventDefault(); window.open(a.href); }
+  }, true);
   addEventListener('message', e => {
     if (e.origin !== SYSTEM || e.source !== parent) return;
     if (e.data && typeof e.data.covered === 'boolean') { covered = e.data.covered; return; }

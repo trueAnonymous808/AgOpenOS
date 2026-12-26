@@ -2812,12 +2812,38 @@ def scenario_links(a, out, ports):
     vm.off()
 
 
+def help_menu(vm, out):
+    """The links of the program's help: the documentation opens in here, the others as a code for a phone."""
+    def back():
+        w, h, pixel = vm.pixels()
+        return all(p[2] > 180 and p[0] < 100 for p in (pixel(70, 14), pixel(140, 14)))      # the blue button
+
+    def link(y, name):
+        for x, at in ((92, 96), (315, 553), (315, y)):
+            vm.touch(x, at)
+            time.sleep(2)
+        time.sleep(8)
+        vm.shot(name)
+    link(142, "help-1-documentation")
+    w, h, pixel = vm.pixels()
+    colours = len({pixel(x, y) for x in range(80, 1260, 7) for y in range(90, 780, 7)})
+    check("help: the documentation opens", back() and colours > 40, (back(), colours))
+    vm.touch(106, 36)
+    time.sleep(2)
+    check("help: and back again", not back())
+    link(196, "help-2-phone")
+    got = subprocess.run(["zbarimg", "-q", "--raw", f"{out}/{vm.name}-help-2-phone.png"], capture_output=True, text=True).stdout.strip()
+    check("help: another link comes as a code for the phone", got == "https://github.com/AgOpenGPS-Official/AgOpenWeb", got)
+    vm.touch(865, 442)
+
+
 def scenario_wifi(a, out, ports):
     """Routers that are not as simple as the hotspot of a phone."""
     stick = prepare_stick(a.image, out)
     disk = install(out, stick, ports, False)
     vm = boot(out, disk, ports, "wifi")
     vm.program_up()
+    help_menu(vm, out)
     check("country: chosen", vm.job("settings", {"country": "HU"})["state"] == "done")
     vm.sh("sync")
     vm.off()

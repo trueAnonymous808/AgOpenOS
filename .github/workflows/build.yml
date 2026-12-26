@@ -168,7 +168,7 @@ jobs:
         with: { name: agopenos, path: out }
       - name: Virtual machine tools
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf mtools dosfstools \
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf zbar-tools mtools dosfstools \
             xvfb openbox xdotool imagemagick libegl1 libgles2 libgl1-mesa-dri
           sudo chmod 666 /dev/kvm
           if [ "${{ matrix.scenario }}" = remote ]; then      # the other end of the remote help, the same RustDesk as in the image

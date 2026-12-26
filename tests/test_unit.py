@@ -1487,9 +1487,9 @@ class ProgramLanguage(unittest.TestCase):
     """build/agopenweb-aow-language.js: a wish is repeated until the program has taken it."""
     JS = """
 const fs = require('fs'), sent = [], told = [], timers = []; let onMessage;
-const parent = { postMessage: m => { if (m.language) told.push(m.language); if (m.alive) signs.push(m.ready); if (m.open) opened.push(m.open); } };
+const parent = { postMessage: m => { if (m.language) told.push(m.language); if (m.alive) signs.push(m.ready); if (m.open) opened.push(m.open); if (m.link) links.push(m.link); } };
 let drawn = 0, renderSkia = () => { drawn++; }, lastTick = null;
-const signs = [], opened = [], heard = {}, document = { addEventListener: (type, f, early) => { if (early) heard[type] = f; } }; let alive, statusBar = null, connState = 'connecting';
+const signs = [], opened = [], links = [], location = { href: 'http://localhost:5174/' }, heard = {}, document = { addEventListener: (type, f, early) => { if (early) (heard[type] ||= []).push(f); } }; let alive, statusBar = null, connState = 'connecting';
 let appInfo = { currentLanguage: 'en' };
 const transport = { send: c => sent.push(c) }, window = {};
 const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else alive = f; }, addEventListener = (_, f) => { onMessage = f; };
@@ -1505,9 +1505,11 @@ alive(); connState = 'connected'; statusBar = { fixQuality: 4, fixText: 'RTK Fix
   machineConf: false, machineOk: false, imuConf: true, imuOk: true, ntripEnabled: true, ntripSession: { state: 3 } }; alive();
 statusBar.ntripSession.state = 4; alive(); connState = 'quiet'; alive();
 // A press on the program's button for the stick never reaches the program, any other one does.
-let kept = 0; const press = stick => { for (const type of ['pointerdown', 'click']) heard[type]({ type, target: { closest: s => stick && s === '.stk-open' }, preventDefault() {}, stopPropagation() { kept++; } }); };
+let kept = 0; const press = stick => { for (const type of ['pointerdown', 'click']) for (const f of heard[type]) f({ type, target: { closest: s => stick && s === '.stk-open' }, preventDefault() {}, stopPropagation() { kept++; } }); };
 press(false); press(true);
-console.log(JSON.stringify({ ready: signs, stick: [opened, kept], covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
+window.open('https://docs.example/a', '_blank'); window.open('/bugreports/b.zip');
+for (const f of heard.click) f({ type: 'click', target: { closest: s => s === 'a[target=_blank][href]' && { href: 'https://c.example/' } }, preventDefault() {}, stopPropagation() {} });
+console.log(JSON.stringify({ ready: signs, stick: [opened, kept], links, covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
 """
 
     def test_ready(self):
@@ -1518,6 +1520,11 @@ console.log(JSON.stringify({ ready: signs, stick: [opened, kept], covered: (() =
     def test_stick(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "stick"], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), [["usb"], 2], r.stderr)
+
+    def test_links(self):
+        """A second window can not be: the system is told what was to be opened."""
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "links"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), ["https://docs.example/a", "http://localhost:5174/bugreports/b.zip", "https://c.example/"], r.stderr)
 
     def test_covered(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "covered"], capture_output=True, text=True)
@@ -1579,12 +1586,14 @@ class BeforeWork(unittest.TestCase):
 class QrCode(unittest.TestCase):
     def test_read_back(self):
         js = str(TOP / "rootfs/usr/share/aow/ui/qr.js")
-        for text in ("http://10.42.0.1:5174", "WIFI:T:WPA;S:AgOpenOS-4711;P:k3fw9ahm2x;;", "x" * 53, "a"):
+        for text in ("http://10.42.0.1:5174", "WIFI:T:WPA;S:AgOpenOS-4711;P:k3fw9ahm2x;;", "x" * 53, "a", "x" * 54, "x" * 106,
+                     "https://github.com/AgOpenGPS-Official/AgOpenWeb/discussions"):
             out = subprocess.run(["node", "-e", "console.log(JSON.stringify(require(process.argv[1]).qrRows(process.argv[2])))", js, text],
                                  capture_output=True, text=True, check=True).stdout
             rows, big = json.loads(out), 8
-            size = (29 + 8) * big
-            wide = [[0] * 37] * 4 + [[0] * 4 + r + [0] * 4 for r in rows] + [[0] * 37] * 4
+            n = len(rows) + 8
+            size = n * big
+            wide = [[0] * n] * 4 + [[0] * 4 + r + [0] * 4 for r in rows] + [[0] * n] * 4
             pathlib.Path(f"{TMP}/qr.pgm").write_bytes(b"P5 %d %d 255\n" % (size, size) + b"".join(
                 b"".join((b"\0" if v else b"\xff") * big for v in r) * big for r in wide))
             got = subprocess.run(["zbarimg", "-q", "--raw", f"{TMP}/qr.pgm"], capture_output=True, text=True)

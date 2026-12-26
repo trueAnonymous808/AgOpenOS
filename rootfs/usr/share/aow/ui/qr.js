@@ -1,8 +1,8 @@
 'use strict';
-/* A QR code for up to 53 letters: version 3, level L, one fixed mask. Enough to join a WiFi and to open
+/* A QR code for up to 106 letters: version 3 or 5, level L, one fixed mask. Enough to join a WiFi and to open
    a page. Gives rows of 0 and 1 without the white border. */
 function qrRows(text) {
-  const N = 29, DATA = 55, ECC = 15, bytes = [...new TextEncoder().encode(text)];
+  const bytes = [...new TextEncoder().encode(text)], [N, DATA, ECC] = bytes.length < 54 ? [29, 55, 15] : [37, 108, 26];
   if (bytes.length > DATA - 2) throw new Error('too long for this QR code');
   // The letters, padded, then the check bytes (Reed-Solomon over GF(256)).
   const bits = [], put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push(v >> i & 1); };
@@ -27,7 +27,7 @@ function qrRows(text) {
     const d = Math.max(Math.abs(r - 3), Math.abs(c - 3)); m[r0 + r][c0 + c] = d === 2 || d > 3 ? 0 : 1; } };
   eye(0, 0); eye(0, N - 7); eye(N - 7, 0);
   for (let i = 8; i < N - 8; i++) m[6][i] = m[i][6] = i % 2 ? 0 : 1;
-  for (let r = -2; r < 3; r++) for (let c = -2; c < 3; c++) m[22 + r][22 + c] = Math.max(Math.abs(r), Math.abs(c)) === 1 ? 0 : 1;
+  for (let r = -2; r < 3; r++) for (let c = -2; c < 3; c++) m[N - 7 + r][N - 7 + c] = Math.max(Math.abs(r), Math.abs(c)) === 1 ? 0 : 1;
   // Level L and mask 0, with their own check bits.
   let f = 1 << 3, e = f << 10;
   for (let i = 14; i >= 10; i--) if (e >> i & 1) e ^= 0x537 << i - 10;
@@ -54,8 +54,9 @@ function qrRows(text) {
 }
 function qrPicture(text) {
   const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
-  svg.setAttribute('viewBox', '-4 -4 37 37'); svg.setAttribute('class', 'qr'); svg.setAttribute('shape-rendering', 'crispEdges');
-  path.setAttribute('d', qrRows(text).map((row, y) => row.map((v, x) => v ? `M${x} ${y}h1v1h-1z` : '').join('')).join(''));
+  const rows = qrRows(text);
+  svg.setAttribute('viewBox', `-4 -4 ${rows.length + 8} ${rows.length + 8}`); svg.setAttribute('class', 'qr'); svg.setAttribute('shape-rendering', 'crispEdges');
+  path.setAttribute('d', rows.map((row, y) => row.map((v, x) => v ? `M${x} ${y}h1v1h-1z` : '').join('')).join(''));
   svg.append(path); return svg;
 }
 if (typeof module !== 'undefined') module.exports = { qrRows };

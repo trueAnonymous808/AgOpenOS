@@ -146,6 +146,7 @@ const osk = (() => {
 /* ---- the strip and the program's frame */
 function show(what) {
   const sys = what === 'system';
+  closeBook();
   $('system').hidden = !sys;
   $('tab-system').classList.toggle('on', sys); $('tab-program').classList.toggle('on', !sys);
   tellCovered();
@@ -237,6 +238,7 @@ addEventListener('message', async e => {
   heard = performance.now();
   if (e.data && e.data.seen && typeof e.data.seen === 'object') { seen = e.data.seen; return; }
   if (e.data && typeof e.data.look === 'string') { drawn = e.data.look; tellLook(); return; }
+  if (e.data && typeof e.data.link === 'string') return openLink(e.data.link);
   if (e.data && e.data.open === 'usb') { pane = 'usb'; show('system'); return; }
   if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); tellCovered(); if (!e.data.still) awake(); }
   if (e.data && e.data.touched) return awake();
@@ -375,6 +377,38 @@ async function phoneDialog() {
       field(t('share'), t('share-hint'), share), p.page ? '' : h('div.note', null, t('ph-none')),
       h('div.btns', null, h('button.btn', { onclick: () => { closeDialog(); pane = 'wifi'; show('system'); } }, t('m-wifi')))]));
   } catch (e) { if (body.isConnected) body.replaceChildren(h('div.note.bad', null, errText(e))); }
+}
+/* A link in the program. There is one window here and no way back out of a second one, so a phone opens it. The
+   documentation lets itself be shown in here, too. */
+const BOOK = 'https://docs.agopenweb.org';
+function closeBook() { $('book').hidden = true; $('book').replaceChildren(); }
+async function openLink(link) {
+  let url;
+  try { url = new URL(link); } catch { return; }
+  if (!/^https?:$/.test(url.protocol) || !$('system').hidden || !$('book').hidden || !$('cover').hidden) return;
+  if (url.origin === new URL(PROGRAM).origin) {       // a file of this machine: the phone gets it from here
+    const p = await api('phone').catch(() => ({}));
+    return linkDialog(state.settings.share && p.page ? new URL(url.pathname + url.search, p.page).href : '', t('link-here', { share: t('share') }));
+  }
+  if (url.origin !== BOOK) return linkDialog(url.href);
+  $('book').replaceChildren(h('div.btns', null, h('button.btn.main', { onclick: closeBook }, t('back')),
+    h('button.btn', { onclick: () => linkDialog(url.href) }, t('link-on-phone'))));
+  $('book').hidden = false;
+  if (!(await api('internet').catch(() => ({}))).ok) {
+    if (!$('book').hidden) $('book').append(h('div.note.bad', null, t('err-no-internet')));
+    return;
+  }
+  if ($('book').hidden) return;
+  const page = h('iframe', {});
+  page.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  page.src = url.href;
+  $('book').append(page);
+}
+function linkDialog(address, note) {
+  let picture = '';
+  if (address) try { picture = h('div.qrs', null, h('div', null, qrPicture(address))); } catch { /* too long: to be typed */ }
+  dialog(h('h1', null, t('link-on-phone')), address ? h('p', null, t('link-phone')) : '', picture, address ? h('p', null, own(address)) : '', note ? h('p.hint', null, note) : '',
+    h('div.btns', null, h('button.btn.main', { onclick: closeDialog }, t('close'))));
 }
 /* The name is easier to type than the number, but not every phone understands it. */
 const addresses = (page, name) => [h('p', null, own(page)), name ? h('p.hint', null, t('ph-name'), ' ', own(name)) : ''];
