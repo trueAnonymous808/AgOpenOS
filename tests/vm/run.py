@@ -2812,9 +2812,13 @@ def scenario_start(a, out, ports):
     print(f"START best: {min(times):.1f} s")
 
 
+PORTS = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+         "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "day": 31000, "evening": 32000}
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios", "cuts", "cuts2", "links", "day", "evening", "crash", "weak"), required=True)
+    p.add_argument("--scenario", choices=PORTS, required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
@@ -2825,7 +2829,7 @@ def main():
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000, "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "day": 31000, "evening": 32000, "weak": 30700}[a.scenario]
+    base = PORTS[a.scenario]
     try:
         globals()["scenario_" + a.scenario](a, out, tuple(range(base, base + 5)))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing
