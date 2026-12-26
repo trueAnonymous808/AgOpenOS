@@ -128,7 +128,7 @@ def look_after_wifi(wifi, _):
     for card in wifi.step(time.monotonic()):
         states = dict(ln.split(":", 1) for ln in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines() if ":" in ln)
         busy = states.get(card, "").startswith("connecting")
-        if states.get(card) != "disconnected" and not (busy and wifi.asked[card] % 4 == 0):      # switched off, or just at it
+        if states.get(card) != "disconnected" and not busy:     # switched off
             continue
         known = {}
         for ln in out("nmcli", "-t", "-f", "UUID,TYPE,AUTOCONNECT,ACTIVE", "connection", "show").splitlines():
@@ -139,15 +139,17 @@ def look_after_wifi(wifi, _):
                     known[ssid] = uuid
         if not known:
             continue
-        for ssid in out("nmcli", "-e", "no", "-g", "SSID", "device", "wifi", "list", "ifname", card, "--rescan", "yes").splitlines():
+        for ssid in out("nmcli", "-e", "no", "-g", "SSID", "device", "wifi", "list", "ifname", card, "--rescan", "no" if busy else "yes").splitlines():
             if ssid in known:       # the strongest is the first
-                print("a WiFi we know is here, but was not joined: trying it again", flush=True)
                 uuid = known[ssid]
-                times = wifi.tried[uuid] = wifi.tried.get(uuid, -1) + 1
-                # Every other time as plain WPA2: server.py, wifi_connect.
+                times = wifi.tried[uuid] = wifi.tried.get(uuid, 0 if busy else -1) + 1
+                # Every other time as plain WPA2: server.py, wifi_connect. At once where NetworkManager keeps trying it as it is.
                 if times and out("nmcli", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", uuid).strip() == "wpa-psk":
                     out("nmcli", "connection", "modify", "uuid", uuid, "802-11-wireless-security.pmf", str(times % 2))
-                out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", card)
+                # NetworkManager is trying by itself, again and again: its next try is with this. It is left alone, but not for ever.
+                if not busy or wifi.asked[card] % 4 == 0:
+                    print("a WiFi we know is here, but was not joined: trying it again", flush=True)
+                    out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", card)
                 break
 
 

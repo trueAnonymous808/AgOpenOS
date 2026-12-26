@@ -2929,7 +2929,7 @@ def scenario_wifi(a, out, ports):
     router("Later", mixed)
     begun = time.time()
     with contextlib.suppress(TimeoutError):
-        wait("the WiFi", 240, joined, 2)
+        wait("the WiFi", 150, joined, 2)
     print(f"     joined after {time.time() - begun:.0f} s", flush=True)
     check("known router whose WPA3 stopped working: joined again by itself", joined(), vm.out_of(log))
     vm.api("wifi/forget", {"ssid": "Later"})

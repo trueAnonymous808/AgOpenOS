@@ -300,6 +300,16 @@ class Watch(unittest.TestCase):
             self.now = 400
             watch.look_after_wifi(wifi, {})
             self.assertEqual(len(asked), 3)
+            # NetworkManager keeps trying: its next try is a plain one, and it is not disturbed for three minutes.
+            answers["nmcli", "-t", "-f", "DEVICE,STATE"] = "wlan0:connecting (configuring)\n"
+            state.write_text("up\n")
+            watch.look_after_wifi(wifi, {})
+            state.write_text("down\n")
+            plain.clear()
+            for self.now, pmf, tries in ((1000, [], 3), (1045, ["1"], 3), (1090, ["1", "0"], 3), (1135, ["1", "0", "1"], 3), (1180, ["1", "0", "1", "0"], 4)):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    watch.look_after_wifi(wifi, {})
+                self.assertEqual(([p[-1] for p in plain], len(asked)), (pmf, tries), self.now)
 
     def test_frozen_page(self):
         s = watch.Screen()
