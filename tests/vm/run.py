@@ -2717,6 +2717,18 @@ def scenario_links(a, out, ports):
     def told(what):
         return vm.out_of(f"journalctl -b --no-pager -o cat | grep -c '^link {what}' || true")
 
+    # The program starts anew just as the screen has loaded it, or is about to: the screen follows at once.
+    def screens():
+        return int(vm.out_of("journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID agopenweb) | grep -c 'connected from 127.0.0.1' || true"))
+    for after in (0, 0.5, 1, 1.5, 2, 3):
+        vm.sh("systemctl restart aow-system aow-kiosk", 60)
+        wait("the service of the page", 30, lambda: vm.api("state").get("settings"), 0.1)
+        time.sleep(after)
+        vm.sh("systemctl restart agopenweb", 60)
+        back(f"the screen after a restart of the program ({after} s)", 20, screens, "journalctl -b --no-pager -o cat | grep -a Browser | tail -n 5")
+        time.sleep(12)
+        check(f"the screen loads the program once ({after} s)", screens() == 1, screens())
+
     # The receiver and the steer module, both on the cable.
     speaks = threading.Event()
     speaks.set()

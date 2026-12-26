@@ -393,12 +393,15 @@ class Plugs:
 PLUGS = Plugs()
 
 
+APP_ID = "/run/systemd/units/invocation:agopenweb.service"
+
+
 class State(threading.Thread):
     """What the strip shows, gathered in one place so an old Atom isn't kept busy by polling."""
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.value = {"wifi": None, "wired": False, "battery": None, "appId": "", "warn": []}
+        self.value = {"wifi": None, "wired": False, "battery": None, "warn": []}
         self.heat = []
 
     def run(self):
@@ -422,7 +425,6 @@ class State(threading.Thread):
         for name in set(new["warn"]) - set(self.value["warn"]):
             print(f"warning: {name}", file=sys.stderr, flush=True)
         if n % 3 == 0:
-            new["appId"] = cmd("systemctl", "show", "-P", "InvocationID", "agopenweb.service").strip()
             devs = devices()
             new["wired"] = any(d["type"] == "ethernet" and d["state"] == "connected" for d in devs.values())
             new["wifi"] = None
@@ -432,6 +434,14 @@ class State(threading.Thread):
                     if use == "*":
                         new["wifi"] = {"ssid": ssid, "signal": int(signal or 0)}
         self.value = new
+
+
+def app_id():
+    """Another one at every start of the program. systemd keeps it as a link, so asking costs nothing."""
+    try:
+        return os.readlink(APP_ID)
+    except OSError:
+        return ""
 
 
 def app_answers():
@@ -615,7 +625,8 @@ def data_failed():
 def api_state(_):
     with open(f"{SYSRUN}/page-alive", "w"):
         pass
-    return {**STATE.value, "app": app_answers(), "live": is_live(), "dataFailed": data_failed(),
+    # The id first: a start in between is then seen as a new one at the next look, and the page loads the program again.
+    return {**STATE.value, "appId": app_id(), "app": app_answers(), "live": is_live(), "dataFailed": data_failed(),
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
             "modem": has_modem(), "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": read_json(LIGHT, {}).get("f"),
             "care": bool(charge_limits()), "pin": os.path.exists(PIN),

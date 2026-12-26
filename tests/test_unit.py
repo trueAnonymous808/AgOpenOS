@@ -436,6 +436,25 @@ class Stick(unittest.TestCase):
         self.assertEqual((start.call_count, s.busy), (2, False))
 
 
+class StartOfTheProgram(unittest.TestCase):
+    """The page loads the program's page again when the id is another one, so it must never be an old one."""
+    def test_id_is_fresh_and_asked_first(self):
+        ids, asked = ["one", "two"], []
+        with mock.patch.object(server.os, "readlink", lambda p: asked.append("id") or ids[0]), \
+                mock.patch.object(server, "app_answers", lambda: asked.append("app") or True), \
+                mock.patch.object(server, "SYSRUN", tempfile.mkdtemp()), \
+                mock.patch.object(server, "running_program", lambda: {"program": "", "version": ""}), \
+                mock.patch.object(server, "data_failed", lambda: False), mock.patch.object(server, "load_settings", dict):
+            self.assertEqual(server.api_state({})["appId"], "one")
+            ids.pop(0)
+            self.assertEqual(server.api_state({})["appId"], "two")
+        self.assertEqual(asked, ["id", "app"] * 2)
+
+    def test_no_program(self):
+        with mock.patch.object(server, "APP_ID", "/nowhere"):
+            self.assertEqual(server.app_id(), "")
+
+
 class LostLinks(unittest.TestCase):
     def test_lost_and_back(self):
         x = server.Links()
