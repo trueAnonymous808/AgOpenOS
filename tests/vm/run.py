@@ -2211,6 +2211,12 @@ for name, unit in (("program", "agopenweb"), ("screen", "aow-kiosk"), ("page", "
         except OSError:
             pass
     out[name] = [pss >> 10, ticks / 100, threads, files]
+sizes = {}
+for f in glob.glob("/run/user/901/**", recursive=True):
+    if os.path.isfile(f):
+        d = os.path.dirname(f)[14:]
+        sizes[d] = sizes.get(d, 0) + os.path.getsize(f)
+out["where"].update({d: n >> 20 for d, n in sizes.items() if n >> 20})
 out["restarts"] = subprocess.run(["systemctl", "show", "-P", "NRestarts", "agopenweb", "aow-kiosk"], capture_output=True, text=True).stdout.split()
 print(json.dumps(out))
 """
@@ -2413,6 +2419,8 @@ def scenario_weak(a, out, ports):
     state = {"metres": 0.0, "looks": []}
     work(vm, module, state, 0.2, 120, slow)
     looks = state["looks"]
+    held = dict(line.split() for line in pathlib.Path("/sys/fs/cgroup/aow-weak/cpu.stat").read_text().splitlines())
+    check("weak machine: it was held back nearly all the time", int(held["nr_throttled"]) > int(held["nr_periods"]) * 0.7, held)
     per_second, longest = min(v["steered"][0] for v in looks) / 120, max(v["steered"][1] for v in looks)
     check(f"weak machine: steering commands as often as ever ({per_second:.0f} a second)", per_second > 95, [v["steered"] for v in looks])
     check(f"weak machine: the steering never waits for long ({longest} s)", longest < 0.5, [v["steered"] for v in looks])

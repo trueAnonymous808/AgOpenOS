@@ -27,6 +27,7 @@ echo "output=$out mode=$mode rotate=$rot scale=$scale soft=$AOW_SOFT"
 until token=$(cat /run/aow/ui-token 2>/dev/null) && [ -n "$token" ]; do sleep 0.05; done
 until curl -fs -o /dev/null http://127.0.0.1:5180/health; do sleep 0.05; done
 
+# The cache is in memory: without a limit it grows for hours, to a tenth of the memory.
 # shellcheck disable=SC2086
 exec /usr/bin/chromium --ozone-platform=wayland --kiosk --no-first-run --no-default-browser-check \
 	--noerrdialogs --disable-session-crashed-bubble --hide-crash-restore-bubble --disable-infobars \
@@ -35,6 +36,6 @@ exec /usr/bin/chromium --ozone-platform=wayland --kiosk --no-first-run --no-defa
 	--disable-component-update --disable-breakpad --disable-renderer-backgrounding \
 	--disable-background-timer-throttling --disable-backgrounding-occluded-windows \
 	$gpu \
-	--user-data-dir=/data/kiosk/profile --disk-cache-dir="$XDG_RUNTIME_DIR/chromium-cache" \
+	--user-data-dir=/data/kiosk/profile --disk-cache-dir="$XDG_RUNTIME_DIR/chromium-cache" --disk-cache-size=40000000 \
 	--disable-features=Translate,TouchpadOverscrollHistoryNavigation,MediaRouter \
 	"http://localhost:5180/?k=$token"
