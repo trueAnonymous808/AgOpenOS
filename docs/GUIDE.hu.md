@@ -79,6 +79,18 @@ Ha a gépben LTE modem van (sok Dell Latitude ilyen), a menüben megjelenik a **
 akkor írj bele, ha magától nem csatlakozik. Ha a gép WiFin van, az az első, a mobilnet akkor veszi át, amikor nincs WiFi.
 Ha nincs ilyen oldal, a rendszer nem talált modemet. Néhány modemet a gyártója lezárt, az ilyen nem indul el.
 
+## ISOBUS
+
+Dugd be a CAN-átalakítót: a rendszer magától bekapcsolja, az ISOBUS sebességén. Utána a vezetőprogram ISOBUS ablakában indítsd el a
+Task Controllert, az átalakító `SocketCAN`, a csatorna `can0`. Ha kihúzod és visszadugod, magától folytatja.
+
+- **Magától működik:** PEAK PCAN-USB, InnoMaker USB2CAN, candleLight, CANable, CANtact, Kvaser. A Rusoku TouCAN csak kikapcsolt Secure Boottal.
+- **Soros portként látszó átalakító** (Seeed és Waveshare USB-CAN analyzer): Rendszer > Szerviz > **A gép kipróbálása**, a
+  „CAN-átalakító itt: ...” kapcsoló. GPS-vevő vagy modul portjánál soha ne kapcsold be: onnantól nem jönne róla adat.
+- **Még nem megy:** a SYS TEC és a Proemion WiFi-s átalakítója.
+
+**A gép kipróbálása** oldalon a „CAN / ISOBUS” sor mutatja, megvan-e az átalakító.
+
 ## Mindennapi használat
 
 - **Rendszer → Munka előtt**: egy oldalon látszik, rendben van-e a GPS, a korrekció (NTRIP), a modulok, az internet és

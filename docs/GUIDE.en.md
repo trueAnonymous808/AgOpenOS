@@ -79,6 +79,18 @@ the SIM card if it asks. That is needed once: the machine then switches off the 
 does not connect by itself. On a WiFi, that goes first; mobile internet takes over when there is none.
 Without this page the system found no modem. Some modems are locked by their maker and do not start.
 
+## ISOBUS
+
+Plug the CAN adapter in; it is switched on by itself, at the speed of the ISOBUS. Then start the task controller in the ISOBUS
+window of the guidance program, adapter `SocketCAN`, channel `can0`. Pulled and plugged in again it goes on by itself.
+
+- **By themselves:** PEAK PCAN-USB, InnoMaker USB2CAN, candleLight, CANable, CANtact, Kvaser. Rusoku TouCAN only with Secure Boot off.
+- **Adapters that show up as a serial port** (USB-CAN analyzers of Seeed and Waveshare): System > Service > **Try the machine**,
+  the switch "CAN adapter on ...". Never for the port of a GPS receiver or a module: they would no longer be heard.
+- **Not yet:** SYS TEC, and the WiFi adapters of Proemion.
+
+Under **Try the machine**, "CAN / ISOBUS" shows whether the adapter was found.
+
 ## Every day
 
 - **System > Before work** shows on one page whether GPS, the correction (NTRIP), the modules, the internet and the power
