@@ -2833,6 +2833,7 @@ def scenario_wifi(a, out, ports):
     def router(name, more, dhcp=True, password="secretpass1"):
         """An access point beside NetworkManager, so that it can be as odd as a real one."""
         vm.sh("pkill -F /run/ap.pid; pkill -F /run/ap-dhcp.pid; nmcli device set wlan1 managed no; sleep 1; true")
+        wait("WiFi to be gone", 60, lambda: not joined())       # or the old connection would pass for a new one
         conf = f'network={{\n ssid="{name}"\n mode=2\n frequency=2437\n proto=RSN\n pairwise=CCMP\n psk="{password}"\n {more}\n}}\n'
         code = base64.b64encode(conf.encode()).decode()
         vm.sh(f"echo {code} | base64 -d >/run/ap.conf; wpa_supplicant -B -P /run/ap.pid -i wlan1 -D nl80211 -c /run/ap.conf -f /run/ap.log; "
@@ -2867,8 +2868,10 @@ def scenario_wifi(a, out, ports):
     got = join(net)
     check("router with WPA2 and WPA3 that both work: joined", got == {} and joined(), (got, vm.out_of(log)))
     router("Later", mixed)
+    begun = time.time()
     with contextlib.suppress(TimeoutError):
         wait("the WiFi", 240, joined, 2)
+    print(f"     joined after {time.time() - begun:.0f} s", flush=True)
     check("known router whose WPA3 stopped working: joined again by itself", joined(), vm.out_of(log))
     vm.api("wifi/forget", {"ssid": "Later"})
     net = router("Wrong", "key_mgmt=WPA-PSK")
