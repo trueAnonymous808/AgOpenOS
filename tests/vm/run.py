@@ -2506,12 +2506,14 @@ def scenario_lost(a, out, ports):
     program_settings(vm, simulatorEnabled=False)
     time.sleep(10)
     driver(vm, "field.new|Lost", 3, "field.startJob|Lost\tseeding\t\tseeding", 1)
+    sections_on(vm)             # the screen first: the first page there has the control
     page = Page(ports[0])       # a phone beside the screen, which only looks
+    control = "journalctl -b -u agopenweb -o cat | grep -cE '127.0.0.1, has control|took control'"
     for what, how in (("freezes for five seconds", "pkill -STOP chromium; sleep 5; pkill -CONT chromium"),
                       ("loses its link", "ss -K 'dst 127.0.0.1 and dport = 5174'")):
         sections_on(vm)
         time.sleep(5)
-        page.heard = b""
+        page.heard, held = b"", int(vm.out_of(control))
         did = vm.out_of(how + " 2>&1; true", 60)
         told = False
         for n in range(20):
@@ -2519,6 +2521,7 @@ def scenario_lost(a, out, ports):
             if n in (3, 8, 19):     # what the driver sees, and for how long
                 vm.shot(f"{what.split()[0]}-{n}")
             time.sleep(0.5)
+        check(f"the screen {what}: it really lost the control, and has it again", int(vm.out_of(control)) > held, held)
         check(f"the screen {what}: the driver is told that the sections went off", told, (did, page.heard[-200:]))
     page.close()
     driving = False
