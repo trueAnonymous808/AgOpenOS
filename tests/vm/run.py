@@ -2187,6 +2187,12 @@ def read(p):
 out = {"free": int(re.search(r"MemAvailable:\s+(\d+)", read("/proc/meminfo")).group(1)) >> 10, "load": read("/proc/loadavg").split()[0],
        "bytes": sum(os.path.getsize(f) for f in glob.glob("/data/agopenweb/AgOpenWeb/Fields/Day/**/coverage/d/**", recursive=True) if os.path.isfile(f)),
        "disk": os.statvfs("/data").f_bavail * 4 >> 10}
+kinds = {k: int(v) >> 10 for k, v in re.findall(r"^(\w+):\s+(\d+) kB", read("/proc/meminfo"), re.M)}
+out["where"] = {k: kinds[k] for k in ("MemFree", "Cached", "Shmem", "AnonPages", "SUnreclaim", "SReclaimable", "KernelStack", "PageTables", "Percpu")}
+for line in read("/proc/mounts").splitlines():
+    _, at, kind = line.split()[:3]
+    if kind == "tmpfs" and (used := os.statvfs(at)).f_blocks and (n := (used.f_blocks - used.f_bfree) * used.f_frsize >> 20):
+        out["where"][at] = n
 for name, unit in (("program", "agopenweb"), ("screen", "aow-kiosk"), ("page", "aow-system")):
     group = subprocess.run(["systemctl", "show", "-P", "ControlGroup", unit], capture_output=True, text=True).stdout.strip()
     pids = {p for f in glob.glob("/sys/fs/cgroup" + group + "/**/cgroup.procs", recursive=True) for p in read(f).split()} if group else set()
@@ -2210,7 +2216,7 @@ print(json.dumps(out))
 """
 
 
-def work(vm, module, state, hours, every=300):
+def work(vm, module, state, hours, every=300, ready=lambda: None):
     """Drives and looks. state: what is known so far, for the second half on another computer."""
     going = threading.Event()
     going.set()
@@ -2238,6 +2244,7 @@ def work(vm, module, state, hours, every=300):
     else:       # the signal was away while the machine moved to this computer, so the sections went off
         sections_on(vm)
     page = Page(vm.ports[0])       # a phone beside the screen, which only looks
+    ready()
     time.sleep(2)
     last, end = None, time.monotonic() + hours * 3600
     page.told.take(), module.steered.take()
@@ -2252,7 +2259,7 @@ def work(vm, module, state, hours, every=300):
         last = now
         state["looks"].append(now)
         print(f"WORK {len(state['looks']) * every / 3600:.2f} h: memory program {now['program'][0]} screen {now['screen'][0]} page {now['page'][0]} free {now['free']} MB; worked {now['bytes']} bytes; "
-              f"cpu % {now['cpu']}; map frames {now['told']} steering {now['steered']} (count, longest wait s); threads {now['program'][2]} files {now['program'][3]}", flush=True)
+              f"cpu % {now['cpu']}; map frames {now['told']} steering {now['steered']} (count, longest wait s); threads {now['program'][2]} files {now['program'][3]}; load {now['load']}; MB {now['where']}", flush=True)
     vm.shot(f"work-{len(state['looks'])}")
     going.clear()
     wheels.join()
@@ -2384,6 +2391,36 @@ def scenario_day(a, out, ports):
     pathlib.Path(f"{out}/day.json").write_text(json.dumps(state))
     subprocess.run(["zstd", "-q", "-T0", "-1", "--rm", disk], check=True)
     check("the first half of the day", all(n == "0" for n in state["looks"][-1]["restarts"] if n), state["looks"][-1]["restarts"])
+
+
+def scenario_weak(a, out, ports):
+    """A cheap tablet with 2 GB: all of its processors together do as much as one of this computer, and here they
+    draw the map, too. The picture may get slower then, the steering not."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    wires = (ports[0] + 20, ports[0] + 21)
+    module = Module(wires, "192.168.5.126")
+    vm = boot(out, disk, ports, "weak", module=wires, memory=2048)
+    vm.program_up()
+    program_settings(vm, simulatorEnabled=False)
+    vm.confirmed()
+
+    def slow():
+        group = "/sys/fs/cgroup/aow-weak"
+        subprocess.run(["sudo", "sh", "-ec", f"echo +cpu >/sys/fs/cgroup/cgroup.subtree_control; mkdir -p {group}; echo '10000 10000' >{group}/cpu.max; "
+                        f"echo {vm.proc.pid} >{group}/cgroup.procs"], check=True)
+        time.sleep(30)
+    state = {"metres": 0.0, "looks": []}
+    work(vm, module, state, 0.2, 120, slow)
+    looks = state["looks"]
+    per_second, longest = min(v["steered"][0] for v in looks) / 120, max(v["steered"][1] for v in looks)
+    check(f"weak machine: steering commands as often as ever ({per_second:.0f} a second)", per_second > 95, [v["steered"] for v in looks])
+    check(f"weak machine: the steering never waits for long ({longest} s)", longest < 0.5, [v["steered"] for v in looks])
+    frames, gap = min(v["told"][0] for v in looks) / 120, max(v["told"][1] for v in looks)
+    check(f"weak machine: the map gets its positions ({frames:.0f} a second, longest wait {gap} s)", frames > 5 and gap < 1, [v["told"] for v in looks])
+    check("weak machine: nothing had to be started again", all(n == "0" for n in looks[-1]["restarts"] if n), looks[-1]["restarts"])
+    vm.journal(3000)
+    vm.off()
 
 
 def scenario_evening(a, out, ports):
@@ -2651,7 +2688,7 @@ def scenario_start(a, out, ports):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios", "cuts", "cuts2", "links", "day", "evening", "crash"), required=True)
+    p.add_argument("--scenario", choices=("main", "update", "repair", "remote", "together", "start", "faults", "bios", "cuts", "cuts2", "links", "day", "evening", "crash", "weak"), required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
@@ -2662,7 +2699,7 @@ def main():
     a = p.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out)
-    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000, "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "day": 31000, "evening": 32000}[a.scenario]
+    base = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000, "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "day": 31000, "evening": 32000, "weak": 30700}[a.scenario]
     try:
         globals()["scenario_" + a.scenario](a, out, tuple(range(base, base + 5)))
     except Exception as e:      # noqa: BLE001  the results so far are worth printing

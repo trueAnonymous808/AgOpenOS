@@ -23,7 +23,7 @@ on:
         default: develop
       scenarios:
         description: Which tests in the virtual machines (a release always runs all of them)
-        default: main update repair remote bios faults crash links cuts cuts2 together start
+        default: main update repair remote bios faults crash links weak cuts cuts2 together start
       hours:
         description: How long the scenario "day" works (not in the usual run; half of it on a second computer)
         default: '8'
@@ -38,7 +38,7 @@ concurrency:
 env:
   APP_REPO: ${{ github.repository_owner }}/AgOpenWeb
   APP_REF: ${{ inputs.app_ref || 'develop' }}
-  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults crash links cuts cuts2 together start' }}
+  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults crash links weak cuts cuts2 together start' }}
 
 jobs:
   plan:
