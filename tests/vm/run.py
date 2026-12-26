@@ -2799,6 +2799,75 @@ def scenario_links(a, out, ports):
     vm.off()
 
 
+def scenario_wifi(a, out, ports):
+    """Routers that are not as simple as the hotspot of a phone."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    vm = boot(out, disk, ports, "wifi")
+    vm.program_up()
+    check("country: chosen", vm.job("settings", {"country": "HU"})["state"] == "done")
+    vm.sh("sync")
+    vm.off()
+    vm = boot(out, disk, ports, "wifi-2")
+    vm.program_up()
+    # A card whose driver comes after everything else, as a WiFi stick does and now and then a built-in one.
+    vm.sh("modprobe mac80211_hwsim radios=2 && sleep 3")
+    said = "iw reg get | grep -m1 ^country"
+    with contextlib.suppress(TimeoutError):
+        wait("the country", 30, lambda: "HU" in vm.out_of(said))
+    check("country: holds for a card that comes late", "country HU" in vm.out_of(said), vm.out_of("iw reg get | cat"))
+
+    def router(name, more, dhcp=True, password="secretpass1"):
+        """An access point beside NetworkManager, so that it can be as odd as a real one."""
+        vm.sh("pkill -F /run/ap.pid; pkill -F /run/ap-dhcp.pid; nmcli device set wlan1 managed no; sleep 1; true")
+        conf = f'network={{\n ssid="{name}"\n mode=2\n frequency=2437\n proto=RSN\n pairwise=CCMP\n psk="{password}"\n {more}\n}}\n'
+        code = base64.b64encode(conf.encode()).decode()
+        vm.sh(f"echo {code} | base64 -d >/run/ap.conf; wpa_supplicant -B -P /run/ap.pid -i wlan1 -D nl80211 -c /run/ap.conf -f /run/ap.log; "
+              "ip addr replace 10.77.0.1/24 dev wlan1; nft insert rule inet aow input iifname wlan1 accept")
+        if dhcp:
+            vm.sh("dnsmasq --conf-file=/dev/null --port=0 --interface=wlan1 --bind-interfaces --dhcp-range=10.77.0.50,10.77.0.90,1h "
+                  "--dhcp-leasefile=/run/ap.leases --pid-file=/run/ap-dhcp.pid")
+        return wait(f"{name} in the list", 60, lambda: next((n for n in vm.api("wifi/scan", {})["networks"] if n["ssid"] == name), None))
+
+    def joined():
+        return "10.77." in vm.out_of("ip -4 addr show wlan0 2>&1 | cat")
+
+    def join(net, password="secretpass1"):
+        begun = time.time()
+        got = vm.api("wifi/connect", {"ssid": net["ssid"], "password": password, "security": net["security"]}, 130)
+        print(f"     {net['ssid']} ({net['security']}): {got} after {time.time() - begun:.0f} s", flush=True)
+        return got
+    log = "cat /run/ap.log | tail -n 15; journalctl -b --no-pager -o cat -u NetworkManager -u wpa_supplicant | tail -n 30"
+    net = router("Plain", "key_mgmt=WPA-PSK")
+    got = join(net)
+    check("router with WPA2: joined", got == {} and joined(), (got, vm.out_of(log)))
+    vm.api("wifi/forget", {"ssid": "Plain"})
+    # Many routers offer WPA2 and WPA3 together, and with some of them only the older one works.
+    mixed = 'key_mgmt=WPA-PSK SAE\n ieee80211w=1\n sae_password="not-the-same"'
+    net = router("Mixed", mixed)
+    check("router with WPA2 and WPA3: offers both", "WPA2" in net["security"] and "WPA3" in net["security"], net)
+    got = join(net)
+    check("router whose WPA3 does not work: joined all the same", got == {} and joined(), (got, vm.out_of(log)))
+    vm.api("wifi/forget", {"ssid": "Mixed"})
+    # It worked when it was joined first; since then the router was updated.
+    net = router("Later", 'key_mgmt=WPA-PSK SAE\n ieee80211w=1')
+    got = join(net)
+    check("router with WPA2 and WPA3 that both work: joined", got == {} and joined(), (got, vm.out_of(log)))
+    router("Later", mixed)
+    with contextlib.suppress(TimeoutError):
+        wait("the WiFi", 240, joined, 2)
+    check("known router whose WPA3 stopped working: joined again by itself", joined(), vm.out_of(log))
+    vm.api("wifi/forget", {"ssid": "Later"})
+    net = router("Wrong", "key_mgmt=WPA-PSK")
+    got = join(net, "not-this-one")
+    check("wrong password: said", got.get("error") == "wifi-failed", got)
+    net = router("NoAddress", "key_mgmt=WPA-PSK", dhcp=False)
+    got = join(net)
+    check("router that gives no address: said", got.get("error") == "wifi-no-address", got)
+    vm.journal(3000)
+    vm.off()
+
+
 def scenario_start(a, out, ports):
     """How long a start takes, on a disk as slow as the eMMC of a cheap tablet. Not part of the usual run."""
     stick = prepare_stick(a.image, out)
@@ -2832,7 +2901,7 @@ def scenario_start(a, out, ports):
 
 
 PORTS = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
-         "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "day": 31000, "evening": 32000}
+         "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000}
 
 
 def main():
