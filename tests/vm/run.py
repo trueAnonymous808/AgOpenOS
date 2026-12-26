@@ -2073,6 +2073,17 @@ def scenario_cuts(a, out, ports, seed=1, cuts=26):
         code = base64.b64encode(LOOK_AT_FIELDS.encode()).decode()
         return json.loads(vm.out_of(f"echo {code} | base64 -d >/tmp/look.py; python3 /tmp/look.py", 60))
 
+    def close(vm):
+        """After a power cut the program opens the field again that was worked on, and goes on writing to it. Closed by the
+        driver nothing of it may be less, and from then on nobody writes to it any more. Returns the page and what is there."""
+        vm.sh("systemctl stop aow-kiosk", 60)
+        page, before = Page(ports[0]), look(vm)["fields"]
+        time.sleep(1)
+        page.send("field.close")
+        time.sleep(6)
+        after = look(vm)["fields"]
+        return page, after, [n for n, f in before.items() if n not in after or after[n]["coverage"] < f["coverage"] * 0.9]
+
     vm = boot(out, disk, ports, "cut0")
     vm.program_up()
     kept, volume, tried, lost = {}, vm.api("state")["settings"]["volume"], None, []
@@ -2094,16 +2105,15 @@ def scenario_cuts(a, out, ports, seed=1, cuts=26):
                 faults.append(f"field {name} changed: {sorted(set(was['files'].items()) ^ set(there['files'].items()))[:4]}")
             elif there["coverage"] < was["coverage"] * 0.9:
                 faults.append(f"field {name}: work of {was['coverage']} bytes, now {there['coverage']}")
+        page, fields, less = close(vm)
+        faults += [f"field {n}: less of it after it was closed" for n in less]
         print(f"     cut {i - 1}: {'; '.join(faults) or 'all there'} ({len(now['fields'])} fields, slot {vm.out_of('grep -o aow.slot=. /proc/cmdline')})", flush=True)
         if faults:
             lost.append((i - 1, faults))
             vm.journal(300)
-        kept = {n: {**f, "done": True} for n, f in now["fields"].items()}
+        kept = {n: {**f, "done": True} for n, f in fields.items()}
 
         # A new field, a job, and a tractor that works.
-        vm.sh("systemctl stop aow-kiosk", 60)
-        page = Page(ports[0])
-        time.sleep(1)
         page.send("sim.stop", f"sim.setCoords|{52 + i / 100},{10 + seed / 10}")
         time.sleep(0.5)
         name = f"Cut {i}"
@@ -2154,7 +2164,9 @@ def scenario_cuts(a, out, ports, seed=1, cuts=26):
 
     # There and back again: all of it to a stick, gone from the machine, and back, byte for byte.
     vm.plug(data, "stick")
-    before = look(vm)["fields"]
+    page, before, less = close(vm)
+    page.open = False
+    check("the last field closed: nothing of it is less", not less, less)
     r = vm.job("usb-export", {"what": "full"}, 300)
     vm.sh("systemctl stop agopenweb; rm -r /data/agopenweb/AgOpenWeb/Fields; systemctl start agopenweb", 60)
     b = vm.job("usb-import", {"what": "full"}, 300)
@@ -2838,7 +2850,7 @@ def isobus(vm):
 
     def heard():
         """The other end of the cable: what comes within 15 s."""
-        return int(vm.out_of("timeout 15 candump -L can1 | wc -l", 40) or 0)
+        return int(vm.out_of("timeout 15 candump -L can1 >/run/candump; wc -l </run/candump", 40) or 0)
     ask("iso.start")
     n = heard()
     check("isobus: the task controller speaks on the bus", n > 3, (n, ask("iso.look")))
