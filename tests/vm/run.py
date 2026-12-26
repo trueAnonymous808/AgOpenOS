@@ -9,6 +9,7 @@ openssl. Everything happens on files in --out; no real disk is touched.
 """
 import argparse
 import base64
+import collections
 import contextlib
 import gzip
 import hashlib
@@ -1610,6 +1611,7 @@ class Page:
         if b" 101 " not in head.split(b"\r\n")[0]:
             raise RuntimeError(f"no WebSocket: {head[:200]}")
         self.lock, self.open, self.told, self.heard = threading.Lock(), True, Gaps(), b""
+        self.sizes, self.kind, self.left, self.head = collections.Counter(), 0, 0, b""
         for work in (self._drain, self._present):
             threading.Thread(target=work, daemon=True).start()
 
@@ -1619,6 +1621,33 @@ class Page:
             while got := self.sock.recv(1 << 20):
                 self.told.one()
                 self.heard = (self.heard + got)[-4_000_000:]
+                self._weigh(got)
+
+    def _weigh(self, got):
+        """How many bytes came of every kind of message; the kind is a message's first byte (WireCodec.cs)."""
+        at = 0
+        while at < len(got):
+            if self.left:
+                n = min(self.left, len(got) - at)
+                self.sizes[self.kind] += n
+                self.left, at = self.left - n, at + n
+                continue
+            self.head += got[at:at + 1]
+            at += 1
+            more = {126: 2, 127: 8}.get(self.head[1] & 127, 0) if len(self.head) > 1 else 0
+            if len(self.head) < 2 or len(self.head) < 2 + more:
+                continue
+            size = int.from_bytes(self.head[2:2 + more], "big") if more else self.head[1] & 127
+            if size and len(self.head) == 2 + more:     # and the first byte of what it carries
+                continue
+            if size:
+                self.kind, self.left = self.head[-1], size - 1
+                self.sizes[self.kind] += 1
+            self.head = b""
+
+    def weights(self):
+        got, self.sizes = self.sizes, collections.Counter()
+        return dict(got.most_common(4))
 
     def _present(self):
         with contextlib.suppress(OSError):
@@ -2222,16 +2251,33 @@ print(json.dumps(out))
 """
 
 
-def work(vm, module, state, hours, every=300, ready=lambda: None):
-    """Drives and looks. state: what is known so far, for the second half on another computer."""
-    going = threading.Event()
+def late(vm):
+    """The tractor has just stopped: how long the map on the screen still moves. Its picture is that much behind."""
+    def look():
+        w, h, pixel = vm.pixels()
+        return [pixel(x, y) for x in range(150, 1050, 9) for y in range(60, 620, 9)]
+    begun, before = time.monotonic(), look()
+    moved = begun
+    while time.monotonic() - moved < 5 and time.monotonic() - begun < 180:
+        time.sleep(0.5)
+        now = look()
+        if sum(a != b for a, b in zip(now, before)) > 20:
+            moved = time.monotonic()
+        before = now
+    return round(moved - begun, 1)
+
+
+def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
+    """Drives and looks. state: what is known so far, for the second half on another computer. pace: so many times 8 km/h."""
+    going, halt = threading.Event(), threading.Event()
     going.set()
 
     def drive():
-        begun = time.monotonic()
+        begun, metres = time.monotonic(), state["metres"]
         while going.is_set():
-            metres = state["metres"] + (time.monotonic() - begun) * 8 / 3.6
-            for s in sentences(*rows(metres), 8.0):
+            if not halt.is_set():
+                metres = state["metres"] + (time.monotonic() - begun) * pace * 8 / 3.6
+            for s in sentences(*rows(metres), 0.0 if halt.is_set() else 8.0 * pace):
                 module.send("192.168.5.255", s)
             time.sleep(max(0.01, 0.1 - (time.monotonic() - begun) % 0.1))
         state["metres"] = metres
@@ -2263,10 +2309,13 @@ def work(vm, module, state, hours, every=300, ready=lambda: None):
         now["told"], now["steered"] = page.told.take(), module.steered.take()
         now["cpu"] = {n: round((now[n][1] - last[n][1]) / took * 100, 1) for n in ("program", "screen", "page")} if last else None
         last = now
+        now["sizes"] = page.weights()
         state["looks"].append(now)
         print(f"WORK {len(state['looks']) * every / 3600:.2f} h: memory program {now['program'][0]} screen {now['screen'][0]} page {now['page'][0]} free {now['free']} MB; worked {now['bytes']} bytes; "
-              f"cpu % {now['cpu']}; map frames {now['told']} steering {now['steered']} (count, longest wait s); threads {now['program'][2]} files {now['program'][3]}; load {now['load']}; MB {now['where']}", flush=True)
+              f"cpu % {now['cpu']}; map frames {now['told']} steering {now['steered']} (count, longest wait s); threads {now['program'][2]} files {now['program'][3]}; load {now['load']}; MB {now['where']}; bytes by kind {now['sizes']}", flush=True)
     vm.shot(f"work-{len(state['looks'])}")
+    halt.set()
+    state["late"] = late(vm)
     going.clear()
     wheels.join()
     page.close()
@@ -2431,6 +2480,35 @@ def scenario_weak(a, out, ports):
     vm.off()
 
 
+def kept_up(vm, state, name):
+    """The screen gets everything in time: its picture is not late, and it was never cut off for being behind."""
+    check(f"{name}: the map stops when the tractor stops ({state['late']} s)", state["late"] < 4, state["late"])
+    cut = vm.out_of("journalctl -b -u agopenweb -o cat | grep -E 'cut off|it took nothing' | tail -n 3; true", 60).strip()
+    check(f"{name}: the screen was never cut off", not cut, cut)
+
+
+def scenario_acres(a, out, ports):
+    """As much worked ground as in a long day, in three quarters of an hour: ten times as fast."""
+    stick = prepare_stick(a.image, out)
+    disk = install(out, stick, ports, False)
+    wires = (ports[0] + 20, ports[0] + 21)
+    module = Module(wires, "192.168.5.126")
+    vm = boot(out, disk, ports, "acres", module=wires, memory=2048)
+    vm.program_up()
+    program_settings(vm, simulatorEnabled=False)
+    vm.confirmed()
+    state = {"metres": 0.0, "looks": []}
+    work(vm, module, state, 0.8, 120, pace=10)
+    looks = state["looks"]
+    kept_up(vm, state, "a day's worked ground")
+    grown = [v["bytes"] for v in looks]
+    check("a day's worked ground: saved all the time", all(y > x for x, y in zip(grown, grown[1:])), grown)
+    first, last = (sum(v["sizes"].values()) / 120 / 1024 for v in (looks[1], looks[-1]))
+    check(f"a day's worked ground: a page is not sent more and more ({first:.0f} -> {last:.0f} KB a second)", last < first * 3 + 50, [v["sizes"] for v in looks])
+    vm.journal(3000)
+    vm.off()
+
+
 def scenario_evening(a, out, ports):
     """Goes on where scenario_day stopped: the same running machine, its files are in --day."""
     ports = tuple(p - 1000 for p in ports)      # as they were
@@ -2468,6 +2546,7 @@ def scenario_evening(a, out, ports):
     longest = max(v["steered"][1] for v in looks)
     check(f"{a.hours} h of work: the steering never waits for long ({longest} s)", longest < 1, [v["steered"][1] for v in looks])
     check(f"{a.hours} h of work: nothing had to be started again", all(n == "0" for n in looks[-1]["restarts"] if n), looks[-1]["restarts"])
+    kept_up(vm, state, f"{a.hours} h of work")
     vm.program_up()
     driver(vm, "field.close", 5)
     vm.journal(3000)

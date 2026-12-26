@@ -32,6 +32,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **links**: the receiver, the network card, a phone's internet and WiFi go away and come back, for a moment and for long.
 - **crash**: the guidance program dies, hangs or loses its power during a job, and the job goes on.
 - **weak**: a machine with 2 GB whose processors together do as much as one of the build computer; the steering must not wait.
+- **acres**: a long day's worked ground in three quarters of an hour (ten times as fast): a page is not sent more and more, and the map on the screen is never late.
 - **cuts**, **cuts2**: 26 power cuts each at random moments of work, saving, copying and updating; every field is compared
   byte by byte, then all of it goes to a stick, is wiped and brought back.
 - **day** (by hand only): hours of work with a moving receiver on a machine with 2 GB of memory; memory, processor,
