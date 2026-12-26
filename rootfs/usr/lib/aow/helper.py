@@ -34,7 +34,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
                     LSBLK, ZONEINFO, charge_limits, clean_settings, is_live, level_now, load_settings, parent_disk, pin_hash, read_json,
-                    valid_wired, wired_command, write_file, write_json)
+                    valid_wired, wifi_region, wired_command, write_file, write_json)
 
 ESP = "/run/aow/esp"
 USB = "/run/aow/usb"
@@ -708,8 +708,8 @@ def apply_settings(settings, early=False, before=None):
         os.symlink(f"{ZONEINFO}/{settings['timezone']}", "/etc/localtime")
         with open("/etc/timezone", "w") as f:
             f.write(settings["timezone"] + "\n")
-    if "country" in changed:
-        quiet("iw", "reg", "set", settings["country"] or "00")
+    if changed & {"country", "timezone"}:
+        quiet("iw", "reg", "set", wifi_region(settings))      # a card that comes later: watch.py
     if "share" in changed:
         firewall(settings)
     if changed & {"brightness", "dim", "auto"}:

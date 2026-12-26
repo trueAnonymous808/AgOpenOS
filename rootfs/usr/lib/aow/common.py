@@ -150,6 +150,19 @@ def clean_settings(raw, base=None):
     return out
 
 
+def wifi_region(settings):
+    """The country for the WiFi: the chosen one, or that of the time zone. Without one the machine only listens on most
+    channels and calls on few, so it finds some routers only now and then."""
+    if settings["country"]:
+        return settings["country"]
+    with contextlib.suppress(OSError), open("/usr/share/zoneinfo/zone.tab", encoding="utf-8") as f:
+        for row in f:
+            code, _, zone = (row.rstrip("\n").split("\t") + ["", ""])[:3]
+            if zone == settings["timezone"] and re.fullmatch("[A-Z]{2}", code):
+                return code
+    return "00"
+
+
 def load_settings():
     return clean_settings(read_json(SETTINGS))
 

@@ -259,9 +259,17 @@ class Watch(unittest.TestCase):
         answers = {("nmcli", "-t", "-f", "DEVICE,STATE"): "wlan0:disconnected\neth0:connected\n",
                    ("nmcli", "-t", "-f", "UUID,TYPE,AUTOCONNECT,ACTIVE"): "u1:802-11-wireless:yes:no\nu2:802-11-wireless:yes:no\nu3:802-3-ethernet:yes:yes\nu4:802-11-wireless:no:no\n"}
 
+        told, plain = [], []
+
         def out(*cmd):
             if "up" in cmd:
                 asked.append(cmd)
+            elif cmd[0] == "iw":
+                told.append(cmd[-1])
+            elif "modify" in cmd:
+                plain.append(cmd[-3:])
+            elif "802-11-wireless-security.key-mgmt" in cmd:
+                return "wpa-psk\n"
             elif "SSID" in cmd:
                 return "Neighbour\nTest: farm\n"
             elif "802-11-wireless.ssid" in cmd:
@@ -282,6 +290,12 @@ class Watch(unittest.TestCase):
                     watch.look_after_wifi(wifi, {})
                 self.assertEqual(len(asked), tries, self.now)
             self.assertEqual(asked[0], ("nmcli", "--wait", "0", "connection", "up", "uuid", "u1", "ifname", "wlan0"))
+            # The second try without what routers with WPA2 and WPA3 stumble over; after it worked, from the beginning.
+            self.assertEqual(plain, [("u1", "802-11-wireless-security.pmf", "1")])
+            self.assertEqual(len(told), 1)          # the country, once for each new card
+            os.makedirs(f"{net}/wlan1/wireless")
+            self.assertEqual([wifi.new_card(), wifi.new_card()], [True, False])
+            shutil.rmtree(f"{net}/wlan1")
             answers["nmcli", "-t", "-f", "DEVICE,STATE"] = "wlan0:unavailable\n"      # switched off: it stays off
             self.now = 400
             watch.look_after_wifi(wifi, {})
@@ -850,6 +864,44 @@ class Api(unittest.TestCase):
                                ("/api/power", "[]"), ("/api/power", "not json")):
                 self.assertEqual(self.ask("POST", path, body, **good)[0], 400, path + body)
         self.assertEqual(self.ask("POST", "/api/power", "x" * 70000, **good)[0], 403)
+
+    def test_a_router_that_wants_the_older_wifi(self):
+        asked, now = [], [0.0]
+        fake_dbus = mock.MagicMock()
+        fake_dbus.DBusException = type("DBusException", (Exception,), {})
+        fake_dbus.Dictionary = lambda d, signature: dict(d)
+        fake_dbus.Int32 = int
+        iface = fake_dbus.Interface.return_value
+
+        def activate(con, *_):
+            asked.append(dict(con["802-11-wireless-security"]))
+            return "/p", "/a"
+        iface.AddAndActivateConnection.side_effect = activate
+
+        def connect(security, answer):
+            asked.clear()
+            iface.Delete.reset_mock()
+            iface.Get.side_effect = lambda kind, _: answer("Active" in kind, asked[-1])
+            fake = lambda *a, **_: {"connection": "", "device": "wlan0:wifi:disconnected:\n"}.get(a[-1], "")      # noqa: E731
+            with mock.patch.object(server, "cmd", fake), mock.patch.dict(sys.modules, dbus=fake_dbus), \
+                    mock.patch.object(server.time, "sleep", lambda s: now.__setitem__(0, now[0] + s)), \
+                    mock.patch.object(server.time, "monotonic", lambda: now[0]):
+                got = self.ask("POST", "/api/wifi/connect", json.dumps({"ssid": "farm", "password": "topsecret1", "security": security}),
+                               X_AOW_Token="secret-token")
+            return got[0], [a.get("pmf") for a in asked], iface.Delete.call_count
+        self.assertEqual(connect("WPA2 WPA3", lambda link, a: (2 if a.get("pmf") == 1 else 4) if link else 50), (200, [None, 1], 1))
+        self.assertEqual(connect("WPA2", lambda link, a: 2 if link else 50), (200, [None], 0))
+        self.assertEqual(connect("WPA3", lambda link, a: 4 if link else 50), (400, [None], 1))
+        self.assertEqual(connect("WPA2", lambda link, a: 1 if link else 50), (400, [None, 1], 2))       # says nothing at all
+        begun = now[0]
+        self.assertEqual(connect("WPA2 WPA3", lambda link, a: 1 if link else 70), (400, [None], 1))     # let in, but no address: no second way
+        self.assertLess(now[0] - begun, 62)
+
+    def test_country_of_the_time_zone(self):
+        table = "# x\nDE\t+5230+01322\tEurope/Berlin\tmost\nHU\t+4730+01905\tEurope/Budapest\n"
+        for country, zone, expected in (("AT", "Europe/Budapest", "AT"), ("", "Europe/Budapest", "HU"), ("", "Europe/Berlin", "DE"), ("", "UTC", "00")):
+            with mock.patch("builtins.open", mock.mock_open(read_data=table)):
+                self.assertEqual(common.wifi_region({"country": country, "timezone": zone}), expected)
 
     def test_wifi_password_not_on_a_command_line(self):
         calls = []

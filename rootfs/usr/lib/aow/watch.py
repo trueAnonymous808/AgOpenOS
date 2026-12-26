@@ -15,7 +15,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import DATA, RUN, SYSRUN, external_power, load_settings, write_json
+from common import DATA, RUN, SYSRUN, external_power, load_settings, wifi_region, write_json
 
 EVERY = 5
 SILENT = 30         # seconds without a sign of life from a page that was alive
@@ -74,6 +74,14 @@ class Wifi:
 
     def __init__(self):
         self.down = {}      # card: since when it is without a network, or was tried
+        self.asked = {}     # card: how often it was found without one
+        self.tried = {}     # network: how often it was tried since the card had one
+        self.cards = set()
+
+    def new_card(self):
+        now = {os.path.basename(os.path.dirname(p)) for p in glob.glob(f"{NET}/*/wireless")}
+        came, self.cards = now - self.cards, now
+        return bool(came)
 
     def step(self, now):
         """The cards that are without a network for so long that something has to be done. Reads two files, no more."""
@@ -81,21 +89,27 @@ class Wifi:
         for card in (os.path.basename(os.path.dirname(p)) for p in glob.glob(f"{NET}/*/wireless")):
             if first(f"{NET}/{card}/operstate") == "up":
                 self.down.pop(card, None)
+                self.asked.pop(card, None)
+                self.tried.clear()
             elif now - self.down.setdefault(card, now) >= self.EVERY:
                 self.down[card] = now
+                self.asked[card] = self.asked.get(card, 0) + 1
                 due.append(card)
         return due
 
 
 def look_after_wifi(wifi, _):
+    if wifi.new_card():     # the country can be told only when a driver is there, and that can be long after the start
+        out("iw", "reg", "set", wifi_region(load_settings()))
     for card in wifi.step(time.monotonic()):
         states = dict(ln.split(":", 1) for ln in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines() if ":" in ln)
-        if states.get(card) != "disconnected":      # switched off, or just at it
+        busy = states.get(card, "").startswith("connecting")
+        if states.get(card) != "disconnected" and not (busy and wifi.asked[card] % 4 == 0):      # switched off, or just at it
             continue
         known = {}
         for ln in out("nmcli", "-t", "-f", "UUID,TYPE,AUTOCONNECT,ACTIVE", "connection", "show").splitlines():
             uuid, kind, auto, active = (ln.split(":") + [""] * 4)[:4]
-            if kind == "802-11-wireless" and auto == "yes" and active == "no":
+            if kind == "802-11-wireless" and auto == "yes" and (busy or active == "no"):
                 ssid, mode = (out("nmcli", "-e", "no", "-g", f"802-11-wireless.{k}", "connection", "show", uuid).rstrip("\n") for k in ("ssid", "mode"))
                 if mode != "ap":
                     known[ssid] = uuid
@@ -104,7 +118,12 @@ def look_after_wifi(wifi, _):
         for ssid in out("nmcli", "-e", "no", "-g", "SSID", "device", "wifi", "list", "ifname", card, "--rescan", "yes").splitlines():
             if ssid in known:       # the strongest is the first
                 print("a WiFi we know is here, but was not joined: trying it again", flush=True)
-                out("nmcli", "--wait", "0", "connection", "up", "uuid", known[ssid], "ifname", card)
+                uuid = known[ssid]
+                times = wifi.tried[uuid] = wifi.tried.get(uuid, -1) + 1
+                # Every other time as plain WPA2: server.py, wifi_connect.
+                if times and out("nmcli", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", uuid).strip() == "wpa-psk":
+                    out("nmcli", "connection", "modify", "uuid", uuid, "802-11-wireless-security.pmf", str(times % 2))
+                out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", card)
                 break
 
 

@@ -139,6 +139,10 @@ def wifi_adapter(ssid):
     return max(adapters, key=lambda d: (adapters[d], heard[d]))
 
 
+def only_wpa3(security):
+    return "WPA3" in security and "WPA2" not in security and "WPA1" not in security
+
+
 def wifi_connect(req):
     ssid = text(req.get("ssid"), 1, 32)
     password = req.get("password")
@@ -147,11 +151,15 @@ def wifi_connect(req):
         raise BadRequest("wifi-enterprise")
     saved = saved_wifi()
     if ssid in saved and password is None:
-        try:
-            cmd("nmcli", "--wait", "40", "connection", "up", "uuid", saved[ssid], timeout=50)
-        except (OSError, subprocess.TimeoutExpired):
-            raise BadRequest("wifi-failed") from None
-        return {}
+        # As it is, then as plain WPA2 (see below), then as it was.
+        for pmf in (None, "1", "0") if "WPA" in security and not only_wpa3(security) else (None,):
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                if pmf:
+                    cmd("nmcli", "connection", "modify", "uuid", saved[ssid], "802-11-wireless-security.pmf", pmf)
+                if pmf != "0":
+                    cmd("nmcli", "--wait", "30", "connection", "up", "uuid", saved[ssid], timeout=40)
+                    return {}
+        raise BadRequest("wifi-failed")
     if security or password:
         if not isinstance(password, str) or not re.fullmatch(r"[ -~]{8,63}|[0-9A-Fa-f]{64}", password):
             raise BadRequest("wifi-password-length")
@@ -169,26 +177,40 @@ def wifi_connect(req):
                                 "hidden": dbus.Boolean(bool(req.get("hidden")))},
             "ipv4": {"method": "auto"}, "ipv6": {"method": "auto"},
         }
+        ways = [None]
         if password:
-            only3 = "WPA3" in security and "WPA2" not in security and "WPA1" not in security
+            only3 = only_wpa3(security)
             con["802-11-wireless-security"] = {"key-mgmt": "sae" if only3 else "wpa-psk", "psk": password}
-        con = dbus.Dictionary({k: dbus.Dictionary(v, signature="sv") for k, v in con.items()}, signature="sa{sv}")
-        profile, active = root.AddAndActivateConnection(con, root.GetDeviceByIpIface(dev), dbus.ObjectPath("/"))
-        ok = False
-        for _ in range(80):
-            time.sleep(0.5)
-            try:
-                props = dbus.Interface(bus.get_object(nm, active), "org.freedesktop.DBus.Properties")
-                state = int(props.Get(f"{nm}.Connection.Active", "State"))
-            except dbus.DBusException:
+            # Many routers offer WPA2 and WPA3 together, and some of those let nobody in who tries the newer one or
+            # asks for protected management frames. Without these it is the plain WPA2 of a phone's hotspot.
+            ways += [] if only3 else [1]
+        card = root.GetDeviceByIpIface(dev)
+
+        def get(path, kind, name):
+            return int(dbus.Interface(bus.get_object(nm, path), "org.freedesktop.DBus.Properties").Get(f"{nm}.{kind}", name))
+        for pmf in ways:
+            if pmf:
+                con["802-11-wireless-security"]["pmf"] = dbus.Int32(pmf)
+            asked = dbus.Dictionary({k: dbus.Dictionary(v, signature="sv") for k, v in con.items()}, signature="sa{sv}")
+            profile, active = root.AddAndActivateConnection(asked, card, dbus.ObjectPath("/"))
+            ok = let_in = False
+            begun = time.monotonic()
+            while time.monotonic() - begun < (60 if let_in else 30):
+                time.sleep(0.5)
+                try:
+                    state = get(active, "Connection.Active", "State")
+                    let_in = let_in or get(card, "Device", "State") == 70       # the password was right, now it waits for an address
+                except dbus.DBusException:
+                    break
+                if state in (2, 4):
+                    ok = state == 2
+                    break
+            if ok:
                 break
-            if state == 2:
-                ok = True
-                break
-            if state == 4:
-                break
-        if not ok:
             dbus.Interface(bus.get_object(nm, profile), f"{nm}.Settings.Connection").Delete()
+            if let_in:
+                raise BadRequest("wifi-no-address")
+        else:
             raise BadRequest("wifi-failed")
     except dbus.DBusException as e:
         print("wifi:", e.get_dbus_name(), file=sys.stderr)
