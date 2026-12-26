@@ -2185,7 +2185,7 @@ def read(p):
     except OSError:
         return ""
 out = {"free": int(re.search(r"MemAvailable:\s+(\d+)", read("/proc/meminfo")).group(1)) >> 10, "load": read("/proc/loadavg").split()[0],
-       "bytes": sum(os.path.getsize(f) for f in glob.glob("/data/agopenweb/AgOpenWeb/Fields/Day/**/coverage/*", recursive=True)),
+       "bytes": sum(os.path.getsize(f) for f in glob.glob("/data/agopenweb/AgOpenWeb/Fields/Day/**/coverage/d/**", recursive=True) if os.path.isfile(f)),
        "disk": os.statvfs("/data").f_bavail * 4 >> 10}
 for name, unit in (("program", "agopenweb"), ("screen", "aow-kiosk"), ("page", "aow-system")):
     group = subprocess.run(["systemctl", "show", "-P", "ControlGroup", unit], capture_output=True, text=True).stdout.strip()
@@ -2223,7 +2223,7 @@ def work(vm, module, state, hours, every=300):
                 module.send("192.168.5.255", s)
             time.sleep(max(0.01, 0.1 - (time.monotonic() - begun) % 0.1))
         state["metres"] = metres
-    wheels = threading.Thread(target=drive)
+    wheels = threading.Thread(target=drive, daemon=True)
     wheels.start()
     code = base64.b64encode(MEASURE.encode()).decode()
     vm.sh(f"echo {code} | base64 -d >/tmp/measure.py")
@@ -2235,6 +2235,8 @@ def work(vm, module, state, hours, every=300):
         first = wait("the first worked ground", 90, saved)
         wait("more and more worked ground", 150, lambda: saved() > first + 500, 10)
         vm.shot("work-begins")
+    else:       # the signal was away while the machine moved to this computer, so the sections went off
+        sections_on(vm)
     page = Page(vm.ports[0])       # a phone beside the screen, which only looks
     time.sleep(2)
     last, end = None, time.monotonic() + hours * 3600
@@ -2275,13 +2277,16 @@ def driver(vm, *commands):
 def sections_on(vm):
     """The hand at the right of the map, with a finger. The program switches the sections off when the control
     changes its place, given or lost, so this has to come from the screen itself, once its page is calm."""
+    def off():
+        w, h, pixel = vm.pixels()
+        return any(all(abs(a - b) < 14 for a, b in zip(pixel(x, 692), (217, 51, 49))) for x in range(652, 684))
     time.sleep(20)
-    vm.touch(1244, 412)
-    time.sleep(3)
-    w, h, pixel = vm.pixels()
-    if any(all(abs(a - b) < 14 for a, b in zip(pixel(x, 692), (217, 51, 49))) for x in range(652, 684)):
-        vm.shot("sections-off")
-        raise RuntimeError("the sections are still off")
+    if off():
+        vm.touch(1244, 412)
+        time.sleep(3)
+        if off():
+            vm.shot("sections-off")
+            raise RuntimeError("the sections are still off")
 
 
 def scenario_crash(a, out, ports):
