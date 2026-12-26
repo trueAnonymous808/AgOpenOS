@@ -107,34 +107,33 @@ const unlock = () => asking ||= pinPad(t('pi-ask'), pin => api('unlock', { pin }
 const osk = (() => {
   const box = $('osk');
   const ROWS = { abc: ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'], sym: ['1234567890', '!@#$%^&*()', '-_=+[]{}\\|', ';:\'",.<>/?`~'], num: ['123', '456', '789', '.0'] };
-  let field = null, shift = false, caps = false, sym = false;
+  let field = null, shift = 0, shiftAt = 0, sym = false;     // shift: 1 for one letter, 2 (tapped twice) until it is tapped again
   function type(c) {
     const a = field.selectionStart, b = field.selectionEnd;
     if (c === null) field.setRangeText('', a === b ? Math.max(0, a - 1) : a, b, 'end');
     else field.setRangeText(c, a, b, 'end');
     field.dispatchEvent(new Event('input', { bubbles: true }));
-    if (shift) { shift = false; draw(); }
+    if (shift === 1) { shift = 0; draw(); }
   }
   const key = (label, act, cls) => h('button' + (cls || ''), { onpointerdown: e => { e.preventDefault(); act(); } }, label);
   function draw() {
     const num = field.dataset.kind === 'num';
     const rows = ROWS[num ? 'num' : sym ? 'sym' : 'abc'].map(r => h('div', null, [...r].map(c => {
-      const k = shift !== caps ? c.toUpperCase() : c; return key(k, () => type(k));
+      const k = shift ? c.toUpperCase() : c; return key(k, () => type(k));
     })));
     const back = key('⌫', () => type(null), '.wide'), ok = key(t('ok'), () => { const f = field; close(); f.dispatchEvent(new Event('enter')); }, '.wide.ok');
     if (num) rows[3].append(key('⌫', () => type(null))), rows.push(h('div', null, ok));
     else {
-      if (!sym) rows[3].prepend(key('⇧', () => { shift = !shift; draw(); }, '.wide' + (shift ? '.on' : '')));
-      if (!sym) rows[2].prepend(key('⇪ Caps', () => { caps = !caps; draw(); }, '.wide.caps' + (caps ? '.on' : '')));
+      if (!sym) rows[3].prepend(key(shift === 2 ? '⇪' : '⇧', () => { const twice = Date.now() - shiftAt < 400; shift = shift === 1 && twice ? 2 : shift ? 0 : 1; shiftAt = Date.now(); draw(); }, ['.wide', '.wide.on', '.wide.on.lock'][shift]));
       rows[3].append(back);
-      rows.push(h('div', null, key(sym ? 'abc' : '#+=', () => { sym = !sym; shift = false; draw(); }, '.wide'), key(' ', () => type(' '), '.space'), key('-', () => type('-')), key('.', () => type('.')), ok));
+      rows.push(h('div', null, key(sym ? 'abc' : '#+=', () => { sym = !sym; draw(); }, '.wide'), key(' ', () => type(' '), '.space'), key('-', () => type('-')), key('.', () => type('.')), ok));
     }
     box.replaceChildren(...rows);
   }
   function close() { box.hidden = true; if (field) { const f = field; field = null; f.blur(); } }
   document.addEventListener('focusin', e => {
     if (!e.target.matches('input[type=text],input[type=password]')) return;
-    field = e.target; shift = caps = sym = false; draw(); box.hidden = false;
+    field = e.target; shift = 0; sym = false; draw(); box.hidden = false;
     $('pane').style.paddingBottom = box.offsetHeight + 40 + 'px';
     field.scrollIntoView({ block: 'center' });
   });
