@@ -253,8 +253,9 @@ public sealed class Together : IDisposable
         var now = isobus.Look(int.MaxValue);
         if (card != "can" + (now.Channel - 1) || now.Running && !again) return;
         isobus.Stop();
+        for (int n = 0; n < 50 && isobus.Look(int.MaxValue).Running; n++) Thread.Sleep(100);     // while the old one ends, Start does nothing
         isobus.Start();
-        log(card + " is there: the ISOBUS task controller was started anew");
+        log(card + " is there: the ISOBUS task controller was started anew" + (isobus.Look(int.MaxValue).Running ? "" : ", but does not run"));
     }
 
     public void Dispose()
