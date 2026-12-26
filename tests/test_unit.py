@@ -865,6 +865,38 @@ class Api(unittest.TestCase):
                 self.assertEqual(self.ask("POST", path, body, **good)[0], 400, path + body)
         self.assertEqual(self.ask("POST", "/api/power", "x" * 70000, **good)[0], 403)
 
+    def test_plain_wpa2_really_is(self):
+        """NetworkManager offers WPA3 also for a network with pmf=1."""
+        nets, done = {}, []
+        top = "/fi/w1/wpa_supplicant1"
+
+        def out(*cmd):
+            if cmd[1] == "set-property":
+                done.append((cmd[3], *cmd[-3:]))
+                nets[cmd[3]]["key_mgmt"] = cmd[-1]
+                return ""
+            path, name = cmd[4], cmd[-1]
+            if name == "Properties" and path not in nets:
+                return ""       # gone meanwhile
+            data = {"Interfaces": [top + "/Interfaces/0"], "Networks": [*nets, "/gone"]}.get(name) or \
+                {k: {"type": "s", "data": v} for k, v in nets[path].items()}
+            return json.dumps({"type": "x", "data": data})
+        with tempfile.TemporaryDirectory() as data, mock.patch.object(watch, "DATA", data), mock.patch.object(watch, "out", out), \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            os.makedirs(f"{data}/nm")
+            both = "WPA-PSK WPA-PSK-SHA256 FT-PSK SAE FT-SAE"
+            nets |= {"/a": {"key_mgmt": both, "ieee80211w": "0", "psk": "topsecret1"}, "/b": {"key_mgmt": both, "ieee80211w": "1"},
+                     "/c": {"key_mgmt": "SAE FT-SAE", "ieee80211w": "0"}}
+            profile = pathlib.Path(f"{data}/nm/farm.nmconnection")
+            profile.write_text("[wifi-security]\nkey-mgmt=wpa-psk\n")
+            watch.plain_wpa2()
+            self.assertEqual(done, [])
+            profile.write_text("[wifi-security]\nkey-mgmt=wpa-psk\npmf=1\n")
+            watch.plain_wpa2()
+            watch.plain_wpa2()
+        self.assertEqual(done, [("/a", "key_mgmt", "s", "WPA-PSK")])
+        self.assertNotIn("topsecret1", said.getvalue())
+
     def test_a_router_that_wants_the_older_wifi(self):
         asked, now = [], [0.0]
         fake_dbus = mock.MagicMock()

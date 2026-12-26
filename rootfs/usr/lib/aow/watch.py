@@ -7,6 +7,7 @@
   The trace:   how the machine itself is, every 10 s, to find a fault later (records.py saves it).
 """
 import glob
+import json
 import os
 import shutil
 import subprocess
@@ -98,9 +99,32 @@ class Wifi:
         return due
 
 
+def plain_wpa2():
+    """A network with "pmf=1" is to be joined as plain WPA2 (server.py, wifi_connect), but NetworkManager offers WPA3 with it
+    all the same. So it is taken out where the joining is done; after a refused try the next one, 10 s later, is without it."""
+    if not any("\npmf=1\n" in (read(p) or "") for p in glob.glob(f"{DATA}/nm/*.nmconnection")):
+        return
+    wpa = "fi.w1.wpa_supplicant1"
+
+    def get(path, kind, name):
+        try:
+            return json.loads(out("busctl", "--json=short", "get-property", wpa, path, wpa + kind, name))["data"]
+        except (ValueError, KeyError):      # gone meanwhile
+            return []
+    for card in get("/fi/w1/wpa_supplicant1", "", "Interfaces"):
+        for net in get(card, ".Interface", "Networks"):
+            now = {k: v["data"] for k, v in dict(get(net, ".Network", "Properties")).items() if k in ("key_mgmt", "ieee80211w")}
+            offers = now.get("key_mgmt", "").split()
+            if now.get("ieee80211w") == "0" and "SAE" in offers and "WPA-PSK" in offers:
+                print("this WiFi is joined as plain WPA2", flush=True)
+                out("busctl", "set-property", wpa, net, wpa + ".Network", "Properties", "a{sv}", "1", "key_mgmt", "s", "WPA-PSK")
+
+
 def look_after_wifi(wifi, _):
     if wifi.new_card():     # the country can be told only when a driver is there, and that can be long after the start
         out("iw", "reg", "set", wifi_region(load_settings()))
+    if any(first(f"{NET}/{card}/operstate") != "up" for card in wifi.cards):
+        plain_wpa2()
     for card in wifi.step(time.monotonic()):
         states = dict(ln.split(":", 1) for ln in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines() if ":" in ln)
         busy = states.get(card, "").startswith("connecting")
@@ -184,6 +208,14 @@ def machine_now():
             shutil.disk_usage(DATA).free >> 20, heat and int(heat) // 1000, first("/sys/class/power_supply/BAT*/capacity"), int(external_power()[1]),
             len(wifi), wifi[0][3].rstrip(".") if wifi and len(wifi[0]) > 3 else None,
             ",".join(first(f"{d}/carrier") or "0" for d in cables), ",".join(first(f"{d}/carrier_down_count") or "" for d in cables), silent]
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 def out(*cmd):
