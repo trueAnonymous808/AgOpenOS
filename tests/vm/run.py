@@ -2252,20 +2252,25 @@ print(json.dumps(out))
 """
 
 
-def late(vm):
-    """The tractor has just stopped: how long the map on the screen still moves. Its picture is that much behind."""
+def late(vm, name):
+    """The tractor has just stopped: (seconds until the speed on the screen has stopped changing, until the map has).
+    The speed is what the program told last, so that is how late the screen is; the map may turn or glide a little after a stop."""
     def look():
         w, h, pixel = vm.pixels()
-        return [pixel(x, y) for x in range(150, 1050, 9) for y in range(60, 620, 9)]
-    begun, before = time.monotonic(), look()
-    moved = begun
-    while time.monotonic() - moved < 5 and time.monotonic() - begun < 180:
-        time.sleep(0.5)
-        now = look()
-        if sum(a != b for a, b in zip(now, before)) > 20:
-            moved = time.monotonic()
-        before = now
-    return round(moved - begun, 1)
+        return ([pixel(x, y) for x in range(1056, 1108) for y in range(4, 30)],
+                [pixel(x, y) for x in range(150, 1050, 9) for y in range(60, 620, 9)])
+    begun, before, last, shots = time.monotonic(), look(), [0.0, 0.0], [2, 10, 30]
+    while (now := time.monotonic() - begun) < max(15, min(max(last) + 5, 120)):
+        time.sleep(0.4)
+        seen = look()
+        for n in (0, 1):
+            if sum(a != b for a, b in zip(seen[n], before[n])) > 20:
+                last[n] = round(time.monotonic() - begun, 1)
+        before = seen
+        if shots and now > shots[0]:
+            vm.shot(f"stopped-{name}-{shots.pop(0)}")
+    print(f"     {name}: after the stop the speed changed for {last[0]} s, the map for {last[1]} s", flush=True)
+    return last
 
 
 def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
@@ -2274,10 +2279,12 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
     going.set()
 
     def drive():
-        begun, metres = time.monotonic(), state["metres"]
+        begun, metres, then = time.monotonic(), state["metres"], time.monotonic()
         while going.is_set():
+            now = time.monotonic()
             if not halt.is_set():
-                metres = state["metres"] + (time.monotonic() - begun) * pace * 8 / 3.6
+                metres += (now - then) * pace * 8 / 3.6
+            then = now
             for s in sentences(*rows(metres), 0.0 if halt.is_set() else 8.0 * pace):
                 module.send("192.168.5.255", s)
             time.sleep(max(0.01, 0.1 - (time.monotonic() - begun) % 0.1))
@@ -2297,6 +2304,9 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
     else:       # the signal was away while the machine moved to this computer, so the sections went off
         sections_on(vm)
     page = Page(vm.ports[0])       # a phone beside the screen, which only looks
+    halt.set()          # what a stop looks like while nothing can be late yet
+    state["early"] = late(vm, "early")
+    halt.clear()
     ready()
     time.sleep(2)
     last, end = None, time.monotonic() + hours * 3600
@@ -2318,7 +2328,7 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
     # Where a late picture waits: Recv-Q is with the browser, Send-Q with the program's side of the link.
     print(vm.out_of("ss -tn '( sport = 5174 or dport = 5174 )'"), flush=True)
     halt.set()
-    state["late"] = late(vm)
+    state["late"] = late(vm, "late")
     going.clear()
     wheels.join()
     page.close()
@@ -2486,7 +2496,9 @@ def scenario_weak(a, out, ports):
 
 def kept_up(vm, state, name):
     """The screen gets everything in time: its picture is not late, and it was never cut off for being behind."""
-    check(f"{name}: the map stops when the tractor stops ({state['late']} s)", state["late"] < 4, state["late"])
+    early, now = state["early"], state["late"]
+    check(f"{name}: the screen says at once that the tractor stands ({now[0]} s, at the beginning {early[0]} s)", 0 < now[0] < 4, (early, now))
+    check(f"{name}: the map stands as soon as at the beginning ({now[1]} s, at the beginning {early[1]} s)", now[1] < early[1] + 5, (early, now))
     cut = vm.out_of("journalctl -b -u agopenweb -o cat | grep -E 'cut off|it took nothing' | tail -n 3; true", 60).strip()
     check(f"{name}: the screen was never cut off", not cut, cut)
 
