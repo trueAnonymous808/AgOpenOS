@@ -1810,6 +1810,12 @@ def scenario_together(a, out, ports):
             n = near(w, h, pixel, (47, 139, 255), 130, 46)
             print(f"     {n} points in the colour of the other machine", flush=True)
             return n > 40
+        # The program tells that the sections went off with the page above; that can lie over the other machine: the driver closes it.
+        time.sleep(3)
+        w, h, pixel = vm.pixels()
+        if (lambda c: c[0] > 180 and c[1] < 80 and c[2] < 80)(pixel(390, 600)):
+            vm.touch(753, 609)
+            time.sleep(1)
         until("together: the other machine is on the map", 40, seen)
         vm.shot("3-map")
 
