@@ -6,3 +6,5 @@ ACTION=="add|move", SUBSYSTEM=="net", KERNEL=="can*", ATTR{type}=="280", TAG+="s
 ACTION!="remove", SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="ad50", ATTRS{idProduct}=="60c4", ENV{AOW_SLCAN}="1"
 ACTION!="remove", SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="16d0", ATTRS{idProduct}=="117e", ENV{AOW_SLCAN}="1"
 ENV{AOW_SLCAN}=="1", GROUP="root", MODE="0600", TAG+="systemd", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{SYSTEMD_WANTS}+="aow-slcan@$name.service"
+# Any other serial port can be one too, if the person says so on the page "Try the machine".
+ACTION!="remove", SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ENV{AOW_SLCAN}!="1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="aow-canserial@$name.service"

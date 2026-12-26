@@ -151,6 +151,8 @@
 "te-there": "pronađen",
 "te-none": "nije pronađen",
 "te-nothing": "ništa nije priključeno",
+"cb-port": "CAN adapter na {port}",
+"cb-hint": "Samo za CAN adapter koji se prikazuje kao serijski priključak. Nikad za GPS prijemnik ili modul.",
 "br-auto": "Automatska svjetlina",
 "br-auto-hint": "Danju svijetlo, noću tamnije: prema senzoru svjetla, a bez njega prema izlasku i zalasku sunca u vašoj vremenskoj zoni. Klizač i tipke tada danju mijenjaju dnevnu, a noću noćnu svjetlinu.",
 "bc-set": "Puni samo do 80%",

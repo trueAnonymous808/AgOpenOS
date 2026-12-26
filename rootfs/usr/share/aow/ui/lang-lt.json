@@ -151,6 +151,8 @@
 "te-there": "rasta",
 "te-none": "nerasta",
 "te-nothing": "niekas neprijungta",
+"cb-port": "CAN adapteris ties {port}",
+"cb-hint": "Tik CAN adapteriui, kuris matomas kaip nuoseklusis prievadas. Niekada GPS imtuvui ar moduliui.",
 "br-auto": "Automatinis ryškumas",
 "br-auto-hint": "Dieną šviesu, naktį tamsiau: pagal šviesos jutiklį, o be jo – pagal saulėtekį ir saulėlydį jūsų laiko juostoje. Tada slankiklis ir mygtukai dieną keičia dienos, o naktį – nakties ryškumą.",
 "bc-set": "Įkrauti tik iki 80%",

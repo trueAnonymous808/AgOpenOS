@@ -84,6 +84,20 @@ printf '{"version":"%s","program":"%s","repo":"%s","built":%s}\n' \
 	"$VERSION" "${app_version:?the program has no version}" "$REPO" "$SOURCE_DATE_EPOCH" >"$R/usr/share/aow/version.json"
 touch -d "@$SOURCE_DATE_EPOCH" "$R/usr/share/aow/version.json"
 
+echo "==> Drivers the kernel does not have"
+# A small system of its own with the compiler and the headers of exactly this kernel.
+kernel=$(ls "$R/lib/modules") && test "$(wc -w <<<"$kernel")" = 1
+headers() {
+	mmdebstrap --mode=root --variant=minbase --architectures=amd64 --aptopt='Acquire::Retries "5"' \
+		--aptopt='APT::Install-Recommends "false"' --include="make,gcc,linux-headers-$kernel" trixie "$WORK/drivers" "$WORK/sources.list"
+}
+headers || { sleep 20; rm -rf --one-file-system "$WORK/drivers"; headers; }
+cp -r build/toucan "$WORK/drivers/toucan"
+echo 'obj-m := toucan.o' >"$WORK/drivers/toucan/Makefile"
+chroot "$WORK/drivers" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C make -C "/lib/modules/$kernel/build" M=/toucan modules
+install -Dm 0644 "$WORK/drivers/toucan/toucan.ko" "$R/lib/modules/$kernel/updates/toucan.ko"
+rm -rf --one-file-system "$WORK/drivers"
+
 echo "==> RustDesk (remote help), as its makers publish it"
 rd=1.5.5 rd_sum=351ad84e10042e061170287ef5332c9fd8d2c8a41596441ea1fefbc452f4f26f
 curl -fsSL --retry 5 -o "$WORK/rustdesk.deb" "https://github.com/rustdesk/rustdesk/releases/download/$rd/rustdesk-$rd-x86_64.deb"
@@ -94,6 +108,8 @@ echo "==> System set-up"
 in_root() { chroot "$R" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C.UTF-8 "$@"; }
 mount -t proc proc "$R/proc"; trap 'umount "$R/proc" 2>/dev/null || true' EXIT
 in_root sh -eux <<'S'
+depmod "$(ls /lib/modules)"
+modinfo -k "$(ls /lib/modules)" toucan gs_usb peak_usb kvaser_usb slcan >/dev/null
 # Fixed ids: the files on /data keep their owner across updates.
 groupadd -g 903 aowui
 for u in agopenweb:900 kiosk:901 aowsys:902; do
@@ -152,11 +168,12 @@ S
 
 echo "==> Checks"
 in_root visudo -cq
-in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import bios, buttons, common, helper, records, server, watch, dbus'
+in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import bios, buttons, canserial, common, helper, records, server, watch, dbus'
 # Compiled here once, not on the tablet at every start. The root is read-only: nobody has to compare them with the source.
 in_root python3 -m compileall -q --invalidation-mode unchecked-hash /usr/lib/aow
 in_root systemd-analyze verify --man=no aow-boot.service aow-screen.service aow-readahead.service agopenweb.service aow-system.service \
-	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-buttons.service aow-keep.service aow-keep.timer aow-do@settings.service
+	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-buttons.service aow-keep.service aow-keep.timer aow-do@settings.service \
+	aow-can@can0.service aow-slcan@ttyACM0.service aow-canserial@ttyUSB0.service
 missing=$(in_root sh -c 'find /opt/agopenweb -maxdepth 1 -name "*.so" -exec ldd {} + 2>/dev/null | grep "not found"' | sort -u || true)
 [ -z "$missing" ] || printf 'note, libraries the program does not find:\n%s\n' "$missing"
 in_root dpkg-query -W >"$OUT/packages-$VERSION.txt"

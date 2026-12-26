@@ -151,6 +151,8 @@
 "te-there": "atrasts",
 "te-none": "nav atrasts",
 "te-nothing": "nekas nav pieslēgts",
+"cb-port": "CAN adapteris pie {port}",
+"cb-hint": "Tikai CAN adapterim, kas redzams kā seriālais ports. Nekad GPS uztvērējam vai modulim.",
 "br-auto": "Spilgtums automātiski",
 "br-auto-hint": "Dienā gaišs, naktī tumšāks: pēc gaismas sensora, bet bez tā pēc saullēkta un saulrieta jūsu laika joslā. Slīdnis un pogas tad maina dienā dienas spilgtumu un naktī nakts spilgtumu.",
 "bc-set": "Uzlādēt tikai līdz 80%",

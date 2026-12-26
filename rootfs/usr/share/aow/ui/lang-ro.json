@@ -151,6 +151,8 @@
 "te-there": "găsit",
 "te-none": "negăsit",
 "te-nothing": "nimic conectat",
+"cb-port": "Adaptor CAN pe {port}",
+"cb-hint": "Numai pentru un adaptor CAN care apare ca port serial. Niciodată pentru un receptor GPS sau un modul.",
 "br-auto": "Luminozitate automată",
 "br-auto-hint": "Luminos ziua, mai întunecat noaptea: după senzorul de lumină, iar fără el după răsăritul și apusul soarelui din fusul dvs. orar. Cursorul și butoanele schimbă atunci ziua luminozitatea de zi, iar noaptea pe cea de noapte.",
 "bc-set": "Încărcare doar până la 80%",

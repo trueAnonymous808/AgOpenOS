@@ -103,7 +103,8 @@ class VM:
             args[i - 1:i - 1] = ["-netdev", "dgram,id=m,local.type=inet,local.host=127.0.0.1,"
                                  f"local.port={module[0]},remote.type=inet,remote.host=127.0.0.1,remote.port={module[1]}"]
         if can:         # an adapter with two channels, on a bus of its own each; wired together inside
-            args += ["-object", "can-bus,id=bus0", "-device", "kvaser_pci,canbus=bus0", "-device", "kvaser_pci,canbus=bus0"]
+            args += ["-object", "can-bus,id=bus0", "-device", "kvaser_pci,canbus=bus0", "-device", "kvaser_pci,canbus=bus0",
+                     "-chardev", f"socket,id=adapter,path={out}/adapter.sock,server=on,wait=off", "-device", "usb-serial,bus=xhci.0,chardev=adapter"]
         if pull:        # the network card sits where it can be taken out while the machine runs
             i = next(i for i, a in enumerate(args) if a.startswith("e1000e,"))
             args[i] += ",bus=port1"
@@ -2397,7 +2398,13 @@ def scenario_crash(a, out, ports):
     def done(vm):
         """What of the job is on the disk: (its folder, bytes of worked ground)."""
         got = vm.out_of("cd /data/agopenweb/AgOpenWeb/Fields && find . -path '*overage*' -type f -printf '%s %h\\n' | awk '{s[$2]+=$1} END {for (k in s) print s[k], k}' | sort -k2")
-        return {row.split(" ", 1)[1]: int(row.split()[0]) for row in got.splitlines() if row[:1].isdigit()}
+        jobs = {}
+        for row in got.splitlines():
+            if row[:1].isdigit():       # a job may keep its ground in several folders; they come and go
+                size, folder = row.split(" ", 1)
+                job = re.split(r"(?i)/[^/]*coverage", folder)[0]
+                jobs[job] = jobs.get(job, 0) + int(size)
+        return jobs
 
     threading.Thread(target=drive, daemon=True).start()
     vm = boot(out, disk, ports, "crash", module=wires)
@@ -2842,6 +2849,37 @@ def isobus(vm):
     n = heard()
     check("isobus: and again after the adapter was away", ready() and n > 3, (n, cards(), ask("iso.look"), vm.out_of("journalctl -b -o cat -u 'aow-can@*' | cat")))
     ask("iso.stop")
+    # The cheap ones are a serial port: here the test itself is a USB-CAN analyzer, plugged into a USB socket.
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(f"{vm.out}/adapter.sock")
+    heard = bytearray()
+
+    def listen():
+        with contextlib.suppress(OSError):
+            while got := s.recv(4096):
+                heard.extend(got)
+    threading.Thread(target=listen, daemon=True).start()
+    with contextlib.suppress(TimeoutError):
+        wait("the serial port", 30, lambda: vm.api("test")["canPorts"])
+    found = vm.api("test")["canPorts"]
+    time.sleep(5)
+    check("isobus: a serial port is offered, and not touched unasked", len(found) == 1 and not found[0]["on"] and not heard and "can2" not in vm.out_of("ls /sys/class/net"),
+          (found, bytes(heard[:80])))
+    vm.job("settings", {"can": found[0]["id"] if found else ""})
+    with contextlib.suppress(TimeoutError):
+        wait("its CAN card", 30, lambda: "can2" in vm.out_of("ls /sys/class/net") and b"\xaa\x55\x12\x05\x02" in heard)
+    vm.sh("(timeout 6 candump -L can2 >/run/candump) & sleep 2")
+    s.sendall(bytes.fromhex("aae28026ea1801fe55"))
+    vm.sh("sleep 1; cansend can2 0CF00400#1122; sleep 4")
+    said = vm.out_of("cat /run/candump")
+    check("isobus: a serial adapter becomes a card, both ways", b"\xaa\x55\x12\x05\x02" in heard and bytes.fromhex("aae20004f00c112255") in heard
+          and "18EA2680#01FE" in said, (said, bytes(heard[-200:]), vm.out_of("journalctl -b -o cat -u 'aow-canserial@*' | cat; ls -l /dev/serial/by-path; ip link")))
+    s.shutdown(socket.SHUT_RDWR)
+    s.close()
+    with contextlib.suppress(TimeoutError):
+        wait("the card gone", 20, lambda: "can2" not in vm.out_of("ls /sys/class/net"))
+    check("isobus: pulled, its card goes too", "can2" not in vm.out_of("ls /sys/class/net"), vm.out_of("ip link"))
+    vm.job("settings", {"can": ""})
 
 
 def help_menu(vm, out):

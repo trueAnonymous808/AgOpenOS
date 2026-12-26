@@ -151,6 +151,8 @@
 "te-there": "trovato",
 "te-none": "non trovato",
 "te-nothing": "niente collegato",
+"cb-port": "Adattatore CAN su {port}",
+"cb-hint": "Solo per un adattatore CAN che appare come porta seriale. Mai per un ricevitore GPS o un modulo.",
 "br-auto": "Luminosità automatica",
 "br-auto-hint": "Chiaro di giorno, più scuro di notte: secondo il sensore di luce o, se manca, secondo alba e tramonto nel tuo fuso orario. Il cursore e i tasti cambiano allora di giorno la luminosità diurna e di notte quella notturna.",
 "bc-set": "Carica solo fino all'80%",

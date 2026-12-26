@@ -34,6 +34,7 @@ DEFAULTS = {
     "stick": False,         # copy the fields to a plugged in USB stick by itself
     "look": True,           # look for a new version once a day
     "care": False,          # charge the battery to 80 % only
+    "can": "",              # the USB socket whose serial port is a CAN adapter (canserial.py)
     "guide": False,         # the first steps are still to be shown (set by the installer)
 }
 # The machine's own WiFi, see job_hotspot in helper.py.
@@ -146,6 +147,7 @@ def clean_settings(raw, base=None):
     take("stick", lambda v: type(v) is bool)
     take("look", lambda v: type(v) is bool)
     take("care", lambda v: type(v) is bool)
+    take("can", lambda v: isinstance(v, str) and re.fullmatch(r"[\w.:+-]{0,120}", v))
     take("guide", lambda v: type(v) is bool)
     return out
 

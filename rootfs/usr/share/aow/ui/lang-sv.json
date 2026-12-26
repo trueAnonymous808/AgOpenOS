@@ -151,6 +151,8 @@
 "te-there": "hittad",
 "te-none": "hittades inte",
 "te-nothing": "inget anslutet",
+"cb-port": "CAN-adapter på {port}",
+"cb-hint": "Bara för en CAN-adapter som visas som seriell port. Aldrig för en GPS-mottagare eller en modul.",
 "br-auto": "Automatisk ljusstyrka",
 "br-auto-hint": "Ljust på dagen, mörkare på natten: efter ljussensorn, eller utan sensor efter soluppgång och solnedgång i din tidszon. Reglaget och knapparna ändrar då dagens ljusstyrka på dagen och nattens på natten.",
 "bc-set": "Ladda bara till 80%",

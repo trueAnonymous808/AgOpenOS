@@ -1643,14 +1643,43 @@ def tearDownModule():
     shutil.rmtree(TMP, ignore_errors=True)
 
 
+class CanSerial(unittest.TestCase):
+    FRAMES = ((0x8CF00400 | 0x80000000, bytes(range(8))), (0x98EA2680, b"\xaa\x55\xaa"), (0x123, b"\x55"), (0x7FF, b""), (0x80000000 | 0x40000000 | 5, bytes(3)))
+
+    def test_there_and_back(self):
+        """Whole, in pieces of any size, and after half a frame."""
+        import canserial
+        frames = [(i & 0x9FFFFFFF if not i & 0x40000000 else i, d) for i, d in self.FRAMES]
+        for kind, rubbish in ((canserial.Analyzer(), b"\x12\xaa\xe8\x01"), (canserial.Text(), b"T18EA\r\x07z\r")):
+            line = b"".join(kind.write(*f) for f in frames)
+            for step in (1, 3, 7, len(line)):
+                buffer, got = bytearray(), []
+                for at in range(0, len(line), step):
+                    buffer += line[at:at + step]
+                    got += kind.read(buffer)
+                self.assertEqual(got, frames, (type(kind).__name__, step))
+            buffer = bytearray(rubbish + line * 3)
+            self.assertEqual(kind.read(buffer)[-len(frames):], frames, type(kind).__name__)
+
+    def test_bytes_on_the_line(self):
+        import canserial
+        self.assertEqual(canserial.Text.write(0x98EA2680, b"\x01\xfe"), b"T18EA2680201FE\r")
+        self.assertEqual(canserial.Analyzer.write(0x98EA2680, b"\x01\xfe").hex(), "aae28026ea1801fe55")
+        self.assertEqual(canserial.Analyzer().start.hex(), "aa5512050200000000000000000001000000001a")
+
+    def test_the_port_is_checked(self):
+        self.assertEqual(common.clean_settings({"can": "pci-0000:00:14.0-usb-0:2:1.0-port0"})["can"], "pci-0000:00:14.0-usb-0:2:1.0-port0")
+        self.assertEqual(common.clean_settings({"can": "a b/../c"})["can"], "")
+
+
 class StartTests(unittest.TestCase):
     def test_every_unit_starts_a_part_that_is_there(self):
         used = set()
         for unit in (TOP / "rootfs/etc/systemd/system").glob("*.service"):
             text = unit.read_text(encoding="utf-8")
-            self.assertNotRegex(text, r"/usr/lib/aow/(helper|server|watch|buttons)\.py", unit.name)     # compiled anew each time
+            self.assertNotRegex(text, r"/usr/lib/aow/(helper|server|watch|buttons|canserial)\.py", unit.name)     # compiled anew each time
             used |= set(re.findall(r"/usr/lib/aow/start\.py (\S+)", text))
-        self.assertEqual({"helper", "server", "watch", "buttons"}, {u.strip("'") for u in used})
+        self.assertEqual({"helper", "server", "watch", "buttons", "canserial"}, {u.strip("'") for u in used})
         for name in used:
             source = (TOP / f"rootfs/usr/lib/aow/{name.strip(chr(39))}.py").read_text(encoding="utf-8")
             self.assertIn("\ndef main():", source, name)

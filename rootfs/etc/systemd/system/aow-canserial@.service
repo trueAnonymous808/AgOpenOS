@@ -1,0 +1,11 @@
+[Unit]
+Description=AgOpenOS: serial port %i as a CAN card
+BindsTo=dev-%i.device
+After=dev-%i.device aow-boot.service
+
+[Service]
+# Only when the person said that a CAN adapter is there (canserial.py).
+ExecCondition=/bin/grep -q '"can": "[^"]' /data/system/settings.json
+ExecStart=/usr/bin/python3 /usr/lib/aow/start.py canserial %i
+Restart=on-failure
+RestartSec=3

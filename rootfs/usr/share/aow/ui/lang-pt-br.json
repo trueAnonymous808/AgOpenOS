@@ -151,6 +151,8 @@
 "te-there": "encontrado",
 "te-none": "não encontrado",
 "te-nothing": "nada conectado",
+"cb-port": "Adaptador CAN em {port}",
+"cb-hint": "Somente para um adaptador CAN que aparece como porta serial. Nunca para um receptor GPS ou um módulo.",
 "br-auto": "Brilho automático",
 "br-auto-hint": "Claro de dia, mais escuro à noite: pelo sensor de luz ou, sem ele, pelo nascer e pôr do sol no seu fuso horário. O controle deslizante e os botões passam então a mudar de dia o brilho do dia e à noite o da noite.",
 "bc-set": "Carregar só até 80%",

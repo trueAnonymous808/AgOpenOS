@@ -11,6 +11,7 @@ A job trusts nothing in its request: whoever can write it is not root.
 """
 import contextlib
 import fcntl
+import glob
 import grp
 import hashlib
 import importlib
@@ -716,6 +717,10 @@ def apply_settings(settings, early=False, before=None):
         set_brightness(level_now(settings))
     if "care" in changed and not early:
         set_charge(settings["care"])
+    if "can" in changed and not early:
+        quiet("systemctl", "stop", "aow-canserial@*.service")
+        for p in glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"):     # each looks whether it is meant
+            quiet("systemctl", "--no-block", "start", f"aow-canserial@{os.path.basename(p)}.service")
     if "volume" in changed and not early:
         set_volume(settings["volume"])
     if changed & {"rotate", "scale"}:

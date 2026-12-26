@@ -874,11 +874,16 @@ async function testPane(box) {
   const heardKey = e => { if (!here(box)) return removeEventListener('level', heardKey); keys[e.detail].set(t('te-works'), true); };
   addEventListener('level', heardKey);
   const has = Object.fromEntries(['wifi', 'wired', 'usb', 'serial', 'can', 'light'].map(k => [k, row(k === 'can' ? 'CAN / ISOBUS' : t({ wifi: 'm-wifi', wired: 'wired-cards' }[k] || 'te-' + k))]));
+  const ports = h('div'); let shown = '[]';
   const cell = row(t('te-battery')), care = row(t('te-care'));
   const look = async () => {
     const m = await api('test');
     for (const k of ['wifi', 'wired']) has[k].set(m[k] ? t('te-there') : t('te-none'), m[k]);
     for (const k of ['usb', 'serial', 'can']) has[k].set(m[k].length ? joined(m[k]) : t('te-nothing'), m[k].length);
+    if (JSON.stringify(m.canPorts) !== shown) {
+      shown = JSON.stringify(m.canPorts);
+      ports.replaceChildren(...m.canPorts.map(p => h('div.row', null, h('div.name', null, t('cb-port', { port: p.name }), h('small', null, t('cb-hint'))), toggle(p.on, on => save({ can: on ? p.id : '' })))));
+    }
     has.light.set(m.light === null ? t('te-none') : own(Math.round(m.light) + ' lx'), m.light !== null);
     cell.el.hidden = care.el.hidden = !m.battery;
     if (!m.battery) return;
@@ -887,7 +892,7 @@ async function testPane(box) {
     care.set(t(m.care ? 'te-can' : 'te-cannot'), m.care);
   };
   await look();
-  box.append(h('p.hint', null, t('te-hint')), touch.el, noise.el, keys.volume.el, keys.brightness.el, cell.el, care.el, has.usb.el, has.serial.el, has.can.el, has.light.el, has.wifi.el, has.wired.el);
+  box.append(h('p.hint', null, t('te-hint')), touch.el, noise.el, keys.volume.el, keys.brightness.el, cell.el, care.el, has.usb.el, has.serial.el, has.can.el, ports, has.light.el, has.wifi.el, has.wired.el);
   const timer = setInterval(() => { if (!here(box)) return clearInterval(timer); look().catch(() => { /* next time */ }); }, 2500);
 }
 /* The whole screen in fields that turn green under the finger. */
