@@ -22,6 +22,11 @@ for name in autoSteer autoSteerAvail moduleNotSteering; do
 	grep -q "\b$name\( =\|:\) !!u8()" "$www/transport.js" || { echo "AgOpenWeb's state has no $name any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 done
 grep -q '^let iHoldControl ' "$www/js/core.js" && grep -rq '^function hostText(msg)' "$www/js" || { echo "AgOpenWeb's page keeps its state elsewhere: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+# "Is the tractor's steering in order?" and "What did the steering learn today?" read these.
+for name in autoTune tuneLog tuneHeld tractorChecks; do
+	grep -q "\b$name: " "$www/transport.js" || { echo "AgOpenWeb's settings have no $name any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+done
+grep -q '^let config ' "$www/js/core.js" && grep -q '^function isMetric()' "$www/js/core.js" || { echo "AgOpenWeb's page keeps its settings elsewhere: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
 # Machines that work together (docs/TOGETHER.md) draw on the map...
 grep -q '^function drawCoverageEdgeSk(canvas)' "$www/js/map-layers.js" && grep -q '^  drawCoverageEdgeSk(canvas);' "$www/js/frame.js" &&

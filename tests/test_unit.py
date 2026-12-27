@@ -2035,6 +2035,7 @@ const parent = { postMessage: m => { if (m.language) told.push(m.language); if (
 let drawn = 0, renderSkia = () => { drawn++; }, lastTick = null;
 const signs = [], opened = [], links = [], location = { href: 'http://localhost:5174/' }, heard = {}, document = { addEventListener: (type, f, early) => { if (early) (heard[type] ||= []).push(f); } }; let alive, statusBar = null, connState = 'connecting';
 let appInfo = { currentLanguage: 'en' }, now = 0;
+let config = null, metric = true; const isMetric = () => metric;
 let steering, iHoldControl = true, tick = { op: { autoSteer: true, autoSteerAvail: true, moduleNotSteering: true } }, hostText = m => `<${m}>`; const performance = { now: () => now }, shown = [];
 const transport = { send: c => sent.push(c) }, window = {};
 const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else if (ms === 200) steering = f; else alive = f; }, addEventListener = (_, f) => { onMessage = f; };
@@ -2053,8 +2054,12 @@ statusBar.ntripSession.state = 4; steering(); shown.push(hostText('AutoSteer off
 let kept = 0; const press = stick => { for (const type of ['pointerdown', 'click']) for (const f of heard[type]) f({ type, target: { closest: s => stick && s === '.stk-open' }, preventDefault() {}, stopPropagation() { kept++; } }); };
 press(false); press(true);
 window.open('https://docs.example/a', '_blank'); window.open('/bugreports/b.zip');
+const found = () => {     // after all the others: it changes what the page has
+  const c = { autoTune: true, tuneHeld: 'held', tractorChecks: '2\\tAntenna to the side\\ta\\tb', tuneLog: '10:02\\tImplement: \\x1fname=North plough\\n' + Array.from({ length: 30 }, (_, i) => `09:${59 - i}\\tchange ${i}`).join('\\n') };
+  config = { autosteer: c }; metric = false; alive(); const all = signs.at(-1);
+  config = {}; alive(); return [all.tune, all.held, all.checks, all.inches, all.tuned.split('\\n').length, all.tuned.split('\\n')[0], all.tuned.includes('plough'), 'tune' in signs.at(-1)]; };
 for (const f of heard.click) f({ type: 'click', target: { closest: s => s === 'a[target=_blank][href]' && { href: 'https://c.example/' } }, preventDefault() {}, stopPropagation() {} });
-console.log(JSON.stringify({ ready: signs, said: shown, stick: [opened, kept], links, covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
+console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: signs, said: shown, stick: [opened, kept], links, covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
 """
 
     def test_ready(self):
@@ -2068,6 +2073,11 @@ console.log(JSON.stringify({ ready: signs, said: shown, stick: [opened, kept], l
         """What the program says is shown as before; only the end of steering is remembered, until it is on again, and nothing else that is said."""
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "said"], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), ["<AutoSteer off: no active track>", "<Line AB 1 is ready>", "<Delete the field North?>"], r.stderr)
+
+    def test_found(self):
+        """What the program found out about the tractor and changed by itself; the names of implements stay out."""
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "found"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), [True, "held", "2\tAntenna to the side\ta\tb", True, 20, "09:59\tchange 0", False, False], r.stderr)
 
     def test_stick(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "stick"], capture_output=True, text=True)

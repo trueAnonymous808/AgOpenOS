@@ -3412,6 +3412,10 @@ rm -f /run/aow-ask/ask.sock; systemd-run -q --unit=ear python3 /run/ear.py""")
     time.sleep(4)
     got = why()
     check("ask: why does it not steer: no line", got.startswith("no-line "), got)
+    told = json.loads(got.partition(" ")[2] or "{}")
+    print("     the tractor check:", {k: told.get(k) for k in ("tune", "checks", "tuned", "held", "inches")}, flush=True)
+    check("ask: the page tells what the program found out about the tractor",
+          all(isinstance(told.get(k), kind) for k, kind in (("tune", bool), ("inches", bool), ("checks", str), ("tuned", str), ("held", str))), got)
     # The program knows a screen that had control and lets it in again, until its own next start. So the other one comes first then.
     vm.sh("systemctl stop aow-kiosk; systemctl restart agopenweb", 120)
     vm.program_up()

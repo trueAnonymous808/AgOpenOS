@@ -24,6 +24,13 @@
   if (typeof hostText === 'function') { const words = hostText; hostText = msg => {
     if (typeof msg === 'string' && msg.length < 300 && /^(AutoSteer (off:|disengaged (-|for)|not available -|is off)|Guidance stopped|Steer module stopped)/.test(msg)) { said = msg; saidAt = performance.now(); }
     return words(msg); }; }
+  // What the program found out about the tractor and changed in its steering by itself: the "?" tells it. No names of implements,
+  // and only the newest changes.
+  function found() {
+    const a = typeof config !== 'undefined' && config && config.autosteer;
+    return a ? { tune: !!a.autoTune, held: a.tuneHeld || '', checks: a.tractorChecks || '', inches: !isMetric(),
+      tuned: (a.tuneLog || '').split('\n').filter(l => !l.includes('\tImplement:')).slice(0, 20).join('\n') } : {};
+  }
   // From AgOpenWeb's own state; null when this page has no link to the program at the moment.
   function ready() {
     if (typeof statusBar === 'undefined' || !statusBar || typeof connState === 'undefined' || connState !== 'connected') return null;
@@ -34,7 +41,7 @@
     return { sim: !!s.simEnabled, lost: !!s.gpsLost, fix: s.fixQuality, text: s.fixText, sats: s.sats, modules,
       ntrip: !!s.ntripEnabled, data: s.ntripSession ? s.ntripSession.state === 3 : !!s.ntripConnected,
       operator: iHoldControl, ...(tick && tick.op ? { steer: !!tick.op.autoSteer, idle: !!(tick.op.autoSteer && tick.op.moduleNotSteering), line: !!tick.op.autoSteerAvail } : {}),
-      ...(said ? { said, ago: Math.round((performance.now() - saidAt) / 1000) } : {}) };
+      ...(said ? { said, ago: Math.round((performance.now() - saidAt) / 1000) } : {}), ...found() };
   }
   setInterval(() => {
     const now = appInfo && appInfo.currentLanguage;     // what the host says, not what the page started with
