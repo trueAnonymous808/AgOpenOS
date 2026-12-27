@@ -7,6 +7,8 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/python3 /usr/lib/aow/start.py helper health
 TimeoutStartSec=10min
+# A program update begins the check anew: that is no fault.
+SuccessExitStatus=SIGTERM
 
 [Install]
 WantedBy=graphical.target

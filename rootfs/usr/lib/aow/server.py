@@ -75,11 +75,18 @@ def terse(text):
         yield row + [field]
 
 
+def lent(card):
+    """It goes on with the address from last time (address.py). NetworkManager calls that connecting, for as long as the
+    router is silent, but it is connected."""
+    return os.path.exists(f"{RUN}/lent-{card}.json")
+
+
 def devices():
     out = {}
     for dev, kind, state, con in terse(cmd("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device")):
         if kind in ("wifi", "ethernet"):
-            out[dev] = {"type": kind, "state": state.split(" ")[0], "connection": con}
+            state = state.split(" ")[0]
+            out[dev] = {"type": kind, "state": "connected" if state == "connecting" and lent(dev) else state, "connection": con}
     return out
 
 
@@ -150,7 +157,8 @@ def wifi_up(uuid):
         for card in (d for d, v in devices().items() if v["type"] == "wifi"):
             row = dict((r[0], r[1]) for r in terse(cmd("nmcli", "-t", "-f", "GENERAL.STATE,GENERAL.CON-UUID", "device", "show", card)) if len(r) > 1)
             if row.get("GENERAL.CON-UUID") == uuid:
-                return int(row["GENERAL.STATE"].split(" ")[0])
+                now = int(row["GENERAL.STATE"].split(" ")[0])
+                return 100 if 70 <= now < 100 and lent(card) else now
         return 0
     let_in = 70 <= state() < 100
     if not let_in:

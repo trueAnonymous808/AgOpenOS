@@ -24,7 +24,7 @@ while [ $# -gt 0 ]; do
 done
 [ "$(id -u)" = 0 ] || { echo "run as root (in a container)" >&2; exit 1; }
 [ -f "$APP/AgOpenWeb.Desktop" ] || { echo "--app: no AgOpenWeb.Desktop in '$APP'" >&2; exit 1; }
-[[ $VERSION =~ ^[A-Za-z0-9._+-]{1,60}$ ]] || { echo "bad version" >&2; exit 1; }
+[[ $VERSION =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,59}$ ]] || { echo "bad version" >&2; exit 1; }
 
 # Always a new, empty directory: nothing that was there before is ever removed.
 WORK=$(mktemp -d "${TMPDIR:-/var/tmp}/agopenos-XXXXXX")

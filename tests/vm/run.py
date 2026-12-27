@@ -421,11 +421,11 @@ def install(out, stick, ports, secure, by_touch=False, guide=False, used=False, 
                 return wait("the language", 6, lambda: vm.api("state")["settings"]["language"] == want, 1)
             except TimeoutError:
                 return False
-        # The button with the language opens the list: Hungarian is its tenth, English its first.
+        # The button with the language opens the list: Hungarian is its twelfth, English its first.
         vm.touch(330, 123)
         time.sleep(1.5)
         vm.shot("0-languages")
-        vm.touch(550, 284)
+        vm.touch(909, 284)
         check("touch screen: works", language("hu"))
         time.sleep(1)
         vm.press(330, 123)
@@ -435,7 +435,7 @@ def install(out, stick, ports, secure, by_touch=False, guide=False, used=False, 
         time.sleep(1)
         vm.keys("ret")
         time.sleep(1)
-        vm.keys(*["tab"] * 9, "ret")
+        vm.keys(*["tab"] * 11, "ret")
         check("keyboard: works", language("hu"))
         vm.shot("0-keyboard")
         time.sleep(1)
@@ -2019,6 +2019,23 @@ def scenario_faults(a, out, ports):
     vm = boot(out, disk, ports, "cut-update")
     ready_for_work(vm, "power cut while updating: starts as before")
     check("power cut while updating: from the old system", vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=A")
+    # Two updates one after the other: the first is ready to be started when the second one begins to overwrite it.
+    vm.plug(s, "u3")
+    r = vm.job("update", {"source": "usb"}, 400)
+    vm.unplug("u3")
+    vm.sh("systemctl restart --no-block aow-health; sleep 2")
+    vm.confirmed()
+    now = vm.out_of(env)
+    check("update ready: the check of the running system does not take it back", r["state"] == "done" and "aow_slot=B" in now and "aow_trial=1" in now, (r, now))
+    vm.plug(s, "u4", 60_000_000)
+    start("update", {"source": "usb"})
+    halfway("update")
+    vm.kill()
+    vm = boot(out, disk, ports, "cut-second")
+    ready_for_work(vm, "power cut in a second update: starts at once")
+    now = vm.out_of(env)
+    check("power cut in a second update: the half written one is not started", vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=A"
+          and "aow_failed" not in now and "vmlinuz\n" not in now + "\n", now)
     app = f"{out}/app.tar.gz"
     with tarfile.open(a.app) as t, open(app, "wb") as o:
         shutil.copyfileobj(t.extractfile("app.tar.gz"), o)
@@ -2086,7 +2103,16 @@ def scenario_faults(a, out, ports):
 
 
 LOOK_AT_FIELDS = """
-import hashlib, json, os, sys
+import hashlib, json, os, sys, zlib
+def painted(tile):
+    "The worked cells of 10 cm in it: as AgOpenWeb writes them, see its CoverageTileStore."
+    size, crc = (int.from_bytes(tile[n:n + 4], "little") for n in (24, 28))
+    data = tile[32:]
+    if tile[:4] != b"COVT" or tile[4:6] != bytes([1, 0]) or len(data) != size or zlib.crc32(data) != crc:
+        raise ValueError
+    if tile[6] == 0:
+        return int.from_bytes(data, "little").bit_count()
+    return sum(int.from_bytes(data[i:i + 2], "little") * data[i + 2].bit_count() for i in range(0, size, 3))
 top, bad, out = "/data/agopenweb/AgOpenWeb/Fields", [], {}
 for name in sorted(os.listdir(top)):
     sums, tiles = {}, 0
@@ -2104,7 +2130,11 @@ for name in sorted(os.listdir(top)):
             if ".corrupt" in f:
                 bad.append(p)
             sums[os.path.relpath(p, top)] = hashlib.sha256(data).hexdigest()[:12]
-            tiles += "/coverage/" in p and len(data) or 0
+            if "/coverage/d/" in p and f.endswith(".tile"):
+                try:
+                    tiles += painted(data)
+                except ValueError:
+                    bad.append(p + " tile")
     out[name] = {"files": sums, "coverage": tiles}
 print(json.dumps({"bad": bad, "fields": out}))
 """
@@ -2161,7 +2191,7 @@ def scenario_cuts(a, out, ports, seed=1, cuts=26):
             elif was["done"] and there["files"] != was["files"]:
                 faults.append(f"field {name} changed: {sorted(set(was['files'].items()) ^ set(there['files'].items()))[:4]}")
             elif there["coverage"] < was["coverage"] * 0.9:
-                faults.append(f"field {name}: work of {was['coverage']} bytes, now {there['coverage']}")
+                faults.append(f"field {name}: work of {was['coverage']} cells, now {there['coverage']}")
         page, fields, less = close(vm)
         faults += [f"field {n}: less of it after it was closed" for n in less]
         print(f"     cut {i - 1}: {'; '.join(faults) or 'all there'} ({len(now['fields'])} fields, slot {vm.out_of('grep -o aow.slot=. /proc/cmdline')})", flush=True)
@@ -3249,18 +3279,20 @@ def scenario_older(a, out, ports):
     second = f"{out}/second.img"
     subprocess.run(["cp", "--sparse=always", disk, second], check=True)
 
-    def still(vm, how):
+    def still(vm, how, known=()):
         s, w, now = vm.api("state"), vm.api("wired"), look(vm)
         check(f"{how}: the fields are there, byte for byte", now["fields"].get("Kis tábla") == field and not now["bad"], (field, now))
         check(f"{how}: the settings too", (s["settings"]["volume"], s["settings"]["poweroff"], s["settings"]["language"], w["gateway"]) == (35, 5, "hu", "192.168.5.7"), (s["settings"], w))
         there = machines(vm)
         check(f"{how}: the vehicle keeps its values", all(there.get(k) == v for k, v in vehicle.items()), (vehicle, there))
-        again = work(vm, "sim.stop", "sim.setCoords|52.5004,10.5", f"field.resumeJob|Kis tábla\t{job}")
+        again = work(vm, "sim.stop", "sim.setCoords|52.5,10.5008", f"field.resumeJob|Kis tábla\t{job}")
         more = again["fields"].get("Kis tábla", {"coverage": 0})["coverage"]
-        check(f"{how}: the old job is gone on with", more > field["coverage"] * 0.9 and not again["bad"] and vm.out_of(f"ls '{top}/Fields/Kis tábla/jobs'") == job,
+        # Beside what was worked before: all of that is there, and the new has come to it.
+        check(f"{how}: the old job is gone on with", more > field["coverage"] * 1.2 and not again["bad"] and vm.out_of(f"ls '{top}/Fields/Kis tábla/jobs'") == job,
               (field["coverage"], more, again["bad"]))
-        rows = [r["what"] for r in vm.api("report")["rows"]]
-        check(f"{how}: nothing went wrong", not set(rows) & {"program", "part", "memory", "disk"}, rows)
+        rows = [(r["what"], r.get("name")) for r in vm.api("report")["rows"]]
+        if not check(f"{how}: nothing went wrong", not {w for w, name in rows if name not in known} & {"program", "part", "memory", "disk"}, rows):
+            vm.journal(3000)
 
     name = os.path.basename(a.image).removesuffix(".img.gz")
     where = os.path.dirname(os.path.abspath(a.image))
@@ -3291,7 +3323,8 @@ def scenario_older(a, out, ports):
     new_app = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
     check("older, the program alone: runs on the released system", r["state"] == "done" and new_app != old_app and version in new_app, (r, old_app, new_app))
     wait("confirmation", 90, lambda: "trial" not in vm.out_of("cat /data/apps/state.json"))
-    still(vm, "older, the program alone")
+    # Up to 26.12.27 a system says that its check of the start broke off, when an update had it begin anew.
+    still(vm, "older, the program alone", ("aow-health",))
     vm.shot("older-program")
     vm.off()
 

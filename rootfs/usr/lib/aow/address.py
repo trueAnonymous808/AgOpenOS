@@ -103,7 +103,11 @@ class Address:
             if os.path.exists(lent):
                 if now >= self.next.setdefault(card, now + LOOK):
                     self.next[card] = now + LOOK
-                    self.give_back(card, lent)
+                    if own(card):
+                        self.give_back(card, lent)
+                    else:       # another network was joined, faster than we look
+                        os.unlink(lent)
+                        self.next[card] = now
             elif have := own(card):
                 if self.notes and self.noted.get(card) != have:
                     self.noted[card] = have
@@ -145,7 +149,9 @@ class Address:
             return False
         write_json(lent, last)
         r = subprocess.run(["nmcli", "device", "modify", card, "ipv4.addresses", last["address"], "ipv4.gateway", last["gateway"],
-                            "ipv4.dns", ",".join(last["dns"])], capture_output=True, text=True, timeout=20)
+                            "ipv4.dns", ",".join(last["dns"]),
+                            # Else NetworkManager ends the whole connection after 45 s without an answer, and what was lent with it.
+                            "ipv4.dhcp-timeout", "infinity"], capture_output=True, text=True, timeout=20)
         if r.returncode:
             os.unlink(lent)
             print("the address from last time was not taken:", r.stderr.strip(), flush=True)
