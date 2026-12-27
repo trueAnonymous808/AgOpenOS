@@ -2035,9 +2035,9 @@ const parent = { postMessage: m => { if (m.language) told.push(m.language); if (
 let drawn = 0, renderSkia = () => { drawn++; }, lastTick = null;
 const signs = [], opened = [], links = [], location = { href: 'http://localhost:5174/' }, heard = {}, document = { addEventListener: (type, f, early) => { if (early) (heard[type] ||= []).push(f); } }; let alive, statusBar = null, connState = 'connecting';
 let appInfo = { currentLanguage: 'en' }, now = 0;
-let iHoldControl = true, tick = { op: { autoSteer: true, autoSteerAvail: true, moduleNotSteering: true } }, hostText = m => `<${m}>`; const performance = { now: () => now }, shown = [];
+let steering, iHoldControl = true, tick = { op: { autoSteer: true, autoSteerAvail: true, moduleNotSteering: true } }, hostText = m => `<${m}>`; const performance = { now: () => now }, shown = [];
 const transport = { send: c => sent.push(c) }, window = {};
-const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else alive = f; }, addEventListener = (_, f) => { onMessage = f; };
+const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else if (ms === 200) steering = f; else alive = f; }, addEventListener = (_, f) => { onMessage = f; };
 eval(fs.readFileSync(process.argv[1], 'utf8'));
 const run = n => { for (let i = 0; i < n; i++) timers[0](); };
 const wish = l => onMessage({ origin: 'http://localhost:5180', source: parent, data: { language: l } });
@@ -2048,7 +2048,7 @@ wish('de'); run(1); appInfo.currentLanguage = 'fr'; run(20); note();    // the p
 wish('it'); run(2000); note();                  // it ends some time
 alive(); connState = 'connected'; statusBar = { fixQuality: 4, fixText: 'RTK Fixed', sats: 19, autoSteerConf: true, autoSteerOk: false,
   machineConf: false, machineOk: false, imuConf: true, imuOk: true, ntripEnabled: true, ntripSession: { state: 3 } }; alive();
-statusBar.ntripSession.state = 4; shown.push(hostText('AutoSteer off: no active track'), hostText('Delete the field North?')); now = 7000; alive(); connState = 'quiet'; alive();
+statusBar.ntripSession.state = 4; steering(); shown.push(hostText('AutoSteer off: no active track'), hostText('Line AB 1 is ready'), hostText('Delete the field North?')); steering(); now = 7000; alive(); connState = 'quiet'; alive(); connState = 'connected'; tick.op.autoSteer = false; steering(); alive(); tick.op.autoSteer = true; steering(); alive();
 // A press on the program's button for the stick never reaches the program, any other one does.
 let kept = 0; const press = stick => { for (const type of ['pointerdown', 'click']) for (const f of heard[type]) f({ type, target: { closest: s => stick && s === '.stk-open' }, preventDefault() {}, stopPropagation() { kept++; } }); };
 press(false); press(true);
@@ -2062,12 +2062,12 @@ console.log(JSON.stringify({ ready: signs, said: shown, stick: [opened, kept], l
         good = {"sim": False, "lost": False, "fix": 4, "text": "RTK Fixed", "sats": 19, "modules": {"steer": False, "imu": True}, "ntrip": True, "data": True,
                 "operator": True, "steer": True, "idle": True, "line": True}
         last = {**good, "data": False, "said": "AutoSteer off: no active track", "ago": 7}
-        self.assertEqual(json.loads(r.stdout or "null"), [None, good, last, None], r.stderr)
+        self.assertEqual(json.loads(r.stdout or "null"), [None, good, last, None, {**last, "steer": False, "idle": False}, {**good, "data": False}], r.stderr)
 
     def test_said(self):
-        """What the program says is shown as before; only what is about steering is remembered, never a question of another kind."""
+        """What the program says is shown as before; only the end of steering is remembered, until it is on again, and nothing else that is said."""
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "said"], capture_output=True, text=True)
-        self.assertEqual(json.loads(r.stdout or "null"), ["<AutoSteer off: no active track>", "<Delete the field North?>"], r.stderr)
+        self.assertEqual(json.loads(r.stdout or "null"), ["<AutoSteer off: no active track>", "<Line AB 1 is ready>", "<Delete the field North?>"], r.stderr)
 
     def test_stick(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "stick"], capture_output=True, text=True)

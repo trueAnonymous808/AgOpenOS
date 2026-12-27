@@ -13,10 +13,16 @@
   // The map is not drawn while the system's page covers it. All else goes on, the link to the program above all.
   let covered = false;
   if (typeof renderSkia === 'function') { const draw = renderSkia; renderSkia = (canvas, rp) => { if (!covered) draw(canvas, rp); }; }
-  // What the program last said about steering, in English as it has it: "Why does it not steer?" is answered from it.
-  let said = '', saidAt = 0;
+  // Why the program last ended or refused steering, in English as it has it: "Why does it not steer?" is answered from it.
+  // Switched on again, that is over.
+  let said = '', saidAt = 0, steered = false;
+  setInterval(() => {
+    const on = !!(typeof tick !== 'undefined' && tick && tick.op && tick.op.autoSteer);
+    if (on && !steered) said = '';
+    steered = on;
+  }, 200);
   if (typeof hostText === 'function') { const words = hostText; hostText = msg => {
-    if (typeof msg === 'string' && msg.length < 300 && /steer|track|contour|rtk|gps|line|path|overlap|antenna|heading/i.test(msg)) { said = msg; saidAt = performance.now(); }
+    if (typeof msg === 'string' && msg.length < 300 && /^(AutoSteer (off:|disengaged (-|for)|not available -|is off)|Guidance stopped|Steer module stopped)/.test(msg)) { said = msg; saidAt = performance.now(); }
     return words(msg); }; }
   // From AgOpenWeb's own state; null when this page has no link to the program at the moment.
   function ready() {

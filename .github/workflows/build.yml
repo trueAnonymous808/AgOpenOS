@@ -24,9 +24,6 @@ on:
       scenarios:
         description: Which tests in the virtual machines (a release always runs all of them)
         default: main update repair remote bios faults crash links weak acres lost wifi cuts cuts2 together start older
-      ask_ref:
-        description: AgOpenAI commit, for the "?" (empty is without; its test is the scenario "ask")
-        default: ''
       hours:
         description: How long the scenario "day" works (not in the usual run; half of it on a second computer)
         default: '8'
@@ -104,13 +101,6 @@ jobs:
           repository: ${{ env.APP_REPO }}
           ref: ${{ needs.plan.outputs.sha }}
           path: work/agopenweb
-      - name: AgOpenAI source
-        if: inputs.ask_ref
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ github.repository_owner }}/AgOpenAI
-          ref: ${{ inputs.ask_ref }}
-          path: work/agopenai
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -139,7 +129,7 @@ jobs:
         run: |
           v=${{ needs.plan.outputs.version }}
           echo "VERSION=$v" >> "$GITHUB_ENV"
-          bash build/in-docker.sh --app out/app ${{ inputs.ask_ref && '--ask work/agopenai' }} --version "$v" --repo "$GITHUB_REPOSITORY"
+          bash build/in-docker.sh --app out/app --version "$v" --repo "$GITHUB_REPOSITORY"
           sudo chown -R "$USER" out keys
       - name: Keep the image
         uses: actions/upload-artifact@v4
