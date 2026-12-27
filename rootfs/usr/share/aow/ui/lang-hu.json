@@ -475,5 +475,10 @@
 "rc-mark": "Most baj van",
 "rc-marked": "Feljegyezve, időponttal. Aki az adatokat nézi, megtalálja ezt a pillanatot.",
 "fr-mark": "Megjelölted, hogy baj volt.",
-"err-worklog-empty": "Erre az időre nincs semmi a munkanaplóban. Válassz hosszabb időt."
+"err-worklog-empty": "Erre az időre nincs semmi a munkanaplóban. Válassz hosszabb időt.",
+"gu-data": "Segítség a hibakereséshez",
+"gu-data-hint": "Küldhet a gép adatokat az AgOpenOS készítőinek, ha valami baj van, hogy ki tudják javítani? Naponta legfeljebb egyszer elküldi az azokról a percekről szóló naplókat, a GPS, a kormányzás, a modulok és a WiFi állapotát, valamint a beállításokat: legfeljebb 3 MB-ot. Nem küld jelszót, nem küldi el, hol jártál, és a táblák meg a hálózatok nevét sem. Az adatok titkosítva vannak, és 30 nap után törlődnek. Ezt bármikor megváltoztathatod itt: „Szerviz”.",
+"rs-yes": "Igen, küldje",
+"rs-no": "Nem",
+"rs-sent": "Utoljára elküldve: {when}"
 }

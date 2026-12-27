@@ -27,7 +27,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import report
 import light
-from common import (BadRequest, DOWNLOAD, HOTSPOT_UUID, JOBS, LIGHT, PIN, RUN, SHARE, SYSRUN, ZONEINFO, charge_limits, clean_settings,
+from common import (BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, LIGHT, PIN, RUN, SHARE, SYSRUN, ZONEINFO, charge_limits, clean_settings,
                     LSBLK, external_power, is_live, load_settings, mobile_card, mobile_command, MOBILE_UUID, parent_disk, pin_fits, read_json, running_program,
                     SUPPLIES, supplies, valid_wired, version_key, wired_command,
                     write_json)
@@ -41,7 +41,7 @@ MAX_UPDATE = 3 * 1000 ** 3
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml"}
 LOGS = {"program": ["-u", "agopenweb"], "screen": ["-u", "aow-kiosk"],
-        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-screen", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-address", "-u", "aow-buttons", "-u", "aow-do@*"],
+        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-screen", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-address", "-u", "aow-send", "-u", "aow-buttons", "-u", "aow-do@*"],
         "network": ["-u", "NetworkManager", "-u", "wpa_supplicant"], "kernel": ["-k"]}
 
 
@@ -672,6 +672,7 @@ def api_state(_):
             "care": bool(charge_limits()), "pin": os.path.exists(PIN),
             "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"),
             "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "stick": {"busy": STICK.busy, **STICK.last},
+            "reports": bool(read_json(f"{SHARE}/reports.json", {}).get("address")), "sent": read_json(f"{DATA}/system/sent.json", {}).get("sent"),
             "clockSet": os.path.exists("/run/systemd/timesync/synchronized"), "time": int(time.time())}
 
 

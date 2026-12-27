@@ -150,6 +150,8 @@ en: {
  'gu-wifi': 'WiFi', 'gu-wifi-hint': 'It brings the correction signal and the updates. A phone that shares its internet will do.',
  'gu-wired': 'Cable and modules', 'gu-wired-hint': 'Plug in the network cable of the modules and switch them on. If they do not turn green, touch the search below.',
  'gu-gps': 'GPS and correction', 'gu-gps-hint': 'The machine has to stand under the open sky. The correction service (NTRIP) is set up on the Guidance page; come back here with the System button.',
+ 'gu-data': 'Help to find faults', 'gu-data-hint': 'May the machine send data to the makers of AgOpenOS when something goes wrong, so that they can put it right? At most once a day it sends the logs of those minutes, the state of the GPS, the steering, the modules and the WiFi, and the settings: 3 MB at most. It does not send passwords, the places where you drove, or the names of fields and networks. The data is encrypted and is deleted after 30 days. You can change this at any time under Service.',
+ 'rs-yes': 'Yes, send', 'rs-no': 'No', 'rs-sent': 'Last sent: {when}',
  'gu-end': 'Ready', 'gu-end-hint': 'Whatever is not green can be put right later, too: under Before work.',
  'gu-no-ntrip': 'Not switched on. Without it, or a radio, it is not exact to the centimetre.', 'gu-no-modules': 'No module was heard yet.',
  'ph-title': 'Connect a phone', 'ph-none': 'This machine is on no WiFi yet.', 'ph-name': 'On many phones this works, too:',

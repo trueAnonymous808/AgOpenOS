@@ -241,7 +241,8 @@ A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 | El sem indul | Telepítő pendrive → **Javítás**. A táblák és a beállítások megmaradnak. |
 | Történt valami, és nem tudod, mi | **Rendszer → Szerviz**, legfelül a „Mi volt a baj?” lista: áramkimaradás, leállt program, elnémult GPS, korrekció vagy modul, hányszor és mikor utoljára. |
 | Rosszul kormányoz, vagy épp most van valami baj | Koppints az **órára**, majd a **Most baj van** gombra: feljegyzi az időpontot. |
-| Segítséget kérsz | **Rendszer → Szerviz → Adatok a hibakereséshez → Mentés pendrive-ra**, és küldd el a fájlt. Benne van, hogyan ment a gép, mit mondott a GPS, a kormányzás és a modulok, a gép állapota, a naplók, a beállítások és a használt táblák. **Az is benne van, hol jártál**, meg hálózatnevek, jelszó viszont nincs. A gép magától semmit nem küld el. |
+| Segítséget kérsz | **Rendszer → Szerviz → Adatok a hibakereséshez → Mentés pendrive-ra**, és küldd el a fájlt. Benne van, hogyan ment a gép, mit mondott a GPS, a kormányzás és a modulok, a gép állapota, a naplók, a beállítások és a használt táblák. **Az is benne van, hol jártál**, meg hálózatnevek, jelszó viszont nincs. Ez a fájl csak a pendrive-odra kerül. |
+| Szeretnéd, hogy pendrive nélkül is kiderüljön a hiba | **Rendszer → Szerviz → Segítség a hibakereséshez → Igen, küldje**. Hiba után a gép elküldi azoknak a perceknek a naplóit a készítőknek, naponta legfeljebb egyszer, jelszavak, helyek, tábla- és hálózatnevek **nélkül**. Amíg nem mondasz igent, ki van kapcsolva. [Pontosan mi megy el](REPORTS.md) |
 
 ## Tanácsok
 

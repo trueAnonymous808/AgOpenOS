@@ -36,6 +36,7 @@ import common  # noqa: E402
 import light  # noqa: E402
 import records  # noqa: E402
 import report  # noqa: E402
+import send  # noqa: E402
 import server  # noqa: E402
 import share  # noqa: E402
 import watch  # noqa: E402
@@ -753,6 +754,175 @@ class PlugsTest(unittest.TestCase):
         found = [lost("steer", 1000), lost("imu", 1002), lost("gps", 1003), lost("machine", 2000), lost("machine", 3000), lost("rtk", 3500),
                  {"time": 5000, "what": "cable", "name": "", "seconds": 4}, lost("steer", 5001), lost("machine", 5002), lost("steer", 9000, 4000)]
         self.assertEqual([(r["where"], r["count"], r["time"]) for r in report.contact(found)], [("machine", 2, 3000), ("cable", 1, 5000), ("all", 1, 1000)])
+
+
+class Send(unittest.TestCase):
+    """What leaves the machine when something went wrong, and only when the driver has agreed."""
+    PRIVATE = ("Kis t\u00e1bla", "Fendt 724", "Our \"farm\", 5G", "kovacs", "geheim", "caster.example.net", "VRS_HU", "47.4979", "19.0402", "203.0.113.7", "2001:db8",
+               "11:22:33:44:55:66", "Seller", "S3R1AL", "88.31", "101.77")
+    LOG = """2026-12-27T10:00:01+0100 agopen agopenweb[9]: [Field] OpenFieldAsync: Kis t\u00e1bla at /data/agopenweb/AgOpenWeb/Fields/Kis t\u00e1bla
+2026-12-27T10:00:02+0100 agopen agopenweb[9]: [Field] Set origin: 47.49791234, 19.04021234
+2026-12-27T10:00:03+0100 agopen agopenweb[9]: origin latitude=47.4979 longitude: 19.0402
+2026-12-27T10:00:04+0100 agopen agopenweb[9]: $GNGGA,100004.00,4729.8747,N,01902.4127,E,4,12,0.7,120.1,M,,M,,*5C
+2026-12-27T10:00:05+0100 agopen agopenweb[9]: [NTRIP] connecting to caster.example.net:2101/VRS_HU as kovacs, http://kovacs:geheim@caster.example.net/
+2026-12-27T10:00:06+0100 agopen NetworkManager[7]: <info> Config: added 'ssid' value 'Our "farm", 5G'
+2026-12-27T10:00:07+0100 agopen NetworkManager[7]: <info> device (wlan0): Activation: connection 'Seller of eggs' has security
+2026-12-27T10:00:08+0100 agopen wpa_supplicant[8]: wlan0: Trying to associate with 11:22:33:44:55:66 (SSID='Our "farm", 5G' freq=5180 MHz)
+2026-12-27T10:00:09+0100 agopen NetworkManager[7]: <info> dhcp4 (wlan0): state changed, address=192.168.0.22, public 203.0.113.7, 2001:db8:1:2:3:4:5:6
+2026-12-27T10:00:10+0100 agopen kernel: usb 1-1: SerialNumber: S3R1AL
+2026-12-27T10:00:11+0100 agopen kernel: usb 1-1: idVendor=0403, idProduct=6001, bcdDevice= 6.00
+2026-12-27T10:00:12+0100 agopen agopenweb[9]: [Pipeline] Cycle took 212 ms (3 fixes dropped), steer module 192.168.5.126 lost
+2026-12-27T10:00:13+0100 agopen agopenweb[9]: [Guidance] track: (-88.31,-14.52)->(101.77,3.90) E[-88.31, 101.77]
+"""
+
+    def setUp(self):
+        self.top = tempfile.mkdtemp(dir=TMP)
+        self.app = f"{self.top}/agopenweb/AgOpenWeb"
+        for d in ("Fields/Kis t\u00e1bla/jobs/2026-12-27_1", "Vehicles", "Tools", "../trace", "../../system/trace"):
+            os.makedirs(f"{self.app}/{d}")
+        common.write_json(f"{self.app}/appsettings.json", {"ntripCasterIp": "caster.example.net", "ntripMountPoint": "VRS_HU", "ntripUsername": "kovacs", "ntripPassword": "geheim",
+                                                           "ntripCasterPort": 2101, "simulatorLatitude": 47.4979, "windowWidth": 1280, "lastUsedVehicleProfile": "Fendt 724"})
+        common.write_json(f"{self.app}/Vehicles/Fendt 724.json", {"name": "Fendt 724", "wheelbase": 2.8, "antenna": {"height": 3.1}})
+        self.now = time.time()
+        day, at = time.strftime("%Y-%m-%d", time.localtime(self.now)), lambda s: time.strftime("%H:%M:%S", time.localtime(self.now - s)) + ".4"
+        pathlib.Path(f"{self.app}/../trace/{day}.csv").write_text(
+            "time;field;job;fix;east;north;ntripStatus\n" + "".join(f"{at(s)};Kis t\u00e1bla;2026-12-27_1;4;1234.5;-77.1;to caster.example.net {s}\n" for s in (9000, 60, 30)), encoding="utf-8")
+        pathlib.Path(f"{self.top}/system/trace/{day}.csv").write_text(f"time;cpu;wifi\n{at(20)};12;-61\n", encoding="utf-8")
+        self.sent = []
+        self.settings = {**common.DEFAULTS, "reports": "yes"}
+        self.fault = [{"time": self.now - 40, "what": "lost", "name": "gps", "seconds": 5}]
+
+        def out(*cmd):
+            if cmd[0] == "journalctl":
+                return "" if "short-unix" in cmd else self.LOG
+            return "802-11-wireless:Our \"farm\", 5G\n802-3-ethernet:Kabel\n" if cmd[0] == "nmcli" and "TYPE,NAME" in cmd else ""
+        for p in (mock.patch.multiple(send, APP_DATA=self.app, DATA=self.top, SHARE=self.top, STATE=f"{self.top}/system/sent.json", out=out, seal=lambda data: data,
+                                      post=lambda *a: self.sent.append(a), load_settings=lambda: self.settings),
+                  mock.patch.object(records, "TRACE", f"{self.top}/agopenweb/trace"), mock.patch.object(report, "gather", lambda: self.fault),
+                  contextlib.redirect_stdout(io.StringIO())):
+            p.__enter__()
+            self.addCleanup(p.__exit__, None, None, None)
+        common.write_json(f"{self.top}/reports.json", {"address": "https://box.example"})
+
+        self.known = {"machine": "0123456789abcdef", "until": self.now - 300}
+        common.write_json(f"{self.top}/system/sent.json", self.known)
+
+    def test_what_was_before_the_yes_is_not_sent(self):
+        os.unlink(f"{self.top}/system/sent.json")
+        send.main()
+        self.assertEqual(self.sent, [])
+        self.assertAlmostEqual(common.read_json(f"{self.top}/system/sent.json")["until"], time.time(), delta=20)
+        send.main()
+        self.assertEqual(self.sent, [])                 # its fault is older
+        self.fault[0]["time"] = time.time() + 0.01
+        time.sleep(0.05)
+        send.main()
+        self.assertEqual(len(self.sent), 1)
+        self.settings["reports"] = "no"                 # and a yes after a no begins anew
+        send.main()
+        self.assertNotIn("until", common.read_json(f"{self.top}/system/sent.json"))
+
+    def test_nothing_without_a_yes_a_fault_and_an_address(self):
+        for answer in ("", "no"):
+            self.settings["reports"] = answer
+            send.main()
+        self.settings["reports"] = "yes"
+        common.write_json(f"{self.top}/reports.json", {"address": ""})
+        send.main()
+        self.assertEqual(self.sent, [])
+        common.write_json(f"{self.top}/system/sent.json", self.known)
+        common.write_json(f"{self.top}/reports.json", {"address": "https://box.example"})
+        fault, self.fault = self.fault, []
+        send.main()
+        self.assertEqual(self.sent, [])
+        self.fault = fault
+        send.main()
+        send.main()                                     # once a day
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(common.clean_settings({"reports": True})["reports"], "")
+
+    def test_what_is_in_it_names_nobody_and_no_place(self):
+        send.main()
+        z = zipfile.ZipFile(io.BytesIO(self.sent[0][2]))
+        everything = "\n".join([*z.namelist(), *(z.read(n).decode() for n in z.namelist())])
+        for word in self.PRIVATE:
+            self.assertNotIn(word, everything)
+        for word in ("Cycle took 212 ms", "192.168.5.126", "192.168.0.22", "idVendor=0403", "freq=5180", '"wheelbase": 2.8', '"ntripCasterPort": 2101', "11:22:33-"):
+            self.assertIn(word, everything)
+        program = next(z.read(n).decode() for n in z.namelist() if n.startswith("program/"))
+        self.assertEqual(program.splitlines()[0], "time;fix;ntripStatus")
+        self.assertEqual(len(program.splitlines()), 3)      # not what was two hours before
+        self.assertIn("system/", everything)
+
+    def test_no_internet_and_a_full_box(self):
+        def post(error):
+            def f(*a):
+                self.sent.append(a)
+                raise error
+            return mock.patch.object(send, "post", f)
+        with post(OSError()):
+            send.main()
+            send.main()
+        with post(send.urllib.error.HTTPError("", 503, "", {}, None)):
+            send.main()
+        self.assertEqual(len(self.sent), 3)             # tried again the next hour
+        with post(send.urllib.error.HTTPError("", 429, "", {}, None)):
+            send.main()
+            send.main()
+        self.assertEqual(len(self.sent), 4)             # refused: tomorrow
+        self.assertNotIn("sent", common.read_json(f"{self.top}/system/sent.json"))
+
+    def test_windows(self):
+        w = send.windows([10000, 10100, 50000], 50010)
+        self.assertEqual(w, [[49400, 50010], [9400, 10280]])
+        many = send.windows(range(0, 1000000, 5000), 1000000)
+        self.assertEqual(sum(b - a for a, b in many), send.TOGETHER)
+
+    @unittest.skipUnless(HAS_OPENSSL and shutil.which("node"), "needs openssl and node")
+    def test_the_way_to_the_reader(self):
+        """Sealed, through the letter box, and opened again by whoever has the key: nobody else gets it."""
+        top = tempfile.mkdtemp(dir=TMP)
+        for d in ("keys", "reports", "tools", "tests", "rootfs/usr/share/aow"):
+            os.makedirs(f"{top}/{d}")
+        for f in ("reports/worker.js", "reports/read.py", "reports/wrangler.toml", "tools/make-report-key.sh", "tests/letterbox.mjs"):
+            shutil.copy(TOP / f, f"{top}/{f}")
+        subprocess.run(["sh", "tools/make-report-key.sh"], cwd=top, check=True, capture_output=True)
+        owner = re.search('OWNER = "(.+)"', pathlib.Path(f"{top}/reports/wrangler.toml").read_text())[1]
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        common.write_json(f"{top}/reports/address.json", {"address": f"http://127.0.0.1:{port}"})
+        box = subprocess.Popen(["node", f"{top}/tests/letterbox.mjs", str(port), owner], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(box.stdout.close)
+        self.addCleanup(box.wait)
+        self.addCleanup(box.kill)
+        self.assertEqual(box.stdout.readline(), "open\n")
+        real = importlib.util.module_from_spec(spec := importlib.util.spec_from_file_location("send_real", TOP / "rootfs/usr/lib/aow/send.py"))
+        spec.loader.exec_module(real)
+        real.SHARE, real.SPEED = f"{top}/rootfs/usr/share/aow", 10**9
+        send.main()
+        letter = real.seal(self.sent[0][2])
+        self.assertNotIn(b"PK", letter[:2000])
+        for n in range(5):
+            real.post(f"http://127.0.0.1:{port}", f"{n:016x}", letter)
+        with self.assertRaises(send.urllib.error.HTTPError) as e:      # a second one on the same day
+            real.post(f"http://127.0.0.1:{port}", f"{1:016x}", letter)
+        self.assertEqual(e.exception.code, 429)
+        for path in ("", "?name=r/2026-12-27/0000000000000001-0000000000000001"):
+            with self.assertRaises(send.urllib.error.HTTPError) as e:
+                send.urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/reports{path}")
+            self.assertEqual(e.exception.code, 403)
+
+        def read(*more):
+            r = subprocess.run([sys.executable, f"{top}/reports/read.py", f"{top}/got", *more], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout.splitlines()[-1]
+        self.assertEqual(read(), "5 there, 5 new")
+        got = os.listdir(f"{top}/got")
+        self.assertEqual(len(got), 5)
+        self.assertIn("Cycle took 212 ms", pathlib.Path(f"{top}/got/{got[0]}/journal/0.txt").read_text(encoding="utf-8"))
+        self.assertEqual(read("--remove"), "5 there, 0 new")
+        self.assertEqual(read(), "0 there, 0 new")
 
 
 class Records(unittest.TestCase):
@@ -1834,9 +2004,9 @@ class StartTests(unittest.TestCase):
         used = set()
         for unit in (TOP / "rootfs/etc/systemd/system").glob("*.service"):
             text = unit.read_text(encoding="utf-8")
-            self.assertNotRegex(text, r"/usr/lib/aow/(helper|server|watch|address|buttons|canserial)\.py", unit.name)     # compiled anew each time
+            self.assertNotRegex(text, r"/usr/lib/aow/(helper|server|watch|address|buttons|canserial|send)\.py", unit.name)     # compiled anew each time
             used |= set(re.findall(r"/usr/lib/aow/start\.py (\S+)", text))
-        self.assertEqual({"helper", "server", "watch", "address", "buttons", "canserial"}, {u.strip("'") for u in used})
+        self.assertEqual({"helper", "server", "watch", "address", "buttons", "canserial", "send"}, {u.strip("'") for u in used})
         for name in used:
             source = (TOP / f"rootfs/usr/lib/aow/{name.strip(chr(39))}.py").read_text(encoding="utf-8")
             self.assertIn("\ndef main():", source, name)

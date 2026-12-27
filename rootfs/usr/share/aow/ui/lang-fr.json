@@ -475,5 +475,10 @@
 "rc-mark": "Un problème, maintenant",
 "rc-marked": "Noté, avec l'heure. La personne qui regardera les données retrouvera ce moment.",
 "fr-mark": "Vous avez signalé un problème.",
-"err-worklog-empty": "Il n'y a rien dans le journal de travail pour cette période. Choisissez une période plus longue."
+"err-worklog-empty": "Il n'y a rien dans le journal de travail pour cette période. Choisissez une période plus longue.",
+"gu-data": "Aider à trouver les pannes",
+"gu-data-hint": "La machine peut-elle envoyer des données aux créateurs d'AgOpenOS quand quelque chose ne marche pas, pour qu'ils puissent le corriger ? Au plus une fois par jour, elle envoie les journaux de ces minutes-là, l'état du GPS, de la direction, des modules et du WiFi, et les réglages : 3 MB au maximum. Elle n'envoie ni les mots de passe, ni les endroits où vous avez roulé, ni les noms des parcelles et des réseaux. Les données sont chiffrées et sont effacées au bout de 30 jours. Vous pouvez changer cela à tout moment sous « Dépannage ».",
+"rs-yes": "Oui, envoyer",
+"rs-no": "Non",
+"rs-sent": "Dernier envoi : {when}"
 }

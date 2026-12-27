@@ -296,7 +296,7 @@ async function poll() {
   }
 }
 $('tab-program').addEventListener('pointerdown', () => show('program'));
-$('tab-system').addEventListener('pointerdown', () => show('system'));
+$('tab-system').addEventListener('pointerdown', () => { show('system'); reportsQuestion(); });      // never over the map
 $('st-wifi').addEventListener('click', () => { pane = 'wifi'; show('system'); });
 $('st-wired').addEventListener('click', () => { pane = 'wired'; show('system'); });
 $('st-stick').addEventListener('click', () => { pane = 'usb'; show('system'); });
@@ -749,9 +749,17 @@ async function fieldsPane(box) {
 /* The first steps: the pages that are there anyway, in the order in which they are needed, and above each one
    whether it works. What is done or left out can be done later, too. */
 let guideAt = 0;
-const GUIDE = [['region', regionPane, []], ['wifi', wifiPane, ['net-title']], ['wired', wiredPane, ['rd-modules']], ['gps', null, ['cc-gps', 'rd-ntrip']], ['end', null, null]];
+const GUIDE = [['region', regionPane, []], ['wifi', wifiPane, ['net-title']], ['wired', wiredPane, ['rd-modules']], ['gps', null, ['cc-gps', 'rd-ntrip']], ['data', box => box.append(reportsField()), []], ['end', null, null]];
+/* May fault data be sent? Asked only where there is somewhere to send it to; until it is answered, nothing is sent. */
+const reportsField = () => field(t('gu-data'), state.sent ? t('rs-sent', { when: dayAndTime(state.sent) }) : '',
+  seg([['yes', t('rs-yes')], ['no', t('rs-no')]], state.settings.reports, v => save({ reports: v })));
+function reportsQuestion() {
+  if (!state || !state.reports || state.settings.reports || state.settings.guide || !$('cover').hidden) return;
+  const done = v => { closeDialog(); save({ reports: v }); };
+  dialog(h('h1', null, t('gu-data')), h('p', null, t('gu-data-hint')), h('div.btns', null, h('button.btn', { onclick: () => done('no') }, t('rs-no')), h('button.btn', { onclick: () => done('yes') }, t('rs-yes'))));
+}
 async function guidePane(box) {
-  const [name, inner, wanted] = GUIDE[guideAt], last = guideAt === GUIDE.length - 1, light = h('div'), body = h('div');
+  const steps = GUIDE.filter(g => g[0] !== 'data' || state.reports), [name, inner, wanted] = steps[guideAt], last = guideAt === steps.length - 1, light = h('div'), body = h('div');
   let net, shown = '';
   const draw = () => {
     const now = performance.now() - heard < 8000 ? told : null, rows = readyRows(now, state, net).rows.filter(r => !wanted || wanted.includes(r[0]) || wanted[0] === 'cc-gps' && r[0] === 'tab-program');
@@ -761,9 +769,9 @@ async function guidePane(box) {
     const text = JSON.stringify(rows); if (text === shown) return; shown = text;
     light.replaceChildren(...rows.map(([n, level, text, v]) => h('div.row.lit.' + level, null, h('div.name', null, t(n), h('small', null, text ? t(text, v.names ? { names: v.names.map(k => t(k)).join(', ') } : v) : own(v.text))))));
   };
-  const go = to => { if (to < GUIDE.length) { guideAt = to; openPane('guide'); } else end(); };
+  const go = to => { if (to < steps.length) { guideAt = to; openPane('guide'); } else end(); };
   const end = async () => { if (state.settings.guide) await save({ guide: false }); show('program'); };
-  box.append(h('p.hint', null, t('gu-step', { n: guideAt + 1, of: GUIDE.length })), h('h2', null, t('gu-' + name)), h('p', null, t('gu-' + name + '-hint')), light,
+  box.append(h('p.hint', null, t('gu-step', { n: guideAt + 1, of: steps.length })), h('h2', null, t('gu-' + name)), h('p', null, t('gu-' + name + '-hint')), light,
     h('div.btns', null, guideAt ? h('button.btn', { onclick: () => go(guideAt - 1) }, t('back')) : '', h('button.btn.main', { onclick: () => go(guideAt + 1) }, t(last ? 'gu-done' : 'next')),
       name === 'gps' ? h('button.btn', { onclick: () => show('program') }, t('tab-program')) : '', last ? h('button.btn', { onclick: phoneDialog }, t('ph-title')) : h('button.btn', { onclick: end }, t('gu-skip'))), body);
   if (wanted === null || wanted.length) {
@@ -923,7 +931,8 @@ function touchTest() {
 }
 
 /* One kind of fault: what, how often, and when the last time. */
-const faultWhen = r => t('fr-when', { count: r.count, when: new Date(r.time * 1000).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: state.settings.timezone }) });
+const dayAndTime = s => new Date(s * 1000).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: state.settings.timezone });
+const faultWhen = r => t('fr-when', { count: r.count, when: dayAndTime(r.time) });
 const FAULT_LINKS = { gps: 'cc-gps', rtk: 'fr-rtk', ntrip: 'rd-ntrip', steer: 'cc-steer', machine: 'cc-machine', imu: 'cc-imu' };
 function faultRow(r) {
   const time = Math.floor((r.seconds || 0) / 60) + ':' + String((r.seconds || 0) % 60).padStart(2, '0');
@@ -960,6 +969,7 @@ async function servicePane(box) {
   const record = [h('h2', null, t('rc-title')), h('p.hint', null, t('rc-hint')), field(t('rc-days'), '', seg([[1, '1'], [3, '3'], [30, '30']], days, v => { days = v; })),
     h('div.btns', null, h('button.btn.main', { onclick: () => busy('', async bar => t('usb-logs-done', await job('usb-record', { days }, (_, f) => bar('', f)))) }, t('rc-save')),
       h('button.btn', { onclick: () => busy('', async () => { await api('mark', {}); return t('rc-marked'); }) }, t('rc-mark')))];
+  if (state.reports) record.push(h('h2', null, t('gu-data')), h('p.hint', null, t('gu-data-hint')), reportsField());
   box.append(...record, h('h2', null, t('fr-title')), h('p.hint', null, t('fr-hint')), faults, h('h2', null, t('rh-title')), h('p.hint', null, t('rh-hint')), remote, h('h2', null, t('sv-access')), h('p.hint', null, t('sv-access-hint')), access, h('h2', null, t('pi-title')), h('p.hint', null, t('pi-hint')), pinField(), h('h2', null, t('sv-logs')),
     seg(['program', 'system', 'network', 'screen', 'kernel'].map(k => [k, t('sv-' + k)]), 'program', load), text,
     h('div.btns', null, h('button.btn', { onclick: () => busy('', async () => t('usb-logs-done', await job('usb-logs'))) }, t('sv-save-logs'))));

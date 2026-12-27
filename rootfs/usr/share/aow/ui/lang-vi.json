@@ -475,5 +475,10 @@
 "rc-mark": "Đang có lỗi",
 "rc-marked": "Đã ghi lại, kèm thời gian. Người xem dữ liệu sẽ tìm được lúc này.",
 "fr-mark": "Bạn đã đánh dấu là có gì đó không ổn.",
-"err-worklog-empty": "Nhật ký công việc không có gì trong thời gian này. Chọn khoảng thời gian dài hơn."
+"err-worklog-empty": "Nhật ký công việc không có gì trong thời gian này. Chọn khoảng thời gian dài hơn.",
+"gu-data": "Giúp tìm lỗi",
+"gu-data-hint": "Khi có sự cố, máy có được gửi dữ liệu cho những người làm ra AgOpenOS để họ sửa lỗi không? Nhiều nhất mỗi ngày một lần, máy gửi nhật ký của những phút đó, tình trạng của GPS, bộ lái, các mô-đun và WiFi, cùng các cài đặt: nhiều nhất 3 MB. Máy không gửi mật khẩu, những nơi bạn đã chạy, hay tên ruộng và tên mạng. Dữ liệu được mã hóa và bị xóa sau 30 ngày. Bạn có thể thay đổi việc này bất cứ lúc nào trong “Bảo dưỡng”.",
+"rs-yes": "Có, gửi đi",
+"rs-no": "Không",
+"rs-sent": "Lần gửi gần nhất: {when}"
 }

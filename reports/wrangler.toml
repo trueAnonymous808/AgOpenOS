@@ -1,0 +1,10 @@
+name = "agopenos-reports"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[[kv_namespaces]]
+binding = "REPORTS"
+
+[vars]
+# The public half of the key (tools/make-report-key.sh): no secret.
+OWNER = "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAx/FytVRbDU/HdEciIyEo0UDLNOwLDflfTFdQxr0+GYYQoavPKEDYaAhP04ZtM/xkvwhZjfqAChduS/DrxD342dinu7G9bIKCDWKL4aeG0FQeShy4ZgIdQH2+dJ8V/pV7tqKLZganrVfS7O0BI+GIYhV5ukKDFUbfz46hWfXU4j9pMdGneBD+TREC5WsQbFvwQ9974BfnvqIdyEBUmnvZNpZzXtcQ6lSIFUjeDpocxzJmwqxzpOTGI6fMrPYiq6YQw/CldVrZuLC0rz9wzLtquItYWALr/ZMFXFz8VJi7gv6zXHiATNEzvNr/3TA6OYiKoh2b8LTU1Vfoj/QUgkbYOCXm3/MIyU2V7RryREQNpYwAmt/H3zchHU1XaDyI199enYu5+0c0taflG018yCHPzUxkHpmmwZNOv7SaC00G8H/sTRpEtHXCRHNi5JckIkTmqanbMFKlYYWQ7c6W9bRZ/9YQlIsmHrqbypdyzsPtihPAm9OqozYmz28d7DxvvNX3AgMBAAE="

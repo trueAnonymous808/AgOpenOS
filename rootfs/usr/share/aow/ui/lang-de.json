@@ -475,5 +475,10 @@
 "rc-mark": "Jetzt stimmt etwas nicht",
 "rc-marked": "Mit Uhrzeit vermerkt. Wer sich die Daten ansieht, findet diesen Moment.",
 "fr-mark": "Du hast vermerkt, dass etwas nicht stimmte.",
-"err-worklog-empty": "Im Arbeitstagebuch steht für diese Zeit nichts. Wähle einen längeren Zeitraum."
+"err-worklog-empty": "Im Arbeitstagebuch steht für diese Zeit nichts. Wähle einen längeren Zeitraum.",
+"gu-data": "Bei der Fehlersuche helfen",
+"gu-data-hint": "Darf die Maschine Daten an die Macher von AgOpenOS senden, wenn etwas schiefgeht, damit sie es beheben können? Höchstens einmal am Tag sendet sie die Protokolle aus diesen Minuten, den Zustand von GPS, Lenkung, Modulen und WiFi sowie die Einstellungen: höchstens 3 MB. Sie sendet keine Passwörter, nicht die Orte, an denen du gefahren bist, und nicht die Namen von Feldern und Netzwerken. Die Daten sind verschlüsselt und werden nach 30 Tagen gelöscht. Du kannst das jederzeit unter „Service“ ändern.",
+"rs-yes": "Ja, senden",
+"rs-no": "Nein",
+"rs-sent": "Zuletzt gesendet: {when}"
 }

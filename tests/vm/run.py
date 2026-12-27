@@ -35,6 +35,8 @@ import urllib.request
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "rootfs/usr/lib/aow"))
 import share  # noqa: E402
 
+TOP = pathlib.Path(__file__).resolve().parents[2]
+BOX = 27100         # the letter box for fault data in the scenario faults
 RESULTS = []
 BAD = (0xd9, 0x48, 0x3b)     # --bad in style.css
 
@@ -468,7 +470,7 @@ def install(out, stick, ports, secure, by_touch=False, guide=False, used=False, 
     vm.sh(f"mkdir -p /mnt && mount {FIRST_PART} /mnt && sed -i 's|aow.data=[^ ]*|&{SHELL}|' "
           "/mnt/EFI/debian/grub.cfg && umount /mnt")
     if not guide:       # the first steps would cover the map
-        vm.sh("mount /dev/disk/by-partlabel/AOW-DATA /mnt && sed -i 's/\"guide\": *true/\"guide\": false/' /mnt/system/settings.json && umount /mnt")
+        vm.sh("mount /dev/disk/by-partlabel/AOW-DATA /mnt && sed -i 's/\"guide\": *true/\"guide\": false/; s/\"reports\": *\"\"/\"reports\": \"no\"/' /mnt/system/settings.json && umount /mnt")
     vm.off()
     return disk
 
@@ -1915,6 +1917,44 @@ def scenario_faults(a, out, ports):
     vm.sh("systemctl kill -s KILL aow-system NetworkManager aow-watch aow-buttons dbus; sleep 5")
     ready_for_work(vm, "the services are killed: all come back")
 
+    # What went wrong is sent to whoever makes this system, but only after a yes, and without names
+    box = f"{out}/box"
+    for d in ("keys", "reports", "tools", "rootfs/usr/share/aow"):
+        os.makedirs(f"{box}/{d}")
+    for f in ("reports/worker.js", "reports/read.py", "reports/wrangler.toml", "tools/make-report-key.sh"):
+        shutil.copy(f"{TOP}/{f}", f"{box}/{f}")
+    subprocess.run(["sh", "tools/make-report-key.sh"], cwd=box, check=True)
+    owner = re.search('OWNER = "(.+)"', open(f"{box}/reports/wrangler.toml").read())[1]
+    with open(f"{box}/reports/address.json", "w") as f:
+        json.dump({"address": f"http://127.0.0.1:{BOX}"}, f)
+    letterbox = subprocess.Popen(["node", f"{TOP}/tests/letterbox.mjs", str(BOX), owner], stdout=subprocess.PIPE, text=True)
+    letterbox.stdout.readline()
+    crt = base64.b64encode(open(f"{box}/rootfs/usr/share/aow/report.crt", "rb").read()).decode()
+    vm.sh(f"runuser -u agopenweb -- mkdir -p '{fields}/Titkos hely'; echo {crt} | base64 -d >/usr/share/aow/report.crt; "
+          f"echo '{{\"address\": \"http://192.168.5.2:{BOX}\"}}' >/usr/share/aow/reports.json; echo 'opened Titkos hely at 47.49791234' >/dev/kmsg")
+
+    def letters():
+        r = subprocess.run([sys.executable, f"{box}/reports/read.py", f"{box}/got"], capture_output=True, text=True)
+        return r.stdout.splitlines()[-1] if r.returncode == 0 else r.stderr
+    vm.sh("systemctl start aow-send", 120)
+    s = vm.api("state")
+    check("fault data: nothing is sent without a yes", letters() == "0 there, 0 new" and s["reports"] and s["settings"]["reports"] == "no" and not s["sent"], s)
+    vm.job("settings", {"reports": "yes"})
+    vm.sh("systemctl start aow-send", 120)
+    check("fault data: what was before the yes is not sent", letters() == "0 there, 0 new")
+    vm.api("mark", {})
+    time.sleep(3)
+    vm.sh("systemctl start aow-send", 120)
+    s, got = vm.api("state"), letters()
+    check("fault data: sent after a yes", got == "1 there, 1 new" and s["sent"], (got, s, vm.out_of("journalctl -u aow-send -o cat --no-pager | tail -n 5")))
+    text = "\n".join(open(os.path.join(d, f), encoding="utf-8").read() for d, _, names_ in os.walk(f"{box}/got") for f in names_)
+    check("fault data: the fault is in it, and no name or place", "opened (name) at (n)" in text and "MARKED BY THE DRIVER" in text and "Titkos" not in text and "47.4979" not in text, text[:500])
+    vm.sh("systemctl start aow-send", 120)
+    check("fault data: once a day", letters() == "1 there, 0 new" and vm.out_of("systemctl is-active aow-send.timer") == "active")
+    vm.job("settings", {"reports": "no"})
+    vm.sh(f"rmdir '{fields}/Titkos hely'")
+    letterbox.kill()
+
     # The stick is pulled out while something is copied
     vm.sh(f"runuser -u agopenweb -- sh -c 'for f in Egy Ketto; do mkdir -p {fields}/$f; for i in $(seq 40); do head -c 3000000 /dev/urandom >{fields}/$f/part$i; done; done'; sync", 60)
     data = make_stick(out, "pulled", 900, [])
@@ -3196,7 +3236,7 @@ def scenario_older(a, out, ports):
     was = vm.api("state")["version"]
     old_app = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
     vm.job("settings", {"volume": 35, "poweroff": 5, "language": "hu"})
-    vm.api("wired", {"mode": "static", "address": "192.168.5.12", "prefix": 24, "gateway": ""})
+    vm.api("wired", {"mode": "static", "address": "192.168.5.10", "prefix": 24, "gateway": "192.168.5.7"})      # the ports lead to .10
     before = work(vm, "profile.new|vehicle\tKek", "sim.stop", "sim.setCoords|52.5,10.5", "field.new|Kis tábla", "field.startJob|Kis tábla\tseeding\t\tseeding")
     vehicle = machines(vm)
     field = before["fields"].get("Kis tábla", {"coverage": 0, "files": {}})
@@ -3210,7 +3250,7 @@ def scenario_older(a, out, ports):
     def still(vm, how):
         s, w, now = vm.api("state"), vm.api("wired"), look(vm)
         check(f"{how}: the fields are there, byte for byte", now["fields"].get("Kis tábla") == field and not now["bad"], (field, now))
-        check(f"{how}: the settings too", (s["settings"]["volume"], s["settings"]["poweroff"], s["settings"]["language"], w["address"]) == (35, 5, "hu", "192.168.5.12"), (s["settings"], w))
+        check(f"{how}: the settings too", (s["settings"]["volume"], s["settings"]["poweroff"], s["settings"]["language"], w["gateway"]) == (35, 5, "hu", "192.168.5.7"), (s["settings"], w))
         there = machines(vm)
         check(f"{how}: the vehicle keeps its values", all(there.get(k) == v for k, v in vehicle.items()), (vehicle, there))
         again = work(vm, "sim.stop", "sim.setCoords|52.5004,10.5", f"field.resumeJob|Kis tábla\t{job}")

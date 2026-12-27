@@ -475,5 +475,10 @@
 "rc-mark": "Praegu on midagi valesti",
 "rc-marked": "Kellaajaga kirja pandud. Andmete vaataja leiab selle hetke üles.",
 "fr-mark": "Märkisid, et midagi oli valesti.",
-"err-worklog-empty": "Selle aja kohta pole tööpäevikus midagi. Vali pikem aeg."
+"err-worklog-empty": "Selle aja kohta pole tööpäevikus midagi. Vali pikem aeg.",
+"gu-data": "Aita vigu leida",
+"gu-data-hint": "Kas seade tohib saata andmeid AgOpenOS-i tegijatele, kui midagi läheb valesti, et nad saaksid selle korda teha? Kõige rohkem kord päevas saadab seade nende minutite logid, GPS-i, roolimise, moodulite ja WiFi seisu ning seaded: kuni 3 MB. Ta ei saada paroole, kohti, kus sõitsid, ega põldude ja võrkude nimesid. Andmed on krüpteeritud ja kustutatakse 30 päeva pärast. Saad seda igal ajal muuta menüüs „Hooldus“.",
+"rs-yes": "Jah, saada",
+"rs-no": "Ei",
+"rs-sent": "Viimati saadetud: {when}"
 }

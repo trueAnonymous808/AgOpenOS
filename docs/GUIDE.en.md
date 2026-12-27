@@ -238,7 +238,8 @@ connection is made through RustDesk's public servers, encrypted.
 | Does not start at all | Installer stick, then **Repair**. Fields and settings stay. |
 | Something happened and you do not know what | **System > Service > What went wrong**: loss of power, a program that stopped, GPS, correction or a module that went silent, how often and when the last time. |
 | It steers badly, or something is wrong just now | Touch the **clock**, then **Something is wrong now**: it notes the time. |
-| You ask for help | **System > Service > Data for finding a fault > Save to USB stick**, and send the file. It holds how the machine drove, what GPS, steering and modules said, the state of the machine, the logs, the settings and the fields used. **The places where you drove are in it**, and names of networks, but no passwords. The machine sends nothing by itself. |
+| You ask for help | **System > Service > Data for finding a fault > Save to USB stick**, and send the file. It holds how the machine drove, what GPS, steering and modules said, the state of the machine, the logs, the settings and the fields used. **The places where you drove are in it**, and names of networks, but no passwords. This file goes only onto your stick. |
+| You want faults to be found without a stick | **System > Service > Help to find faults > Yes, send**. After a fault the machine sends the logs of those minutes to the makers, at most once a day, **without** passwords, places, and names of fields and networks. It is off until you say yes. [What exactly](REPORTS.md) |
 
 ## Advice
 

@@ -475,5 +475,10 @@
 "rc-mark": "Sada nešto ne valja",
 "rc-marked": "Zabilježeno, s vremenom. Tko bude gledao podatke, naći će ovaj trenutak.",
 "fr-mark": "Označili ste da nešto nije valjalo.",
-"err-worklog-empty": "U dnevniku rada nema ničega za to vrijeme. Odaberite dulje razdoblje."
+"err-worklog-empty": "U dnevniku rada nema ničega za to vrijeme. Odaberite dulje razdoblje.",
+"gu-data": "Pomoć u traženju kvarova",
+"gu-data-hint": "Smije li stroj slati podatke tvorcima AgOpenOS-a kad nešto pođe po zlu, kako bi to mogli popraviti? Najviše jednom dnevno šalje zapisnike iz tih minuta, stanje GPS-a, upravljanja, modula i WiFi-ja te postavke: najviše 3 MB. Ne šalje lozinke, mjesta na kojima ste vozili ni nazive polja i mreža. Podaci su šifrirani i brišu se nakon 30 dana. To možete promijeniti u bilo kojem trenutku pod „Servis“.",
+"rs-yes": "Da, šalji",
+"rs-no": "Ne",
+"rs-sent": "Zadnje slanje: {when}"
 }

@@ -475,5 +475,10 @@
 "rc-mark": "Teraz niečo nie je v poriadku",
 "rc-marked": "Poznačené aj s časom. Kto bude dáta prezerať, túto chvíľu nájde.",
 "fr-mark": "Označili ste, že niečo nebolo v poriadku.",
-"err-worklog-empty": "V denníku prác za toto obdobie nič nie je. Vyberte dlhšie obdobie."
+"err-worklog-empty": "V denníku prác za toto obdobie nič nie je. Vyberte dlhšie obdobie.",
+"gu-data": "Pomoc pri hľadaní chýb",
+"gu-data-hint": "Smie zariadenie posielať dáta tvorcom AgOpenOS, keď sa niečo pokazí, aby to mohli opraviť? Najviac raz za deň pošle záznamy z tých minút, stav GPS, riadenia, modulov a WiFi a nastavenia: najviac 3 MB. Neposiela heslá, miesta, kde ste jazdili, ani názvy polí a sietí. Dáta sú šifrované a po 30 dňoch sa vymažú. Kedykoľvek to môžete zmeniť v časti „Servis“.",
+"rs-yes": "Áno, posielať",
+"rs-no": "Nie",
+"rs-sent": "Naposledy odoslané: {when}"
 }

@@ -475,5 +475,10 @@
 "rc-mark": "Zdaj je nekaj narobe",
 "rc-marked": "Zabeleženo s časom. Kdor bo pregledal podatke, bo našel ta trenutek.",
 "fr-mark": "Označili ste, da je bilo nekaj narobe.",
-"err-worklog-empty": "V delovnem dnevniku za to obdobje ni ničesar. Izberite daljše obdobje."
+"err-worklog-empty": "V delovnem dnevniku za to obdobje ni ničesar. Izberite daljše obdobje.",
+"gu-data": "Pomoč pri iskanju napak",
+"gu-data-hint": "Ali sme naprava pošiljati podatke ustvarjalcem AgOpenOS, ko gre kaj narobe, da lahko to popravijo? Največ enkrat na dan pošlje dnevnike iz tistih minut, stanje GPS, krmiljenja, modulov in WiFi ter nastavitve: največ 3 MB. Ne pošilja gesel, krajev, kjer ste vozili, ter imen polj in omrežij. Podatki so šifrirani in se po 30 dneh izbrišejo. To lahko kadar koli spremenite v razdelku “Servis”.",
+"rs-yes": "Da, pošiljaj",
+"rs-no": "Ne",
+"rs-sent": "Nazadnje poslano: {when}"
 }

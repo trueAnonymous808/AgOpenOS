@@ -475,5 +475,10 @@
 "rc-mark": "Şu an sorun var",
 "rc-marked": "Saatiyle not edildi. Verilere bakan bu anı bulur.",
 "fr-mark": "Bir şeylerin ters gittiğini işaretlediniz.",
-"err-worklog-empty": "İş günlüğünde bu süre için hiçbir şey yok. Daha uzun bir süre seçin."
+"err-worklog-empty": "İş günlüğünde bu süre için hiçbir şey yok. Daha uzun bir süre seçin.",
+"gu-data": "Arızaları bulmaya yardım",
+"gu-data-hint": "Bir şeyler ters gittiğinde düzeltebilmeleri için makine AgOpenOS'u yapanlara veri gönderebilir mi? Günde en fazla bir kez o dakikaların kayıtlarını, GPS'in, direksiyonun, modüllerin ve WiFi'nin durumunu ve ayarları gönderir: en fazla 3 MB. Şifreleri, sürdüğünüz yerleri, tarlaların ve ağların adlarını göndermez. Veriler şifrelenir ve 30 gün sonra silinir. Bunu istediğiniz zaman “Servis” altında değiştirebilirsiniz.",
+"rs-yes": "Evet, gönder",
+"rs-no": "Hayır",
+"rs-sent": "Son gönderim: {when}"
 }

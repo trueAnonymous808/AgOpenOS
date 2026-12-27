@@ -21,6 +21,7 @@ import common  # noqa: E402
 import server  # noqa: E402
 
 pathlib.Path(f"{TMP}/run/ui-token").write_text("mock")
+common.write_json(f"{TMP}/share/reports.json", {"address": "https://box.example"})
 common.write_json(f"{TMP}/share/version.json", {"version": "26.12.22", "program": "26.8.1+1693f8f5", "repo": "x/y"})
 common.write_json(common.SETTINGS, {"language": os.environ.get("MOCK_LANG", "en"), "volume": 70, "guide": "guide" in sys.argv})
 LIVE = "live" in sys.argv

@@ -475,5 +475,10 @@
 "rc-mark": "Nyt on jotain vialla",
 "rc-marked": "Merkitty kellonajan kanssa. Tietoja katsova löytää tämän hetken.",
 "fr-mark": "Merkitsit, että jotain oli vialla.",
-"err-worklog-empty": "Työpäiväkirjassa ei ole tältä ajalta mitään. Valitse pidempi aikaväli."
+"err-worklog-empty": "Työpäiväkirjassa ei ole tältä ajalta mitään. Valitse pidempi aikaväli.",
+"gu-data": "Auta löytämään viat",
+"gu-data-hint": "Saako kone lähettää tietoja AgOpenOSin tekijöille, kun jokin menee vikaan, jotta he voivat korjata sen? Enintään kerran päivässä se lähettää niiden minuuttien lokit, GPS:n, ohjauksen, moduulien ja WiFin tilan sekä asetukset: enintään 3 MB. Se ei lähetä salasanoja, paikkoja, joissa olet ajanut, eikä peltojen tai verkkojen nimiä. Tiedot on salattu, ja ne poistetaan 30 päivän kuluttua. Voit muuttaa tätä milloin tahansa kohdassa ”Huolto”.",
+"rs-yes": "Kyllä, lähetä",
+"rs-no": "Ei",
+"rs-sent": "Viimeksi lähetetty: {when}"
 }

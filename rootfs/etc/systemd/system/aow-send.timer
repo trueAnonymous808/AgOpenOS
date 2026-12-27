@@ -1,0 +1,10 @@
+# Long after the start, and seldom: send.py looks for itself whether there is anything to do.
+[Unit]
+Description=AgOpenOS: look once an hour whether there is fault data to send
+
+[Timer]
+OnBootSec=8min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

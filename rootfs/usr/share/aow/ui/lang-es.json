@@ -475,5 +475,10 @@
 "rc-mark": "Algo va mal ahora",
 "rc-marked": "Anotado, con la hora. Quien mire los datos encontrará este momento.",
 "fr-mark": "Usted marcó que algo iba mal.",
-"err-worklog-empty": "No hay nada en el diario de trabajo para ese periodo. Elija un periodo más largo."
+"err-worklog-empty": "No hay nada en el diario de trabajo para ese periodo. Elija un periodo más largo.",
+"gu-data": "Ayudar a encontrar fallos",
+"gu-data-hint": "¿Puede la máquina enviar datos a los creadores de AgOpenOS cuando algo falle, para que puedan arreglarlo? Como máximo una vez al día envía los registros de esos minutos, el estado del GPS, de la dirección, de los módulos y del WiFi, y los ajustes: 3 MB como máximo. No envía contraseñas, ni los lugares por donde ha pasado, ni los nombres de las parcelas y las redes. Los datos van cifrados y se borran a los 30 días. Puede cambiarlo en cualquier momento en «Servicio».",
+"rs-yes": "Sí, enviar",
+"rs-no": "No",
+"rs-sent": "Último envío: {when}"
 }

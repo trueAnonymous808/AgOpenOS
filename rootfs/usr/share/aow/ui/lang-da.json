@@ -475,5 +475,10 @@
 "rc-mark": "Noget er galt nu",
 "rc-marked": "Noteret med klokkeslæt. Den, der ser på dataene, finder dette øjeblik.",
 "fr-mark": "Du markerede, at noget var galt.",
-"err-worklog-empty": "Der er intet i arbejdsloggen for denne periode. Vælg en længere periode."
+"err-worklog-empty": "Der er intet i arbejdsloggen for denne periode. Vælg en længere periode.",
+"gu-data": "Hjælp til at finde fejl",
+"gu-data-hint": "Må maskinen sende data til dem, der laver AgOpenOS, når noget går galt, så de kan rette det? Højst én gang om dagen sender den logfilerne fra de minutter, tilstanden for GPS, styring, moduler og WiFi samt indstillingerne: højst 3 MB. Den sender ikke adgangskoder, de steder, du har kørt, eller navnene på marker og netværk. Dataene er krypterede og slettes efter 30 dage. Du kan altid ændre det under Service.",
+"rs-yes": "Ja, send",
+"rs-no": "Nej",
+"rs-sent": "Sidst sendt: {when}"
 }

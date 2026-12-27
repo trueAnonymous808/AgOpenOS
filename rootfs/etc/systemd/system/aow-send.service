@@ -1,0 +1,19 @@
+[Unit]
+Description=AgOpenOS: fault data for the makers, if the driver has agreed
+After=aow-boot.service
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/aow/start.py send
+# Only what the map and the steering leave.
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+MemoryMax=400M
+TimeoutStartSec=15min
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+ReadWritePaths=/data/system

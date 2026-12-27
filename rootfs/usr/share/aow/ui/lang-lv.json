@@ -475,5 +475,10 @@
 "rc-mark": "Tagad kaut kas nav labi",
 "rc-marked": "Atzīmēts kopā ar laiku. Kas skatīsies datus, atradīs šo brīdi.",
 "fr-mark": "Jūs atzīmējāt, ka kaut kas nebija labi.",
-"err-worklog-empty": "Šajā laikā darbu žurnālā nekā nav. Izvēlieties ilgāku laika posmu."
+"err-worklog-empty": "Šajā laikā darbu žurnālā nekā nav. Izvēlieties ilgāku laika posmu.",
+"gu-data": "Palīdzēt atrast kļūmes",
+"gu-data-hint": "Vai iekārta drīkst sūtīt datus AgOpenOS veidotājiem, kad kaut kas noiet greizi, lai viņi to varētu salabot? Ne biežāk kā reizi dienā tā nosūta šo minūšu žurnālus, GPS, stūrēšanas, moduļu un WiFi stāvokli un iestatījumus: ne vairāk kā 3 MB. Tā nesūta paroles, vietas, kur braucāt, kā arī lauku un tīklu nosaukumus. Dati ir šifrēti un pēc 30 dienām tiek dzēsti. To jebkurā laikā varat mainīt sadaļā „Apkope“.",
+"rs-yes": "Jā, sūtīt",
+"rs-no": "Nē",
+"rs-sent": "Pēdējo reizi nosūtīts: {when}"
 }

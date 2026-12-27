@@ -475,5 +475,10 @@
 "rc-mark": "Dabar kažkas negerai",
 "rc-marked": "Pažymėta su laiku. Kas žiūrės duomenis, ras šį momentą.",
 "fr-mark": "Pažymėjote, kad kažkas buvo negerai.",
-"err-worklog-empty": "Šiuo laikotarpiu darbų žurnale nieko nėra. Pasirinkite ilgesnį laikotarpį."
+"err-worklog-empty": "Šiuo laikotarpiu darbų žurnale nieko nėra. Pasirinkite ilgesnį laikotarpį.",
+"gu-data": "Padėti rasti gedimus",
+"gu-data-hint": "Ar įrenginys gali siųsti duomenis AgOpenOS kūrėjams, kai kas nors nutinka blogai, kad jie galėtų tai pataisyti? Ne dažniau kaip kartą per dieną jis siunčia tų minučių žurnalus, GPS, vairavimo, modulių ir WiFi būseną bei nustatymus: daugiausia 3 MB. Jis nesiunčia slaptažodžių, vietų, kur važiavote, nei laukų ir tinklų pavadinimų. Duomenys šifruojami ir po 30 dienų ištrinami. Tai galite bet kada pakeisti skiltyje „Aptarnavimas“.",
+"rs-yes": "Taip, siųsti",
+"rs-no": "Ne",
+"rs-sent": "Paskutinį kartą išsiųsta: {when}"
 }
