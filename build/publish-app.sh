@@ -17,6 +17,11 @@ for name in simEnabled gpsLost fixQuality fixText sats autoSteerConf autoSteerOk
 done
 grep -q '^let statusBar ' "$www/js/core.js" && grep -q '^let connState ' "$www/js/core.js" || { echo "AgOpenWeb's page keeps its state elsewhere: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 grep -q '^let lastTick ' "$www/js/core.js" && grep -q '^function renderSkia(canvas, rp)' "$www/js/frame.js" || { echo "AgOpenWeb draws its map in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+# "Why does it not steer?" reads these.
+for name in autoSteer autoSteerAvail moduleNotSteering; do
+	grep -q "\b$name\( =\|:\) !!u8()" "$www/transport.js" || { echo "AgOpenWeb's state has no $name any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+done
+grep -q '^let iHoldControl ' "$www/js/core.js" && grep -rq '^function hostText(msg)' "$www/js" || { echo "AgOpenWeb's page keeps its state elsewhere: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
 # Machines that work together (docs/TOGETHER.md) draw on the map...
 grep -q '^function drawCoverageEdgeSk(canvas)' "$www/js/map-layers.js" && grep -q '^  drawCoverageEdgeSk(canvas);' "$www/js/frame.js" &&
@@ -52,3 +57,6 @@ test -z "$(git -C "$tmp/app" status --porcelain)"
 dotnet publish "$tmp/app/Platforms/AgOpenWeb.Desktop/AgOpenWeb.Desktop.csproj" -c Release -r linux-x64 \
 	--self-contained true -p:DesktopOnly=true -p:PublishTrimmed=false -p:PublishSingleFile=false \
 	-p:PublishReadyToRun=true -o "$out"
+# The names of its buttons in every language, for the answers of the "?": they come and go with the program they are in.
+cp -r "$www/i18n" "$out/i18n"
+test -s "$out/i18n/en.json"

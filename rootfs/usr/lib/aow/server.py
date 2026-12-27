@@ -680,7 +680,7 @@ def api_state(_):
     # The id first: a start in between is then seen as a new one at the next look, and the page loads the program again.
     return {**STATE.value, "appId": app_id(), "app": app_answers(), "live": is_live(), "dataFailed": data_failed(),
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
-            "modem": has_modem(), "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": read_json(LIGHT, {}).get("f"),
+            "ask": os.path.exists(ASK), "modem": has_modem(), "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": read_json(LIGHT, {}).get("f"),
             "care": bool(charge_limits()), "pin": os.path.exists(PIN),
             "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"),
             "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "stick": {"busy": STICK.busy, **STICK.last},
@@ -1044,6 +1044,30 @@ def scan(_):
 
 
 TOGETHER = "/run/agopenweb/together.sock"
+ASK = "/run/aow-ask/ask.sock"
+
+
+def passed_on(path, req, most):
+    """One line of JSON there, one line back."""
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(8)
+        s.connect(path)
+        s.sendall(json.dumps(req).encode() + b"\n")
+        with s.makefile("rb") as f:
+            return json.loads(f.readline(most))
+
+
+def ask(req):
+    """The "?" (AgOpenAI): it answers from ready texts. The first question starts it."""
+    if req.get("do") not in ("open", "find", "answer"):
+        raise BadRequest("bad-request")
+    try:
+        answer = passed_on(ASK, req, 1024 * 1024)
+    except (OSError, ValueError):
+        raise BadRequest("ask-off") from None
+    if "error" in answer:
+        raise BadRequest("ask-" + str(answer["error"]))
+    return answer
 
 
 def together(req):
@@ -1051,12 +1075,7 @@ def together(req):
     if req.get("do") not in ("status", "set", "pair-show", "pair-enter", "pair-end", "forget", "join", "leave", "field", "field-seen"):
         raise BadRequest("bad-request")
     try:
-        with socket.socket(socket.AF_UNIX) as s:
-            s.settimeout(8)
-            s.connect(TOGETHER)
-            s.sendall(json.dumps(req).encode() + b"\n")
-            with s.makefile("rb") as f:
-                answer = json.loads(f.readline(16 * 1024 * 1024))
+        answer = passed_on(TOGETHER, req, 16 * 1024 * 1024)
     except (OSError, ValueError):
         raise BadRequest("together-off") from None      # it starts, or is a version without this
     if "error" in answer:
@@ -1069,7 +1088,7 @@ GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": intern
        "/api/update": lambda q: DL.state, "/api/level": level, "/api/phone": phone}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/mobile": mobile_set, "/api/mobile/pin": mobile_pin, "/api/settings": settings_set,
-        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/stay-on": stay_on, "/api/rest": rest, "/api/receive-stop": receive_stop, "/api/cable-stop": cable_stop, "/api/mark": mark, "/api/unlock": LOCK.open, "/api/restart-app": restart_app, "/api/update/check": DL.check,
+        "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/ask": ask, "/api/stay-on": stay_on, "/api/rest": rest, "/api/receive-stop": receive_stop, "/api/cable-stop": cable_stop, "/api/mark": mark, "/api/unlock": LOCK.open, "/api/restart-app": restart_app, "/api/update/check": DL.check,
         "/api/update/download": DL.start}
 
 

@@ -1,0 +1,31 @@
+# Answers from ready texts: no network, no model, no look at the driver's data, and nothing asked is kept.
+# When it fails, only the "?" does: the guidance does not know it.
+[Unit]
+Description=AgOpenOS: the helper (AgOpenAI)
+Requires=aow-ask.socket
+# Another version of the program has other names for its buttons: the next question starts it again.
+PartOf=agopenweb.service
+# ... and not before the program has chosen which of its versions runs (app-dir).
+After=agopenweb.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/bin/sh -c 'dir=$(cat /run/aow/app-dir 2>/dev/null); [ -d "$dir/i18n" ] || dir=/opt/agopenweb; exec /usr/bin/python3 -m aoa.serve /run/aow-ask/ask.sock /usr/share/aow/aoa /usr/share/aow/ui "$dir/i18n"'
+WorkingDirectory=/usr/lib/aow
+DynamicUser=true
+# Only what the map and the steering leave.
+CPUWeight=20
+Nice=10
+MemoryMax=128M
+OOMScoreAdjust=500
+PrivateNetwork=true
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+ProtectSystem=strict
+InaccessiblePaths=-/data/agopenweb -/data/nm -/data/ssh -/data/system -/data/kiosk
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+NoNewPrivileges=true

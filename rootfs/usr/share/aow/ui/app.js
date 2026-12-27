@@ -146,6 +146,7 @@ const osk = (() => {
 /* ---- the strip and the program's frame */
 function show(what) {
   const sys = what === 'system';
+  if (helper && !$('aoa-panel').hidden) helper.close();
   closeBook();
   $('system').hidden = !sys;
   $('tab-system').classList.toggle('on', sys); $('tab-program').classList.toggle('on', !sys);
@@ -160,11 +161,30 @@ function strip() {
   if (s.battery) { b.textContent = (s.battery.charging ? '⚡' : '') + s.battery.percent + '%'; b.classList.toggle('low', s.battery.percent < 20 && !s.battery.charging); }
   $('st-remote').hidden = !s.remote;
   $('st-stick').hidden = !s.stick.busy;
+  if (s.ask && !helper && !fetching) helpful();
   const warn = $('st-warn');
   warn.hidden = !(s.dataFailed || s.live || s.warn.length || s.power);
   warn.className = 'st' + (s.dataFailed || s.warn.length || s.power ? ' bad' : '') + (s.power ? ' count' : '');
   warn.textContent = s.power ? '⏻ ' + minutes(s.power.left) : '!';
   for (const d of document.querySelectorAll('.dot')) d.hidden = !s.newer;
+}
+/* The "?" (AgOpenAI), where the image has it. Its files come after the map is there: the start does not wait for them.
+   It lies over the map without covering it: what it explains goes on being seen. */
+let helper = null, fetching = false;
+function helpful() {
+  if (!state.app) return;
+  fetching = true;
+  const style = h('link', { rel: 'stylesheet', href: '/ui/ask.css' }), code = h('script', { src: '/ui/ask.js' });
+  code.onerror = () => { style.remove(); code.remove(); setTimeout(() => { fetching = false; }, 60000); };
+  code.onload = () => {
+    helper = AgOpenAI.mount({
+      box: document.querySelector('main'), button: $('st-ask'), call: r => api('ask', r), lang: () => lang, rtl: () => RTL.includes(lang),
+      state: () => ({ app: !!state.app, ...(performance.now() - heard < 8000 ? told : null) }),
+      page: name => { if (name === 'program') return show('program'); pane = (PANES[name] && there(name)) ? name : 'ready'; show('system'); },
+    });
+    $('st-ask').hidden = false;
+  };
+  document.head.append(style, code);
 }
 const minutes = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 /* The machine's power is gone: the root part counts down (watch.py), this only shows it. In the last
@@ -257,6 +277,7 @@ async function language(l) {
     try { const r = await fetch('/ui/lang-' + l.toLowerCase() + '.json'); if (!r.ok) throw 0; STR[l] = await r.json(); }
     catch { l = 'en'; }     // the next look at the state tries again
   }
+  if (helper && l !== lang) helper.close();       // it is in the old one
   lang = l;
   document.documentElement.lang = lang;
   for (const id of ['program', 'system', 'install', 'dialog']) $(id).dir = RTL.includes(lang) ? 'rtl' : 'ltr';

@@ -2,8 +2,9 @@
 # Build AgOpenOS: the USB stick image and the update files. Runs as root on Debian 13, usually in
 # a container (build/in-docker.sh, or the GitHub workflow).
 #
-#   build/build.sh --app DIR [--version V] [--repo OWNER/NAME] [--key FILE] [--snapshot STAMP]
+#   build/build.sh --app DIR [--ask DIR] [--version V] [--repo OWNER/NAME] [--key FILE] [--snapshot STAMP]
 #
+#   --ask       AgOpenAI's checkout, for the "?" (without it there is none)
 #   --app       published AgOpenWeb.Desktop (linux-x64, self-contained)
 #   --version   default: YY.M.D-dev
 #   --repo      GitHub repository whose releases the terminal looks at for updates
@@ -14,12 +15,12 @@
 # Result in out/: agopenos-V.img.gz, agopenos-V.aowup, agopenos-program-V.aowapp, SHA256SUMS
 set -euo pipefail
 cd "$(dirname "$0")/.."
-TOP=$PWD OUT=$TOP/out APP='' VERSION=$(date -u +%y.%-m.%-d)-dev REPO='' KEY=$TOP/keys/update.key SNAP=''
+TOP=$PWD OUT=$TOP/out APP='' VERSION=$(date -u +%y.%-m.%-d)-dev REPO='' KEY=$TOP/keys/update.key SNAP='' ASK=''
 while [ $# -gt 0 ]; do
 	case $1 in
-		--app) APP=$(realpath "$2");; --version) VERSION=${2#v};; --repo) REPO=$2;;
+		--app) APP=$(realpath "$2");; --ask) ASK=$(realpath "$2");; --version) VERSION=${2#v};; --repo) REPO=$2;;
 		--key) KEY=$(realpath "$2");; --snapshot) SNAP=$2;;
-		*) sed -n '2,16p' "$0"; exit 2;;
+		*) sed -n '2,17p' "$0"; exit 2;;
 	esac; shift 2
 done
 [ "$(id -u)" = 0 ] || { echo "run as root (in a container)" >&2; exit 1; }
@@ -60,6 +61,14 @@ debian || { sleep 20; rm -rf --one-file-system "${R:?}"; debian; }
 
 echo "==> AgOpenOS files"
 cp -a --no-preserve=ownership rootfs/. "$R/"
+if [ -n "$ASK" ]; then        # before the rights are set below
+	cp -r --no-preserve=ownership "$ASK/service/aoa" "$R/usr/lib/aow/aoa"
+	cp -r --no-preserve=ownership "$ASK/knowledge" "$R/usr/share/aow/aoa"
+	cp --no-preserve=ownership "$ASK/ui/ask.js" "$ASK/ui/ask.css" "$R/usr/share/aow/ui/"
+	rm -rf "$R/usr/lib/aow/aoa/__pycache__"
+else
+	rm "$R"/etc/systemd/system/aow-ask.{socket,service}
+fi
 cp --no-preserve=ownership reports/address.json "$R/usr/share/aow/reports.json"     # where fault data goes (docs/REPORTS.md)
 find "$R/usr/share/aow" "$R/usr/lib/aow" "$R/etc/systemd/system" "$R/etc/polkit-1/rules.d" -type f -exec chmod 0644 {} +
 find "$R/usr/share/aow" "$R/usr/lib/aow" -type d -exec chmod 0755 {} +
@@ -130,6 +139,7 @@ echo 'LANG=C.UTF-8' >/etc/default/locale
 systemctl set-default graphical.target
 systemctl enable aow-boot aow-screen aow-readahead agopenweb aow-system aow-kiosk aow-health aow-watch aow-address aow-buttons aow-keep.timer aow-send.timer NetworkManager systemd-timesyncd
 systemctl disable ssh.service nftables.service || true
+[ ! -e /etc/systemd/system/aow-ask.socket ] || systemctl enable aow-ask.socket
 # Only while other devices may come in: helper.py starts it (firewall).
 systemctl disable avahi-daemon.service avahi-daemon.socket
 # Only on a machine with a modem: 90-aow-modem.rules starts it.
@@ -172,6 +182,7 @@ in_root visudo -cq
 in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import address, bios, buttons, canserial, common, helper, records, send, server, watch, dbus'
 # Compiled here once, not on the tablet at every start. The root is read-only: nobody has to compare them with the source.
 in_root python3 -m compileall -q --invalidation-mode unchecked-hash /usr/lib/aow
+[ -z "$ASK" ] || in_root systemd-analyze verify --man=no aow-ask.socket aow-ask.service
 in_root systemd-analyze verify --man=no aow-boot.service aow-screen.service aow-readahead.service agopenweb.service aow-system.service \
 	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-address.service aow-buttons.service aow-keep.service aow-keep.timer aow-send.service aow-send.timer aow-do@settings.service \
 	aow-can@can0.service aow-slcan@ttyACM0.service aow-canserial@ttyUSB0.service

@@ -3337,6 +3337,97 @@ def scenario_older(a, out, ports):
     vm.off()
 
 
+def scenario_ask(a, out, ports):
+    """The "?" (AgOpenAI), in an image that was built with it: by touch over the map, what the page tells it, and that nothing else needs it."""
+    disk = install(out, prepare_stick(a.image, out), ports, False)
+    vm = boot(out, disk, ports, "ask")
+    vm.program_up()
+    vm.confirmed()
+
+    def runs():
+        return vm.out_of("systemctl is-active aow-ask.service || true")
+
+    def titles(lang):
+        r = vm.api("ask", {"do": "open", "lang": lang, "state": {"app": True}})
+        return [q["ask"] for t in r.get("topics", []) for q in t["all"]]
+    check("ask: nothing of it runs before the first question", vm.api("state")["ask"] and runs() == "inactive", runs())
+    began = time.time()
+    first = titles("en")
+    print(f"     the first answer after {time.time() - began:.1f} s", flush=True)
+    check("ask: the first question starts it", len(first) > 100 and runs() == "active", len(first))
+    other = {lang: titles(lang) for lang in ("hu", "ur", "zh-Hans")}
+    check("ask: every question in other languages, too", all(len(t) == len(first) and t != first for t in other.values()), {k: len(t) for k, t in other.items()})
+    used = int(vm.out_of("systemctl show -P MemoryPeak aow-ask.service"))
+    check("ask: it needs little memory", used < 80 << 20, used)
+    seen = vm.out_of("systemd-analyze security --no-pager aow-ask.service | tail -n 1")
+    print("    ", seen, flush=True)
+
+    # By touch, over the map that goes on being drawn.
+    vm.job("settings", {"language": "hu"})
+    wait("the page", 90, vm.map_drawn)
+    time.sleep(5)
+    mark = (29, 628)        # no battery here: the third from below
+
+    def panel():
+        w, h, pixel = vm.pixels()
+        return all(abs(p - q) < 6 for x, y in ((80, 60), (400, 60)) for p, q in zip(pixel(x, y), (22, 27, 36)))
+    vm.touch(*mark)
+    time.sleep(2)
+    vm.shot("ask-open")
+    check("ask: the panel opens by touch", panel())
+    vm.touch(270, 228)
+    time.sleep(2)
+    vm.shot("ask-answer")
+    check("ask: and stays with the answer", panel())
+    vm.touch(*mark)
+    time.sleep(1)
+    check("ask: the same button closes it", not panel())
+
+    # What the page tells, heard in the helper's place, and what the rules make of it.
+    vm.sh("systemctl stop aow-ask.socket aow-ask.service")
+    off = vm.api("ask", {"do": "open", "lang": "en", "state": {}})
+    check("ask: without it, it is said and the rest goes on", off.get("error") == "ask-off" and vm.api("state")["app"], off)
+    vm.sh("""cat >/run/ear.py <<'E'
+import os, socket
+os.makedirs("/run/aow-ask", exist_ok=True)
+s = socket.socket(socket.AF_UNIX); s.bind("/run/aow-ask/ask.sock"); os.chmod("/run/aow-ask/ask.sock", 0o666); s.listen()
+while True:
+    c = s.accept()[0]; open("/run/ear", "wb").write(c.makefile("rb").readline()); c.sendall(b'{"error": "internal"}\\n'); c.close()
+E
+rm -f /run/aow-ask/ask.sock; systemd-run -q --unit=ear python3 /run/ear.py""")
+
+    def why():
+        vm.sh("rm -f /run/ear")
+        vm.touch(*mark)
+        time.sleep(2)
+        vm.touch(*mark)
+        time.sleep(1)
+        return vm.out_of("cd /usr/lib/aow && python3 -B -c 'import json; from aoa import rules; s = json.load(open(\"/run/ear\"))[\"state\"]; print(rules.steering(rules.clean(s)), json.dumps(s))'")
+    time.sleep(4)
+    got = why()
+    check("ask: why does it not steer: no line", got.startswith("no-line "), got)
+    vm.sh("systemctl restart aow-kiosk", 60)        # so that the other one comes first
+    page = Page(vm.ports[0], claims=True)
+    wait("the page", 90, vm.map_drawn)
+    time.sleep(8)
+    got = why()
+    check("ask: why does it not steer: another screen has control", got.startswith("not-operator "), got)
+    page.close()
+    vm.sh("systemctl stop ear; rm -f /run/aow-ask/ask.sock; systemctl start aow-ask.socket")
+
+    # The names of the buttons are those of the program that runs: a new start of it is one of the helper, too.
+    titles("en")
+    before = vm.out_of("systemctl show -P MainPID aow-ask.service")
+    vm.sh("systemctl restart agopenweb", 120)
+    vm.program_up()
+    again = titles("en")
+    now = vm.out_of("systemctl show -P MainPID aow-ask.service")
+    check("ask: it starts again with the program", again == first and now not in ("0", before), (before, now))
+    failed = vm.out_of("systemctl --failed --no-legend --plain")
+    check("ask: no failed service", not failed, failed)
+    vm.off()
+
+
 def scenario_start(a, out, ports):
     """How long a start takes, on a disk as slow as the eMMC of a cheap tablet. Not part of the usual run."""
     stick = prepare_stick(a.image, out)
@@ -3369,7 +3460,7 @@ def scenario_start(a, out, ports):
     print(f"START best: {min(times):.1f} s")
 
 
-PORTS = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+PORTS = {"ask": 33100, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 

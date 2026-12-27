@@ -16,6 +16,10 @@ for k, d in {"AOW_RUN": "run", "AOW_SYSRUN": "sysrun", "AOW_DATA": "data", "AOW_
     os.makedirs(f"{TMP}/{d}")
 os.makedirs(f"{TMP}/data/system")
 shutil.copytree(TOP / "rootfs/usr/share/aow/ui", f"{TMP}/share/ui")
+# Never the program that may be running on this computer: the page would take its controls.
+page = pathlib.Path(f"{TMP}/share/ui/app.js")
+page.write_text(page.read_text(encoding="utf-8").replace("'http://localhost:5174/'", "'http://localhost:5180/health'"), encoding="utf-8")
+assert "localhost:5174/'" not in page.read_text(encoding="utf-8")
 sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
 import common  # noqa: E402
 import server  # noqa: E402
@@ -196,6 +200,24 @@ common.write_json(common.LIGHT, {"f": 0.2})
 server.GET["/api/internet"] = lambda q: {"ok": True}
 server.DL.newer = "v27.1.5"
 server.STICK.last = {"time": 1798033800}
+if os.environ.get("MOCK_ASK"):  # AgOpenAI's checkout; MOCK_NAMES: the i18n folder of AgOpenWeb's page
+    ai = pathlib.Path(os.environ["MOCK_ASK"])
+    sys.path.insert(0, str(ai / "service"))
+    from aoa.helper import Helper, Refused  # noqa: E402
+    HELPER = Helper(str(ai / "knowledge"), f"{TMP}/share/ui", os.environ["MOCK_NAMES"])
+    for f in ("ask.js", "ask.css"):
+        shutil.copy(ai / "ui" / f, f"{TMP}/share/ui/{f}")
+
+    def passed_on(path, req, most):
+        if path != server.ASK:
+            raise OSError
+        try:
+            return HELPER.ask(req)
+        except Refused as e:
+            return {"error": str(e)}
+    server.passed_on = passed_on
+    seen_state = server.GET["/api/state"]
+    server.GET["/api/state"] = lambda q: {**seen_state(q), "ask": True, "app": True}
 if "warn" in sys.argv:          # everything that can be wrong at once
     server.warnings = lambda *a: ["hot", "full", "battery"]
     END = time.time() + 75

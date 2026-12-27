@@ -13,6 +13,11 @@
   // The map is not drawn while the system's page covers it. All else goes on, the link to the program above all.
   let covered = false;
   if (typeof renderSkia === 'function') { const draw = renderSkia; renderSkia = (canvas, rp) => { if (!covered) draw(canvas, rp); }; }
+  // What the program last said about steering, in English as it has it: "Why does it not steer?" is answered from it.
+  let said = '', saidAt = 0;
+  if (typeof hostText === 'function') { const words = hostText; hostText = msg => {
+    if (typeof msg === 'string' && msg.length < 300 && /steer|track|contour|rtk|gps|line|path|overlap|antenna|heading/i.test(msg)) { said = msg; saidAt = performance.now(); }
+    return words(msg); }; }
   // From AgOpenWeb's own state; null when this page has no link to the program at the moment.
   function ready() {
     if (typeof statusBar === 'undefined' || !statusBar || typeof connState === 'undefined' || connState !== 'connected') return null;
@@ -21,7 +26,9 @@
     if (s.machineConf) modules.machine = !!s.machineOk;
     if (s.imuConf) modules.imu = !!s.imuOk;
     return { sim: !!s.simEnabled, lost: !!s.gpsLost, fix: s.fixQuality, text: s.fixText, sats: s.sats, modules,
-      ntrip: !!s.ntripEnabled, data: s.ntripSession ? s.ntripSession.state === 3 : !!s.ntripConnected };
+      ntrip: !!s.ntripEnabled, data: s.ntripSession ? s.ntripSession.state === 3 : !!s.ntripConnected,
+      operator: iHoldControl, ...(tick && tick.op ? { steer: !!tick.op.autoSteer, idle: !!(tick.op.autoSteer && tick.op.moduleNotSteering), line: !!tick.op.autoSteerAvail } : {}),
+      ...(said ? { said, ago: Math.round((performance.now() - saidAt) / 1000) } : {}) };
   }
   setInterval(() => {
     const now = appInfo && appInfo.currentLanguage;     // what the host says, not what the page started with

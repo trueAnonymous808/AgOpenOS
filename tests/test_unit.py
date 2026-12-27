@@ -46,13 +46,13 @@ buttons = importlib.import_module("buttons") if helper else None
 HAS_OPENSSL = shutil.which("openssl") is not None
 
 
-@unittest.skipUnless(hasattr(socket, "AF_UNIX"), "no such sockets here")
-class Together(unittest.TestCase):
+class PassedOn(unittest.TestCase):
+    """What the server asks another part of the machine: one line there, one line back."""
     def ask(self, req, answer=None):
         path = f"{TMP}/t.sock"
-        with mock.patch.object(server, "TOGETHER", path):
+        with mock.patch.object(server, self.door, path):
             if answer is None:
-                return server.together(req)
+                return self.call(req)
             with socket.socket(socket.AF_UNIX) as s:
                 s.bind(path)
                 s.listen()
@@ -65,10 +65,15 @@ class Together(unittest.TestCase):
                 t = threading.Thread(target=once)
                 t.start()
                 try:
-                    return server.together(req)
+                    return self.call(req)
                 finally:
                     t.join()
                     os.unlink(path)
+
+
+@unittest.skipUnless(hasattr(socket, "AF_UNIX"), "no such sockets here")
+class Together(PassedOn):
+    door, call = "TOGETHER", staticmethod(server.together)
 
     def test_passes_on(self):
         self.assertEqual(self.ask({"do": "status"}, b'{"on": true}\n'), {"on": True})
@@ -87,6 +92,23 @@ class Together(unittest.TestCase):
         for code in ("relay", "many", "code", "gone", "closed"):
             self.assertIn(f'"{code}"', source)
             self.assertIn(f"'err-together-{code}'", texts)
+
+
+@unittest.skipUnless(hasattr(socket, "AF_UNIX"), "no such sockets here")
+class Ask(PassedOn):
+    """The "?" (AgOpenAI). Its panel has its own words for every failure."""
+    door, call = "ASK", staticmethod(server.ask)
+
+    def test_passes_on(self):
+        self.assertEqual(self.ask({"do": "open"}, b'{"now": []}\n'), {"now": []})
+        self.assertEqual(self.heard, b'{"do": "open"}\n')
+
+    def test_errors(self):
+        for req, answer, code in (({"do": "find"}, b'{"error": "empty"}\n', "ask-empty"), ({"do": "find"}, b"", "ask-off"),
+                                  ({"do": "open"}, None, "ask-off"), ({"do": "status"}, None, "bad-request"), ({}, None, "bad-request")):
+            with self.assertRaises(common.BadRequest) as e:
+                self.ask(req, answer)
+            self.assertEqual(e.exception.args[0], code)
 
 
 class Settings(unittest.TestCase):
@@ -2012,7 +2034,8 @@ const fs = require('fs'), sent = [], told = [], timers = []; let onMessage;
 const parent = { postMessage: m => { if (m.language) told.push(m.language); if (m.alive) signs.push(m.ready); if (m.open) opened.push(m.open); if (m.link) links.push(m.link); } };
 let drawn = 0, renderSkia = () => { drawn++; }, lastTick = null;
 const signs = [], opened = [], links = [], location = { href: 'http://localhost:5174/' }, heard = {}, document = { addEventListener: (type, f, early) => { if (early) (heard[type] ||= []).push(f); } }; let alive, statusBar = null, connState = 'connecting';
-let appInfo = { currentLanguage: 'en' };
+let appInfo = { currentLanguage: 'en' }, now = 0;
+let iHoldControl = true, tick = { op: { autoSteer: true, autoSteerAvail: true, moduleNotSteering: true } }, hostText = m => `<${m}>`; const performance = { now: () => now }, shown = [];
 const transport = { send: c => sent.push(c) }, window = {};
 const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else alive = f; }, addEventListener = (_, f) => { onMessage = f; };
 eval(fs.readFileSync(process.argv[1], 'utf8'));
@@ -2025,19 +2048,26 @@ wish('de'); run(1); appInfo.currentLanguage = 'fr'; run(20); note();    // the p
 wish('it'); run(2000); note();                  // it ends some time
 alive(); connState = 'connected'; statusBar = { fixQuality: 4, fixText: 'RTK Fixed', sats: 19, autoSteerConf: true, autoSteerOk: false,
   machineConf: false, machineOk: false, imuConf: true, imuOk: true, ntripEnabled: true, ntripSession: { state: 3 } }; alive();
-statusBar.ntripSession.state = 4; alive(); connState = 'quiet'; alive();
+statusBar.ntripSession.state = 4; shown.push(hostText('AutoSteer off: no active track'), hostText('Delete the field North?')); now = 7000; alive(); connState = 'quiet'; alive();
 // A press on the program's button for the stick never reaches the program, any other one does.
 let kept = 0; const press = stick => { for (const type of ['pointerdown', 'click']) for (const f of heard[type]) f({ type, target: { closest: s => stick && s === '.stk-open' }, preventDefault() {}, stopPropagation() { kept++; } }); };
 press(false); press(true);
 window.open('https://docs.example/a', '_blank'); window.open('/bugreports/b.zip');
 for (const f of heard.click) f({ type: 'click', target: { closest: s => s === 'a[target=_blank][href]' && { href: 'https://c.example/' } }, preventDefault() {}, stopPropagation() {} });
-console.log(JSON.stringify({ ready: signs, stick: [opened, kept], links, covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
+console.log(JSON.stringify({ ready: signs, said: shown, stick: [opened, kept], links, covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
 """
 
     def test_ready(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "ready"], capture_output=True, text=True)
-        good = {"sim": False, "lost": False, "fix": 4, "text": "RTK Fixed", "sats": 19, "modules": {"steer": False, "imu": True}, "ntrip": True, "data": True}
-        self.assertEqual(json.loads(r.stdout or "null"), [None, good, {**good, "data": False}, None], r.stderr)
+        good = {"sim": False, "lost": False, "fix": 4, "text": "RTK Fixed", "sats": 19, "modules": {"steer": False, "imu": True}, "ntrip": True, "data": True,
+                "operator": True, "steer": True, "idle": True, "line": True}
+        last = {**good, "data": False, "said": "AutoSteer off: no active track", "ago": 7}
+        self.assertEqual(json.loads(r.stdout or "null"), [None, good, last, None], r.stderr)
+
+    def test_said(self):
+        """What the program says is shown as before; only what is about steering is remembered, never a question of another kind."""
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "said"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), ["<AutoSteer off: no active track>", "<Delete the field North?>"], r.stderr)
 
     def test_stick(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "stick"], capture_output=True, text=True)
