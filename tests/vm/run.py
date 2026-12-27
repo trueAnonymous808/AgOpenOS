@@ -3362,6 +3362,7 @@ def scenario_ask(a, out, ports):
     other = {lang: titles(lang) for lang in ("hu", "ur", "zh-Hans")}
     check("ask: every question in other languages, too", all(len(t) == len(first) and t != first for t in other.values()), {k: len(t) for k, t in other.items()})
     used = int(vm.out_of("systemctl show -P MemoryPeak aow-ask.service"))
+    print(f"     memory: {used >> 20} MB at most", flush=True)
     check("ask: it needs little memory", used < 80 << 20, used)
     seen = vm.out_of("systemd-analyze security --no-pager aow-ask.service | tail -n 1")
     print("    ", seen, flush=True)
@@ -3410,12 +3411,19 @@ rm -f /run/aow-ask/ask.sock; systemd-run -q --unit=ear python3 /run/ear.py""")
     time.sleep(4)
     got = why()
     check("ask: why does it not steer: no line", got.startswith("no-line "), got)
-    vm.sh("systemctl restart aow-kiosk", 60)        # so that the other one comes first
+    # The program knows a screen that had control and lets it in again, until its own next start. So the other one comes first then.
+    vm.sh("systemctl stop aow-kiosk; systemctl restart agopenweb", 120)
+    vm.program_up()
     page = Page(vm.ports[0], claims=True)
+    time.sleep(3)
+    vm.sh("systemctl start aow-kiosk", 60)
     wait("the page", 90, vm.map_drawn)
     time.sleep(8)
+    page.send("autosteer.toggle")       # refused: there is no line
+    time.sleep(3)
     got = why()
     check("ask: why does it not steer: another screen has control", got.startswith("not-operator "), got)
+    check("ask: the page tells why the program refused it", '"said": "AutoSteer not available - no active track"' in got, got)
     page.close()
     vm.sh("systemctl stop ear; rm -f /run/aow-ask/ask.sock; systemctl start aow-ask.socket")
 
