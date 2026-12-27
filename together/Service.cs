@@ -238,7 +238,11 @@ public sealed class Together : IDisposable
             Recorder.Start(Get<ApplicationState>(), Get<ConfigurationStore>(), Get<IJobService>(), coverage, Get<ISectionControlService>(), Get<IAutoSteerService>(), Log);
             var dir = Path.Combine(Path.GetDirectoryName(AppDataRoot.Documents)!, "together");
             var together = new Together(guidance, coverage, dir, Log);
-            if (sp.GetService(typeof(TaskControllerProcess)) is TaskControllerProcess isobus) together.CardCame = (card, again) => CardCameFor(isobus, card, again, Log);
+            if (sp.GetService(typeof(TaskControllerProcess)) is TaskControllerProcess isobus)
+            {
+                together.CardCame = (card, again) => CardCameFor(isobus, card, again, Log);
+                _ = Task.Run(() => KeepOn(isobus, Get<ISettingsService>(), Log));
+            }
             if (Environment.GetEnvironmentVariable("AOW_TOGETHER") is { Length: > 0 } socket) _ = Task.Run(() => together.Listen(socket));
         }
         catch (Exception e) { Console.WriteLine("[together] does not start: " + e.Message); }       // guidance goes on without it
@@ -247,11 +251,42 @@ public sealed class Together : IDisposable
     /// <summary>A CAN card was switched on (rootfs/usr/lib/aow/can): its name, and whether that was while the program ran.</summary>
     public Action<string, bool>? CardCame { get; set; }
 
+    private const string SocketCan = "SocketCAN";
+
+    // Left on, the task controller ends by itself when its adapter on the network can not be reached as it starts: at the start
+    // of the machine the WiFi mostly comes later. Nobody else starts it again. Two looks in a row: the program may be ending.
+    private static async Task KeepOn(TaskControllerProcess isobus, ISettingsService settings, Action<string> log)
+    {
+        for (int ended = 0, held = 0, wait = 2, said = 0; ; )
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            try
+            {
+                var now = isobus.Look(int.MaxValue);
+                if (now.Running)
+                {
+                    ended = 0;
+                    if (++held > 12) wait = 2;      // for a minute
+                    continue;
+                }
+                held = 0;
+                var card = $"/sys/class/net/can{now.Channel - 1}/operstate";
+                bool there = now.Adapter != SocketCan ? now.Address.Length > 0 : File.Exists(card) && File.ReadAllText(card).Trim() == "up";
+                if (!settings.Settings.IsobusRuns || !there || !now.Installed || now.Update is "downloading" or "installing") { ended = 0; continue; }
+                if (++ended < wait) continue;
+                (ended, wait) = (0, Math.Min(wait * 2, 6));         // after 10 s, then 20, then every 30
+                isobus.Start();
+                if (said++ < 20) log("the ISOBUS task controller had ended and was started again");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }     // the next look
+        }
+    }
+
     // A task controller that was left on ended when it found no card, or still holds one that is gone.
     private static void CardCameFor(TaskControllerProcess isobus, string card, bool again, Action<string> log)
     {
         var now = isobus.Look(int.MaxValue);
-        if (card != "can" + (now.Channel - 1) || now.Running && !again) return;
+        if (now.Adapter != SocketCan || card != "can" + (now.Channel - 1) || now.Running && !again) return;
         isobus.Stop();
         for (int n = 0; n < 50 && isobus.Look(int.MaxValue).Running; n++) Thread.Sleep(100);     // while the old one ends, Start does nothing
         isobus.Start();

@@ -2880,6 +2880,68 @@ def scenario_links(a, out, ports):
     vm.off()
 
 
+# A Proemion CANlink on the network, as its driver in the task controller expects it (Byte Command Protocol): 43, length,
+# command, data, XOR of all, 0D. 56 asks for the bit rate, 57 sets it (4: 250 kbit/s), 02 is a frame with a long id.
+CANLINK = """
+import socket, sys
+def told(command, data):
+    b = bytes([0x43, 1 + len(data), command]) + data
+    x = 0
+    for c in b:
+        x ^= c
+    return b + bytes([x, 0x0D])
+s = socket.create_server(("127.0.0.1", 30000))
+while True:
+    c, _ = s.accept()
+    buffer, rate = b"", 6
+    print("joined", flush=True)
+    try:
+        while got := c.recv(4096):
+            buffer += got
+            while len(buffer) > 4 and len(buffer) >= buffer[1] + 4:
+                pdu, buffer = buffer[:buffer[1] + 4], buffer[buffer[1] + 4:]
+                if pdu != told(pdu[2], pdu[3:-2]):
+                    print("wrong", pdu.hex(), flush=True)
+                if pdu[2] in (0x56, 0x57):
+                    rate = pdu[3] if pdu[2] == 0x57 else rate
+                    print("rate", rate, flush=True)
+                    c.sendall(told(pdu[2], bytes([rate, 0])))
+                elif pdu[2] == 2:
+                    print("frame", pdu[3:7].hex(), flush=True)
+    except OSError:
+        pass
+"""
+
+
+def wireless(vm, ask):
+    """An adapter on the network, chosen by its address. Its WiFi comes only after the program: at first nobody is there."""
+    def said():
+        return vm.out_of("cat /run/canlink.log 2>/dev/null | sort | uniq -c | sort -rn | head -n 20")
+
+    def link():
+        vm.sh(f"echo {base64.b64encode(CANLINK.encode()).decode()} | base64 -d >/run/canlink.py; (setsid python3 /run/canlink.py >/run/canlink.log 2>&1 &)")
+    program_settings(vm, isobusRuns=True, isobusAdapter="Proemion", isobusAddress="127.0.0.1")
+    time.sleep(20)
+    link()
+    with contextlib.suppress(TimeoutError):
+        wait("the adapter on the network", 60, lambda: "frame" in said())
+    check("isobus: an adapter on the network that comes later is joined", "frame" in said() and "rate 4" in said() and "wrong" not in said(), (said(), ask("iso.look")))
+    vm.sh("pkill -f canlink.py; rm /run/canlink.log; sleep 15")
+    link()
+    with contextlib.suppress(TimeoutError):
+        wait("it again", 60, lambda: "frame" in said())
+    check("isobus: and again after it was away", "frame" in said(), (said(), ask("iso.look")))
+    before = vm.out_of("pidof AOG-TaskController")
+    vm.sh("ip link set can0 down; sleep 1; systemctl restart aow-can@can0; sleep 8")
+    check("isobus: a card beside it does not disturb it", before and before == vm.out_of("pidof AOG-TaskController"), (before, ask("iso.look")))
+    began = time.monotonic()
+    vm.sh("systemctl stop agopenweb", 60)
+    took = time.monotonic() - began
+    check("isobus: the task controller ends with the program", took < 12 and not vm.out_of("pidof AOG-TaskController"), took)
+    vm.sh("pkill -f canlink.py; systemctl start agopenweb", 60)
+    program_settings(vm, isobusAdapter="SocketCAN", isobusAddress="")
+
+
 def isobus(vm):
     """A CAN adapter is switched on by itself, the task controller of the program speaks on it, and does so again after it was away."""
     def ask(what):
@@ -2915,6 +2977,7 @@ def isobus(vm):
     time.sleep(12)
     n = heard()
     check("isobus: and again after the adapter was away", ready() and n > 3, (n, cards(), ask("iso.look"), vm.out_of("journalctl -b -o cat -u 'aow-can@*' | cat")))
+    wireless(vm, ask)
     program_settings(vm, isobusRuns=False)
     # The cheap ones are a serial port: here the test itself is a USB-CAN analyzer, plugged into a USB socket.
     s = socket.socket(socket.AF_UNIX)
@@ -3061,6 +3124,102 @@ def scenario_wifi(a, out, ports):
     vm.off()
 
 
+def scenario_older(a, out, ports):
+    """From the newest release to this build, with a farmer's things on it: all of it at once, and the guidance program alone."""
+    if not a.older:
+        return check("older: there is no release with our signature to start from", True)
+    top = "/data/agopenweb/AgOpenWeb"
+
+    def look(vm):
+        code = base64.b64encode(LOOK_AT_FIELDS.encode()).decode()
+        return json.loads(vm.out_of(f"echo {code} | base64 -d >/tmp/look.py; python3 /tmp/look.py", 60))
+
+    def machines(vm):
+        """The file of the vehicle, without what the program itself writes at every end."""
+        return json.loads(vm.out_of(f"cat {top}/Vehicles/Kek.json"))
+
+    def work(vm, *begin):
+        vm.sh("systemctl stop aow-kiosk", 60)
+        page = Page(ports[0], claims=True)
+        time.sleep(1.5)
+        for c in begin:
+            page.send(c)
+            time.sleep(3)
+        page.send("section.manual", *["sim.speedUp"] * 30)
+        time.sleep(35)
+        page.send("field.close")
+        time.sleep(6)
+        page.close()
+        vm.sh("systemctl start aow-kiosk")
+        return look(vm)
+
+    stick = prepare_stick(a.older, out)
+    disk = install(out, stick, ports, False)
+    vm = boot(out, disk, ports, "older")
+    vm.program_up()
+    vm.confirmed()
+    was = vm.api("state")["version"]
+    old_app = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
+    vm.job("settings", {"volume": 35, "poweroff": 5, "language": "hu"})
+    vm.api("wired", {"mode": "static", "address": "192.168.5.12", "prefix": 24, "gateway": ""})
+    vm.sh(f"runuser -u agopenweb -- sh -c 'cd {top}/Vehicles && cp \"$(ls *.json | grep -v AutoSteer | head -n1)\" Kek.json'")
+    before = work(vm, "sim.stop", "sim.setCoords|52.5,10.5", "field.new|Kis tábla", "field.startJob|Kis tábla\tseeding\t\tseeding")
+    vehicle = machines(vm)
+    field = before["fields"].get("Kis tábla", {"coverage": 0, "files": {}})
+    check("older: a field with work on it", field["coverage"] > 0 and not before["bad"], before)
+    job = vm.out_of(f"ls '{top}/Fields/Kis tábla/jobs'")
+    vm.sh("sync")
+    vm.off()
+    second = f"{out}/second.img"
+    subprocess.run(["cp", "--sparse=always", disk, second], check=True)
+
+    def still(vm, how):
+        s, w, now = vm.api("state"), vm.api("wired"), look(vm)
+        check(f"{how}: the fields are there, byte for byte", now["fields"].get("Kis tábla") == field and not now["bad"], (field, now))
+        check(f"{how}: the settings too", (s["settings"]["volume"], s["settings"]["poweroff"], s["settings"]["language"], w["address"]) == (35, 5, "hu", "192.168.5.12"), (s["settings"], w))
+        there = machines(vm)
+        check(f"{how}: the vehicle keeps its values", all(there.get(k) == v for k, v in vehicle.items()), (vehicle, there))
+        again = work(vm, "sim.stop", "sim.setCoords|52.5004,10.5", f"field.resumeJob|Kis tábla\t{job}")
+        more = again["fields"].get("Kis tábla", {"coverage": 0})["coverage"]
+        check(f"{how}: the old job is gone on with", more > field["coverage"] * 0.9 and not again["bad"] and vm.out_of(f"ls '{top}/Fields/Kis tábla/jobs'") == job,
+              (field["coverage"], more, again["bad"]))
+        rows = [r["what"] for r in vm.api("report")["rows"]]
+        check(f"{how}: nothing went wrong", not set(rows) & {"program", "part", "memory", "disk"}, rows)
+
+    name = os.path.basename(a.image).removesuffix(".img.gz")
+    where = os.path.dirname(os.path.abspath(a.image))
+    system = f"{where}/{name}.aowup"
+    version = name.removeprefix("agopenos-")
+    vm = boot(out, disk, ports, "older-system")
+    vm.program_up()
+    vm.plug(make_stick(out, "system", (os.path.getsize(system) >> 20) + 200, [system]), "system")
+    r = vm.job("update", {"source": "usb"}, 600)
+    check("older, the whole system: installs", r["state"] == "done", r)
+    vm.off()
+    vm = boot(out, disk, ports, "older-system-new")
+    vm.program_up()
+    vm.confirmed()
+    now = vm.api("state")["version"]
+    check("older, the whole system: the new one runs", now["version"] == version != was["version"], (was, now))
+    still(vm, "older, the whole system")
+    vm.shot("older-system")
+    vm.off()
+    os.unlink(f"{out}/system.img")
+
+    vm = boot(out, second, ports, "older-program")
+    vm.program_up()
+    vm.plug(make_stick(out, "program", (os.path.getsize(a.app) >> 20) + 100, [a.app]), "program")
+    r = vm.job("update", {"source": "usb"}, 300)
+    time.sleep(3)
+    vm.program_up()
+    new_app = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
+    check("older, the program alone: runs on the released system", r["state"] == "done" and new_app != old_app and version in new_app, (r, old_app, new_app))
+    wait("confirmation", 90, lambda: "trial" not in vm.out_of("cat /data/apps/state.json"))
+    still(vm, "older, the program alone")
+    vm.shot("older-program")
+    vm.off()
+
+
 def scenario_start(a, out, ports):
     """How long a start takes, on a disk as slow as the eMMC of a cheap tablet. Not part of the usual run."""
     stick = prepare_stick(a.image, out)
@@ -3094,7 +3253,7 @@ def scenario_start(a, out, ports):
 
 
 PORTS = {"main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
-         "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000}
+         "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
 def main():
@@ -3103,6 +3262,7 @@ def main():
     p.add_argument("--image", required=True)
     p.add_argument("--app")
     p.add_argument("--key")
+    p.add_argument("--older", help="the image of the newest release, for the scenario older")
     p.add_argument("--download", action="store_true", help="also update from the newest release; needs the release key")
     p.add_argument("--hours", type=float, default=8, help="of work, in the scenarios day and evening together")
     p.add_argument("--day", help="what the scenario day left, for evening")
@@ -3120,7 +3280,7 @@ def main():
                 VM.last.shot("at-the-end")
             VM.last.journal(400)
     finally:
-        subprocess.run(["pkill", "-f", f"{out}/disk.img"])
+        subprocess.run(["pkill", "-f", f"{out}/(disk|second).img"])
     bad = [r for r in RESULTS if not r[1]]
     pathlib.Path(f"{out}/result.md").write_text(f"### {a.scenario}: {len(RESULTS) - len(bad)} of {len(RESULTS)} passed\n\n" + "".join(
         f"- {'✅' if ok else '❌'} {name}{'' if ok else ' — `' + detail.replace(chr(10), ' ') + '`'}\n" for name, ok, detail in RESULTS))

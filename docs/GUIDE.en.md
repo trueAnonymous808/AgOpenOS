@@ -87,7 +87,9 @@ window of the guidance program, adapter `SocketCAN`, channel `can0`. Pulled and 
 - **By themselves:** PEAK PCAN-USB, InnoMaker USB2CAN, candleLight, CANable, CANtact, Kvaser, and the KY-XLB-D11 sold with Keya motors. Rusoku TouCAN only with Secure Boot off.
 - **Adapters that show up as a serial port** (USB-CAN analyzers of Seeed and Waveshare): System > Service > **Try the machine**,
   the switch "CAN adapter on ...". Never for the port of a GPS receiver or a module: they would no longer be heard.
-- **Not yet:** SYS TEC, and the WiFi adapters of Proemion.
+- **On the network:** the WiFi adapters of Proemion. In the ISOBUS window choose `Proemion` and type the address of the adapter. If it joins
+  the network only later, the task controller finds it by itself. Tried with a made-up adapter only.
+- **Not yet:** SYS TEC.
 
 Under **Try the machine**, "CAN / ISOBUS" shows whether the adapter was found, and whether nobody answers
 on the bus. With nothing connected to the adapter that is normal: the task controller then writes "Failed to send TC Status message".
@@ -262,7 +264,7 @@ go back at any time.
 - This is AgOpenWeb, not AgOpenGPS for Windows. It does what the AgOpenWeb repository has: MPC, LQR and hybrid
   steering, automatic tuning. Nobody has tried these on a tractor with this system yet.
 - The language is one: change it in the program or on the System page and the other follows. Both speak the
-  same 28 languages. Native speakers have not checked the System page's texts yet: tell us if one reads oddly.
+  same 33 languages. Native speakers have not checked the System page's texts yet: tell us if one reads oddly.
 - It does not load firmware into modules. That needs a Windows PC.
 - Someone who holds the machine can start it from a stick and read what is on it.
 - It starts and runs on a real 12 inch Dell tablet, but nobody has worked a field with it yet: see

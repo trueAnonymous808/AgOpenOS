@@ -23,7 +23,7 @@ on:
         default: develop
       scenarios:
         description: Which tests in the virtual machines (a release always runs all of them)
-        default: main update repair remote bios faults crash links weak acres lost wifi cuts cuts2 together start
+        default: main update repair remote bios faults crash links weak acres lost wifi cuts cuts2 together start older
       hours:
         description: How long the scenario "day" works (not in the usual run; half of it on a second computer)
         default: '8'
@@ -38,7 +38,7 @@ concurrency:
 env:
   APP_REPO: ${{ github.repository_owner }}/AgOpenWeb
   APP_REF: ${{ inputs.app_ref || 'develop' }}
-  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults crash links weak acres lost wifi cuts cuts2 together start' }}
+  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults crash links weak acres lost wifi cuts cuts2 together start older' }}
 
 jobs:
   plan:
@@ -187,6 +187,10 @@ jobs:
           if [ -n "$UPDATE_KEY" ]; then
             (umask 077; printf '%s\n' "$UPDATE_KEY" > keys/update.key)
             echo "DOWNLOAD=--download" >> "$GITHUB_ENV"
+            if [ "${{ matrix.scenario }}" = older ]; then
+              GH_TOKEN=${{ github.token }} gh release download -R "$GITHUB_REPOSITORY" -p 'agopenos-*.img.gz' -D older
+              echo "OLDER=--older $(ls older/*.img.gz)" >> "$GITHUB_ENV"
+            fi
           fi
       - if: needs.image.outputs.throwaway == 'yes'
         uses: actions/download-artifact@v4
@@ -198,7 +202,7 @@ jobs:
         run: |
           set -o pipefail; mkdir -p out/vm; s=${{ matrix.scenario }}; fail=0
           python3 tests/vm/run.py --scenario $s --image "out/agopenos-$VERSION.img.gz" --app "out/agopenos-program-$VERSION.aowapp" \
-            --key keys/update.key $DOWNLOAD --hours "$HOURS" --day day --out out/vm/$s 2>&1 | tee out/vm/$s.log || fail=1
+            --key keys/update.key $DOWNLOAD $OLDER --hours "$HOURS" --day day --out out/vm/$s 2>&1 | tee out/vm/$s.log || fail=1
           cat out/vm/$s/result.md >> "$GITHUB_STEP_SUMMARY" || true
           grep '^START' out/vm/$s.log >> "$GITHUB_STEP_SUMMARY" || true
           exit $fail

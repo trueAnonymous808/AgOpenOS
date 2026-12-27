@@ -87,7 +87,9 @@ Task Controllert, az átalakító `SocketCAN`, a csatorna `can0`. Ha kihúzod é
 - **Magától működik:** PEAK PCAN-USB, InnoMaker USB2CAN, candleLight, CANable, CANtact, Kvaser, és a Keya-motorhoz adott KY-XLB-D11. A Rusoku TouCAN csak kikapcsolt Secure Boottal.
 - **Soros portként látszó átalakító** (Seeed és Waveshare USB-CAN analyzer): Rendszer > Szerviz > **A gép kipróbálása**, a
   „CAN-átalakító itt: ...” kapcsoló. GPS-vevő vagy modul portjánál soha ne kapcsold be: onnantól nem jönne róla adat.
-- **Még nem megy:** a SYS TEC és a Proemion WiFi-s átalakítója.
+- **Hálózaton át:** a Proemion WiFi-s átalakítói. Az ISOBUS ablakban válaszd a `Proemion`-t, és írd be az átalakító címét. Ha csak később
+  csatlakozik a hálózatra, a Task Controller magától megtalálja. Eddig csak utánzott átalakítóval próbáltuk.
+- **Még nem megy:** a SYS TEC.
 
 **A gép kipróbálása** oldalon a „CAN / ISOBUS” sor mutatja, megvan-e az átalakító, és azt is, ha a buszon senki nem
 válaszol. Ha semmi nincs az átalakítóra kötve, ez rendben van: a Task Controller ilyenkor azt írja, hogy „Failed to send TC Status message”.
@@ -265,7 +267,7 @@ régit, és az újra telepíts. Így bármikor vissza tudsz állni.
 - Ez az AgOpenWeb program, nem a windowsos AgOpenGPS. Azt tudja, ami az AgOpenWeb repóban van: MPC, LQR és
   hibrid kormányzás, automata hangolás. Ezeket ezzel a rendszerrel traktoron még nem próbálta ki senki.
 - A nyelv közös: ha a programban vagy a Rendszer oldalon átállítod, a másik is átáll. Mindkettő ugyanazt
-  a 28 nyelvet tudja. A Rendszer oldal fordításait anyanyelvűek még nem nézték át: szólj, ha valami furcsa.
+  a 33 nyelvet tudja. A Rendszer oldal fordításait anyanyelvűek még nem nézték át: szólj, ha valami furcsa.
 - Modulokat firmware-rel feltölteni erről nem lehet, ahhoz Windowsos gép kell.
 - Aki kézbe veszi a gépet, az pendrive-ról elindíthatja, és hozzáfér az adatokhoz.
 - Egy igazi 12 colos Dell tableten elindul és fut, de földön még nem dolgoztak vele. A részletek:

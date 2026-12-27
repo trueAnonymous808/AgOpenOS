@@ -2,15 +2,17 @@
 /* The System page's texts. English is here; every other language is in lang-<code>.json, with the code in
    small letters, and is read when it is chosen. What a language is missing shows in English. The codes are
    those of AgOpenWeb, because the program and the system always speak the same language. */
-const LANGS = { en: 'English', bg: 'Български', cs: 'Čeština', de: 'Deutsch', es: 'Español', fi: 'Suomi', fr: 'Français',
- gu: 'ગુજરાતી', hr: 'Hrvatski', hu: 'Magyar', it: 'Italiano', ja: '日本語', lt: 'Lietuvių', lv: 'Latviešu', nl: 'Nederlands',
- pl: 'Polski', pt: 'Português', 'pt-BR': 'Português (Brasil)', ro: 'Română', ru: 'Русский', sr: 'Srpski', sv: 'Svenska',
- ta: 'தமிழ்', tr: 'Türkçe', uk: 'Українська', ur: 'اردو', vi: 'Tiếng Việt', 'zh-Hans': '简体中文' };
+const LANGS = { en: 'English', bg: 'Български', cs: 'Čeština', da: 'Dansk', de: 'Deutsch', es: 'Español', et: 'Eesti', fi: 'Suomi', fr: 'Français',
+ gu: 'ગુજરાતી', hr: 'Hrvatski', hu: 'Magyar', it: 'Italiano', ja: '日本語', lt: 'Lietuvių', lv: 'Latviešu', nl: 'Nederlands', no: 'Norsk',
+ pl: 'Polski', pt: 'Português', 'pt-BR': 'Português (Brasil)', ro: 'Română', ru: 'Русский', sk: 'Slovenčina', sl: 'Slovenščina', sr: 'Srpski',
+ sv: 'Svenska', ta: 'தமிழ்', tr: 'Türkçe', uk: 'Українська', ur: 'اردو', vi: 'Tiếng Việt', 'zh-Hans': '简体中文' };
 const RTL = ['ur'];
 /* Where a language belongs to one country, the installer sets the clock and the WiFi region too. */
-const HOME = { bg: ['Europe/Sofia', 'BG'], cs: ['Europe/Prague', 'CZ'], fi: ['Europe/Helsinki', 'FI'], hr: ['Europe/Zagreb', 'HR'],
+const HOME = { bg: ['Europe/Sofia', 'BG'], cs: ['Europe/Prague', 'CZ'], da: ['Europe/Copenhagen', 'DK'],
+ et: ['Europe/Tallinn', 'EE'], fi: ['Europe/Helsinki', 'FI'], hr: ['Europe/Zagreb', 'HR'],
  hu: ['Europe/Budapest', 'HU'], it: ['Europe/Rome', 'IT'], ja: ['Asia/Tokyo', 'JP'], lt: ['Europe/Vilnius', 'LT'], lv: ['Europe/Riga', 'LV'],
- pl: ['Europe/Warsaw', 'PL'], 'pt-BR': ['America/Sao_Paulo', 'BR'], ro: ['Europe/Bucharest', 'RO'], sr: ['Europe/Belgrade', 'RS'],
+ no: ['Europe/Oslo', 'NO'], pl: ['Europe/Warsaw', 'PL'], 'pt-BR': ['America/Sao_Paulo', 'BR'], ro: ['Europe/Bucharest', 'RO'], sk: ['Europe/Bratislava', 'SK'], sl: ['Europe/Ljubljana', 'SI'],
+ sr: ['Europe/Belgrade', 'RS'],
  sv: ['Europe/Stockholm', 'SE'], tr: ['Europe/Istanbul', 'TR'], uk: ['Europe/Kyiv', 'UA'], vi: ['Asia/Ho_Chi_Minh', 'VN'] };
 const STR = {
 en: {
