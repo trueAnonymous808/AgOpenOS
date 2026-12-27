@@ -311,6 +311,27 @@ class Watch(unittest.TestCase):
                     watch.look_after_wifi(wifi, {})
                 self.assertEqual(([p[-1] for p in plain], len(asked)), (pmf, tries), self.now)
 
+    def test_a_wifi_that_is_just_being_joined_is_not_begun_again(self):
+        """The search for networks makes NetworkManager join by itself; a second order would break that off."""
+        asked, states = [], ["wlan0:disconnected\n", "wlan0:connecting (configuring)\n"]
+
+        def out(*cmd):
+            if "up" in cmd:
+                asked.append(cmd)
+            if "DEVICE,STATE" in cmd:
+                return states.pop(0)
+            if "UUID,TYPE,AUTOCONNECT,ACTIVE" in cmd:
+                return "u1:802-11-wireless:yes:no\n"
+            return "farm\n" if "SSID" in cmd or "802-11-wireless.ssid" in cmd else ""
+        with tempfile.TemporaryDirectory() as net, mock.patch.object(watch, "NET", net), mock.patch.object(watch, "out", out), \
+                contextlib.redirect_stdout(io.StringIO()):
+            os.makedirs(f"{net}/wlan0/wireless")
+            pathlib.Path(f"{net}/wlan0/operstate").write_text("down\n")
+            wifi = watch.Wifi()
+            wifi.down["wlan0"] = float("-inf")
+            watch.look_after_wifi(wifi, {})
+        self.assertEqual((asked, states), ([], []))
+
     def test_frozen_page(self):
         s = watch.Screen()
         got = [s.step(t, "a", min(t, 40), True) for t in range(0, 100, 5)]
@@ -895,11 +916,16 @@ class Api(unittest.TestCase):
         self.assertEqual(self.ask("POST", "/api/power", "x" * 70000, **good)[0], 403)
 
     def test_plain_wpa2_really_is(self):
-        """NetworkManager offers WPA3 also for a network with pmf=1."""
-        nets, done = {}, []
+        """NetworkManager offers WPA3 also for a network with pmf=1. And a router that refuses WPA3 is not waited for."""
+        nets, done, chosen, state = {}, [], [], ["scanning"]
         top = "/fi/w1/wpa_supplicant1"
 
         def out(*cmd):
+            if cmd[1] == "call":
+                chosen.append(cmd[-1])
+                return ""
+            if cmd[-1] == "State":
+                return json.dumps({"type": "s", "data": state[0]})
             if cmd[1] == "set-property":
                 done.append((cmd[3], *cmd[-3:]))
                 nets[cmd[3]]["key_mgmt"] = cmd[-1]
@@ -912,18 +938,21 @@ class Api(unittest.TestCase):
             return json.dumps({"type": "x", "data": data})
         with tempfile.TemporaryDirectory() as data, mock.patch.object(watch, "DATA", data), mock.patch.object(watch, "out", out), \
                 contextlib.redirect_stdout(io.StringIO()) as said:
-            os.makedirs(f"{data}/nm")
             both = "WPA-PSK WPA-PSK-SHA256 FT-PSK SAE FT-SAE"
             nets |= {"/a": {"key_mgmt": both, "ieee80211w": "0", "psk": "topsecret1"}, "/b": {"key_mgmt": both, "ieee80211w": "1"},
                      "/c": {"key_mgmt": "SAE FT-SAE", "ieee80211w": "0"}}
-            profile = pathlib.Path(f"{data}/nm/farm.nmconnection")
-            profile.write_text("[wifi-security]\nkey-mgmt=wpa-psk\n")
-            watch.plain_wpa2()
-            self.assertEqual(done, [])
-            profile.write_text("[wifi-security]\nkey-mgmt=wpa-psk\npmf=1\n")
-            watch.plain_wpa2()
-            watch.plain_wpa2()
-        self.assertEqual(done, [("/a", "key_mgmt", "s", "WPA-PSK")])
+            nets["/own"] = {"key_mgmt": both, "ieee80211w": "0", "mode": "2"}       # our own WiFi for other devices
+            tries = {}
+            state[0] = "4way_handshake"         # it is just being let in: not disturbed
+            watch.without_wpa3(tries)
+            self.assertEqual((done, chosen), ([], []))
+            state[0] = "scanning"
+            tries = watch.without_wpa3(tries)
+            self.assertEqual((done, chosen), ([("/a", "key_mgmt", "s", "WPA-PSK")], ["/a"]))
+            tries = watch.without_wpa3(tries)       # still not in after 5 s: all but WPA3, and at once
+            self.assertEqual((done[1:], chosen[1:]), ([("/b", "key_mgmt", "s", "WPA-PSK WPA-PSK-SHA256 FT-PSK")], ["/b"]))
+            watch.without_wpa3(tries)
+            self.assertEqual(len(done), 2)
         self.assertNotIn("topsecret1", said.getvalue())
 
     def test_a_router_that_wants_the_older_wifi(self):

@@ -78,6 +78,7 @@ class Wifi:
         self.asked = {}     # card: how often it was found without one
         self.tried = {}     # network: how often it was tried since the card had one
         self.cards = set()
+        self.joining = {}   # what was being joined at the last look
 
     def new_card(self):
         now = {os.path.basename(os.path.dirname(p)) for p in glob.glob(f"{NET}/*/wireless")}
@@ -99,11 +100,11 @@ class Wifi:
         return due
 
 
-def plain_wpa2():
-    """A network with "pmf=1" is to be joined as plain WPA2 (server.py, wifi_connect), but NetworkManager offers WPA3 with it
-    all the same. So it is taken out where the joining is done; after a refused try the next one, 10 s later, is without it."""
-    if not any("\npmf=1\n" in (read(p) or "") for p in glob.glob(f"{DATA}/nm/*.nmconnection")):
-        return
+def without_wpa3(tries):
+    """Many routers offer WPA2 and WPA3 together, and some of those refuse everybody who tries WPA3. NetworkManager always
+    offers both, tries the same again and again, and waits longer each time. So WPA3 is taken out where the joining is done:
+    at once for a network with "pmf=1" (server.py, wifi_connect), else when it is not in by the next look. This is for the
+    one try only; the next one begins with WPA3 again. Gives what is being tried now, for the next look."""
     wpa = "fi.w1.wpa_supplicant1"
 
     def get(path, kind, name):
@@ -111,20 +112,33 @@ def plain_wpa2():
             return json.loads(out("busctl", "--json=short", "get-property", wpa, path, wpa + kind, name))["data"]
         except (ValueError, KeyError):      # gone meanwhile
             return []
+    seen = {}
     for card in get("/fi/w1/wpa_supplicant1", "", "Interfaces"):
         for net in get(card, ".Interface", "Networks"):
-            now = {k: v["data"] for k, v in dict(get(net, ".Network", "Properties")).items() if k in ("key_mgmt", "ieee80211w")}
+            now = {k: v["data"] for k, v in dict(get(net, ".Network", "Properties")).items() if k in ("key_mgmt", "ieee80211w", "mode")}
             offers = now.get("key_mgmt", "").split()
-            if now.get("ieee80211w") == "0" and "SAE" in offers and "WPA-PSK" in offers:
-                print("this WiFi is joined as plain WPA2", flush=True)
-                out("busctl", "set-property", wpa, net, wpa + ".Network", "Properties", "a{sv}", "1", "key_mgmt", "s", "WPA-PSK")
+            if "SAE" not in offers or "WPA-PSK" not in offers or now.get("mode", "0") != "0":
+                continue
+            if get(card, ".Interface", "State") in ("associated", "4way_handshake", "group_handshake", "completed"):
+                continue
+            plain = now.get("ieee80211w") == "0"
+            if not plain and net not in tries:
+                seen[net] = True
+                continue
+            print("this WiFi is joined as plain WPA2" if plain else "this WiFi does not let us in: trying it without WPA3", flush=True)
+            out("busctl", "set-property", wpa, net, wpa + ".Network", "Properties", "a{sv}", "1", "key_mgmt", "s",
+                "WPA-PSK" if plain else " ".join(o for o in offers if "SAE" not in o))
+            out("busctl", "call", wpa, card, wpa + ".Interface", "SelectNetwork", "o", net)     # now, not after the wait for a refused one
+    return seen
 
 
 def look_after_wifi(wifi, _):
     if wifi.new_card():     # the country can be told only when a driver is there, and that can be long after the start
         out("iw", "reg", "set", wifi_region(load_settings()))
     if any(first(f"{NET}/{card}/operstate") != "up" for card in wifi.cards):
-        plain_wpa2()
+        wifi.joining = without_wpa3(wifi.joining)
+    else:
+        wifi.joining = {}
     for card in wifi.step(time.monotonic()):
         states = dict(ln.split(":", 1) for ln in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines() if ":" in ln)
         busy = states.get(card, "").startswith("connecting")
@@ -147,7 +161,8 @@ def look_after_wifi(wifi, _):
                 if times and out("nmcli", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", uuid).strip() == "wpa-psk":
                     out("nmcli", "connection", "modify", "uuid", uuid, "802-11-wireless-security.pmf", str(times % 2))
                 # NetworkManager is trying by itself, again and again: its next try is with this. It is left alone, but not for ever.
-                if not busy or wifi.asked[card] % 4 == 0:
+                # The search above can have made it begin: then it is not broken off either.
+                if wifi.asked[card] % 4 == 0 if busy else f"{card}:connecting" not in out("nmcli", "-t", "-f", "DEVICE,STATE", "device"):
                     print("a WiFi we know is here, but was not joined: trying it again", flush=True)
                     out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", card)
                 break

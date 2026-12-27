@@ -3027,8 +3027,10 @@ def scenario_wifi(a, out, ports):
     mixed = 'key_mgmt=WPA-PSK SAE\n ieee80211w=1\n sae_password="not-the-same"'
     net = router("Mixed", mixed)
     check("router with WPA2 and WPA3: offers both", "WPA2" in net["security"] and "WPA3" in net["security"], net)
+    begun = time.time()
     got = join(net)
     check("router whose WPA3 does not work: joined all the same", got == {} and joined(), (got, vm.out_of(log)))
+    check("router whose WPA3 does not work: within 20 s", time.time() - begun < 20, vm.out_of(log))
     vm.api("wifi/forget", {"ssid": "Mixed"})
     # It worked when it was joined first; since then the router was updated.
     net = router("Later", 'key_mgmt=WPA-PSK SAE\n ieee80211w=1')
@@ -3040,6 +3042,7 @@ def scenario_wifi(a, out, ports):
         wait("the WiFi", 150, joined, 2)
     print(f"     joined after {time.time() - begun:.0f} s", flush=True)
     check("known router whose WPA3 stopped working: joined again by itself", joined(), vm.out_of(log))
+    check("known router whose WPA3 stopped working: within 45 s", time.time() - begun < 45, vm.out_of(log))
     vm.api("wifi/forget", {"ssid": "Later"})
     net = router("Wrong", "key_mgmt=WPA-PSK")
     got = join(net, "not-this-one")
