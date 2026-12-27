@@ -153,6 +153,7 @@
 "te-nothing": "nada conectado",
 "cb-port": "Adaptador CAN en {port}",
 "cb-hint": "Solo para un adaptador CAN que aparece como puerto serie. Nunca para un receptor GPS ni un módulo.",
+"cb-silent": "El adaptador funciona, pero nadie responde en el bus CAN. Comprueba que el cable esté conectado, que el apero tenga corriente y que CAN-H y CAN-L no estén cambiados.",
 "br-auto": "Brillo automático",
 "br-auto-hint": "Claro de día, más oscuro de noche: según el sensor de luz o, si no lo hay, según la salida y la puesta del sol en su zona horaria. El control deslizante y los botones cambian entonces de día el brillo diurno y de noche el nocturno.",
 "bc-set": "Cargar solo hasta el 80%",

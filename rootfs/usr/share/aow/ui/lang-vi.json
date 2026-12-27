@@ -153,6 +153,7 @@
 "te-nothing": "chưa cắm gì",
 "cb-port": "Bộ chuyển đổi CAN trên {port}",
 "cb-hint": "Chỉ dành cho bộ chuyển đổi CAN hiện ra dưới dạng cổng nối tiếp. Không bao giờ dùng cho bộ thu GPS hay mô-đun.",
+"cb-silent": "Bộ chuyển đổi hoạt động, nhưng không ai trả lời trên bus CAN. Hãy xem cáp đã cắm chưa, nông cụ có điện không và CAN-H, CAN-L có bị đảo không.",
 "br-auto": "Độ sáng tự động",
 "br-auto-hint": "Ban ngày sáng, ban đêm tối hơn: theo cảm biến ánh sáng, nếu không có thì theo giờ mặt trời mọc và lặn ở múi giờ của bạn. Khi đó thanh trượt và các nút chỉnh độ sáng ngày vào ban ngày, độ sáng đêm vào ban đêm.",
 "bc-set": "Chỉ sạc đến 80%",

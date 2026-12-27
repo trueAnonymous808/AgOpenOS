@@ -153,6 +153,7 @@
 "te-nothing": "rien de branché",
 "cb-port": "Adaptateur CAN sur {port}",
 "cb-hint": "Seulement pour un adaptateur CAN vu comme un port série. Jamais pour un récepteur GPS ou un module.",
+"cb-silent": "L'adaptateur fonctionne, mais personne ne répond sur le bus CAN. Vérifiez que le câble est branché, que l'outil est alimenté et que CAN-H et CAN-L ne sont pas inversés.",
 "br-auto": "Luminosité automatique",
 "br-auto-hint": "Clair le jour, plus sombre la nuit : d’après le capteur de lumière, ou sinon d’après le lever et le coucher du soleil dans votre fuseau horaire. Le curseur et les boutons règlent alors la luminosité de jour pendant le jour et celle de nuit pendant la nuit.",
 "bc-set": "Charger seulement jusqu’à 80%",

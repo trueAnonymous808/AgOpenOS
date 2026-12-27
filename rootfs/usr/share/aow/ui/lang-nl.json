@@ -153,6 +153,7 @@
 "te-nothing": "niets aangesloten",
 "cb-port": "CAN-adapter op {port}",
 "cb-hint": "Alleen voor een CAN-adapter die als seriële poort verschijnt. Nooit voor een GPS-ontvanger of een module.",
+"cb-silent": "De adapter werkt, maar op de CAN-bus antwoordt niemand. Kijk of de kabel is aangesloten, of het werktuig stroom heeft en of CAN-H en CAN-L niet zijn verwisseld.",
 "br-auto": "Helderheid automatisch",
 "br-auto-hint": "Overdag fel, 's nachts donkerder: met de lichtsensor, of zonder sensor op zonsopkomst en zonsondergang in jouw tijdzone. De schuifregelaar en de knoppen passen dan overdag de dagstand aan en 's nachts de nachtstand.",
 "bc-set": "Opladen tot maar 80%",

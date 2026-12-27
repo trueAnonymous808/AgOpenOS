@@ -588,6 +588,14 @@ def can_ports():
     return ports
 
 
+def can_silent():
+    """Whether what is to be sent on a CAN card stays in its queue: without another device on the bus nothing ever leaves it."""
+    try:
+        return any(q.get("qlen", 0) > 5 for q in json.loads(cmd("tc", "-s", "-j", "qdisc", "show", timeout=5) or "[]") if q.get("dev", "").startswith("can"))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return False
+
+
 def usb_devices(top="/sys/bus/usb/devices"):
     """What is plugged in, without the hubs. With its number: that tells what is in an adapter whose name says nothing."""
     found = []
@@ -604,7 +612,7 @@ def machine_test(_):
     cells = [d for d in sorted(glob.glob(f"{SUPPLIES}/*")) if read(f"{d}/type") == "Battery" and read(f"{d}/scope") != "Device"]
     kinds = [d["type"] for d in devices().values()]
     can = [f"{os.path.basename(p)} ({read(p + '/operstate')})" for p in sorted(glob.glob("/sys/class/net/can*"))]
-    return {"wifi": kinds.count("wifi"), "wired": kinds.count("ethernet"), "usb": usb_devices(), "can": can, "canPorts": can_ports(), "light": light.lux(),
+    return {"wifi": kinds.count("wifi"), "wired": kinds.count("ethernet"), "usb": usb_devices(), "can": can, "canSilent": bool(can) and can_silent(), "canPorts": can_ports(), "light": light.lux(),
             "serial": [os.path.basename(p) for p in sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))],
             "battery": health_of(cells[0]) if cells else None, "care": bool(charge_limits())}
 

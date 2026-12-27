@@ -188,7 +188,7 @@ server.GET["/api/report"] = lambda q: {"rows": [] if "live" in sys.argv else [
         + [(w, "", None) for w in ("cut", "program", "screen", "memory", "disk", "power", "hot", "full")])]}
 REPORT = server.GET["/api/report"]
 server.GET["/api/report"] = lambda q: {**REPORT(q), "contact": [{"where": w, "count": n, "time": 1798033800} for w, n in (("machine", 14), ("all", 3), ("cable", 1))]}
-server.GET["/api/test"] = lambda q: {"wifi": 1, "wired": 1, "usb": ["SanDisk Cruzer Blade (0781:5567)", "u-blox GNSS receiver (1546:01a9)", "1a86:7523"], "serial": ["ttyACM0"], "can": ["can0 (up)"], "canPorts": [{"id": "pci-0000:00:14.0-usb-0:2:1.0-port0", "name": "ttyUSB0", "on": False}], "light": 212.4,
+server.GET["/api/test"] = lambda q: {"wifi": 1, "wired": 1, "usb": ["SanDisk Cruzer Blade (0781:5567)", "u-blox GNSS receiver (1546:01a9)", "1a86:7523"], "serial": ["ttyACM0"], "can": ["can0 (up)"], "canSilent": True, "canPorts": [{"id": "pci-0000:00:14.0-usb-0:2:1.0-port0", "name": "ttyUSB0", "on": False}], "light": 212.4,
                                      "battery": {"health": 81, "watts": 9.4, "hours": 3.6}, "care": True}
 server.charge_limits = lambda: ["BAT0"]
 common.write_json(common.LIGHT, {"f": 0.2})

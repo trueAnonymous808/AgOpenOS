@@ -2902,6 +2902,13 @@ def isobus(vm):
     time.sleep(5)
     n = heard()
     check("isobus: the task controller speaks on the bus", n > 3, (n, ask("iso.look")))
+    # A bus without another device: nothing leaves the queue.
+    check("isobus: the test page does not complain", not vm.api("test")["canSilent"], vm.out_of("tc -s qdisc show"))
+    vm.sh("tc qdisc replace dev can0 root tbf rate 8bit burst 16 limit 100000")
+    with contextlib.suppress(TimeoutError):
+        wait("the silent bus to be seen", 30, lambda: vm.api("test")["canSilent"])
+    check("isobus: the test page says that nobody answers", vm.api("test")["canSilent"], vm.out_of("tc -s qdisc show"))
+    vm.sh("tc qdisc del dev can0 root")
     vm.sh("d=$(readlink -f /sys/class/net/can0/device); echo $d >/run/can; echo 1 >$d/remove; sleep 5; echo 1 >/sys/bus/pci/rescan")
     with contextlib.suppress(TimeoutError):
         wait("the CAN card again", 30, ready)

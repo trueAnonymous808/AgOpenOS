@@ -153,6 +153,7 @@
 "te-nothing": "nekas nav pieslēgts",
 "cb-port": "CAN adapteris pie {port}",
 "cb-hint": "Tikai CAN adapterim, kas redzams kā seriālais ports. Nekad GPS uztvērējam vai modulim.",
+"cb-silent": "Adapteris darbojas, bet CAN kopnē neviens neatbild. Pārbaudiet, vai kabelis ir pievienots, vai agregātam ir strāva un vai CAN-H un CAN-L nav samainīti.",
 "br-auto": "Spilgtums automātiski",
 "br-auto-hint": "Dienā gaišs, naktī tumšāks: pēc gaismas sensora, bet bez tā pēc saullēkta un saulrieta jūsu laika joslā. Slīdnis un pogas tad maina dienā dienas spilgtumu un naktī nakts spilgtumu.",
 "bc-set": "Uzlādēt tikai līdz 80%",

@@ -153,6 +153,7 @@
 "te-nothing": "nic není zapojeno",
 "cb-port": "CAN adaptér na {port}",
 "cb-hint": "Jen pro CAN adaptér, který se hlásí jako sériový port. Nikdy pro GPS přijímač nebo modul.",
+"cb-silent": "Adaptér funguje, ale na sběrnici CAN nikdo neodpovídá. Zkontrolujte, zda je kabel zapojený, stroj má napájení a CAN-H a CAN-L nejsou prohozené.",
 "br-auto": "Automatický jas",
 "br-auto-hint": "Ve dne světlo, v noci tmavší: podle světelného senzoru, bez něj podle východu a západu slunce ve vašem časovém pásmu. Posuvník a tlačítka pak ve dne mění denní a v noci noční jas.",
 "bc-set": "Nabíjet jen do 80%",

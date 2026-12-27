@@ -64,6 +64,7 @@ en: {
  'te-care': 'Charging only to 80%', 'te-can': 'This machine can do it. Switch it on under “Restart, shut down”.', 'te-cannot': 'This machine can not do it.',
  'te-usb': 'USB devices', 'te-serial': 'USB serial ports', 'te-light': 'Light sensor', 'te-there': 'found', 'te-none': 'not found', 'te-nothing': 'nothing plugged in',
  'cb-port': 'CAN adapter on {port}', 'cb-hint': 'Only for a CAN adapter that shows up as a serial port. Never for a GPS receiver or a module.',
+ 'cb-silent': 'The adapter works, but nobody answers on the CAN bus. Look whether the cable is plugged in, the implement has power, and CAN-H and CAN-L are not swapped.',
  'br-auto': 'Brightness by itself', 'br-auto-hint': 'Bright by day, darker at night: by the light sensor, or without one by sunrise and sunset in your time zone. The slider and the buttons then change the day by day and the night at night.',
  'bc-set': 'Charge only to 80%', 'bc-hint': 'A battery that is always plugged in ages more slowly this way. Switch it off when you need the full battery.',
  'pi-title': 'PIN', 'pi-set': 'Lock the settings', 'pi-hint': 'Then the PIN is needed for the cable network, the size and direction of the picture, updates, service access, remote help and deleting fields. The map, brightness, volume and WiFi stay free, and so do the settings of the guidance program itself. A forgotten PIN is removed by Repair from the installer stick.',

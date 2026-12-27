@@ -880,6 +880,7 @@ async function testPane(box) {
     const m = await api('test');
     for (const k of ['wifi', 'wired']) has[k].set(m[k] ? t('te-there') : t('te-none'), m[k]);
     for (const k of ['usb', 'serial', 'can']) has[k].set(m[k].length ? joined(m[k]) : t('te-nothing'), m[k].length);
+    if (m.canSilent) has.can.set(joined(m.can) + ' · ' + t('cb-silent'));
     if (JSON.stringify(m.canPorts) !== shown) {
       shown = JSON.stringify(m.canPorts);
       ports.replaceChildren(...m.canPorts.map(p => h('div.row', null, h('div.name', null, t('cb-port', { port: p.name }), h('small', null, t('cb-hint'))), toggle(p.on, on => save({ can: on ? p.id : '' })))));

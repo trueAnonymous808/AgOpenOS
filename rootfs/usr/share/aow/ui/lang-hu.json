@@ -153,6 +153,7 @@
 "te-nothing": "semmi nincs bedugva",
 "cb-port": "CAN-átalakító itt: {port}",
 "cb-hint": "Csak soros portként látszó CAN-átalakítóhoz. GPS-vevőhöz vagy modulhoz soha ne kapcsold be.",
+"cb-silent": "Az átalakító működik, de a CAN-buszon senki nem válaszol. Nézd meg, be van-e dugva a kábel, kap-e áramot a munkagép, és nincs-e felcserélve a CAN-H és a CAN-L.",
 "br-auto": "Automatikus fényerő",
 "br-auto-hint": "Nappal világos, éjjel sötétebb: a fényérzékelő szerint, vagy ha az nincs, az időzónád napkeltéje és napnyugtája szerint. A csúszka és a gombok ilyenkor nappal a nappali, éjjel az éjszakai fényerőt állítják.",
 "bc-set": "Töltés csak 80%-ig",

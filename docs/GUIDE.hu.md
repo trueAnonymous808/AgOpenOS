@@ -84,12 +84,13 @@ Ha nincs ilyen oldal, a rendszer nem talált modemet. Néhány modemet a gyárt�
 Dugd be a CAN-átalakítót: a rendszer magától bekapcsolja, az ISOBUS sebességén. Utána a vezetőprogram ISOBUS ablakában indítsd el a
 Task Controllert, az átalakító `SocketCAN`, a csatorna `can0`. Ha kihúzod és visszadugod, magától folytatja.
 
-- **Magától működik:** PEAK PCAN-USB, InnoMaker USB2CAN, candleLight, CANable, CANtact, Kvaser. A Rusoku TouCAN csak kikapcsolt Secure Boottal.
+- **Magától működik:** PEAK PCAN-USB, InnoMaker USB2CAN, candleLight, CANable, CANtact, Kvaser, és a Keya-motorhoz adott KY-XLB-D11. A Rusoku TouCAN csak kikapcsolt Secure Boottal.
 - **Soros portként látszó átalakító** (Seeed és Waveshare USB-CAN analyzer): Rendszer > Szerviz > **A gép kipróbálása**, a
   „CAN-átalakító itt: ...” kapcsoló. GPS-vevő vagy modul portjánál soha ne kapcsold be: onnantól nem jönne róla adat.
 - **Még nem megy:** a SYS TEC és a Proemion WiFi-s átalakítója.
 
-**A gép kipróbálása** oldalon a „CAN / ISOBUS” sor mutatja, megvan-e az átalakító.
+**A gép kipróbálása** oldalon a „CAN / ISOBUS” sor mutatja, megvan-e az átalakító, és azt is, ha a buszon senki nem
+válaszol. Ha semmi nincs az átalakítóra kötve, ez rendben van: a Task Controller ilyenkor azt írja, hogy „Failed to send TC Status message”.
 
 ## Mindennapi használat
 

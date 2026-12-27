@@ -153,6 +153,7 @@
 "te-nothing": "nichts angesteckt",
 "cb-port": "CAN-Adapter an {port}",
 "cb-hint": "Nur für einen CAN-Adapter, der als serieller Anschluss erscheint. Niemals für einen GPS-Empfänger oder ein Modul.",
+"cb-silent": "Der Adapter funktioniert, aber auf dem CAN-Bus antwortet niemand. Prüfe, ob das Kabel eingesteckt ist, das Gerät Strom hat und CAN-H und CAN-L nicht vertauscht sind.",
 "br-auto": "Helligkeit automatisch",
 "br-auto-hint": "Am Tag hell, in der Nacht dunkler: nach dem Lichtsensor, oder ohne ihn nach Sonnenaufgang und Sonnenuntergang in deiner Zeitzone. Regler und Tasten ändern dann am Tag die Tageshelligkeit und in der Nacht die Nachthelligkeit.",
 "bc-set": "Nur bis 80% laden",

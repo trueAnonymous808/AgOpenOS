@@ -153,6 +153,7 @@
 "te-nothing": "nic nie podłączono",
 "cb-port": "Adapter CAN na {port}",
 "cb-hint": "Tylko dla adaptera CAN widocznego jako port szeregowy. Nigdy dla odbiornika GPS ani modułu.",
+"cb-silent": "Adapter działa, ale na magistrali CAN nikt nie odpowiada. Sprawdź, czy kabel jest podłączony, czy maszyna ma zasilanie i czy CAN-H i CAN-L nie są zamienione.",
 "br-auto": "Jasność automatyczna",
 "br-auto-hint": "W dzień jasno, w nocy ciemniej: według czujnika światła, a bez niego według wschodu i zachodu słońca w twojej strefie czasowej. Suwak i przyciski zmieniają wtedy w dzień jasność dzienną, a w nocy nocną.",
 "bc-set": "Ładuj tylko do 80%",

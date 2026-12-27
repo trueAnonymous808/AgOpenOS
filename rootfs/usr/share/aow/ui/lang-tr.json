@@ -153,6 +153,7 @@
 "te-nothing": "takılı bir şey yok",
 "cb-port": "{port} üzerinde CAN adaptörü",
 "cb-hint": "Yalnızca seri bağlantı noktası olarak görünen bir CAN adaptörü için. GPS alıcısı veya modül için asla.",
+"cb-silent": "Adaptör çalışıyor ama CAN veri yolunda kimse yanıt vermiyor. Kablonun takılı olduğuna, ekipmanda elektrik olduğuna ve CAN-H ile CAN-L'nin yer değiştirmediğine bakın.",
 "br-auto": "Parlaklık kendiliğinden",
 "br-auto-hint": "Gündüz parlak, gece daha kısık: ışık sensörüne göre, sensör yoksa saat diliminizdeki gün doğumu ve batımına göre. Kaydırıcı ve düğmeler o zaman gündüz gündüz parlaklığını, gece gece parlaklığını değiştirir.",
 "bc-set": "Yalnızca 80%’e kadar şarj et",

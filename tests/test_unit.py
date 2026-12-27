@@ -925,6 +925,15 @@ class Api(unittest.TestCase):
                     pathlib.Path(f"{top}/{name}/{k}").write_text(v + "\n")
             self.assertEqual(server.usb_devices(top), ["USB Serial (1a86:7523)", "04d8:0053"])
 
+    def test_a_can_bus_where_nobody_answers(self):
+        def told(rows):
+            with mock.patch.object(server, "cmd", lambda *a, **k: rows if isinstance(rows, str) else json.dumps(rows)):
+                return server.can_silent()
+        self.assertTrue(told([{"kind": "fq_codel", "dev": "wlan0", "qlen": 0}, {"kind": "pfifo_fast", "dev": "can0", "qlen": 500}]))
+        self.assertFalse(told([{"kind": "fq_codel", "dev": "wlan0", "qlen": 90}, {"kind": "pfifo_fast", "dev": "can0", "qlen": 1}]))
+        self.assertFalse(told([{"kind": "noqueue", "dev": "can0"}]))
+        self.assertFalse(told(""))
+
     def test_plain_wpa2_really_is(self):
         """NetworkManager offers WPA3 also for a network with pmf=1. And a router that refuses WPA3 is not waited for."""
         nets, done, chosen, state = {}, [], [], ["scanning"]

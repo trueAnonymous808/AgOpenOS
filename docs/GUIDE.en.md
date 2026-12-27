@@ -84,12 +84,13 @@ Without this page the system found no modem. Some modems are locked by their mak
 Plug the CAN adapter in; it is switched on by itself, at the speed of the ISOBUS. Then start the task controller in the ISOBUS
 window of the guidance program, adapter `SocketCAN`, channel `can0`. Pulled and plugged in again it goes on by itself.
 
-- **By themselves:** PEAK PCAN-USB, InnoMaker USB2CAN, candleLight, CANable, CANtact, Kvaser. Rusoku TouCAN only with Secure Boot off.
+- **By themselves:** PEAK PCAN-USB, InnoMaker USB2CAN, candleLight, CANable, CANtact, Kvaser, and the KY-XLB-D11 sold with Keya motors. Rusoku TouCAN only with Secure Boot off.
 - **Adapters that show up as a serial port** (USB-CAN analyzers of Seeed and Waveshare): System > Service > **Try the machine**,
   the switch "CAN adapter on ...". Never for the port of a GPS receiver or a module: they would no longer be heard.
 - **Not yet:** SYS TEC, and the WiFi adapters of Proemion.
 
-Under **Try the machine**, "CAN / ISOBUS" shows whether the adapter was found.
+Under **Try the machine**, "CAN / ISOBUS" shows whether the adapter was found, and whether nobody answers
+on the bus. With nothing connected to the adapter that is normal: the task controller then writes "Failed to send TC Status message".
 
 ## Every day
 
