@@ -588,16 +588,23 @@ def can_ports():
     return ports
 
 
+def usb_devices(top="/sys/bus/usb/devices"):
+    """What is plugged in, without the hubs. With its number: that tells what is in an adapter whose name says nothing."""
+    found = []
+    for d in sorted(glob.glob(f"{top}/*-*")):
+        if ":" not in os.path.basename(d) and read(f"{d}/bDeviceClass") != "09":
+            name = " ".join(filter(None, (read(f"{d}/manufacturer"), read(f"{d}/product"))))
+            number = f"{read(f'{d}/idVendor')}:{read(f'{d}/idProduct')}"
+            found.append(f"{name} ({number})" if name else number)
+    return found
+
+
 def machine_test(_):
     """What this machine has, for the page where everything on it can be tried."""
-    usb = []
-    for d in sorted(glob.glob("/sys/bus/usb/devices/*-*")):
-        if ":" not in d and read(f"{d}/bDeviceClass") != "09":
-            usb.append(" ".join(filter(None, (read(f"{d}/manufacturer"), read(f"{d}/product")))) or read(f"{d}/idVendor") + ":" + read(f"{d}/idProduct"))
     cells = [d for d in sorted(glob.glob(f"{SUPPLIES}/*")) if read(f"{d}/type") == "Battery" and read(f"{d}/scope") != "Device"]
     kinds = [d["type"] for d in devices().values()]
     can = [f"{os.path.basename(p)} ({read(p + '/operstate')})" for p in sorted(glob.glob("/sys/class/net/can*"))]
-    return {"wifi": kinds.count("wifi"), "wired": kinds.count("ethernet"), "usb": usb, "can": can, "canPorts": can_ports(), "light": light.lux(),
+    return {"wifi": kinds.count("wifi"), "wired": kinds.count("ethernet"), "usb": usb_devices(), "can": can, "canPorts": can_ports(), "light": light.lux(),
             "serial": [os.path.basename(p) for p in sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))],
             "battery": health_of(cells[0]) if cells else None, "care": bool(charge_limits())}
 

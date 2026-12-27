@@ -915,6 +915,16 @@ class Api(unittest.TestCase):
                 self.assertEqual(self.ask("POST", path, body, **good)[0], 400, path + body)
         self.assertEqual(self.ask("POST", "/api/power", "x" * 70000, **good)[0], 403)
 
+    def test_usb_devices_with_their_numbers(self):
+        with tempfile.TemporaryDirectory() as top:
+            for name, files in (("1-1", {"bDeviceClass": "09", "idVendor": "1d6b", "idProduct": "0002", "product": "Hub"}),
+                                ("1-2", {"bDeviceClass": "ff", "idVendor": "1a86", "idProduct": "7523", "product": "USB Serial"}),
+                                ("1-3", {"bDeviceClass": "00", "idVendor": "04d8", "idProduct": "0053"})):
+                os.makedirs(f"{top}/{name}")
+                for k, v in files.items():
+                    pathlib.Path(f"{top}/{name}/{k}").write_text(v + "\n")
+            self.assertEqual(server.usb_devices(top), ["USB Serial (1a86:7523)", "04d8:0053"])
+
     def test_plain_wpa2_really_is(self):
         """NetworkManager offers WPA3 also for a network with pmf=1. And a router that refuses WPA3 is not waited for."""
         nets, done, chosen, state = {}, [], [], ["scanning"]
