@@ -3354,6 +3354,7 @@ def scenario_ask(a, out, ports):
     def titles(lang):
         r = vm.api("ask", {"do": "open", "lang": lang, "state": {"app": True}})
         return [q["ask"] for t in r.get("topics", []) for q in t["all"]]
+    check("ask: its licence comes with it", "Apache License" in vm.out_of("cat /usr/share/doc/agopenai/copyright 2>&1 | head -n 5"))
     check("ask: nothing of it runs before the first question", vm.api("state")["ask"] and runs() == "inactive", runs())
     began = time.time()
     first = titles("en")

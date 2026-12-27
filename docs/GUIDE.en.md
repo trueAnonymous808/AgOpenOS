@@ -98,6 +98,9 @@ on the bus. With nothing connected to the adapter that is normal: the task contr
 
 - **System > Before work** shows on one page whether GPS, the correction (NTRIP), the modules, the internet and the power
   are all right. Touch a line that is not green: it opens the page that helps. The clock leads there too.
+- **?** in the strip answers questions beside the map: touch one, or type your own. "Why does it not steer?" looks at what
+  the program says at that moment. It works without internet and sends nothing. It never steers or changes a setting: that
+  stays with you.
 - Shut down with **System > Restart, shut down**, or a short press of the power button.
 - A power cut does no harm to the system. The last few seconds of work can be missing.
 - If the program or the screen freezes or stops, it starts again by itself, a frozen screen after about half a

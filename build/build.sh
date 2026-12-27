@@ -66,6 +66,7 @@ if [ -n "$ASK" ]; then        # before the rights are set below
 	cp -r --no-preserve=ownership "$ASK/knowledge" "$R/usr/share/aow/aoa"
 	cp --no-preserve=ownership "$ASK/ui/ask.js" "$ASK/ui/ask.css" "$R/usr/share/aow/ui/"
 	rm -rf "$R/usr/lib/aow/aoa/__pycache__"
+	install -D -m 0644 "$ASK/LICENSE.md" "$R/usr/share/doc/agopenai/copyright"
 else
 	rm "$R"/etc/systemd/system/aow-ask.{socket,service}
 fi

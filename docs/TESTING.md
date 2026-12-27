@@ -35,6 +35,9 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **acres**: a long day's worked ground in three quarters of an hour (ten times as fast): a page is not sent more and more, and the map on the screen is never late.
 - **lost**: the screen freezes or loses its link to the program during the work; the driver is told that the sections went off.
 - **wifi**: routers that offer WPA2 and WPA3 of which only one works, that give no address, a wrong password, and a card that comes late.
+- **older**: the newest release is updated to this version; the fields, the settings and the vehicle stay as they were.
+- **ask**: the "?" opens by touch beside the map and answers; what the page tells it when AutoSteer is refused or another
+  screen has control; nothing of it runs before the first question, and nothing else needs it.
 - **cuts**, **cuts2**: 26 power cuts each at random moments of work, saving, copying and updating; every field is compared
   byte by byte, then all of it goes to a stick, is wiped and brought back.
 - **day** (by hand only): hours of work with a moving receiver on a machine with 2 GB of memory; memory, processor,
@@ -46,6 +49,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 
 No virtual machine can show these. They need a real machine:
 
+- the answers of the "?" as native speakers read them, in every language but English and Hungarian
 - remote help through the internet, and reading the picture from a real graphics chip
 - any real tablet or mini PC: its WiFi chip, touch screen, sound, brightness, battery, power button
 - tablets with 32-bit firmware (`BOOTIA32.EFI`)

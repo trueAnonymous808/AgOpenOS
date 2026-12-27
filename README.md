@@ -21,6 +21,8 @@ bash build/publish-app.sh ../AgOpenWeb out/app      # needs the .NET 10 SDK
 bash build/in-docker.sh --app out/app --version 26.12.22
 ```
 
+`--ask ../AgOpenAI` puts in the helper behind the "?"; without it there is none.
+
 Add `--snapshot 20261222T000000Z` to get the same Debian packages again later. The exact package
 list of each build is in `out/packages-*.txt`.
 
@@ -56,4 +58,5 @@ tests/mock.py live` shows the installer. `python -m unittest discover -s tests` 
 Licence: Apache-2.0, as AgOpenWeb. The AgOpenGPS logo is from the AgOpenGPS documentation (MIT License,
 Copyright (c) 2025 AgOpenGPS Community). The Debian packages in the image keep their own licences.
 Remote help is [RustDesk](https://github.com/rustdesk/rustdesk), unchanged as its makers publish it (AGPL-3.0; the version
-and its checksum are in `build/build.sh`).
+and its checksum are in `build/build.sh`). The helper behind the "?" is [AgOpenAI](https://github.com/trueAnonymous808/AgOpenAI)
+(Apache-2.0); its commit is in `.github/workflows/build.yml`.

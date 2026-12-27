@@ -98,6 +98,9 @@ válaszol. Ha semmi nincs az átalakítóra kötve, ez rendben van: a Task Contr
 
 - **Rendszer → Munka előtt**: egy oldalon látszik, rendben van-e a GPS, a korrekció (NTRIP), a modulok, az internet és
   az áram. Ami nem zöld, arra koppints: megnyílik az az oldal, ahol segíthetsz rajta. Az órától is eljutsz ide.
+- A szélső sávon a **?** válaszol a kérdésekre, a térkép mellett: koppints egy kérdésre, vagy írd be a sajátodat. A „Miért
+  nem kormányoz?” azt nézi, mit jelez éppen a program. Internet nélkül is működik, és semmit nem küld el. Nem kormányoz, és
+  beállítást sem módosít: az a te dolgod marad.
 - Kikapcsolás: **Rendszer → Újraindítás, kikapcsolás**, vagy a bekapcsoló gomb röviden.
 - Ha elveszik az áram, a rendszer nem sérül meg. Az utolsó pár másodperc munka hiányozhat.
 - Ha a program vagy a képernyő lefagy vagy leáll, magától újraindul; a lefagyott képernyő kb. fél perc után.
