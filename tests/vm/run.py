@@ -3202,9 +3202,13 @@ def scenario_wifi(a, out, ports):
     net = router("Silent", "key_mgmt=WPA-PSK")
     got = join(net)
     ip = vm.out_of("ip -4 -o addr show wlan0 | grep -o '10[.]77[.][0-9.]*' | head -n 1")
+
+    def noted():        # under this network: the ones before it had the same address
+        kept = json.loads(vm.out_of("cat /data/system/addresses.json 2>/dev/null || echo {}"))
+        return kept.get(vm.out_of("nmcli -g connection.uuid connection show Silent"), {}).get("address", "").startswith(ip + "/")
     with contextlib.suppress(TimeoutError):
-        wait("the address to be noted", 30, lambda: ip in vm.out_of("cat /data/system/addresses.json 2>&1"))
-    check("silent router: its address is remembered", got == {} and ip in vm.out_of("cat /data/system/addresses.json 2>&1"), (got, ip))
+        wait("the address to be noted", 40, noted)
+    check("silent router: its address is remembered", got == {} and noted(), (got, ip, vm.out_of("cat /data/system/addresses.json 2>&1 || true")))
     lent = "journalctl -b --no-pager -o cat -u aow-watch -u aow-address | grep -a 'the router' | tail -n 5"
 
     def silent(more="true"):
