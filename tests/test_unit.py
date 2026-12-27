@@ -1006,6 +1006,96 @@ class Api(unittest.TestCase):
         self.assertEqual(connect("WPA2 WPA3", lambda link, a: 1 if link else 70), (400, [None], 1))     # let in, but no address: no second way
         self.assertLess(now[0] - begun, 62)
 
+    def test_a_known_router_that_is_slow_to_give_an_address(self):
+        """Once it has let us in, it is not begun anew: that would only take longer."""
+        now, asked = [0.0], []
+
+        def sleep(t):
+            now[0] += t
+
+        def up(states):
+            asked.clear()
+            begun = now[0]
+
+            def cmd(*a, **_):
+                asked.append(a)
+                at = next((v for t, v in reversed(states) if now[0] - begun >= t), 30)
+                return f"GENERAL.STATE:{at} (x)\nGENERAL.CON-UUID:u1\n" if "show" in a else "wlan0:wifi:x:Farm\n" if a[-1] == "device" else ""
+            with mock.patch.object(server, "cmd", cmd), mock.patch.object(server.time, "monotonic", lambda: now[0]), mock.patch.object(server.time, "sleep", sleep):
+                try:
+                    said = server.wifi_up("u1")
+                except server.BadRequest as e:
+                    said = str(e)
+            return said, sum("up" in a for a in asked), round(now[0] - begun)
+        self.assertEqual(up([(0, 30), (1, 50), (2, 70), (40, 100)]), (True, 1, 40))
+        self.assertEqual(up([(0, 70), (40, 100)]), (True, 0, 40))           # it waits already: not disturbed
+        self.assertEqual(up([(0, 30), (2, 70)]), ("wifi-no-address", 1, 60))
+        self.assertEqual(up([(0, 50)]), (False, 1, 30))
+        self.assertEqual(up([(0, 50), (5, 120)]), (False, 1, 5))
+
+    @unittest.skipUnless(helper, "needs Linux")
+    def test_the_address_from_last_time(self):
+        import address
+        world = {"own": "", "arp": {"192.168.0.1": "aa", "192.168.0.22": ""}, "given": "", "con": "u1"}
+        did = []
+
+        def out(*cmd):
+            if "show" in cmd:
+                w = world
+                return (f"GENERAL.CON-UUID:{w['con']}\nIP4.ADDRESS[1]:10.42.0.1/24\nIP4.ADDRESS[2]:192.168.0.22/24\nIP4.GATEWAY:192.168.0.1\nIP4.DNS[1]:192.168.0.1\n"
+                        + (f"DHCP4.OPTION[1]:dhcp_lease_time = 5400\nDHCP4.OPTION[2]:ip_address = {w['given']}\n" if w["given"] else ""))
+            did.append(cmd)
+            return ""
+
+        def run(cmd, **_):
+            did.append(tuple(cmd))
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        with tempfile.TemporaryDirectory() as net, mock.patch.multiple(address, NET=net, KEEP=f"{net}/keep.json", RUN=net, out=out, own=lambda _: world["own"],
+                                                                      who_has=lambda _, ip: world["arp"].get(ip, "")), \
+                mock.patch.object(address.subprocess, "run", run), contextlib.redirect_stdout(io.StringIO()):
+            os.makedirs(f"{net}/wlan0/wireless")
+            state = pathlib.Path(f"{net}/wlan0/operstate")
+            state.write_text("up\n")
+            look = address.Address()
+            look.step(0)
+            look.step(10)
+            self.assertEqual(did, [])                       # never seen before: nothing to lend
+            world |= {"own": "192.168.0.22", "given": "192.168.0.22"}
+            look.step(20)
+            kept = common.read_json(f"{net}/keep.json")
+            self.assertEqual({k: v for k, v in kept["u1"].items() if k != "at"},
+                             {"address": "192.168.0.22/24", "gateway": "192.168.0.1", "dns": ["192.168.0.1"], "router": "aa"})
+            world |= {"own": "", "given": ""}
+            state.write_text("down\n")
+            look.step(30)
+            state.write_text("up\n")
+            look.step(40)
+            look.step(43)
+            self.assertEqual(did, [])                       # the router has its time
+            world["arp"]["192.168.0.22"] = "bb"             # somebody else has it now
+            look.step(45)
+            world["arp"] |= {"192.168.0.22": "", "192.168.0.1": "cc"}       # another router with the same address
+            look.step(61)
+            self.assertEqual(did, [])
+            world["arp"]["192.168.0.1"] = "aa"
+            look.step(77)
+            self.assertEqual(did, [("nmcli", "device", "modify", "wlan0", "ipv4.addresses", "192.168.0.22/24", "ipv4.gateway", "192.168.0.1", "ipv4.dns", "192.168.0.1")])
+            world["own"] = "192.168.0.22"
+            look.step(110)
+            self.assertEqual(len(did), 1)                   # still no word from the router
+            world["given"] = "192.168.0.31"
+            look.step(141)
+            self.assertEqual(did[1], ("nmcli", "device", "modify", "wlan0", "ipv4.gateway", "", "ipv4.addresses", "", "ipv4.dns", ""))
+            self.assertFalse(os.path.exists(f"{net}/lent-wlan0.json"))
+            kept["u1"]["at"] -= 15 * 86400                  # too long ago
+            common.write_json(f"{net}/keep.json", kept)
+            world |= {"own": "", "given": ""}
+            address.Address().step(0)
+            old = address.Address()
+            old.step(0)
+            old.step(10)
+            self.assertEqual(len(did), 2)
+
     def test_country_of_the_time_zone(self):
         table = "# x\nDE\t+5230+01322\tEurope/Berlin\tmost\nHU\t+4730+01905\tEurope/Budapest\n"
         for country, zone, expected in (("AT", "Europe/Budapest", "AT"), ("", "Europe/Budapest", "HU"), ("", "Europe/Berlin", "DE"), ("", "UTC", "00")):
@@ -1744,9 +1834,9 @@ class StartTests(unittest.TestCase):
         used = set()
         for unit in (TOP / "rootfs/etc/systemd/system").glob("*.service"):
             text = unit.read_text(encoding="utf-8")
-            self.assertNotRegex(text, r"/usr/lib/aow/(helper|server|watch|buttons|canserial)\.py", unit.name)     # compiled anew each time
+            self.assertNotRegex(text, r"/usr/lib/aow/(helper|server|watch|address|buttons|canserial)\.py", unit.name)     # compiled anew each time
             used |= set(re.findall(r"/usr/lib/aow/start\.py (\S+)", text))
-        self.assertEqual({"helper", "server", "watch", "buttons", "canserial"}, {u.strip("'") for u in used})
+        self.assertEqual({"helper", "server", "watch", "address", "buttons", "canserial"}, {u.strip("'") for u in used})
         for name in used:
             source = (TOP / f"rootfs/usr/lib/aow/{name.strip(chr(39))}.py").read_text(encoding="utf-8")
             self.assertIn("\ndef main():", source, name)

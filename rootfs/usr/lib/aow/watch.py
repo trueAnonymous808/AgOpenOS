@@ -4,6 +4,7 @@
   The screen:  a page that froze or crashed is started again; the browser itself does not do that.
   The power:   when the machine's power is gone for some minutes, it shuts down properly (a setting).
   The WiFi:    a network we know is joined again, also when NetworkManager has given up on it.
+  The address: a router that gives none is not waited for (address.py).
   The trace:   how the machine itself is, every 10 s, to find a fault later (records.py saves it).
 """
 import glob
@@ -16,6 +17,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from address import Address
 from common import DATA, RUN, SYSRUN, external_power, load_settings, wifi_region, write_json
 
 EVERY = 5
@@ -166,6 +168,10 @@ def look_after_wifi(wifi, _):
                     print("a WiFi we know is here, but was not joined: trying it again", flush=True)
                     out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", card)
                 break
+
+
+def look_after_address(address, _):
+    address.step(time.monotonic())
 
 
 class Trace:
@@ -326,10 +332,11 @@ def look_after_own_wifi(waits, _):
 def main():
     for path in (POWER, HUNG):
         remove(path)
-    screen, power, wifi, trace, state = Screen(), Power(), Wifi(), Trace(), {"hung": 0, "last": 0, "shown": False}
+    screen, power, wifi, address, trace, state = Screen(), Power(), Wifi(), Address(), Trace(), {"hung": 0, "last": 0, "shown": False}
     while True:
         time.sleep(EVERY)
         for task, thing in ((look_after_screen, screen), (look_after_power, power), (look_after_own_wifi, f"{RUN}/own-wifi-waits"), (look_after_wifi, wifi),
+                            (look_after_address, address),
                             (lambda t, _: t.step(time.monotonic(), machine_now), trace)):
             try:
                 task(thing, state)

@@ -164,9 +164,12 @@ class VM:
             self.qmp("screendump", filename=f"{self.out}/{self.name}-{name}.png", format="png")
 
     def map_drawn(self):
-        """The middle of the screen has a picture, not one plain colour."""
+        """The middle of the screen has a picture, not one plain colour. The bare ground is a pattern of even stripes: it can
+        have few colours, but none of them covers half of it."""
         w, h, pixel = self.pixels()
-        return len({pixel(x, y) for y in range(h // 5, h * 3 // 5, 7) for x in range(w // 4, w * 3 // 4, 7)}) > 20
+        at = [pixel(x, y) for y in range(h // 5, h * 3 // 5, 7) for x in range(w // 4, w * 3 // 4, 7)]
+        colours = collections.Counter(at)
+        return len(colours) > 20 or len(colours) > 10 and max(colours.values()) < len(at) / 2
 
     def system_shown(self):
         """The System page: most of the middle is its own dark ground."""
@@ -2931,13 +2934,13 @@ def wireless(vm, ask):
     with contextlib.suppress(TimeoutError):
         wait("it again", 60, lambda: "frame" in said())
     check("isobus: and again after it was away", "frame" in said(), (said(), ask("iso.look")))
-    before = vm.out_of("pidof AOG-TaskController")
+    before = vm.out_of("pidof AOG-TaskController || true")
     vm.sh("ip link set can0 down; sleep 1; systemctl restart aow-can@can0; sleep 8")
-    check("isobus: a card beside it does not disturb it", before and before == vm.out_of("pidof AOG-TaskController"), (before, ask("iso.look")))
+    check("isobus: a card beside it does not disturb it", before and before == vm.out_of("pidof AOG-TaskController || true"), (before, ask("iso.look")))
     began = time.monotonic()
     vm.sh("systemctl stop agopenweb", 60)
     took = time.monotonic() - began
-    check("isobus: the task controller ends with the program", took < 12 and not vm.out_of("pidof AOG-TaskController"), took)
+    check("isobus: the task controller ends with the program", took < 12 and not vm.out_of("pidof AOG-TaskController || true"), took)
     vm.sh("pkill -f canlink.py; systemctl start agopenweb", 60)
     program_settings(vm, isobusAdapter="SocketCAN", isobusAddress="")
 
@@ -3117,6 +3120,38 @@ def scenario_wifi(a, out, ports):
     net = router("Wrong", "key_mgmt=WPA-PSK")
     got = join(net, "not-this-one")
     check("wrong password: said", got.get("error") == "wifi-failed", got)
+    # A router that lets us in at once and is silent when asked for an address, as one was seen to do for ten minutes.
+    net = router("Silent", "key_mgmt=WPA-PSK")
+    got = join(net)
+    ip = vm.out_of("ip -4 -o addr show wlan0 | grep -o '10[.]77[.][0-9.]*' | head -n 1")
+    with contextlib.suppress(TimeoutError):
+        wait("the address to be noted", 30, lambda: ip in vm.out_of("cat /data/system/addresses.json 2>&1"))
+    check("silent router: its address is remembered", got == {} and ip in vm.out_of("cat /data/system/addresses.json 2>&1"), (got, ip))
+    lent = "journalctl -b --no-pager -o cat -u aow-watch -u aow-address | grep -a 'the router' | tail -n 5"
+
+    def silent(more="true"):
+        router("Silent", "key_mgmt=WPA-PSK", dhcp=False)
+        vm.sh(more)
+        begun = time.time()
+        with contextlib.suppress(TimeoutError):
+            wait("the WiFi", 40, lambda: "up" in vm.out_of("cat /sys/class/net/wlan0/operstate"), 0.5)
+        return begun
+    begun = silent()
+    with contextlib.suppress(TimeoutError):
+        wait("an address", 40, joined, 0.5)
+    print(f"     an address after {time.time() - begun:.0f} s", flush=True)
+    check("silent router: goes on with the address from last time", ip in vm.out_of("ip -4 addr show wlan0"), vm.out_of(f"{lent}; {log}"))
+    check("silent router: the router is reached", "1 received" in vm.out_of("ping -c 1 -W 3 -I wlan0 10.77.0.1 2>&1 | cat; true"), vm.out_of("ip addr show wlan0; ip route"))
+    time.sleep(60)          # NetworkManager gives up asking after 45 s
+    check("silent router: the address stays", ip in vm.out_of("ip -4 addr show wlan0"), vm.out_of(f"{lent}; {log}"))
+    vm.sh("dnsmasq --conf-file=/dev/null --port=0 --interface=wlan1 --bind-interfaces --dhcp-range=10.77.0.50,10.77.0.90,1h "
+          "--dhcp-leasefile=/run/ap.leases --pid-file=/run/ap-dhcp.pid")
+    check("silent router: the connection holds when the router speaks again", ip in vm.out_of("sleep 40; ip -4 addr show wlan0"), vm.out_of(f"{lent}; {log}"))
+    begun = silent(f"ip addr add {ip}/32 dev wlan1")
+    time.sleep(25)
+    check("silent router: an address somebody else has now is not taken", not joined(), vm.out_of(f"{lent}; {log}"))
+    vm.sh(f"ip addr del {ip}/32 dev wlan1")
+    vm.api("wifi/forget", {"ssid": "Silent"})
     net = router("NoAddress", "key_mgmt=WPA-PSK", dhcp=False)
     got = join(net)
     check("router that gives no address: said", got.get("error") == "wifi-no-address", got)
@@ -3162,8 +3197,7 @@ def scenario_older(a, out, ports):
     old_app = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
     vm.job("settings", {"volume": 35, "poweroff": 5, "language": "hu"})
     vm.api("wired", {"mode": "static", "address": "192.168.5.12", "prefix": 24, "gateway": ""})
-    vm.sh(f"runuser -u agopenweb -- sh -c 'cd {top}/Vehicles && cp \"$(ls *.json | grep -v AutoSteer | head -n1)\" Kek.json'")
-    before = work(vm, "sim.stop", "sim.setCoords|52.5,10.5", "field.new|Kis tábla", "field.startJob|Kis tábla\tseeding\t\tseeding")
+    before = work(vm, "profile.new|vehicle\tKek", "sim.stop", "sim.setCoords|52.5,10.5", "field.new|Kis tábla", "field.startJob|Kis tábla\tseeding\t\tseeding")
     vehicle = machines(vm)
     field = before["fields"].get("Kis tábla", {"coverage": 0, "files": {}})
     check("older: a field with work on it", field["coverage"] > 0 and not before["bad"], before)

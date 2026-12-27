@@ -41,7 +41,7 @@ MAX_UPDATE = 3 * 1000 ** 3
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml"}
 LOGS = {"program": ["-u", "agopenweb"], "screen": ["-u", "aow-kiosk"],
-        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-screen", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-buttons", "-u", "aow-do@*"],
+        "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-screen", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-address", "-u", "aow-buttons", "-u", "aow-do@*"],
         "network": ["-u", "NetworkManager", "-u", "wpa_supplicant"], "kernel": ["-k"]}
 
 
@@ -143,6 +143,32 @@ def only_wpa3(security):
     return "WPA3" in security and "WPA2" not in security and "WPA1" not in security
 
 
+def wifi_up(uuid):
+    """Join a network we know. A router that has let us in and is slow to give an address is waited for: beginning anew
+    would only put us at the end of its queue again."""
+    def state():
+        for card in (d for d, v in devices().items() if v["type"] == "wifi"):
+            row = dict((r[0], r[1]) for r in terse(cmd("nmcli", "-t", "-f", "GENERAL.STATE,GENERAL.CON-UUID", "device", "show", card)) if len(r) > 1)
+            if row.get("GENERAL.CON-UUID") == uuid:
+                return int(row["GENERAL.STATE"].split(" ")[0])
+        return 0
+    let_in = 70 <= state() < 100
+    if not let_in:
+        cmd("nmcli", "--wait", "0", "connection", "up", "uuid", uuid)
+    begun = time.monotonic()
+    while time.monotonic() - begun < (60 if let_in else 30):
+        time.sleep(0.5)
+        now = state()
+        if now == 100:
+            return True
+        if now == 120 or let_in and now < 70:
+            break
+        let_in = let_in or now >= 70
+    if let_in:
+        raise BadRequest("wifi-no-address")
+    return False
+
+
 def wifi_connect(req):
     ssid = text(req.get("ssid"), 1, 32)
     password = req.get("password")
@@ -156,8 +182,7 @@ def wifi_connect(req):
             with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                 if pmf:
                     cmd("nmcli", "connection", "modify", "uuid", saved[ssid], "802-11-wireless-security.pmf", pmf)
-                if pmf != "0":
-                    cmd("nmcli", "--wait", "30", "connection", "up", "uuid", saved[ssid], timeout=40)
+                if pmf != "0" and wifi_up(saved[ssid]):
                     return {}
         raise BadRequest("wifi-failed")
     if security or password:
