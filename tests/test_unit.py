@@ -814,8 +814,7 @@ class Send(unittest.TestCase):
         self.assertAlmostEqual(common.read_json(f"{self.top}/system/sent.json")["until"], time.time(), delta=20)
         send.main()
         self.assertEqual(self.sent, [])                 # its fault is older
-        self.fault[0]["time"] = time.time() + 0.01
-        time.sleep(0.05)
+        self.fault[0]["time"] = int(common.read_json(f"{self.top}/system/sent.json")["until"])       # in the same second: faults have whole ones
         send.main()
         self.assertEqual(len(self.sent), 1)
         self.settings["reports"] = "no"                 # and a yes after a no begins anew

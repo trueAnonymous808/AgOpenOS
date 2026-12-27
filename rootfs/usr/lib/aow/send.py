@@ -216,7 +216,7 @@ def post(address, machine, letter):
 
 def moments(since, now):
     """What went wrong since the last letter: the faults that the Service page lists, and a WiFi that gave trouble."""
-    found = [e for e in report.gather() if since < e["time"] <= now]
+    found = [e for e in report.gather() if int(since) <= e["time"] <= now]        # those are whole seconds
     at = [e["time"] for e in found]
     for line in out("journalctl", "--no-pager", "-q", "-o", "short-unix", f"--since=@{int(since)}", "-u", "aow-watch", "-u", "aow-address").splitlines():
         if any(w in line for w in WIFI):

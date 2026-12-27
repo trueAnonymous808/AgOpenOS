@@ -3293,7 +3293,7 @@ def scenario_older(a, out, ports):
         check(f"{how}: the settings too", (s["settings"]["volume"], s["settings"]["poweroff"], s["settings"]["language"], w["gateway"]) == (35, 5, "hu", "192.168.5.7"), (s["settings"], w))
         there = machines(vm)
         check(f"{how}: the vehicle keeps its values", all(there.get(k) == v for k, v in vehicle.items()), (vehicle, there))
-        again = work(vm, "sim.stop", "sim.setCoords|52.5,10.5008", f"field.resumeJob|Kis tábla\t{job}")
+        again = work(vm, "sim.stop", f"field.resumeJob|Kis tábla\t{job}", "sim.setCoords|52.5,10.5008")      # opening it puts the tractor where the field begins
         more = again["fields"].get("Kis tábla", {"coverage": 0})["coverage"]
         # Beside what was worked before: all of that is there, and the new has come to it.
         check(f"{how}: the old job is gone on with", more > field["coverage"] * 1.2 and not again["bad"] and vm.out_of(f"ls '{top}/Fields/Kis tábla/jobs'") == job,
