@@ -420,6 +420,7 @@
 "err-no-update-source": "Sellel versioonil pole uuenduste aadressi. Kasuta USB-pulka.",
 "err-no-internet": "Internet puudub või server ei vasta.",
 "err-disk-full": "Vaba ruumi on liiga vähe. Salvesta põllud pulgale ja kustuta siin vanad.",
+"err-not-proven": "Praegu töötav versioon on uus ja alles katsetamisel. Taaskäivitage seade ja proovige siis uuesti.",
 "err-no-previous": "Eelmist versiooni pole.",
 "err-no-system-disk": "Süsteemiketast ei leitud. Taaskäivita seade ja proovi uuesti.",
 "err-disk-gone": "Ketas on muutunud. Vali uuesti.",

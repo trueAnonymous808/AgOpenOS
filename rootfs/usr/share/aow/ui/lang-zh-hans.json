@@ -420,6 +420,7 @@
 "err-no-update-source": "这个版本没有更新地址。请使用 U盘。",
 "err-no-internet": "没有网络，或服务器没有响应。",
 "err-disk-full": "可用空间不足。请把田块保存到 U盘，然后删除本机上的旧田块。",
+"err-not-proven": "当前运行的是新版本，仍在试用中。请重新启动机器，然后再试。",
 "err-no-previous": "没有上一版本。",
 "err-no-system-disk": "没有找到系统盘。请重启机器后再试一次。",
 "err-disk-gone": "磁盘已发生变化，请重新选择。",

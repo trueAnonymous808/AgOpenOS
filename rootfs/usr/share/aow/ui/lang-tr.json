@@ -420,6 +420,7 @@
 "err-no-update-source": "Bu sürümün güncelleme adresi yok. USB bellek kullanın.",
 "err-no-internet": "İnternet yok veya sunucu yanıt vermiyor.",
 "err-disk-full": "Yeterli boş yer yok. Tarlalarınızı bir belleğe kaydedin, sonra buradaki eskileri silin.",
+"err-not-proven": "Şu an çalışan sürüm yeni ve hâlâ deneniyor. Makineyi yeniden başlatın, sonra tekrar deneyin.",
 "err-no-previous": "Önceki sürüm yok.",
 "err-no-system-disk": "Sistem diski bulunamadı. Cihazı yeniden başlatıp tekrar deneyin.",
 "err-disk-gone": "Disk değişmiş. Yeniden seçin.",

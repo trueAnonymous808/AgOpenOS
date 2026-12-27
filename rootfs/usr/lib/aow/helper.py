@@ -790,8 +790,26 @@ def keep_app_state(state):
         return False
 
 
+@contextlib.contextmanager
+def locked(name):
+    with open(f"{RUN}/{name}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def app_select():
     """Use the program update on /data. One that failed three starts in a row gives way to the one before it."""
+    with locked("apps"):
+        chosen = select_app()
+    with open(f"{RUN}/app-dir", "w") as f:
+        f.write(chosen)
+    # What the page shows and compares with the newest release.
+    image = read_json(f"{SHARE}/version.json", {})
+    write_json(f"{RUN}/app.json", read_json(f"{chosen}/aow-version.json", None)
+               or {"version": image.get("version", ""), "program": image.get("program", "")})
+
+
+def select_app():
     chosen, state = "/opt/agopenweb", app_state()
     if state.get("trial") and state.get("tries", 0) >= 3:
         state = {"failed": state.get("current"), **{k: v for k, v in (("current", state.get("previous")), ("slot", state.get("slot"))) if v}}
@@ -801,12 +819,7 @@ def app_select():
     name = state.get("current", "")
     if APP_NAME.fullmatch(name) and os.access(f"{APPS}/{name}/AgOpenWeb.Desktop", os.X_OK):
         chosen = f"{APPS}/{name}"
-    with open(f"{RUN}/app-dir", "w") as f:
-        f.write(chosen)
-    # What the page shows and compares with the newest release.
-    image = read_json(f"{SHARE}/version.json", {})
-    write_json(f"{RUN}/app.json", read_json(f"{chosen}/aow-version.json", None)
-               or {"version": image.get("version", ""), "program": image.get("program", "")})
+    return chosen
 
 
 # ---------------------------------------------------------------- start slots
@@ -862,8 +875,7 @@ def grubenv_write(path, env):
 @contextlib.contextmanager
 def next_start():
     """What GRUB will start, for one at a time: the check of this start may run while an update ends."""
-    with open(f"{RUN}/next-start.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with locked("next-start"):
         yield f"{RUN}/next-start"       # there when an update or the way back has already chosen another slot
 
 
@@ -872,6 +884,18 @@ def try_slot(slot, env):
     with next_start() as chosen:
         open(chosen, "w").close()
         grubenv_write(f"{ESP}/agopenos/grubenv", {**{k: v for k, v in env.items() if k not in ("aow_tried", "aow_starts")}, "aow_slot": slot, "aow_trial": "1"})
+
+
+def proven():
+    """Before an update: it takes the place of the other system, or of the program there. While the running one is on trial,
+    or was only chosen by hand for once, that other one is what a restart leads back to, and perhaps the only good one."""
+    with mounted(own_disk()[1]["AOW-ESP"], ESP):
+        for _ in range(60):     # a good start is confirmed within a minute
+            env = grubenv_read(f"{ESP}/agopenos/grubenv")
+            if os.path.exists(f"{RUN}/good-start") or env.get("aow_slot", "A") == cmdline("aow.slot") and not env.get("aow_trial"):
+                return
+            time.sleep(1)
+    raise BadRequest("not-proven")
 
 
 def health():
@@ -905,6 +929,14 @@ def health():
         want["aow_slot"] = slot
         if want != env and not os.path.exists(chosen):
             grubenv_write(f"{ESP}/agopenos/grubenv", want)
+    with locked("apps"):        # an update may be about to put its program there
+        settle_apps()
+    open(f"{RUN}/good-start", "w").close()
+    print("start confirmed, slot", slot)
+
+
+def settle_apps():
+    """The start was good: the programs of the system before and those that are not used any more go."""
     state = app_state()
     if not state and read_json(f"{APPS}/state.json", {}):      # the new system is good: its own program from now on
         keep_app_state({})
@@ -917,7 +949,6 @@ def health():
     for name in os.listdir(APPS) if os.path.isdir(APPS) else ():
         if name not in (state.get("current"), state.get("previous"), "state.json", "new"):
             shutil.rmtree(f"{APPS}/{name}", ignore_errors=True)
-    print("start confirmed, slot", slot)
 
 
 # ---------------------------------------------------------------- signed payloads
@@ -1977,6 +2008,7 @@ def apply_update(path, report):
 
 
 def update_system(payload, report):
+    proven()
     mine = cmdline("aow.slot")
     slot = "B" if mine == "A" else "A"
     _, dev = own_disk()
@@ -2002,8 +2034,9 @@ def update_system(payload, report):
                 raise BadRequest("bad-update")
         # The new system brings its own program; an older program update must not cover it (app_state). Before anything is
         # switched over: with a full storage it stays as it was.
-        state = app_state()
-        write_json(f"{APPS}/state.json", {**state, "slot": mine} if state else {})
+        with locked("apps"):
+            state = app_state()
+            write_json(f"{APPS}/state.json", {**state, "slot": mine} if state else {})
         for name in kernel:
             os.rename(f"{ESP}/agopenos/{slot}/{name}.new", f"{ESP}/agopenos/{slot}/{name}")
         write_json(f"{ESP}/agopenos/{slot}/version.json", payload.manifest)
@@ -2013,6 +2046,7 @@ def update_system(payload, report):
 
 
 def update_app(payload, report):
+    proven()
     try:
         return put_app(payload, report)
     except BaseException:
@@ -2044,14 +2078,15 @@ def put_app(payload, report):
     write_json(f"{new}/app/aow-version.json",
                {"version": version, "program": str(payload.manifest.get("program") or version)})
     run("sync", "-f", new)
-    state = app_state()
-    if state.get("current") != version:
-        shutil.rmtree(f"{APPS}/{version}", ignore_errors=True)
-        os.rename(f"{new}/app", f"{APPS}/{version}")
+    with locked("apps"):
+        state = app_state()
+        if state.get("current") != version:
+            shutil.rmtree(f"{APPS}/{version}", ignore_errors=True)
+            os.rename(f"{new}/app", f"{APPS}/{version}")
+        # The way back leads to the last one that was good: one that is still on trial has not shown yet that it is.
+        back = state.get("previous" if state.get("trial") or state.get("current") == version else "current")
+        write_json(f"{APPS}/state.json", {"current": version, "previous": back, "trial": True, "tries": 0, **of_slot(state)})
     shutil.rmtree(new, ignore_errors=True)
-    # The way back leads to the last one that was good: one that is still on trial has not shown yet that it is.
-    back = state.get("previous" if state.get("trial") or state.get("current") == version else "current")
-    write_json(f"{APPS}/state.json", {"current": version, "previous": back, "trial": True, "tries": 0, **of_slot(state)})
     run("systemctl", "restart", "--no-block", "agopenweb.service")
     run("systemctl", "restart", "--no-block", "aow-health.service")
     return {"restart": False, "version": version}
@@ -2060,11 +2095,12 @@ def put_app(payload, report):
 def job_rollback(req, report):
     """Back to the program before the last update, or to the other system slot."""
     if req.get("what") == "app":
-        state = app_state()
-        if not state.get("current"):
-            raise BadRequest("no-previous")
-        back = state.get("previous")
-        write_json(f"{APPS}/state.json", {"current": back, **of_slot(state)} if back else {})
+        with locked("apps"):
+            state = app_state()
+            if not state.get("current"):
+                raise BadRequest("no-previous")
+            back = state.get("previous")
+            write_json(f"{APPS}/state.json", {"current": back, **of_slot(state)} if back else {})
         run("systemctl", "restart", "--no-block", "agopenweb.service")
         return {"restart": False}
     slot = "B" if cmdline("aow.slot") == "A" else "A"

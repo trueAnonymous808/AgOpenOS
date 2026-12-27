@@ -420,6 +420,7 @@
 "err-no-update-source": "Tässä versiossa ei ole päivitysosoitetta. Käytä USB-tikkua.",
 "err-no-internet": "Ei internetiä, tai palvelin ei vastaa.",
 "err-disk-full": "Vapaata tilaa ei ole tarpeeksi. Tallenna peltosi tikulle ja poista sitten vanhat täältä.",
+"err-not-proven": "Nyt käytössä oleva versio on uusi ja vielä koekäytössä. Käynnistä laite uudelleen ja yritä sitten uudestaan.",
 "err-no-previous": "Edellistä versiota ei ole.",
 "err-no-system-disk": "Järjestelmälevyä ei löytynyt. Käynnistä laite uudelleen ja yritä uudelleen.",
 "err-disk-gone": "Levy on vaihtunut. Valitse uudelleen.",

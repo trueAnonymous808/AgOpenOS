@@ -1200,6 +1200,13 @@ class Api(unittest.TestCase):
         self.assertEqual(up([(0, 30), (1, 50), (2, 70), (40, 100)]), (True, 1, 40))
         self.assertEqual(up([(0, 70), (40, 100)]), (True, 0, 40))           # it waits already: not disturbed
         self.assertEqual(up([(0, 30), (2, 70)]), ("wifi-no-address", 1, 60))
+        with mock.patch.dict(sys.modules, address=mock.Mock(own=lambda _: here[0])), tempfile.TemporaryDirectory() as run, mock.patch.object(server, "RUN", run):
+            here = ["192.168.0.22"]
+            self.assertFalse(server.lent("wlan0"))
+            common.write_json(f"{run}/lent-wlan0.json", {"address": "192.168.0.22/24"})
+            self.assertTrue(server.lent("wlan0"))
+            here[0] = ""        # another network by now, and that one gave nothing
+            self.assertFalse(server.lent("wlan0"))
         with mock.patch.object(server, "lent", lambda card: card == "wlan0"):     # address.py found a way: that is as good
             self.assertEqual(up([(0, 30), (2, 70)]), (True, 1, 2))
             with mock.patch.object(server, "cmd", lambda *_, **__: "wlan0:wifi:connecting (getting IP configuration):Farm\nwlan1:wifi:connecting (x):B\n"):
@@ -1592,7 +1599,7 @@ class Helper(unittest.TestCase):
         payload = mock.Mock(manifest={"version": "v2"}, files=lambda: iter(()))
         for d in ("v1", "v2"):
             os.makedirs(f"{apps}/{d}")
-        with mock.patch.object(helper, "APPS", apps), mock.patch.object(helper, "run"), mock.patch.object(helper.tarfile, "open") as t:
+        with mock.patch.object(helper, "proven"), mock.patch.object(helper, "APPS", apps), mock.patch.object(helper, "run"), mock.patch.object(helper.tarfile, "open") as t:
             t.return_value.__enter__.return_value.extractall.side_effect = \
                 lambda d, filter: (os.makedirs(d), pathlib.Path(f"{d}/AgOpenWeb.Desktop").write_text(""))       # noqa: A002
             common.write_json(f"{apps}/state.json", {"current": "v1"})
@@ -1645,10 +1652,11 @@ class Helper(unittest.TestCase):
 
     def test_a_half_written_system_is_never_started(self):
         # The one that would be started next is written anew; the one on trial begins to overwrite the only good one.
-        for running, env in (("A", {"aow_slot": "B", "aow_trial": "1"}), ("B", {"aow_trial": "1", "aow_tried": "1"}), ("A", {})):
+        for running, env in (("A", {"aow_slot": "B", "aow_trial": "1"}), ("B", {"aow_failed": "1"}), ("A", {})):
             other = "A" if running == "B" else "B"
             for name in ("vmlinuz", "initrd.img", "rootfs.squashfs"):
                 with self.subTest(running=running, env=env, name=name), self.slots(running, **env) as at:
+                    pathlib.Path(f"{at.top}/run/good-start").touch()
                     self.assertRaises(KeyboardInterrupt, helper.update_system, self.system_update(stops_at=name), lambda *_: None)
                     self.assertEqual(at.env(), {"aow_slot": running})
                     # Nor by hand out of the menu: without a kernel it can not.
@@ -1658,6 +1666,41 @@ class Helper(unittest.TestCase):
                     self.assertEqual(at.env(), {"aow_slot": other, "aow_trial": "1"})
                     self.assertEqual(sorted(os.listdir(f"{at.esp}/{other}")), ["initrd.img", "version.json", "vmlinuz"])
                     self.assertEqual(pathlib.Path(f"{at.esp}/{other}/vmlinuz").read_text(), "new vmlinuz")
+
+    def test_the_only_good_system_is_not_overwritten(self):
+        """The new one runs on trial, or by hand, and has not been confirmed: a restart leads back to the other one."""
+        app = mock.Mock(manifest={"version": "v6"}, files=lambda: iter(()))
+        for env in ({"aow_trial": "1", "aow_tried": "1"}, {"aow_slot": "A"}):
+            with self.subTest(env=env), self.slots("B", **env) as at:
+                common.write_json(at.state, {"current": "v5", "slot": "A"})
+                was = at.env()
+                for update, payload in ((helper.update_system, self.system_update()), (helper.update_app, app)):
+                    with self.assertRaisesRegex(common.BadRequest, "not-proven"):
+                        update(payload, lambda *_: None)
+                self.assertEqual((at.env(), common.read_json(at.state)), (was, {"current": "v5", "slot": "A"}))
+                self.assertEqual(pathlib.Path(f"{at.esp}/A/vmlinuz").read_text(), "old vmlinuz")
+                self.confirm(at)
+                helper.update_system(self.system_update(), lambda *_: None)
+                self.assertEqual(at.env(), {"aow_slot": "A", "aow_trial": "1"})
+        with self.slots("A") as at:     # the one that is always started may be repaired, also when its program is broken
+            helper.update_system(self.system_update(), lambda *_: None)
+
+    def test_the_check_of_the_start_leaves_a_program_that_comes(self):
+        with self.slots("A") as at, mock.patch.object(helper.tarfile, "open") as t:
+            t.return_value.__enter__.return_value.extractall.side_effect = \
+                lambda d, filter: (os.makedirs(d), pathlib.Path(f"{d}/AgOpenWeb.Desktop").write_text(""))       # noqa: A002
+            real, ended = os.listdir, []
+
+            def listed(p):      # the update ends just now, if it may
+                if p == helper.APPS and not ended:
+                    ended.append(threading.Thread(target=helper.update_app, args=(mock.Mock(manifest={"version": "v6"}, files=lambda: iter(())), None)))
+                    ended[0].start()
+                    ended[0].join(0.5)
+                return real(p)
+            with mock.patch.object(helper.os, "listdir", listed):
+                self.confirm(at)
+                ended[0].join(5)
+            self.assertEqual((helper.app_state()["current"], os.path.isdir(f"{at.top}/apps/v6")), ("v6", True))
 
     def test_a_good_start_does_not_take_back_the_next_one(self):
         with self.slots("A", aow_starts="1") as at:
@@ -1672,6 +1715,7 @@ class Helper(unittest.TestCase):
         with self.slots("B", aow_slot="A", aow_starts="2") as at:       # chosen by hand in the menu: that is the one from now on
             self.confirm(at)
             self.assertEqual(at.env(), {"aow_slot": "B"})
+            self.assertTrue(os.path.exists(f"{at.top}/run/good-start"))
 
     def test_the_program_of_the_system_before(self):
         with self.slots("A") as at:         # the storage is full: nothing is switched over
@@ -1700,6 +1744,7 @@ class Helper(unittest.TestCase):
         with self.slots("A") as at, mock.patch.object(helper.tarfile, "open") as t:
             t.return_value.__enter__.return_value.extractall.side_effect = \
                 lambda d, filter: (os.makedirs(d), pathlib.Path(f"{d}/AgOpenWeb.Desktop").write_text(""))       # noqa: A002
+            self.confirm(at)
             helper.update_system(self.system_update(), lambda *_: None)
             helper.update_app(mock.Mock(manifest={"version": "v6"}, files=lambda: iter(())), None)
 
@@ -1715,7 +1760,7 @@ class Helper(unittest.TestCase):
         """The way back leads to the last one that was good, not to one that was never proved."""
         for before in ({"current": "v1"}, {}):
             apps = tempfile.mkdtemp(dir=TMP)
-            with mock.patch.object(helper, "APPS", apps), mock.patch.object(helper, "run"), mock.patch.object(helper.tarfile, "open") as t:
+            with mock.patch.object(helper, "proven"), mock.patch.object(helper, "APPS", apps), mock.patch.object(helper, "run"), mock.patch.object(helper.tarfile, "open") as t:
                 t.return_value.__enter__.return_value.extractall.side_effect = \
                     lambda d, filter: (os.makedirs(d), pathlib.Path(f"{d}/AgOpenWeb.Desktop").write_text(""))       # noqa: A002
                 common.write_json(f"{apps}/state.json", before)

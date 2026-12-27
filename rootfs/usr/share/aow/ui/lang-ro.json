@@ -420,6 +420,7 @@
 "err-no-update-source": "Această versiune nu are adresă de actualizare. Folosiți un stick USB.",
 "err-no-internet": "Nu există internet sau serverul nu răspunde.",
 "err-disk-full": "Nu este destul spațiu liber. Salvați câmpurile pe un stick, apoi ștergeți-le aici pe cele vechi.",
+"err-not-proven": "Versiunea care rulează acum este nouă și încă se verifică. Reporniți aparatul, apoi încercați din nou.",
 "err-no-previous": "Nu există o versiune anterioară.",
 "err-no-system-disk": "Discul de sistem nu a fost găsit. Reporniți calculatorul și încercați din nou.",
 "err-disk-gone": "Discul s-a schimbat. Alegeți din nou.",

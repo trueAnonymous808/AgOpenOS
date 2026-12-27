@@ -420,6 +420,7 @@
 "err-no-update-source": "Diese Version hat keine Update-Adresse. Verwende einen USB-Stick.",
 "err-no-internet": "Kein Internet, oder der Server antwortet nicht.",
 "err-disk-full": "Nicht genug freier Speicher. Speichere deine Felder auf einen Stick und lösche dann hier alte.",
+"err-not-proven": "Die laufende Version ist neu und noch auf Probe. Starten Sie das Gerät neu und versuchen Sie es dann noch einmal.",
 "err-no-previous": "Es gibt keine vorherige Version.",
 "err-no-system-disk": "Die Systemfestplatte wurde nicht gefunden. Starte das Gerät neu und versuche es noch einmal.",
 "err-disk-gone": "Die Festplatte hat sich geändert. Wähle neu.",

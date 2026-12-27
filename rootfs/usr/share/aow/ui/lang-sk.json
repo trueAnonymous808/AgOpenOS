@@ -420,6 +420,7 @@
 "err-no-update-source": "Táto verzia nemá adresu pre aktualizácie. Použite USB kľúč.",
 "err-no-internet": "Nie je internet alebo server neodpovedá.",
 "err-disk-full": "Nedostatok voľného miesta. Uložte polia na USB kľúč a potom tu vymažte staré.",
+"err-not-proven": "Práve bežiaca verzia je nová a ešte sa skúša. Reštartujte zariadenie a skúste to znova.",
 "err-no-previous": "Predošlá verzia neexistuje.",
 "err-no-system-disk": "Systémový disk sa nenašiel. Reštartujte zariadenie a skúste znova.",
 "err-disk-gone": "Disk sa zmenil. Vyberte znova.",

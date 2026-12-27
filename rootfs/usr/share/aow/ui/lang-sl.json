@@ -420,6 +420,7 @@
 "err-no-update-source": "Ta različica nima naslova za posodobitve. Uporabite USB ključek.",
 "err-no-internet": "Ni interneta ali pa se strežnik ne odziva.",
 "err-disk-full": "Ni dovolj prostega prostora. Shranite polja na ključek, nato tukaj izbrišite stara.",
+"err-not-proven": "Različica, ki zdaj teče, je nova in je še na preizkusu. Znova zaženite napravo in poskusite še enkrat.",
 "err-no-previous": "Prejšnje različice ni.",
 "err-no-system-disk": "Sistemskega diska ni. Znova zaženite napravo in poskusite znova.",
 "err-disk-gone": "Disk se je spremenil. Izberite znova.",

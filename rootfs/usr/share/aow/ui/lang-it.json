@@ -420,6 +420,7 @@
 "err-no-update-source": "Questa versione non ha un indirizzo per gli aggiornamenti. Usa una chiavetta USB.",
 "err-no-internet": "Niente internet, o il server non risponde.",
 "err-disk-full": "Spazio libero insufficiente. Salva i tuoi campi su una chiavetta, poi cancella qui quelli vecchi.",
+"err-not-proven": "La versione in uso è nuova ed è ancora in prova. Riavvia la macchina, poi riprova.",
 "err-no-previous": "Non c'è una versione precedente.",
 "err-no-system-disk": "Disco di sistema non trovato. Riavvia il computer e riprova.",
 "err-disk-gone": "Il disco è cambiato. Scegli di nuovo.",

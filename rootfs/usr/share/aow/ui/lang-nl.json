@@ -420,6 +420,7 @@
 "err-no-update-source": "Deze versie heeft geen updateadres. Gebruik een USB-stick.",
 "err-no-internet": "Geen internet, of de server antwoordt niet.",
 "err-disk-full": "Niet genoeg vrije ruimte. Sla je velden op een stick op en verwijder dan hier oude velden.",
+"err-not-proven": "De versie die nu draait is nieuw en nog op proef. Start het apparaat opnieuw en probeer het dan nog eens.",
 "err-no-previous": "Er is geen vorige versie.",
 "err-no-system-disk": "De systeemschijf is niet gevonden. Herstart de computer en probeer het opnieuw.",
 "err-disk-gone": "De schijf is veranderd. Kies opnieuw.",

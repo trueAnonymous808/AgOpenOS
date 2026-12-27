@@ -78,7 +78,11 @@ def terse(text):
 def lent(card):
     """It goes on with the address from last time (address.py). NetworkManager calls that connecting, for as long as the
     router is silent, but it is connected."""
-    return os.path.exists(f"{RUN}/lent-{card}.json")
+    said = read_json(f"{RUN}/lent-{card}.json", {}).get("address", "")
+    if not said:
+        return False
+    from address import own
+    return own(card) == said.partition("/")[0]      # else the card is in another network by now
 
 
 def devices():

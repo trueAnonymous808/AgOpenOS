@@ -420,6 +420,7 @@
 "err-no-update-source": "Esta versión no tiene dirección de actualización. Use una memoria USB.",
 "err-no-internet": "No hay internet, o el servidor no responde.",
 "err-disk-full": "No hay suficiente espacio libre. Guarde sus parcelas en una memoria USB y después borre aquí las antiguas.",
+"err-not-proven": "La versión que funciona ahora es nueva y aún está a prueba. Reinicie el equipo e inténtelo de nuevo.",
 "err-no-previous": "No hay ninguna versión anterior.",
 "err-no-system-disk": "No se ha encontrado el disco del sistema. Reinicie el equipo e inténtelo de nuevo.",
 "err-disk-gone": "El disco ha cambiado. Elija de nuevo.",

@@ -420,6 +420,7 @@
 "err-no-update-source": "Tato verze nemá adresu pro aktualizace. Použijte USB flash disk.",
 "err-no-internet": "Není internet, nebo server neodpovídá.",
 "err-disk-full": "Není dost volného místa. Uložte svá pole na flash disk a potom tady smažte stará.",
+"err-not-proven": "Právě běžící verze je nová a ještě se zkouší. Restartujte stroj a zkuste to znovu.",
 "err-no-previous": "Žádná předchozí verze není.",
 "err-no-system-disk": "Systémový disk nebyl nalezen. Restartujte zařízení a zkuste to znovu.",
 "err-disk-gone": "Disk se změnil. Vyberte znovu.",

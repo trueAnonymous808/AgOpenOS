@@ -420,6 +420,7 @@
 "err-no-update-source": "Ehhez a verzióhoz nincs frissítési cím. Használj pendrive-ot.",
 "err-no-internet": "Nincs internet, vagy nem válaszol a szerver.",
 "err-disk-full": "Kevés a szabad hely. Mentsd a táblákat pendrive-ra, aztán töröld itt a régieket.",
+"err-not-proven": "A most futó verzió új, és még próbaidőn van. Indítsd újra a gépet, aztán próbáld meg újra.",
 "err-no-previous": "Nincs előző verzió.",
 "err-no-system-disk": "Nem találom a rendszerlemezt. Indítsd újra a gépet, és próbáld újra.",
 "err-disk-gone": "A lemez közben megváltozott. Válassz újra.",

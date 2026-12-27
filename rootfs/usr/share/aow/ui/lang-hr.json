@@ -420,6 +420,7 @@
 "err-no-update-source": "Ova verzija nema adresu za ažuriranje. Upotrijebite USB stick.",
 "err-no-internet": "Nema interneta ili poslužitelj ne odgovara.",
 "err-disk-full": "Nema dovoljno slobodnog mjesta. Spremite svoja polja na stick, zatim ovdje izbrišite stara.",
+"err-not-proven": "Verzija koja sada radi nova je i još se isprobava. Ponovno pokrenite uređaj, pa pokušajte opet.",
 "err-no-previous": "Nema prethodne verzije.",
 "err-no-system-disk": "Sistemski disk nije pronađen. Ponovno pokrenite uređaj i pokušajte ponovno.",
 "err-disk-gone": "Disk se promijenio. Odaberite ponovno.",

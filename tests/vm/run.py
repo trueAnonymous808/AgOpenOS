@@ -1254,18 +1254,26 @@ def scenario_update(a, out, ports):
         print(vm.out_of("journalctl -b --no-pager -u 'aow-do@*' | tail -40"))
     vm.off()
     vm = boot(out, disk, ports, "v2", screen=(1366, 768))
+    vm.sh("systemctl stop aow-health")      # as if its program did not come up well
     vm.program_up()
     check("update: the new slot runs", vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=B")
+    env = f"mkdir -p /mnt; mount -o ro {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
+    bad = signed(out, "bad.aowup", a.key, "system", "test-3", {**f, "rootfs.squashfs": junk})
+    s = make_stick(out, "bad", 400, [bad])
+    vm.plug(s, "bad0")
+    r = vm.job("update", {"source": "usb"}, 120)
+    there = vm.out_of(f"mount -o ro {FIRST_PART} /mnt; ls /mnt/agopenos/A; umount /mnt").split()
+    check("update: one on trial does not overwrite the good one", r.get("error") == "not-proven" and "aow_trial=1" in vm.out_of(env)
+          and {"vmlinuz", "initrd.img", "version.json"} <= set(there), (r, vm.out_of(env), there))
+    vm.unplug("bad0")
+    vm.sh("systemctl start --no-block aow-health")
     rows = vm.api("report")["rows"]
     check("report: a proper shutdown is no fault", "cut" not in [r["what"] for r in rows], rows)
     vm.confirmed()
-    env = f"mkdir -p /mnt; mount -o ro {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
     fills(vm, 0.95)
     check("update: confirmed after a good start", "aow_trial" not in vm.out_of(env), vm.out_of(env))
 
     # One that is signed but can not start: back by itself, without anybody touching it
-    bad = signed(out, "bad.aowup", a.key, "system", "test-3", {**f, "rootfs.squashfs": junk})
-    s = make_stick(out, "bad", 400, [bad])
     vm.plug(s, "bad")
     r = vm.job("update", {"source": "usb"}, 300)
     check("update: a broken system is written to the other slot", r["state"] == "done", r)

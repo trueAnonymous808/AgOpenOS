@@ -420,6 +420,7 @@
 "err-no-update-source": "Den här versionen har ingen uppdateringsadress. Använd ett USB-minne.",
 "err-no-internet": "Inget internet, eller så svarar inte servern.",
 "err-disk-full": "Inte tillräckligt med ledigt utrymme. Spara dina fält på ett USB-minne och ta sedan bort gamla här.",
+"err-not-proven": "Versionen som körs nu är ny och provas fortfarande. Starta om maskinen och försök sedan igen.",
 "err-no-previous": "Det finns ingen tidigare version.",
 "err-no-system-disk": "Systemdisken hittades inte. Starta om datorn och försök igen.",
 "err-disk-gone": "Disken har ändrats. Välj igen.",

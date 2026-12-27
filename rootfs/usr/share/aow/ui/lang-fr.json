@@ -420,6 +420,7 @@
 "err-no-update-source": "Cette version n'a pas d'adresse de mise à jour. Utilisez une clé USB.",
 "err-no-internet": "Pas d'internet, ou le serveur ne répond pas.",
 "err-disk-full": "Pas assez d'espace libre. Enregistrez vos parcelles sur une clé, puis supprimez les anciennes ici.",
+"err-not-proven": "La version en cours est nouvelle et encore à l'essai. Redémarrez l'appareil, puis réessayez.",
 "err-no-previous": "Il n'y a pas de version précédente.",
 "err-no-system-disk": "Disque système introuvable. Redémarrez la machine et réessayez.",
 "err-disk-gone": "Le disque a changé. Choisissez à nouveau.",

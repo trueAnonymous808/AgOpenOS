@@ -420,6 +420,7 @@
 "err-no-update-source": "Denne version har ingen opdateringsadresse. Brug en USB-nøgle.",
 "err-no-internet": "Intet internet, eller serveren svarer ikke.",
 "err-disk-full": "Ikke nok ledig plads. Gem dine marker på en nøgle, og slet så gamle her.",
+"err-not-proven": "Den version, der kører nu, er ny og er stadig på prøve. Genstart maskinen, og prøv igen.",
 "err-no-previous": "Der er ingen forrige version.",
 "err-no-system-disk": "Systemdisken blev ikke fundet. Genstart maskinen, og prøv igen.",
 "err-disk-gone": "Disken har ændret sig. Vælg igen.",

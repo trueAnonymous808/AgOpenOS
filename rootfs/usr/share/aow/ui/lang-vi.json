@@ -420,6 +420,7 @@
 "err-no-update-source": "Phiên bản này không có địa chỉ cập nhật. Hãy dùng USB.",
 "err-no-internet": "Không có internet, hoặc máy chủ không trả lời.",
 "err-disk-full": "Không đủ chỗ trống. Lưu ruộng vào USB, rồi xóa ruộng cũ trên máy này.",
+"err-not-proven": "Phiên bản đang chạy là bản mới và vẫn đang được thử. Hãy khởi động lại máy rồi thử lại.",
 "err-no-previous": "Không có phiên bản trước.",
 "err-no-system-disk": "Không tìm thấy ổ đĩa hệ thống. Khởi động lại máy rồi thử lại.",
 "err-disk-gone": "Ổ đĩa đã thay đổi. Hãy chọn lại.",

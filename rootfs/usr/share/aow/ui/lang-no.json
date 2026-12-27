@@ -420,6 +420,7 @@
 "err-no-update-source": "Denne versjonen har ingen oppdateringsadresse. Bruk en minnepinne.",
 "err-no-internet": "Ikke internett, eller serveren svarer ikke.",
 "err-disk-full": "Ikke nok ledig plass. Lagre skiftene på en pinne, og slett så gamle her.",
+"err-not-proven": "Versjonen som kjører nå, er ny og fortsatt på prøve. Start maskinen på nytt, og prøv igjen.",
 "err-no-previous": "Det finnes ingen tidligere versjon.",
 "err-no-system-disk": "Fant ikke systemdisken. Start enheten på nytt og prøv igjen.",
 "err-disk-gone": "Disken har endret seg. Velg på nytt.",

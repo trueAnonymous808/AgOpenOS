@@ -420,6 +420,7 @@
 "err-no-update-source": "Ši versija neturi atnaujinimų adreso. Naudokite USB atmintinę.",
 "err-no-internet": "Nėra interneto arba serveris neatsako.",
 "err-disk-full": "Nepakanka laisvos vietos. Išsaugokite laukus atmintinėje, tada čia ištrinkite senus.",
+"err-not-proven": "Dabar veikianti versija yra nauja ir dar bandoma. Paleiskite įrenginį iš naujo ir bandykite dar kartą.",
 "err-no-previous": "Ankstesnės versijos nėra.",
 "err-no-system-disk": "Sistemos diskas nerastas. Paleiskite įrenginį iš naujo ir bandykite dar kartą.",
 "err-disk-gone": "Diskas pasikeitė. Pasirinkite iš naujo.",

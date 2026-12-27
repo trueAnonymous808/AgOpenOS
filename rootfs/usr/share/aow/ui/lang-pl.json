@@ -420,6 +420,7 @@
 "err-no-update-source": "Ta wersja nie ma adresu aktualizacji. Użyj pendrive'a.",
 "err-no-internet": "Brak internetu albo serwer nie odpowiada.",
 "err-disk-full": "Za mało wolnego miejsca. Zapisz pola na pendrive, a potem usuń stare z tego komputera.",
+"err-not-proven": "Działająca teraz wersja jest nowa i wciąż jest sprawdzana. Uruchom urządzenie ponownie i spróbuj jeszcze raz.",
 "err-no-previous": "Nie ma poprzedniej wersji.",
 "err-no-system-disk": "Nie znaleziono dysku systemowego. Uruchom ponownie komputer i spróbuj jeszcze raz.",
 "err-disk-gone": "Dysk się zmienił. Wybierz jeszcze raz.",

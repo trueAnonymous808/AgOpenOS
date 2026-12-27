@@ -420,6 +420,7 @@
 "err-no-update-source": "Šai versijai nav atjauninājumu adreses. Izmantojiet USB zibatmiņu.",
 "err-no-internet": "Nav interneta, vai serveris neatbild.",
 "err-disk-full": "Nepietiek brīvas vietas. Saglabājiet savus laukus zibatmiņā, pēc tam izdzēsiet šeit vecos.",
+"err-not-proven": "Pašlaik darbojas jauna versija, kas vēl tiek pārbaudīta. Restartējiet ierīci un mēģiniet vēlreiz.",
 "err-no-previous": "Iepriekšējās versijas nav.",
 "err-no-system-disk": "Sistēmas disks nav atrasts. Restartējiet iekārtu un mēģiniet vēlreiz.",
 "err-disk-gone": "Disks ir mainījies. Izvēlieties vēlreiz.",
