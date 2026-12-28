@@ -322,20 +322,22 @@ FIRST_PART = "$(ls /dev/disk/by-id/*AOWTEST*-part1 | head -n 1)"
 
 
 class Gaps:
-    """How evenly something comes: how many, and the longest wait between two."""
+    """How evenly something comes: how many, and the longest wait between two. old: how often a steer module, which looks every
+    40 ms (LOOP_TIME of its firmware), would have found nothing new."""
 
     def __init__(self):
-        self.count, self.longest, self.last = 0, 0, None
+        self.count, self.longest, self.last, self.old = 0, 0, None, 0
 
     def one(self):
         now = time.monotonic()
         if self.last is not None:
             self.longest = max(self.longest, now - self.last)
+            self.old += int((now - self.last) / 0.04)
         self.count, self.last = self.count + 1, now
 
     def take(self):
         got = self.count, round(self.longest, 2)
-        self.count, self.longest = 0, 0
+        self.count, self.longest, self.old = 0, 0, 0
         return got
 
 
@@ -3693,7 +3695,7 @@ else:
         out = array.array("h", (int(s[int(i * rate / 16000)] * (1 - i * rate / 16000 % 1) + s[min(int(i * rate / 16000) + 1, len(s) - 1)] * (i * rate / 16000 % 1)) for i in range(n)))
         put("/run/heard.wav", 16000, out)
     t, a = ask({"do": "hear", "lang": lang, "sound": base64.b64encode(open("/run/heard.wav", "rb").read()).decode(), "state": {}})
-    print(json.dumps({"took": t, "heard": a.get("heard"), "answer": (a.get("answer") or {}).get("id"), "error": a.get("error") or a.get("sorry")}))
+    print(json.dumps({"took": t, "heard": a.get("heard"), "answer": (a.get("answer") or {}).get("id"), "error": a.get("error") or a.get("sorry"), "begins": begins / rate if what == "hear" else None}))
 """
 
 
@@ -3720,7 +3722,7 @@ def scenario_speak(a, out, ports):
         vm.api("speech", {"do": "fetch", "what": what})
         r = wait(f"the {what}", 900, lambda: (s := vm.api("speech")["state"])["state"] != "running" and s, 2)
         print(f"     {what}: {now[what]['size'] / 1e6:.0f} MB in {time.monotonic() - begun:.0f} s", flush=True)
-        return check(f"speak: the {what} is fetched", r["state"] == "done" and vm.api("speech")[what]["there"], (r, vm.out_of("journalctl -b -u aow-system -o cat --no-pager | tail -n 5")))
+        return check(f"speak: {'its voice' if what == 'voice' else 'what it hears with'} is fetched", r["state"] == "done" and vm.api("speech")[what]["there"], (r, vm.out_of("journalctl -b -u aow-system -o cat --no-pager | tail -n 5")))
     # The cable of the modules is no way into the internet.
     vm.sh("ip route add default via 192.168.5.2; echo nameserver 192.168.5.3 >/etc/resolv.conf")
     if not fetched("voice"):
@@ -3730,9 +3732,11 @@ def scenario_speak(a, out, ports):
         raise RuntimeError("nothing to hear with")
     check("speak: and hears", opened() == (True, "here"), opened())
     check("speak: in the languages it hears well enough only", opened("sr") == (False, None), opened("sr"))
-    check("speak: nothing is left over", vm.out_of("ls /data/speech; ls /data/speech/voices").split() == ["parakeet-tdt-0.6b-v3-q4_0.bin", "voices", "berta"], vm.out_of("ls -lR /data/speech"))
+    check("speak: nothing is left over", vm.out_of("ls /data/speech; ls /data/speech/voices").split() == ["parakeet-tdt-0.6b-v3-q4_0.bin", "voices", "hu_HU-berta-medium"], vm.out_of("ls -lR /data/speech"))
 
-    vm.sh(f"echo {base64.b64encode(SPEAK.encode()).decode()} | base64 -d >/run/speak.py")
+    def put():
+        vm.sh(f"echo {base64.b64encode(SPEAK.encode()).decode()} | base64 -d >/run/speak.py")
+    put()
 
     def say(text, path="/run/said.wav"):
         return json.loads(vm.out_of(f"python3 -B /run/speak.py say hu {path} {base64.b64encode(text.encode()).decode()}", 120))
@@ -3761,27 +3765,29 @@ def scenario_speak(a, out, ports):
     long = "A kormányzás most rendben van, a jel jó, és a traktor a vonalon halad. Ha mégis elromlik valami, kérdezz nyugodtan, és elmondom, mit tehetsz."
 
     def steering(name, act, seconds=40):
-        """The longest wait of the steering while act goes on again and again."""
+        """How evenly the commands come while act goes on again and again; how many of a hundred times the module finds nothing new."""
         times, end = [], time.monotonic() + seconds
         module.steered.take()
         begun = time.monotonic()
         while time.monotonic() < end:
             times.append(act())
-        took = time.monotonic() - begun
+        took, old = time.monotonic() - begun, module.steered.old
         count, longest = module.steered.take()
-        print(f"     {name}: steering {count / took:.0f} a second, longest wait {longest} s; {json.dumps(times, ensure_ascii=False)[:700]}", flush=True)
-        return count / took, longest
+        old = round(old / (took / 0.04) * 100, 2)
+        print(f"     {name}: steering {count / took:.0f} a second, longest wait {longest} s, nothing new for the module in {old} %; {json.dumps(times, ensure_ascii=False)[:700]}", flush=True)
+        return count / took, longest, old
 
-    def quietly(name):
+    def quietly(name, acts=("nothing", "reading aloud", "hearing")):
         for what, act in (("nothing", lambda: time.sleep(5)), ("reading aloud", lambda: say(long)), ("hearing", lambda: [(r := hear(what="again"))["took"], r["error"]])):
-            per_second, longest = steering(f"{name}, {what}", act)
-            check(f"speak: {name}, {what}: the steering goes on ({per_second:.0f} a second, longest wait {longest} s)", per_second > 95 and longest < 0.5, (per_second, longest))
+            if what in acts:
+                per_second, longest, old = steering(f"{name}, {what}", act)
+                check(f"speak: {name}, {what}: the module always has a new command ({per_second:.0f} a second, longest wait {longest} s, nothing new in {old} %)", old < 1 and longest < 0.2, (per_second, longest, old))
     time.sleep(20)
     quietly("two processors")
 
     # By sound and by finger: what is played into "mouth" comes out of a microphone, and what the loudspeaker gets is recorded.
     def session(cmd, unit=None):
-        run = f"systemd-run -q --unit={unit} --uid=kiosk --gid=kiosk -p Environment=XDG_RUNTIME_DIR=/run/user/901 " if unit else "setpriv --reuid=kiosk --regid=kiosk --init-groups env XDG_RUNTIME_DIR=/run/user/901 "
+        run = f"systemd-run -q --collect --unit={unit} --uid=kiosk --gid=kiosk -p Environment=XDG_RUNTIME_DIR=/run/user/901 " if unit else "setpriv --reuid=kiosk --regid=kiosk --init-groups env XDG_RUNTIME_DIR=/run/user/901 "
         return vm.out_of(run + cmd, 60)
     session("pw-loopback -m '[ FL FR ]' --capture-props='media.class=Audio/Sink node.name=mouth priority.session=10' "
             "--playback-props='media.class=Audio/Source node.name=ear priority.session=9000 priority.driver=9000'", "mouth")
@@ -3807,14 +3813,16 @@ def scenario_speak(a, out, ports):
         """What the loudspeaker says after this was played."""
         vm.sh("systemctl stop loud 2>/dev/null; rm -f /run/loud/x.wav")
         session("pw-record -P stream.capture.sink=true --target @DEFAULT_AUDIO_SINK@ --rate 22050 --channels 1 /run/loud/x.wav", "loud")
+        begun = time.monotonic()
         before()
         session(f"pw-play --target mouth {play}")
+        asked = time.monotonic() - begun
         for i in range(6):
             time.sleep(4)
             vm.shot(f"{name}-{i}")
         vm.sh("systemctl stop loud")
         r = hear("/run/loud/x.wav")
-        print(f"     {name}: the loudspeaker said:", json.dumps(r, ensure_ascii=False), flush=True)
+        print(f"     {name}: about {r['begins'] - asked:.1f} s after the question the loudspeaker said:", json.dumps(r, ensure_ascii=False), flush=True)
         return r
 
     def by_touch():
@@ -3850,9 +3858,26 @@ def scenario_speak(a, out, ports):
     part(asked_by_name)
 
     def weak_machine():
+        """The same disk in a machine with 2 GB, held back as in the scenario weak. There may be too little memory for hearing: then it has to say so."""
+        nonlocal vm
+        vm.journal(2000)
+        vm.off()
+        vm = boot(out, disk, ports, "speak-weak", module=wires, memory=2048)
+        vm.program_up()
+        vm.confirmed()
+        wait("the page", 90, vm.map_drawn)
+        put()
         weaken(vm)
-        time.sleep(20)
-        quietly("weak machine")
+        time.sleep(30)
+        can = opened()
+        print("     2 GB:", can, vm.out_of("grep MemAvailable /proc/meminfo"), flush=True)
+        check("speak: weak machine: it reads aloud", can[0], can)
+        print("     weak machine:", say(question), flush=True)
+        if can[1]:
+            print("     weak machine:", json.dumps(hear(), ensure_ascii=False), flush=True)
+        quietly("weak machine", ("nothing", "reading aloud", "hearing") if can[1] else ("nothing", "reading aloud"))
+        check("speak: weak machine: nothing had to be started again", set(vm.out_of("systemctl show -P NRestarts agopenweb aow-kiosk aow-system aow-ask").split()) == {"0"},
+              vm.out_of("systemctl show -P NRestarts agopenweb aow-kiosk aow-system aow-ask"))
     part(weak_machine)
     going.clear()
 
