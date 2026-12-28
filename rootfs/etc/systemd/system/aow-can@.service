@@ -8,4 +8,5 @@ Wants=aow-link@%i.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/lib/aow/can %i
+ExecStop=/usr/lib/aow/can %i gone
 TimeoutStartSec=3min
