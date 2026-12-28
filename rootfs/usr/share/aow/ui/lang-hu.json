@@ -481,5 +481,15 @@
 "gu-data-hint": "Küldhet a gép adatokat az AgOpenOS készítőinek, ha valami baj van, hogy ki tudják javítani? Naponta legfeljebb egyszer elküldi az azokról a percekről szóló naplókat, a GPS, a kormányzás, a modulok és a WiFi állapotát, valamint a beállításokat: legfeljebb 3 MB-ot. Nem küld jelszót, nem küldi el, hol jártál, és a táblák meg a hálózatok nevét sem. Az adatok titkosítva vannak, és 30 nap után törlődnek. Ezt bármikor megváltoztathatod itt: „Szerviz”.",
 "rs-yes": "Igen, küldje",
 "rs-no": "Nem",
-"rs-sent": "Utoljára elküldve: {when}"
+"rs-sent": "Utoljára elküldve: {when}",
+"sp-title": "Agronika, a „?” gomb mögötti segítő",
+"sp-voice": "Válaszok felolvasása",
+"sp-voice-hint": "Egyszer kell letölteni, utána internet nélkül is működik. Csak akkor szólal meg, ha kérdezik.",
+"sp-hear": "Kérdezés szóban",
+"sp-hear-hint": "Egyszer kell letölteni, utána internet nélkül is működik. Amit mondasz, ezen a gépen marad.",
+"sp-get": "Letöltés ({mb} MB)",
+"sp-del-q": "Bármikor újra letöltheted.",
+"sp-no-lang": "Ezen a nyelven még nem megy.",
+"sp-weak": "Ennek a gépnek a processzora ehhez túl gyenge.",
+"sp-no-mic": "Ezen a gépen nincs mikrofon."
 }

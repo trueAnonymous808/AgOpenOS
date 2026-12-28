@@ -481,5 +481,15 @@
 "gu-data-hint": "La machine peut-elle envoyer des données aux créateurs d'AgOpenOS quand quelque chose ne marche pas, pour qu'ils puissent le corriger ? Au plus une fois par jour, elle envoie les journaux de ces minutes-là, l'état du GPS, de la direction, des modules et du WiFi, et les réglages : 3 MB au maximum. Elle n'envoie ni les mots de passe, ni les endroits où vous avez roulé, ni les noms des parcelles et des réseaux. Les données sont chiffrées et sont effacées au bout de 30 jours. Vous pouvez changer cela à tout moment sous « Dépannage ».",
 "rs-yes": "Oui, envoyer",
 "rs-no": "Non",
-"rs-sent": "Dernier envoi : {when}"
+"rs-sent": "Dernier envoi : {when}",
+"sp-title": "Agronika, l’assistante derrière le « ? »",
+"sp-voice": "Lecture des réponses à voix haute",
+"sp-voice-hint": "Fonctionne sans internet après un seul téléchargement. Elle ne parle que lorsqu’on l’interroge.",
+"sp-hear": "Poser une question à la voix",
+"sp-hear-hint": "Fonctionne sans internet après un seul téléchargement. Ce que vous dites reste sur cette machine.",
+"sp-get": "Télécharger ({mb} Mo)",
+"sp-del-q": "Vous pouvez le télécharger à nouveau à tout moment.",
+"sp-no-lang": "Pas encore possible dans cette langue.",
+"sp-weak": "Le processeur de cette machine est trop faible pour cela.",
+"sp-no-mic": "Aucun microphone n’a été trouvé sur cette machine."
 }

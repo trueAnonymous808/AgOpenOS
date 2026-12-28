@@ -481,5 +481,15 @@
 "gu-data-hint": "Vai iekārta drīkst sūtīt datus AgOpenOS veidotājiem, kad kaut kas noiet greizi, lai viņi to varētu salabot? Ne biežāk kā reizi dienā tā nosūta šo minūšu žurnālus, GPS, stūrēšanas, moduļu un WiFi stāvokli un iestatījumus: ne vairāk kā 3 MB. Tā nesūta paroles, vietas, kur braucāt, kā arī lauku un tīklu nosaukumus. Dati ir šifrēti un pēc 30 dienām tiek dzēsti. To jebkurā laikā varat mainīt sadaļā „Apkope“.",
 "rs-yes": "Jā, sūtīt",
 "rs-no": "Nē",
-"rs-sent": "Pēdējo reizi nosūtīts: {when}"
+"rs-sent": "Pēdējo reizi nosūtīts: {when}",
+"sp-title": "Agronika, palīdze aiz „?”",
+"sp-voice": "Atbilžu lasīšana skaļi",
+"sp-voice-hint": "Pēc vienas lejupielādes darbojas bez interneta. Runā tikai tad, kad tai jautā.",
+"sp-hear": "Jautāšana ar balsi",
+"sp-hear-hint": "Pēc vienas lejupielādes darbojas bez interneta. Tas, ko sakāt, paliek šajā iekārtā.",
+"sp-get": "Lejupielādēt ({mb} MB)",
+"sp-del-q": "To var jebkurā laikā lejupielādēt vēlreiz.",
+"sp-no-lang": "Šajā valodā vēl nav iespējams.",
+"sp-weak": "Šīs iekārtas procesors tam ir par vāju.",
+"sp-no-mic": "Šajā iekārtā mikrofons nav atrasts."
 }

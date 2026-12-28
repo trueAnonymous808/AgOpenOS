@@ -481,5 +481,15 @@
 "gu-data-hint": "Poate calculatorul să trimită date către creatorii AgOpenOS când ceva nu merge bine, ca ei să poată repara problema? Cel mult o dată pe zi trimite jurnalele din acele minute, starea GPS-ului, a direcției, a modulelor și a WiFi-ului, precum și setările: cel mult 3 MB. Nu trimite parole, locurile pe unde ați mers și nici numele câmpurilor și ale rețelelor. Datele sunt criptate și se șterg după 30 de zile. Puteți schimba acest lucru oricând la „Service”.",
 "rs-yes": "Da, trimite",
 "rs-no": "Nu",
-"rs-sent": "Ultima trimitere: {when}"
+"rs-sent": "Ultima trimitere: {when}",
+"sp-title": "Agronika, ajutorul din spatele butonului „?”",
+"sp-voice": "Citirea răspunsurilor cu voce tare",
+"sp-voice-hint": "Funcționează fără internet după o singură descărcare. Vorbește doar când este întrebată.",
+"sp-hear": "Întrebări prin voce",
+"sp-hear-hint": "Funcționează fără internet după o singură descărcare. Ce spui rămâne pe acest calculator.",
+"sp-get": "Descarcă ({mb} MB)",
+"sp-del-q": "O poți descărca din nou oricând.",
+"sp-no-lang": "Încă nu este posibil în această limbă.",
+"sp-weak": "Procesorul acestui calculator este prea slab pentru asta.",
+"sp-no-mic": "Nu a fost găsit niciun microfon pe acest calculator."
 }

@@ -481,5 +481,15 @@
 "gu-data-hint": "Czy komputer może wysyłać dane do twórców AgOpenOS, gdy coś pójdzie nie tak, żeby mogli to naprawić? Najwyżej raz dziennie wysyła dzienniki z tych minut, stan GPS, kierowania, modułów i WiFi oraz ustawienia: najwyżej 3 MB. Nie wysyła haseł, miejsc, gdzie jeździłeś, ani nazw pól i sieci. Dane są zaszyfrowane i po 30 dniach są usuwane. Możesz to w każdej chwili zmienić w „Serwis”.",
 "rs-yes": "Tak, wysyłaj",
 "rs-no": "Nie",
-"rs-sent": "Ostatnio wysłano: {when}"
+"rs-sent": "Ostatnio wysłano: {when}",
+"sp-title": "Agronika, pomocnica za przyciskiem „?”",
+"sp-voice": "Czytanie odpowiedzi na głos",
+"sp-voice-hint": "Po jednym pobraniu działa bez internetu. Odzywa się tylko wtedy, gdy ktoś ją zapyta.",
+"sp-hear": "Pytanie głosem",
+"sp-hear-hint": "Po jednym pobraniu działa bez internetu. To, co mówisz, zostaje w tym komputerze.",
+"sp-get": "Pobierz ({mb} MB)",
+"sp-del-q": "Możesz to w każdej chwili pobrać ponownie.",
+"sp-no-lang": "W tym języku jeszcze niemożliwe.",
+"sp-weak": "Procesor tego komputera jest na to za słaby.",
+"sp-no-mic": "W tym komputerze nie znaleziono mikrofonu."
 }

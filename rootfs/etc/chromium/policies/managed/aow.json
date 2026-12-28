@@ -17,6 +17,7 @@
   "DefaultNotificationsSetting": 2,
   "DefaultGeolocationSetting": 2,
   "AudioCaptureAllowed": false,
+  "AudioCaptureAllowedUrls": ["http://localhost:5180"],
   "VideoCaptureAllowed": false,
   "ExtensionInstallBlocklist": ["*"],
   "BrowserAddPersonEnabled": false,

@@ -481,5 +481,15 @@
 "gu-data-hint": "Ali sme naprava pošiljati podatke ustvarjalcem AgOpenOS, ko gre kaj narobe, da lahko to popravijo? Največ enkrat na dan pošlje dnevnike iz tistih minut, stanje GPS, krmiljenja, modulov in WiFi ter nastavitve: največ 3 MB. Ne pošilja gesel, krajev, kjer ste vozili, ter imen polj in omrežij. Podatki so šifrirani in se po 30 dneh izbrišejo. To lahko kadar koli spremenite v razdelku “Servis”.",
 "rs-yes": "Da, pošiljaj",
 "rs-no": "Ne",
-"rs-sent": "Nazadnje poslano: {when}"
+"rs-sent": "Nazadnje poslano: {when}",
+"sp-title": "Agronika, pomočnica za gumbom “?”",
+"sp-voice": "Branje odgovorov na glas",
+"sp-voice-hint": "Po enem prenosu deluje brez interneta. Govori samo, ko jo kdo kaj vpraša.",
+"sp-hear": "Spraševanje z glasom",
+"sp-hear-hint": "Po enem prenosu deluje brez interneta. Kar rečete, ostane v tej napravi.",
+"sp-get": "Prenesi ({mb} MB)",
+"sp-del-q": "Kadar koli lahko to znova prenesete.",
+"sp-no-lang": "V tem jeziku še ni mogoče.",
+"sp-weak": "Procesor te naprave je za to prešibak.",
+"sp-no-mic": "V tej napravi ni bilo mogoče najti mikrofona."
 }

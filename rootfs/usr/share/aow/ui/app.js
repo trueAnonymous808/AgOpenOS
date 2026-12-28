@@ -491,7 +491,7 @@ async function openPane(name) {
   try { await (PANES[name] || HIDDEN[name])(box); } catch (e) { box.replaceChildren(h('div.note.bad', null, errText(e))); }
 }
 const here = box => box.isConnected && !$('system').hidden;
-const field = (label, hint, control) => h('div.field', null, h('div.lab', null, label, hint ? h('small', null, hint) : ''), control);
+const field = (label, hint, control) => h('div.field', null, h('div.lab', null, label, hint ? h('small', null, ...[hint].flat()) : ''), control);
 const seg = (items, value, act) => {
   // Shows what holds: when it could not be saved, that is the old one.
   const mark = b => { for (const x of el.children) x.classList.toggle('on', x === b); };
@@ -720,6 +720,31 @@ async function regionPane(box) {
     field(t('timezone'), t('time-hint'), h('span', null, pick(areas.map(a => [a, a]), area(s.timezone), a => { cities(a); const f = zones.find(z => area(z) === a); save({ timezone: f }).then(clock); }), ' ', cityBox)),
     field(t('country'), t('country-hint'), pick([['', '-'], ...COUNTRIES.map(c => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], lang))], s.country, c => save({ country: c }))));
   if (!state.clockSet) box.append(clockField(pick));
+  if (state.ask && !state.live) await speechPart(box);
+}
+/* What the helper behind the "?" needs to speak and to hear. It is fetched here, once. The download goes on when the page is left. */
+async function speechPart(box) {
+  const part = h('div');
+  let mic = false; try { mic = (await navigator.mediaDevices.enumerateDevices()).some(d => d.kind === 'audioinput'); } catch { /* none */ }
+  const ask = async (what, order) => { try { await api('speech', { do: order, what }); } catch (e) { message(errText(e), true); } await draw(); };
+  const row = (s, what) => {
+    const it = s[what], mine = s.state.what === what, runs = mine && s.state.state === 'running';
+    const why = !it ? 'sp-no-lang' : it.there || what === 'voice' ? '' : !s.strong ? 'sp-weak' : !mic ? 'sp-no-mic' : '';
+    const button = (label, act, cls) => h('button.btn' + (cls || ''), { onclick: act, disabled: !runs && s.state.state === 'running' }, label);
+    return field(t('sp-' + what), [t(why || `sp-${what}-hint`), it ? h('small', null, own(it.credit), ' · ', own(it.licence)) : '',
+      mine && s.state.state === 'failed' ? h('div.note.bad', null, errText(s.state.error)) : '', runs && s.state.waiting ? h('div.told', null, t('up-wait')) : ''],
+    why ? '' : runs ? h('span.fetch', null, h('span.bar', null, h('i', { style: `width:${Math.round(s.state.progress * 100)}%` })), button(t('cancel'), () => ask(what, 'stop')))
+      : it.there ? button(t('fi-del'), () => confirmDialog(t('sp-' + what), t('sp-del-q'), t('fi-del'), true, () => ask(what, 'remove')))
+        : button(t('sp-get', { mb: Math.round(it.size / 1e6) }), () => ask(what, 'fetch'), '.main'));
+  };
+  let drawn = '';
+  const draw = async () => {
+    const s = await api('speech'), { progress, ...rest } = s.state, now = JSON.stringify([rest, s.voice, s.hear]), bar = part.querySelector('.fetch i');
+    if (now === drawn && bar) { bar.style.width = Math.round(progress * 100) + '%'; return; }       // a finger may be on the button beside it
+    drawn = now; part.replaceChildren(h('h2', null, t('sp-title')), row(s, 'voice'), row(s, 'hear'));
+  };
+  await draw(); box.append(part);
+  const timer = setInterval(() => { if (!here(box)) return clearInterval(timer); if (part.querySelector('.fetch')) draw().catch(() => { /* next time */ }); }, 1000);
 }
 /* Only without internet: otherwise the clock sets itself. */
 function clockField(pick) {

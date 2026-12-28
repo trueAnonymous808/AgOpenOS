@@ -64,7 +64,7 @@ cp -a --no-preserve=ownership rootfs/. "$R/"
 if [ -n "$ASK" ]; then        # before the rights are set below
 	cp -r --no-preserve=ownership "$ASK/service/aoa" "$R/usr/lib/aow/aoa"
 	cp -r --no-preserve=ownership "$ASK/knowledge" "$R/usr/share/aow/aoa"
-	cp --no-preserve=ownership "$ASK"/ui/{ask.js,ask.css,drive.js,mind.js,mind.bin} "$R/usr/share/aow/ui/"      # listen.js and agronika.json only with speaking
+	cp --no-preserve=ownership "$ASK"/ui/{ask.js,ask.css,drive.js,mind.js,mind.bin,listen.js,agronika.json} "$R/usr/share/aow/ui/"
 	rm -rf "$R/usr/lib/aow/aoa/__pycache__"
 	install -D -m 0644 "$ASK/LICENSE.md" "$R/usr/share/doc/agopenai/copyright"
 else
@@ -114,6 +114,18 @@ rd=1.5.5 rd_sum=351ad84e10042e061170287ef5332c9fd8d2c8a41596441ea1fefbc452f4f26f
 curl -fsSL --retry 5 -o "$WORK/rustdesk.deb" "https://github.com/rustdesk/rustdesk/releases/download/$rd/rustdesk-$rd-x86_64.deb"
 echo "$rd_sum  $WORK/rustdesk.deb" | sha256sum -c -
 cp "$WORK/rustdesk.deb" "$R/tmp/rustdesk.deb"
+
+if [ -n "$ASK" ]; then
+	echo "==> parakeet-cli (speech to text for the helper), as the makers of whisper.cpp publish it"
+	# One library for each kind of processor, the program chooses. What it hears with is fetched by the driver (rootfs/usr/share/aow/speech.json).
+	wh=b5907 wh_sum=a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd
+	curl -fsSL --retry 5 -o "$WORK/whisper.tar.gz" "https://github.com/ggml-org/whisper.cpp/releases/download/$wh/whisper-bin-ubuntu-x64.tar.gz"
+	echo "$wh_sum  $WORK/whisper.tar.gz" | sha256sum -c -
+	mkdir "$WORK/whisper" "$R/usr/lib/aow/hear"
+	tar -C "$WORK/whisper" --strip-components=1 --no-same-owner -xzf "$WORK/whisper.tar.gz"
+	(cd "$WORK/whisper"; cp -P parakeet-cli libparakeet.so* libggml*.so* "$R/usr/lib/aow/hear/")
+	install -D -m 0644 "$WORK/whisper/LICENSE" "$R/usr/share/doc/whisper.cpp/copyright"
+fi
 
 echo "==> System set-up"
 in_root() { chroot "$R" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C.UTF-8 "$@"; }
@@ -184,6 +196,11 @@ in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import ad
 # Compiled here once, not on the tablet at every start. The root is read-only: nobody has to compare them with the source.
 in_root python3 -m compileall -q --invalidation-mode unchecked-hash /usr/lib/aow
 [ -z "$ASK" ] || in_root systemd-analyze verify --man=no aow-ask.socket aow-ask.service
+if [ -n "$ASK" ]; then       # what the helper hears and speaks with is all there
+	in_root ldd /usr/lib/aow/hear/parakeet-cli | tee "$WORK/hear.txt"
+	! grep 'not found' "$WORK/hear.txt"
+	in_root sh -c 'cd /usr/lib/aow && python3 -B -c "import ctypes; from aoa import voice; voice.Runtime(voice.RUNTIME, 1); voice.Sounds(voice.ESPEAK, None, \"hu\")"'
+fi
 in_root systemd-analyze verify --man=no aow-boot.service aow-screen.service aow-readahead.service agopenweb.service aow-system.service \
 	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-address.service aow-buttons.service aow-keep.service aow-keep.timer aow-send.service aow-send.timer aow-do@settings.service \
 	aow-can@can0.service aow-slcan@ttyACM0.service aow-canserial@ttyUSB0.service

@@ -481,5 +481,15 @@
 "gu-data-hint": "Mag de computer gegevens naar de makers van AgOpenOS sturen als er iets misgaat, zodat zij het kunnen verhelpen? Hooguit één keer per dag stuurt hij de logbestanden van die minuten, de toestand van de GPS, de besturing, de modules en de WiFi, en de instellingen: hooguit 3 MB. Hij stuurt geen wachtwoorden, niet de plaatsen waar je hebt gereden en niet de namen van velden en netwerken. De gegevens zijn versleuteld en worden na 30 dagen gewist. Je kunt dit altijd veranderen onder ‘Service’.",
 "rs-yes": "Ja, versturen",
 "rs-no": "Nee",
-"rs-sent": "Laatst verstuurd: {when}"
+"rs-sent": "Laatst verstuurd: {when}",
+"sp-title": "Agronika, de helper achter de ‘?’",
+"sp-voice": "Antwoorden voorlezen",
+"sp-voice-hint": "Werkt na één keer downloaden zonder internet. Ze praat alleen als haar iets wordt gevraagd.",
+"sp-hear": "Vragen met je stem",
+"sp-hear-hint": "Werkt na één keer downloaden zonder internet. Wat je zegt, blijft op deze computer.",
+"sp-get": "Downloaden ({mb} MB)",
+"sp-del-q": "Je kunt het altijd opnieuw downloaden.",
+"sp-no-lang": "In deze taal nog niet mogelijk.",
+"sp-weak": "De processor van deze computer is hier te zwak voor.",
+"sp-no-mic": "Er is geen microfoon gevonden op deze computer."
 }

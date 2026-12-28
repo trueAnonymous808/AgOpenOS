@@ -207,10 +207,33 @@ if os.environ.get("MOCK_ASK"):  # AgOpenAI's checkout; MOCK_NAMES: the i18n fold
     sys.path.insert(0, str(ai / "service"))
     from aoa.helper import Helper, Refused  # noqa: E402
     HELPER = Helper(str(ai / "knowledge"), f"{TMP}/share/ui", os.environ["MOCK_NAMES"])
-    for f in ("ask.js", "ask.css", "drive.js", "mind.js", "mind.bin"):
+    for f in ("ask.js", "ask.css", "drive.js", "mind.js", "mind.bin", "listen.js", "agronika.json"):
         shutil.copy(ai / "ui" / f, f"{TMP}/share/ui/{f}")
+    # Fetching what it speaks and hears with takes ten seconds here, and nothing is fetched. MOCK_WEAK: a processor that is too old.
+    SPEECH = {"there": set(), "at": 0, "what": None}
+    VOICES = common.read_json(str(ai / "knowledge/voices.json"))
+    HERE = common.read_json(str(ai / "knowledge/speech.json"))["here"]
 
-    def passed_on(path, req, most):
+    def speech(_):
+        part = (time.time() - SPEECH["at"]) / 10
+        if SPEECH["what"] and part >= 1:
+            SPEECH["there"].add(SPEECH["what"])
+            SPEECH["what"] = None
+        lang = common.load_settings()["language"]
+        v = VOICES["voices"][VOICES["languages"][lang]["voice"]]
+        return {"strong": "MOCK_WEAK" not in os.environ, "state": {"state": "running", "what": SPEECH["what"], "progress": part, "waiting": 0.4 < part < 0.6} if SPEECH["what"] else {"state": "idle"},
+                "voice": {"size": sum(f["size"] for f in v["files"]), "there": "voice" in SPEECH["there"], "credit": v["credit"], "licence": v["licence"]},
+                "hear": {"size": 355615679, "there": "hear" in SPEECH["there"], "credit": "Parakeet TDT 0.6B v3, NVIDIA; whisper.cpp", "licence": "CC-BY 4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"} if lang in HERE else None}
+
+    def speech_do(req):
+        if req["do"] == "remove":
+            SPEECH["there"].discard(req["what"])
+        else:
+            SPEECH.update(at=time.time(), what=req["what"] if req["do"] == "fetch" else None)
+        return {}
+    server.GET["/api/speech"], server.POST["/api/speech"] = speech, speech_do
+
+    def passed_on(path, req, most, wait=8):
         if path != server.ASK:
             raise OSError
         try:

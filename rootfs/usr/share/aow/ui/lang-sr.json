@@ -481,5 +481,15 @@
 "gu-data-hint": "Da li računar sme da šalje podatke tvorcima AgOpenOS-a kada nešto nije u redu, da bi mogli to da poprave? Najviše jednom dnevno šalje dnevnike iz tih minuta, stanje GPS-a, volana, modula i WiFi-ja i podešavanja: najviše 3 MB. Ne šalje lozinke, mesta gde ste vozili, ni imena parcela i mreža. Podaci su šifrovani i brišu se posle 30 dana. Ovo možete da promenite u bilo kom trenutku pod „Servis“.",
 "rs-yes": "Da, šalji",
 "rs-no": "Ne",
-"rs-sent": "Poslednje slanje: {when}"
+"rs-sent": "Poslednje slanje: {when}",
+"sp-title": "Agronika, pomoćnica iza dugmeta „?“",
+"sp-voice": "Čitanje odgovora naglas",
+"sp-voice-hint": "Posle jednog preuzimanja radi bez interneta. Govori samo kad je neko nešto pita.",
+"sp-hear": "Pitanje glasom",
+"sp-hear-hint": "Posle jednog preuzimanja radi bez interneta. Ono što kažeš ostaje na ovom računaru.",
+"sp-get": "Preuzmi ({mb} MB)",
+"sp-del-q": "Možeš ponovo da ga preuzmeš u svakom trenutku.",
+"sp-no-lang": "Na ovom jeziku još nije moguće.",
+"sp-weak": "Procesor ovog računara je preslab za to.",
+"sp-no-mic": "Na ovom računaru nije nađen mikrofon."
 }

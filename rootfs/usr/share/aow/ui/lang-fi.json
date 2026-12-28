@@ -481,5 +481,15 @@
 "gu-data-hint": "Saako kone lähettää tietoja AgOpenOSin tekijöille, kun jokin menee vikaan, jotta he voivat korjata sen? Enintään kerran päivässä se lähettää niiden minuuttien lokit, GPS:n, ohjauksen, moduulien ja WiFin tilan sekä asetukset: enintään 3 MB. Se ei lähetä salasanoja, paikkoja, joissa olet ajanut, eikä peltojen tai verkkojen nimiä. Tiedot on salattu, ja ne poistetaan 30 päivän kuluttua. Voit muuttaa tätä milloin tahansa kohdassa ”Huolto”.",
 "rs-yes": "Kyllä, lähetä",
 "rs-no": "Ei",
-"rs-sent": "Viimeksi lähetetty: {when}"
+"rs-sent": "Viimeksi lähetetty: {when}",
+"sp-title": "Agronika, avustaja ”?”-painikkeen takana",
+"sp-voice": "Vastausten lukeminen ääneen",
+"sp-voice-hint": "Toimii ilman internetiä yhden latauksen jälkeen. Puhuu vain, kun siltä kysytään.",
+"sp-hear": "Kysyminen puhumalla",
+"sp-hear-hint": "Toimii ilman internetiä yhden latauksen jälkeen. Puheesi pysyy tässä laitteessa.",
+"sp-get": "Lataa ({mb} MB)",
+"sp-del-q": "Voit ladata sen uudelleen milloin tahansa.",
+"sp-no-lang": "Ei vielä mahdollista tällä kielellä.",
+"sp-weak": "Tämän laitteen suoritin on liian heikko tähän.",
+"sp-no-mic": "Tästä laitteesta ei löytynyt mikrofonia."
 }

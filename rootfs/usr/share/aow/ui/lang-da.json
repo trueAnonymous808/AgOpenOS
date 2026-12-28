@@ -481,5 +481,15 @@
 "gu-data-hint": "Må maskinen sende data til dem, der laver AgOpenOS, når noget går galt, så de kan rette det? Højst én gang om dagen sender den logfilerne fra de minutter, tilstanden for GPS, styring, moduler og WiFi samt indstillingerne: højst 3 MB. Den sender ikke adgangskoder, de steder, du har kørt, eller navnene på marker og netværk. Dataene er krypterede og slettes efter 30 dage. Du kan altid ændre det under Service.",
 "rs-yes": "Ja, send",
 "rs-no": "Nej",
-"rs-sent": "Sidst sendt: {when}"
+"rs-sent": "Sidst sendt: {when}",
+"sp-title": "Agronika, hjælperen bag “?”",
+"sp-voice": "Oplæsning af svar",
+"sp-voice-hint": "Virker uden internet efter én hentning. Den taler kun, når den bliver spurgt.",
+"sp-hear": "Spørg med stemmen",
+"sp-hear-hint": "Virker uden internet efter én hentning. Det, du siger, bliver på denne maskine.",
+"sp-get": "Hent ({mb} MB)",
+"sp-del-q": "Du kan hente det igen når som helst.",
+"sp-no-lang": "Endnu ikke muligt på dette sprog.",
+"sp-weak": "Processoren i denne maskine er for svag til det.",
+"sp-no-mic": "Der blev ikke fundet en mikrofon på denne maskine."
 }

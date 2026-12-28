@@ -8,6 +8,7 @@ Origin. The token is in the page's address, which only the kiosk browser is star
 import contextlib
 import errno
 import glob
+import hashlib
 import hmac
 import http.client
 import json
@@ -881,20 +882,94 @@ def timezones(_):
     return {"zones": sorted(set(out)) + ["Etc/UTC"]}
 
 
-class Download:
-    """Look for, and fetch, a newer version. The root helper checks the signature later."""
+class Halted(Exception):
+    """The driver does not want it any more."""
+
+
+class Fetching:
+    """Brings files from the internet beside everything else, one job at a time; state tells the page how far it is."""
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.found = {}
         self.state = {"state": "idle"}
-        self.newer = ""         # a newer version, for the sign on the strip
 
     @staticmethod
     def open(url, timeout=30, part=None):
         """part: "from-to" in bytes, or "from-" for the rest."""
         headers = {"User-Agent": "AgOpenOS-updater", **({"Range": f"bytes={part}"} if part else {})}
         return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout)
+
+    def begin(self, item, **more):
+        with self.lock:
+            if self.state["state"] == "running":
+                raise BadRequest("busy")
+            self.state = {"state": "running", "progress": 0, **more}
+        threading.Thread(target=self.fetch, args=(item,), daemon=True).start()
+
+    def fetch(self, item):
+        about = {k: v for k, v in self.state.items() if k == "what"}
+        try:
+            self.bring(item)
+            self.state = {"state": "done", **about}
+        except Halted:
+            self.state = {"state": "idle"}
+        except Exception as e:      # whatever it is: "running" for ever would take the button away
+            print(f"download: {type(e).__name__}: {e}", file=sys.stderr)
+            self.state = {"state": "failed", **about, "error": "internal" if not isinstance(e, OSError)
+                          else "disk-full" if e.errno == errno.ENOSPC else "no-internet"}
+
+    def whole(self, item, part, note, tell):
+        """Mobile internet breaks off: go on where it stopped, now or at the next try. What was put together
+        wrongly is found afterwards, by the one who called. tell(bytes, waiting)."""
+        want, size = {"url": item["url"], "size": item["size"]}, item["size"]
+        if read_json(note) != want or (os.path.exists(part) and os.path.getsize(part) > size):
+            for old in (part, note):
+                if os.path.exists(old):
+                    os.unlink(old)
+            write_json(note, want)
+        done = os.path.getsize(part) if os.path.exists(part) else 0
+        if storage()[0] < size - done + 200_000_000:
+            raise OSError(errno.ENOSPC, "not enough room")
+        idle = 0            # tries in a row that brought nothing
+        while done < size:
+            tell(done, idle > 0)
+            before = done
+            try:
+                done = self.fetch_rest(item["url"], part, done, size, tell)
+            except (OSError, http.client.HTTPException) as e:
+                print(f"download, {done} of {size}: {type(e).__name__}: {e}", file=sys.stderr)
+                done = os.path.getsize(part) if os.path.exists(part) else 0
+            idle = 0 if done > before else idle + 1
+            if idle > 6:
+                raise OSError("no more data")
+            if done < size:
+                time.sleep(min(2 ** idle, 20))
+        with open(part, "rb+") as f:
+            os.fsync(f.fileno())
+
+    def fetch_rest(self, url, part, done, size, tell):
+        with self.open(url, 30, part=f"{done}-" if done else None) as r:
+            goes_on = r.status == 206 and (r.headers.get("Content-Range") or "").startswith(f"bytes {done}-")
+            if not goes_on:
+                done = 0
+            with open(part, "ab" if goes_on else "wb") as f:
+                while chunk := r.read(1 << 18):
+                    done += len(chunk)
+                    if done > size:
+                        f.truncate(0)
+                        raise OSError("longer than announced")
+                    f.write(chunk)
+                    tell(done, False)
+        return done
+
+
+class Download(Fetching):
+    """Look for, and fetch, a newer version. The root helper checks the signature later."""
+
+    def __init__(self):
+        super().__init__()
+        self.found = {}
+        self.newer = ""         # a newer version, for the sign on the strip
 
     def look(self):
         """Once a day, by itself. Only looks: nothing is fetched or installed without the person."""
@@ -964,68 +1039,94 @@ class Download:
         item = self.found.get(req.get("kind"))
         if not item or item["size"] > MAX_UPDATE:
             raise BadRequest("no-update")
-        with self.lock:
-            if self.state["state"] == "running":
-                raise BadRequest("busy")
-            self.state = {"state": "running", "progress": 0}
-        threading.Thread(target=self.fetch, args=(item,), daemon=True).start()
+        self.begin(item)
         return {}
 
-    def fetch(self, item):
-        """Mobile internet breaks off: go on where it stopped, now or at the next try. A file put together
-        wrongly is found by its signature."""
+    def bring(self, item):
         part, note = f"{DOWNLOAD}/update.part", f"{DOWNLOAD}/part.json"
-        want, size = {"url": item["url"], "size": item["size"]}, item["size"]
+
+        def tell(done, waiting):
+            self.state = {"state": "running", "progress": done / item["size"], "waiting": waiting}
+        self.whole(item, part, note, tell)
+        os.replace(part, f"{DOWNLOAD}/update.bin")
+        os.unlink(note)
+
+
+class Speech(Fetching):
+    """What the helper (AgOpenAI) needs to speak and to hear without internet: a voice for the language of the machine, and what
+    turns speech into text. Files to be read only, each with its checksum in the image. The driver fetches them once, or never."""
+    ABOUT, FOLDER = f"{SHARE}/speech.json", f"{DATA}/speech"
+    halt = False
+
+    def wanted(self, what):
+        """{"files": [(where it goes, about it)], "credit": ..., "licence": ...}; None when there is none for this machine's language."""
+        about, lang = read_json(self.ABOUT, {}), load_settings()["language"]
+        if is_live():           # there it would lie in the memory
+            return None
+        if what == "hear":
+            here = read_json(f"{SHARE}/aoa/speech.json", {}).get("here", [])
+            return {**about["hear"], "files": [(about["model"], about["hear"])]} if "hear" in about and lang in here else None
+        voices = read_json(f"{SHARE}/aoa/voices.json", {})
+        name = voices.get("languages", {}).get(lang, {}).get("voice")
+        voice = voices.get("voices", {}).get(name)
+        return {**voice, "files": [(f"{about['voices']}/{name}/{f['name']}", f) for f in voice["files"]]} if voice and "voices" in about else None
+
+    @staticmethod
+    def there(files):
+        """As the helper itself looks (aloud.py): all of them, with their size. Their content was checked before they got their name."""
         try:
-            if read_json(note) != want or (os.path.exists(part) and os.path.getsize(part) > size):
-                for old in (part, note):
-                    if os.path.exists(old):
-                        os.unlink(old)
-                write_json(note, want)
-            done = os.path.getsize(part) if os.path.exists(part) else 0
-            if storage()[0] < size - done + 200_000_000:
-                self.state = {"state": "failed", "error": "disk-full"}
-                return
-            idle = 0            # tries in a row that brought nothing
-            while done < size:
-                self.state = {"state": "running", "progress": done / size, "waiting": idle > 0}
-                before = done
-                try:
-                    done = self.fetch_rest(item["url"], part, done, size)
-                except (OSError, http.client.HTTPException) as e:
-                    print(f"download, {done} of {size}: {type(e).__name__}: {e}", file=sys.stderr)
-                    done = os.path.getsize(part) if os.path.exists(part) else 0
-                idle = 0 if done > before else idle + 1
-                if idle > 6:
-                    raise OSError("no more data")
-                if done < size:
-                    time.sleep(min(2 ** idle, 20))
-            with open(part, "rb+") as f:
-                os.fsync(f.fileno())
-            os.replace(part, f"{DOWNLOAD}/update.bin")
-            os.unlink(note)
-            self.state = {"state": "done"}
-        except Exception as e:      # whatever it is: "running" for ever would take the button away
-            print(f"download: {type(e).__name__}: {e}", file=sys.stderr)
-            self.state = {"state": "failed", "error": "internal" if not isinstance(e, OSError)
-                          else "disk-full" if e.errno == errno.ENOSPC else "no-internet"}
+            return all(os.path.getsize(path) == f["size"] for path, f in files)
+        except OSError:
+            return False
 
-    def fetch_rest(self, url, part, done, size):
-        with self.open(url, 30, part=f"{done}-" if done else None) as r:
-            goes_on = r.status == 206 and (r.headers.get("Content-Range") or "").startswith(f"bytes {done}-")
-            if not goes_on:
-                done = 0
-            with open(part, "ab" if goes_on else "wb") as f:
-                while chunk := r.read(1 << 18):
-                    done += len(chunk)
-                    if done > size:
-                        f.truncate(0)
-                        raise OSError("longer than announced")
-                    f.write(chunk)
-                    self.state = {"state": "running", "progress": done / size}
-        return done
+    def look(self, _):
+        out = {"state": self.state, "strong": bool(re.search(r"^flags\b.*\bavx2\b", read("/proc/cpuinfo") or "", re.M))}
+        for what in ("voice", "hear"):
+            w = self.wanted(what)
+            out[what] = w and {"size": sum(f["size"] for _, f in w["files"]), "there": self.there(w["files"]), "credit": w["credit"], "licence": w["licence"]}
+        return out
+
+    def do(self, req):
+        """What came so far is kept when it is stopped: the next try goes on from there."""
+        if req.get("do") == "stop":
+            self.halt = True
+            return {}
+        w = self.wanted(req.get("what")) if req.get("what") in ("voice", "hear") else None
+        if not w or req.get("do") not in ("fetch", "remove"):
+            raise BadRequest("bad-request")
+        if req["do"] == "fetch":
+            self.begin(w["files"], what=req["what"])
+            return {}
+        if self.state["state"] == "running":
+            raise BadRequest("busy")
+        # Every voice, also one of a language that was used before.
+        for path in [w["files"][0][0]] if req["what"] == "hear" else [read_json(self.ABOUT)["voices"]]:
+            shutil.rmtree(path) if os.path.isdir(path) else os.path.exists(path) and os.unlink(path)
+        return {}
+
+    def bring(self, files):
+        what, size, before, self.halt = self.state.get("what"), sum(f["size"] for _, f in files), 0, False
+        part, note = f"{self.FOLDER}/part", f"{self.FOLDER}/part.json"
+
+        def tell(done, waiting):
+            if self.halt:
+                raise Halted
+            self.state = {"state": "running", "what": what, "progress": (before + done) / size, "waiting": waiting}
+        for path, f in files:
+            if not self.there([(path, f)]):
+                self.whole(f, part, note, tell)
+                with open(part, "rb") as new:
+                    good = hmac.compare_digest(hashlib.file_digest(new, "sha256").hexdigest(), f["sha256"])
+                if not good:
+                    os.unlink(part)
+                    raise ValueError("not what it should be")
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                os.replace(part, path)
+                os.unlink(note)
+            before += f["size"]
 
 
+SPEECH = Speech()
 DL = Download()
 
 
@@ -1061,10 +1162,10 @@ TOGETHER = "/run/agopenweb/together.sock"
 ASK = "/run/aow-ask/ask.sock"
 
 
-def passed_on(path, req, most):
+def passed_on(path, req, most, wait=8):
     """One line of JSON there, one line back."""
     with socket.socket(socket.AF_UNIX) as s:
-        s.settimeout(8)
+        s.settimeout(wait)
         s.connect(path)
         s.sendall(json.dumps(req).encode() + b"\n")
         with s.makefile("rb") as f:
@@ -1072,11 +1173,12 @@ def passed_on(path, req, most):
 
 
 def ask(req):
-    """The "?" (AgOpenAI): it answers from ready texts. The first question starts it."""
-    if req.get("do") not in ("open", "find", "answer"):
+    """The "?" (AgOpenAI): it answers from ready texts. The first question starts it. Hearing and speaking take their time: it
+    gives up after 25 s by itself."""
+    if req.get("do") not in ("open", "find", "answer", "hear", "say"):
         raise BadRequest("bad-request")
     try:
-        answer = passed_on(ASK, req, 1024 * 1024)
+        answer = passed_on(ASK, req, 1024 * 1024, 30 if req["do"] in ("hear", "say") else 8)
     except (OSError, ValueError):
         raise BadRequest("ask-off") from None
     if "error" in answer:
@@ -1099,11 +1201,11 @@ def together(req):
 
 GET = {"/api/state": api_state, "/api/machine": machine, "/api/internet": internet, "/api/wifi": lambda q: wifi_list(), "/api/wired": lambda q: wired_get(), "/api/mobile": mobile_get,
        "/api/disks": disks, "/api/logs": logs, "/api/report": lambda q: (lambda found: {"rows": report.summary(found), "contact": report.contact(found)})(report.gather()), "/api/test": machine_test, "/api/timezones": timezones,
-       "/api/update": lambda q: DL.state, "/api/level": level, "/api/phone": phone}
+       "/api/update": lambda q: DL.state, "/api/level": level, "/api/phone": phone, "/api/speech": SPEECH.look}
 POST = {"/api/wifi/scan": scan, "/api/wifi/connect": wifi_connect, "/api/wifi/forget": wifi_forget,
         "/api/wifi/radio": wifi_radio, "/api/wired": wired_set, "/api/mobile": mobile_set, "/api/mobile/pin": mobile_pin, "/api/settings": settings_set,
         "/api/power": power, "/api/links": LINKS.log, "/api/together": together, "/api/ask": ask, "/api/stay-on": stay_on, "/api/rest": rest, "/api/receive-stop": receive_stop, "/api/cable-stop": cable_stop, "/api/mark": mark, "/api/unlock": LOCK.open, "/api/restart-app": restart_app, "/api/update/check": DL.check,
-        "/api/update/download": DL.start}
+        "/api/update/download": DL.start, "/api/speech": SPEECH.do}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1171,7 +1273,8 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", ""))
         except ValueError:
             length = -1
-        if not self.allowed(self.headers.get("X-AOW-Token")) or not 0 <= length <= 65536:
+        # A question that was spoken: 16 seconds of sound (aoa/serve.py).
+        if not self.allowed(self.headers.get("X-AOW-Token")) or not 0 <= length <= (700 * 1024 if path == "/api/ask" else 65536):
             self.close_connection = True
             return self.reply(403, {"error": "forbidden"})
         try:

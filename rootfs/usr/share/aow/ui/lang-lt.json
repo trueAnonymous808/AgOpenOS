@@ -481,5 +481,15 @@
 "gu-data-hint": "Ar įrenginys gali siųsti duomenis AgOpenOS kūrėjams, kai kas nors nutinka blogai, kad jie galėtų tai pataisyti? Ne dažniau kaip kartą per dieną jis siunčia tų minučių žurnalus, GPS, vairavimo, modulių ir WiFi būseną bei nustatymus: daugiausia 3 MB. Jis nesiunčia slaptažodžių, vietų, kur važiavote, nei laukų ir tinklų pavadinimų. Duomenys šifruojami ir po 30 dienų ištrinami. Tai galite bet kada pakeisti skiltyje „Aptarnavimas“.",
 "rs-yes": "Taip, siųsti",
 "rs-no": "Ne",
-"rs-sent": "Paskutinį kartą išsiųsta: {when}"
+"rs-sent": "Paskutinį kartą išsiųsta: {when}",
+"sp-title": "Agronika, pagalbininkė už „?“ mygtuko",
+"sp-voice": "Atsakymų skaitymas garsiai",
+"sp-voice-hint": "Vieną kartą atsisiuntus veikia be interneto. Kalba tik tada, kai jos klausiama.",
+"sp-hear": "Klausimas balsu",
+"sp-hear-hint": "Vieną kartą atsisiuntus veikia be interneto. Tai, ką sakote, lieka šiame įrenginyje.",
+"sp-get": "Atsisiųsti ({mb} MB)",
+"sp-del-q": "Galite bet kada atsisiųsti iš naujo.",
+"sp-no-lang": "Šia kalba dar neįmanoma.",
+"sp-weak": "Šio įrenginio procesorius tam per silpnas.",
+"sp-no-mic": "Šiame įrenginyje mikrofonas nerastas."
 }

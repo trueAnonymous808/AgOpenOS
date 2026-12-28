@@ -481,5 +481,15 @@
 "gu-data-hint": "Khi có sự cố, máy có được gửi dữ liệu cho những người làm ra AgOpenOS để họ sửa lỗi không? Nhiều nhất mỗi ngày một lần, máy gửi nhật ký của những phút đó, tình trạng của GPS, bộ lái, các mô-đun và WiFi, cùng các cài đặt: nhiều nhất 3 MB. Máy không gửi mật khẩu, những nơi bạn đã chạy, hay tên ruộng và tên mạng. Dữ liệu được mã hóa và bị xóa sau 30 ngày. Bạn có thể thay đổi việc này bất cứ lúc nào trong “Bảo dưỡng”.",
 "rs-yes": "Có, gửi đi",
 "rs-no": "Không",
-"rs-sent": "Lần gửi gần nhất: {when}"
+"rs-sent": "Lần gửi gần nhất: {when}",
+"sp-title": "Agronika, trợ lý sau nút “?”",
+"sp-voice": "Đọc to câu trả lời",
+"sp-voice-hint": "Chỉ cần tải về một lần, sau đó dùng được không cần internet. Chỉ nói khi được hỏi.",
+"sp-hear": "Hỏi bằng giọng nói",
+"sp-hear-hint": "Chỉ cần tải về một lần, sau đó dùng được không cần internet. Những gì bạn nói chỉ ở lại trên máy này.",
+"sp-get": "Tải về ({mb} MB)",
+"sp-del-q": "Bạn có thể tải lại bất cứ lúc nào.",
+"sp-no-lang": "Chưa dùng được với ngôn ngữ này.",
+"sp-weak": "Bộ xử lý của máy này quá yếu cho việc này.",
+"sp-no-mic": "Không tìm thấy micro trên máy này."
 }

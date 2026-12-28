@@ -481,5 +481,15 @@
 "gu-data-hint": "Bir şeyler ters gittiğinde düzeltebilmeleri için makine AgOpenOS'u yapanlara veri gönderebilir mi? Günde en fazla bir kez o dakikaların kayıtlarını, GPS'in, direksiyonun, modüllerin ve WiFi'nin durumunu ve ayarları gönderir: en fazla 3 MB. Şifreleri, sürdüğünüz yerleri, tarlaların ve ağların adlarını göndermez. Veriler şifrelenir ve 30 gün sonra silinir. Bunu istediğiniz zaman “Servis” altında değiştirebilirsiniz.",
 "rs-yes": "Evet, gönder",
 "rs-no": "Hayır",
-"rs-sent": "Son gönderim: {when}"
+"rs-sent": "Son gönderim: {when}",
+"sp-title": "Agronika, “?” düğmesinin ardındaki yardımcı",
+"sp-voice": "Yanıtları sesli okuma",
+"sp-voice-hint": "Bir kez indirdikten sonra internet olmadan çalışır. Yalnızca soru sorulunca konuşur.",
+"sp-hear": "Sesle sorma",
+"sp-hear-hint": "Bir kez indirdikten sonra internet olmadan çalışır. Söyledikleriniz bu cihazda kalır.",
+"sp-get": "İndir ({mb} MB)",
+"sp-del-q": "İstediğiniz zaman yeniden indirebilirsiniz.",
+"sp-no-lang": "Bu dilde henüz mümkün değil.",
+"sp-weak": "Bu cihazın işlemcisi bunun için çok zayıf.",
+"sp-no-mic": "Bu cihazda mikrofon bulunamadı."
 }

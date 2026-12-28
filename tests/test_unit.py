@@ -101,8 +101,16 @@ class Ask(PassedOn):
     door, call = "ASK", staticmethod(server.ask)
 
     def test_passes_on(self):
-        self.assertEqual(self.ask({"do": "open"}, b'{"now": []}\n'), {"now": []})
-        self.assertEqual(self.heard, b'{"do": "open"}\n')
+        for do in ("open", "find", "answer", "hear", "say"):
+            self.assertEqual(self.ask({"do": do}, b'{"now": []}\n'), {"now": []})
+            self.assertEqual(self.heard, b'{"do": "%s"}\n' % do.encode())
+
+    def test_speaking_may_take_longer(self):
+        waits = []
+        with mock.patch.object(server, "passed_on", lambda path, req, most, wait: waits.append(wait) or {}):
+            for do in ("open", "find", "answer", "hear", "say"):
+                server.ask({"do": do})
+        self.assertEqual(waits, [8, 8, 8, 30, 30])
 
     def test_errors(self):
         for req, answer, code in (({"do": "find"}, b'{"error": "empty"}\n', "ask-empty"), ({"do": "find"}, b"", "ask-off"),
@@ -275,6 +283,96 @@ class Fetch(unittest.TestCase):
             self.dl.fetch(self.item)
         self.assertEqual(self.dl.state["error"], "disk-full")
         self.assertEqual(self.asked, [])
+
+    # What the helper speaks and hears with (server.Speech): two files of a voice, one for hearing.
+    def speech(self, sums=None):
+        url, size = self.item["url"], len(self.DATA)
+        files = [{"name": n, "url": url, "size": size, "sha256": sums or hashlib.sha256(self.DATA).hexdigest()} for n in ("a.onnx", "a.onnx.json")]
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        os.makedirs(f"{server.SHARE}/aoa", exist_ok=True)
+        common.write_json(f"{server.SHARE}/speech.json", {"program": "/x", "model": f"{self.folder.name}/model.bin", "voices": f"{self.folder.name}/voices",
+                                                          "address": "", "hear": {**files[0], "credit": "c", "licence": "l"}})
+        common.write_json(f"{server.SHARE}/aoa/speech.json", {"here": ["hu"], "far": []})
+        common.write_json(f"{server.SHARE}/aoa/voices.json", {"languages": {"hu": {"voice": "berta"}, "sr": {"voice": "other"}},
+                                                             "voices": {"berta": {"files": files, "credit": "Piper", "licence": "CC0"}, "other": {"files": files, "credit": "x", "licence": "y"}}})
+        s = server.Speech()
+        s.FOLDER = self.folder.name
+        return s
+
+    def in_language(self, code):
+        return mock.patch.object(server, "load_settings", return_value={**common.DEFAULTS, "language": code})
+
+    def finish(self, s):
+        for _ in range(500):
+            if s.state["state"] != "running":
+                return s.state
+            threading.Event().wait(0.02)
+        self.fail("it never ended")
+
+    def test_a_voice_is_fetched_checked_and_removed(self):
+        s = self.speech()
+        with self.in_language("hu"):
+            self.assertEqual([s.look(None)[k]["there"] for k in ("voice", "hear")], [False, False])
+            s.do({"do": "fetch", "what": "voice"})
+            self.assertEqual(self.finish(s), {"state": "done", "what": "voice"})
+            self.assertEqual([s.look(None)[k]["there"] for k in ("voice", "hear")], [True, False])
+            self.assertEqual(sorted(os.listdir(self.folder.name)), ["voices"])
+            for f in ("a.onnx", "a.onnx.json"):
+                self.assertEqual(pathlib.Path(f"{self.folder.name}/voices/berta/{f}").read_bytes(), self.DATA)
+            s.do({"do": "fetch", "what": "hear"})
+            self.assertEqual(self.finish(s)["state"], "done")
+            s.do({"do": "remove", "what": "voice"})
+            self.assertEqual([s.look(None)[k]["there"] for k in ("voice", "hear")], [False, True])
+            s.do({"do": "remove", "what": "hear"})
+            s.do({"do": "remove", "what": "hear"})      # twice does no harm
+            self.assertFalse(s.look(None)["hear"]["there"])
+
+    def test_what_came_wrongly_is_not_used(self):
+        s = self.speech(sums="0" * 64)
+        with self.in_language("hu"):
+            s.do({"do": "fetch", "what": "hear"})
+            self.assertEqual(self.finish(s), {"state": "failed", "what": "hear", "error": "internal"})
+            self.assertFalse(s.look(None)["hear"]["there"])
+            self.assertFalse(os.path.exists(f"{self.folder.name}/part"))
+
+    def test_fetching_a_voice_is_stopped_and_goes_on_later(self):
+        s, real = self.speech(), server.Speech.fetch_rest
+
+        def halfway(*args):
+            done = real(s, *args)
+            s.do({"do": "stop"})
+            return done
+        with self.in_language("hu"), mock.patch.object(server.Speech, "fetch_rest", side_effect=halfway):
+            s.do({"do": "fetch", "what": "hear"})
+            self.assertEqual(self.finish(s), {"state": "idle"})
+        self.assertEqual(os.path.getsize(f"{self.folder.name}/part"), self.give)
+        with self.in_language("hu"):
+            s.do({"do": "fetch", "what": "hear"})
+            self.assertEqual(self.finish(s)["state"], "done")
+        self.assertEqual(self.asked[:2], [None, f"bytes={self.give}-"])
+
+    def test_only_what_there_is_for_the_language(self):
+        s = self.speech()
+        with self.in_language("sr"):
+            self.assertIsNone(s.look(None)["hear"])
+            self.assertEqual(s.look(None)["voice"]["credit"], "x")
+            for bad in ({"do": "fetch", "what": "hear"}, {"do": "fetch", "what": "../x"}, {"do": "fetch"}, {"do": "x", "what": "voice"}, {}):
+                with self.assertRaises(common.BadRequest):
+                    s.do(bad)
+        with self.in_language("hu"), mock.patch.object(server, "is_live", return_value=True):       # there it would lie in the memory
+            self.assertEqual([s.look(None)[k] for k in ("voice", "hear")], [None, None])
+        with self.in_language("hu"):
+            s.state = {"state": "running", "what": "voice"}
+            for do in ("fetch", "remove"):
+                with self.assertRaises(common.BadRequest):
+                    s.do({"do": do, "what": "voice"})
+
+    def test_a_strong_processor(self):
+        s = self.speech()
+        for flags, strong in (("fpu avx avx2 bmi1", True), ("fpu avx sse4_2", False), ("", False)):
+            with self.in_language("hu"), mock.patch.object(server, "read", return_value=f"processor : 0\nflags\t\t: {flags}\nbugs : x\n"):
+                self.assertEqual(s.look(None)["strong"], strong, flags)
 
 
 class Watch(unittest.TestCase):
@@ -1121,6 +1219,9 @@ class Api(unittest.TestCase):
                                ("/api/power", "[]"), ("/api/power", "not json")):
                 self.assertEqual(self.ask("POST", path, body, **good)[0], 400, path + body)
         self.assertEqual(self.ask("POST", "/api/power", "x" * 70000, **good)[0], 403)
+        # Only a question that was spoken is long: 16 seconds of sound.
+        self.assertEqual(self.ask("POST", "/api/ask", json.dumps({"do": "x", "sound": "A" * 690000}), **good)[0], 400)
+        self.assertEqual(self.ask("POST", "/api/ask", None, **good, Content_Length=str(700 * 1024 + 1))[0], 403)
 
     def test_usb_devices_with_their_numbers(self):
         with tempfile.TemporaryDirectory() as top:

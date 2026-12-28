@@ -481,5 +481,15 @@
 "gu-data-hint": "Smie zariadenie posielať dáta tvorcom AgOpenOS, keď sa niečo pokazí, aby to mohli opraviť? Najviac raz za deň pošle záznamy z tých minút, stav GPS, riadenia, modulov a WiFi a nastavenia: najviac 3 MB. Neposiela heslá, miesta, kde ste jazdili, ani názvy polí a sietí. Dáta sú šifrované a po 30 dňoch sa vymažú. Kedykoľvek to môžete zmeniť v časti „Servis“.",
 "rs-yes": "Áno, posielať",
 "rs-no": "Nie",
-"rs-sent": "Naposledy odoslané: {when}"
+"rs-sent": "Naposledy odoslané: {when}",
+"sp-title": "Agronika, pomocníčka za tlačidlom „?“",
+"sp-voice": "Čítanie odpovedí nahlas",
+"sp-voice-hint": "Po jednom stiahnutí funguje bez internetu. Hovorí, len keď sa jej niekto opýta.",
+"sp-hear": "Otázky hlasom",
+"sp-hear-hint": "Po jednom stiahnutí funguje bez internetu. Čo poviete, zostane v tomto zariadení.",
+"sp-get": "Stiahnuť ({mb} MB)",
+"sp-del-q": "Kedykoľvek to môžete stiahnuť znova.",
+"sp-no-lang": "V tomto jazyku to zatiaľ nie je možné.",
+"sp-weak": "Procesor tohto zariadenia je na to príliš slabý.",
+"sp-no-mic": "V tomto zariadení sa nenašiel mikrofón."
 }

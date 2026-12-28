@@ -125,7 +125,7 @@ def data_folders():
     # chown only the directory itself: contents already belong to their service.
     for path, user, mode in (("agopenweb", app, 0o755), ("agopenweb/AgOpenWeb", app, 0o755),
                              ("kiosk", kiosk, 0o700), ("system", None, 0o755),
-                             ("system/download", sysu, 0o755), ("nm", None, 0o700),
+                             ("system/download", sysu, 0o755), ("speech", sysu, 0o755), ("nm", None, 0o700),
                              ("ssh", None, 0o700), ("rustdesk", None, 0o700), ("apps", None, 0o755)):
         os.makedirs(f"{DATA}/{path}", exist_ok=True)
         os.chmod(f"{DATA}/{path}", mode)

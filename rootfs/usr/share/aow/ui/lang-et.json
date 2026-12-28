@@ -481,5 +481,15 @@
 "gu-data-hint": "Kas seade tohib saata andmeid AgOpenOS-i tegijatele, kui midagi läheb valesti, et nad saaksid selle korda teha? Kõige rohkem kord päevas saadab seade nende minutite logid, GPS-i, roolimise, moodulite ja WiFi seisu ning seaded: kuni 3 MB. Ta ei saada paroole, kohti, kus sõitsid, ega põldude ja võrkude nimesid. Andmed on krüpteeritud ja kustutatakse 30 päeva pärast. Saad seda igal ajal muuta menüüs „Hooldus“.",
 "rs-yes": "Jah, saada",
 "rs-no": "Ei",
-"rs-sent": "Viimati saadetud: {when}"
+"rs-sent": "Viimati saadetud: {when}",
+"sp-title": "Agronika, abiline nupu „?“ taga",
+"sp-voice": "Vastuste ettelugemine",
+"sp-voice-hint": "Töötab pärast ühekordset allalaadimist ilma internetita. Räägib ainult siis, kui temalt küsitakse.",
+"sp-hear": "Häälega küsimine",
+"sp-hear-hint": "Töötab pärast ühekordset allalaadimist ilma internetita. See, mida ütled, jääb sellesse seadmesse.",
+"sp-get": "Laadi alla ({mb} MB)",
+"sp-del-q": "Saad selle igal ajal uuesti alla laadida.",
+"sp-no-lang": "Selles keeles pole see veel võimalik.",
+"sp-weak": "Selle seadme protsessor on selleks liiga nõrk.",
+"sp-no-mic": "Sellest seadmest ei leitud mikrofoni."
 }

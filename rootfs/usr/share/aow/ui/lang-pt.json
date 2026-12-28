@@ -481,5 +481,15 @@
 "gu-data-hint": "O computador pode enviar dados aos criadores do AgOpenOS quando algo correr mal, para que possam corrigir o problema? No máximo uma vez por dia envia os registos desses minutos, o estado do GPS, da direção, dos módulos e do WiFi, e as definições: no máximo 3 MB. Não envia palavras-passe, nem os locais por onde andou, nem os nomes dos campos e das redes. Os dados são encriptados e apagados ao fim de 30 dias. Pode mudar isto em qualquer altura em «Assistência».",
 "rs-yes": "Sim, enviar",
 "rs-no": "Não",
-"rs-sent": "Último envio: {when}"
+"rs-sent": "Último envio: {when}",
+"sp-title": "Agronika, a ajudante por trás do «?»",
+"sp-voice": "Ler as respostas em voz alta",
+"sp-voice-hint": "Funciona sem internet depois de uma única transferência. Só fala quando lhe perguntam.",
+"sp-hear": "Perguntar com a voz",
+"sp-hear-hint": "Funciona sem internet depois de uma única transferência. O que diz fica neste computador.",
+"sp-get": "Transferir ({mb} MB)",
+"sp-del-q": "Pode transferi-lo de novo a qualquer momento.",
+"sp-no-lang": "Ainda não é possível nesta língua.",
+"sp-weak": "O processador deste computador é demasiado fraco para isto.",
+"sp-no-mic": "Não foi encontrado nenhum microfone neste computador."
 }

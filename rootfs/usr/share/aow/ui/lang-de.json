@@ -481,5 +481,15 @@
 "gu-data-hint": "Darf die Maschine Daten an die Macher von AgOpenOS senden, wenn etwas schiefgeht, damit sie es beheben können? Höchstens einmal am Tag sendet sie die Protokolle aus diesen Minuten, den Zustand von GPS, Lenkung, Modulen und WiFi sowie die Einstellungen: höchstens 3 MB. Sie sendet keine Passwörter, nicht die Orte, an denen du gefahren bist, und nicht die Namen von Feldern und Netzwerken. Die Daten sind verschlüsselt und werden nach 30 Tagen gelöscht. Du kannst das jederzeit unter „Service“ ändern.",
 "rs-yes": "Ja, senden",
 "rs-no": "Nein",
-"rs-sent": "Zuletzt gesendet: {when}"
+"rs-sent": "Zuletzt gesendet: {when}",
+"sp-title": "Agronika, die Helferin hinter dem „?“",
+"sp-voice": "Antworten vorlesen",
+"sp-voice-hint": "Funktioniert nach einmaligem Herunterladen ohne Internet. Sie spricht nur, wenn sie gefragt wird.",
+"sp-hear": "Mit der Stimme fragen",
+"sp-hear-hint": "Funktioniert nach einmaligem Herunterladen ohne Internet. Was du sagst, bleibt auf diesem Gerät.",
+"sp-get": "Herunterladen ({mb} MB)",
+"sp-del-q": "Du kannst es jederzeit wieder herunterladen.",
+"sp-no-lang": "In dieser Sprache noch nicht möglich.",
+"sp-weak": "Der Prozessor dieses Geräts ist dafür zu schwach.",
+"sp-no-mic": "An diesem Gerät wurde kein Mikrofon gefunden."
 }

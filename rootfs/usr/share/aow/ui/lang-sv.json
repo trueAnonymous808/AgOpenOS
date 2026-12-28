@@ -481,5 +481,15 @@
 "gu-data-hint": "Får maskinen skicka data till dem som gör AgOpenOS när något går fel, så att de kan rätta till det? Högst en gång om dagen skickar den loggarna från de minuterna, tillståndet för GPS, styrningen, modulerna och WiFi samt inställningarna: högst 3 MB. Den skickar inte lösenord, platserna där du har kört eller namnen på fält och nätverk. Uppgifterna är krypterade och raderas efter 30 dagar. Du kan ändra det när som helst under Service.",
 "rs-yes": "Ja, skicka",
 "rs-no": "Nej",
-"rs-sent": "Senast skickat: {when}"
+"rs-sent": "Senast skickat: {when}",
+"sp-title": "Agronika, hjälpen bakom ”?”",
+"sp-voice": "Uppläsning av svar",
+"sp-voice-hint": "Fungerar utan internet efter en enda hämtning. Den talar bara när någon frågar.",
+"sp-hear": "Fråga med rösten",
+"sp-hear-hint": "Fungerar utan internet efter en enda hämtning. Det du säger stannar i den här datorn.",
+"sp-get": "Hämta ({mb} MB)",
+"sp-del-q": "Du kan hämta det igen när som helst.",
+"sp-no-lang": "Ännu inte möjligt på det här språket.",
+"sp-weak": "Den här datorns processor är för svag för detta.",
+"sp-no-mic": "Ingen mikrofon hittades i den här datorn."
 }
