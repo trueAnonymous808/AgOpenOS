@@ -3721,6 +3721,8 @@ def scenario_speak(a, out, ports):
         r = wait(f"the {what}", 900, lambda: (s := vm.api("speech")["state"])["state"] != "running" and s, 2)
         print(f"     {what}: {now[what]['size'] / 1e6:.0f} MB in {time.monotonic() - begun:.0f} s", flush=True)
         return check(f"speak: the {what} is fetched", r["state"] == "done" and vm.api("speech")[what]["there"], (r, vm.out_of("journalctl -b -u aow-system -o cat --no-pager | tail -n 5")))
+    # The cable of the modules is no way into the internet.
+    vm.sh("ip route add default via 192.168.5.2; echo nameserver 192.168.5.3 >/etc/resolv.conf")
     if not fetched("voice"):
         raise RuntimeError("no voice")
     check("speak: with its voice it reads aloud", opened() == (True, None), opened())
@@ -3784,6 +3786,14 @@ def scenario_speak(a, out, ports):
     session("pw-loopback -m '[ FL FR ]' --capture-props='media.class=Audio/Sink node.name=mouth priority.session=10' "
             "--playback-props='media.class=Audio/Source node.name=ear priority.session=9000 priority.driver=9000'", "mouth")
     time.sleep(3)
+
+    def part(what):
+        """One that fails is told, and the others go on."""
+        try:
+            what()
+        except Exception as e:      # noqa: BLE001
+            check(f"speak: {what.__name__.replace('_', ' ')}", False, f"{type(e).__name__}: {e}")
+            vm.shot(f"failed-{what.__name__}")
     print(session("wpctl status | sed -n '/Audio/,/Video/p'"), flush=True)
     check("speak: the microphone of the trial is the one in use", '"ear"' in session("wpctl inspect @DEFAULT_AUDIO_SOURCE@"), session("wpctl inspect @DEFAULT_AUDIO_SOURCE@ | head -n 30"))
     say(question)
@@ -3814,8 +3824,11 @@ def scenario_speak(a, out, ports):
         vm.touch(278, 121)
         time.sleep(1.5)
         vm.shot("listens")
-    r = answered("touch", "/run/said.wav", by_touch)
-    check("speak: a spoken question is answered aloud", len(r["heard"] or "") > 15, r)
+
+    def asked_by_touch():
+        r = answered("touch", "/run/said.wav", by_touch)
+        check("speak: a spoken question is answered aloud", len(r["heard"] or "") > 15, r)
+    part(asked_by_touch)
     vm.touch(*mark)
     time.sleep(1)
 
@@ -3830,12 +3843,17 @@ def scenario_speak(a, out, ports):
         vm.touch(*mark)
         time.sleep(3)
         vm.shot("name-waits")
-    r = answered("name", "/run/called.wav", by_name)
-    check("speak: and by its name, with the panel closed", len(r["heard"] or "") > 15, r)
 
-    weaken(vm)
-    time.sleep(20)
-    quietly("weak machine")
+    def asked_by_name():
+        r = answered("name", "/run/called.wav", by_name)
+        check("speak: and by its name, with the panel closed", len(r["heard"] or "") > 15, r)
+    part(asked_by_name)
+
+    def weak_machine():
+        weaken(vm)
+        time.sleep(20)
+        quietly("weak machine")
+    part(weak_machine)
     going.clear()
 
     for what in ("hear", "voice"):
