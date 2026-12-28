@@ -1404,6 +1404,62 @@ class Api(unittest.TestCase):
             old.step(10)
             self.assertEqual(len(did), 4)
 
+    def test_a_router_that_goes_while_its_old_address_is_in_use(self):
+        """NetworkManager lets go of a WiFi that is gone only when the connection was all done. This one still asks for an
+        address, and we have let it ask for ever: it would hold on to nothing, and join no other WiFi."""
+        import address
+        world, did = {"own": "", "con": "u1", "given": ""}, []
+
+        def out(*cmd):
+            if "show" in cmd:
+                return f"GENERAL.CON-UUID:{world['con']}\n" + (f"DHCP4.OPTION[2]:ip_address = {world['given']}\n" if world["given"] else "")
+            did.append(cmd)
+            return ""
+
+        def run(cmd, **_):
+            world["own"] = "192.168.0.22"
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        with tempfile.TemporaryDirectory() as net, mock.patch.multiple(address, NET=net, KEEP=f"{net}/keep.json", RUN=net, out=out, own=lambda _: world["own"],
+                                                                      who_has=lambda _, ip: "aa" if ip.endswith(".1") else ""), \
+                mock.patch.object(address.subprocess, "run", run), contextlib.redirect_stdout(io.StringIO()):
+            os.makedirs(f"{net}/wlan0/wireless")
+            state, lent = pathlib.Path(f"{net}/wlan0/operstate"), pathlib.Path(f"{net}/lent-wlan0.json")
+            common.write_json(f"{net}/keep.json", {"u1": {"address": "192.168.0.22/24", "gateway": "192.168.0.1", "dns": [], "router": "aa", "at": int(time.time())}})
+            look = address.Address()
+
+            def at(now, up):
+                state.write_text("up\n" if up else "dormant\n")
+                look.step(now)
+
+            def lend(now):
+                world.update(own="", con="u1", given="")
+                at(now, True)
+                at(now + 5, True)
+                self.assertTrue(lent.exists())
+            lend(0)
+            for now, up in (10, False), (20, False), (24, True), (30, False), (44, False):
+                at(now, up)
+            self.assertEqual((did, lent.exists()), ([], True))      # a short break: it goes on as before
+            at(46, False)
+            at(51, False)                   # it did not work: once more
+            self.assertEqual(did, [("nmcli", "device", "modify", "wlan0", "ipv4.gateway", "", "ipv4.addresses", "", "ipv4.dns", "", "ipv4.dhcp-timeout", "1")] * 2)
+            world.update(own="", con="")
+            at(56, False)
+            self.assertFalse(lent.exists())
+            at(61, False)
+            self.assertEqual(len(did), 2)
+            lend(100)
+            at(110, False)
+            world["own"] = ""               # NetworkManager has let go by itself
+            at(130, False)
+            self.assertEqual((len(did), lent.exists()), (2, False))
+            lend(200)
+            at(210, False)
+            world.update(own="10.0.0.5", con="u2", given="10.0.0.5")    # another WiFi, joined before that: its own settings stay
+            for now in 214, 250:
+                at(now, True)
+            self.assertEqual((len(did), lent.exists()), (2, False))
+
     def test_country_of_the_time_zone(self):
         table = "# x\nDE\t+5230+01322\tEurope/Berlin\tmost\nHU\t+4730+01905\tEurope/Budapest\n"
         for country, zone, expected in (("AT", "Europe/Budapest", "AT"), ("", "Europe/Budapest", "HU"), ("", "Europe/Berlin", "DE"), ("", "UTC", "00")):

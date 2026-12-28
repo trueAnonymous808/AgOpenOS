@@ -3209,6 +3209,7 @@ def scenario_wifi(a, out, ports):
     net = router("Wrong", "key_mgmt=WPA-PSK")
     got = join(net, "not-this-one")
     check("wrong password: said", got.get("error") == "wifi-failed", got)
+    check("another router: joined", join(router("Elsewhere", "key_mgmt=WPA-PSK")) == {} and joined(), vm.out_of(log))      # stays known
     # A router that lets us in at once and is silent when asked for an address, as one was seen to do for ten minutes.
     net = router("Silent", "key_mgmt=WPA-PSK")
     got = join(net)
@@ -3245,6 +3246,18 @@ def scenario_wifi(a, out, ports):
           vm.out_of("ip addr show wlan0; ip route"))      # no ping: the router is this same machine, which answers itself on another way
     time.sleep(60)          # NetworkManager gives up asking after 45 s
     check("silent router: the address stays", ip in vm.out_of("ip -4 addr show wlan0"), vm.out_of(f"{lent}; {log}"))
+    begun = time.time()     # from the yard to the field: this router goes, and one is there that is known as well
+    try:
+        router("Elsewhere", "key_mgmt=WPA-PSK")
+        wait("the other WiFi", 60, lambda: joined() and "Elsewhere" in vm.out_of("nmcli -t -f DEVICE,CONNECTION device"))
+    except TimeoutError as e:
+        print(f"     {e}", flush=True)
+    print(f"     in the other WiFi after {time.time() - begun:.0f} s", flush=True)
+    check("silent router gone: another WiFi is joined by itself", joined() and "Elsewhere" in vm.out_of("nmcli -t -f DEVICE,CONNECTION device"), vm.out_of(f"{lent}; {log}"))
+    silent()
+    with contextlib.suppress(TimeoutError):
+        wait("an address", 40, joined, 0.5)
+    check("silent router: goes on with the old address once more", ip in vm.out_of("ip -4 addr show wlan0"), vm.out_of(f"{lent}; {log}"))
     vm.sh("dnsmasq --conf-file=/dev/null --port=0 --interface=wlan1 --bind-interfaces --dhcp-range=10.77.0.50,10.77.0.90,1h "
           "--dhcp-leasefile=/run/ap.leases --pid-file=/run/ap-dhcp.pid")
     check("silent router: the connection holds when the router speaks again", ip in vm.out_of("sleep 40; ip -4 addr show wlan0", 60), vm.out_of(f"{lent}; {log}"))
@@ -3252,7 +3265,8 @@ def scenario_wifi(a, out, ports):
     time.sleep(25)
     check("silent router: an address somebody else has now is not taken", not joined(), vm.out_of(f"{lent}; {log}"))
     vm.sh(f"ip addr del {ip}/32 dev wlan1")
-    vm.api("wifi/forget", {"ssid": "Silent"})
+    for known in "Silent", "Elsewhere":
+        vm.api("wifi/forget", {"ssid": known})
     net = router("NoAddress", "key_mgmt=WPA-PSK", dhcp=False)
     body = json.dumps({"ssid": net["ssid"], "password": "secretpass1", "security": net["security"]})
     vm.sh(f"(curl -s -m 130 -H \"X-AOW-Token: $(cat /run/aow/ui-token)\" -H 'Content-Type: application/json' -d '{body}' http://localhost:5180/api/wifi/connect >/run/join) >/dev/null 2>&1 &")

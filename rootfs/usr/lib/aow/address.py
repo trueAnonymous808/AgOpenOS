@@ -24,6 +24,7 @@ NET = "/sys/class/net"
 KEEP = f"{DATA}/system/addresses.json"
 MOST, DAYS = 20, 14
 WAIT, AGAIN, LOOK = 4, 15, 30       # seconds: for the router; to the next try; between looks whether it answered
+GONE = 15       # seconds without the WiFi until it counts as gone, as in NetworkManager
 
 
 def out(*cmd):
@@ -139,7 +140,7 @@ def about(card):
 class Address:
     def __init__(self, notes=True):
         self.notes = notes
-        self.since, self.next, self.noted = {}, {}, {}
+        self.since, self.next, self.noted, self.down = {}, {}, {}, {}
 
     def step(self, now):
         for card in (os.path.basename(os.path.dirname(p)) for p in glob.glob(f"{NET}/*/wireless")):
@@ -149,12 +150,13 @@ class Address:
             except OSError:
                 up = False
             lent = f"{RUN}/lent-{card}.json"
-            if not up:          # what was lent went with the connection
+            if not up:
                 for d in (self.since, self.next, self.noted):
                     d.pop(card, None)
-                if os.path.exists(lent):
-                    os.unlink(lent)
+                if now - self.down.setdefault(card, now) >= GONE and os.path.exists(lent):
+                    self.let_go(card, lent)
                 continue
+            self.down.pop(card, None)
             waits = now - self.since.setdefault(card, now)
             if os.path.exists(lent):
                 if now >= self.next.setdefault(card, now + LOOK):
@@ -203,7 +205,7 @@ class Address:
             return False
         if own(card):           # it came meanwhile
             return False
-        write_json(lent, last)
+        write_json(lent, {**last, "con": con})
         r = subprocess.run(["nmcli", "device", "modify", card, "ipv4.addresses", last["address"], "ipv4.gateway", last["gateway"],
                             "ipv4.dns", ",".join(last["dns"]),
                             # Else NetworkManager ends the whole connection after 45 s without an answer, and what was lent with it.
@@ -215,8 +217,20 @@ class Address:
         print("the router gives no address: going on with the one from last time", flush=True)
         return True
 
+    def let_go(self, card, lent):
+        """NetworkManager ends a connection whose WiFi is gone only when it was all done. This one still asks for an address,
+        for ever as we wanted: it would hold on to nothing, and no other WiFi would be joined."""
+        if own(card) and about(card)["con"] == read_json(lent, {}).get("con"):
+            print("the WiFi is gone, and the address from last time with it", flush=True)
+            out("nmcli", "device", "modify", card, "ipv4.gateway", "", "ipv4.addresses", "", "ipv4.dns", "", "ipv4.dhcp-timeout", "1")
+        else:       # else once more at the next look
+            os.unlink(lent)
+
     def give_back(self, card, lent):
-        if about(card)["given"]:
+        now = about(card)
+        if now["con"] != read_json(lent, {}).get("con"):       # another network was joined, faster than we look
+            os.unlink(lent)
+        elif now["given"]:
             out("nmcli", "device", "modify", card, "ipv4.gateway", "", "ipv4.addresses", "", "ipv4.dns", "")
             os.unlink(lent)
             print("the router gave an address after all", flush=True)
