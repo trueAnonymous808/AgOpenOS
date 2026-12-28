@@ -210,7 +210,7 @@ def trial(run, a, out, ports):
     soon(run, "the task controller, too", 60, lambda: it.since(t, "joined"))
     check("screen: and the task controller works again, too", it.since(t, "joined"), it.log[-6:])
     t = clock()
-    vm.sh("pkill -KILL AOG-TaskController || true")
+    vm.sh("kill -KILL $(pidof AOG-TaskController)")
     soon(run, "the task controller", 90, lambda: it.since(t, "joined"))
     time.sleep(15)          # its own page is uploaded again
     check("screen: the task controller started again does not push itself in front", it.since(t, "joined") and own() and "Trial sprayer" in shown(), told())

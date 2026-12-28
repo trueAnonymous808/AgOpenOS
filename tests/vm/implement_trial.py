@@ -418,7 +418,7 @@ def trial(run, a, out, ports):
     at(5, 0)
     marks["the task controller dies"] = gone = at(5, 60)
     old = vm.out_of("pidof AOG-TaskController || true")
-    vm.sh("pkill -KILL AOG-TaskController || true")
+    vm.sh("kill -KILL $(pidof AOG-TaskController)")
     new = soon(run, "another one", 60, lambda: (p := vm.out_of("pidof AOG-TaskController || true")) and p != old and p)
     check("implement: the task controller is started again by itself", new, (old, new, task_controller(vm)))
     soon(run, "it to join again", 60, lambda: sprayer.since(gone, "joined"))
