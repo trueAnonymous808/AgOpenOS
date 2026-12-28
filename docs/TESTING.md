@@ -38,6 +38,8 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **older**: the newest release is updated to this version; the fields, the settings and the vehicle stay as they were.
 - **ask**: the "?" opens by touch beside the map and answers; what the page tells it when AutoSteer is refused or another
   screen has control; nothing of it runs before the first question, and nothing else needs it.
+- **speak**: the helper's voice and what it hears with are fetched over the page; it understands a question said by its own voice; by touch and by its name, through a
+  made-up microphone, up to the answer that the loudspeaker gives; and how evenly the steering commands come while it speaks and hears, also on a weak machine.
 - **cuts**, **cuts2**: 26 power cuts each at random moments of work, saving, copying and updating; every field is compared
   byte by byte, then all of it goes to a stick, is wiped and brought back.
 - **day** (by hand only): hours of work with a moving receiver on a machine with 2 GB of memory; memory, processor,

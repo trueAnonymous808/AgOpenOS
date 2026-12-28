@@ -148,6 +148,12 @@ Agronika, the helper behind the **?** in the strip, answers on the machine itsel
 - **"Why does the tractor weave?"** It judges from how the tractor drove in the last five minutes with AutoSteer on. Drive along a line first, then ask. Only a few numbers worked out from that are used, no positions.
 - **Set it:** when other steering settings would be better, it shows the old and the new values. Nothing changes until you touch **Set it**, and only the screen that has control can do it. **Put the old values back** undoes it. Drive slowly at first, with the manual stop within reach, and ask again after a few minutes: then it tells whether it got better.
 
+**It can speak and hear, too,** once you have fetched what it needs: **System → Screen and language → Language and time**, at the bottom. That takes internet once, afterwards none.
+
+- **Reading answers aloud:** in every language (20 to 150 MB). It never speaks unless it is asked: after a spoken question by itself, otherwise when you touch **Read aloud** under an answer.
+- **Asking by voice:** in Hungarian, English, German, Polish and Ukrainian so far (356 MB). Touch **Touch and speak** and ask; it notices when you have finished. It needs a microphone and a processor with AVX2: Intel's Core processors have it from 2013 on, many cheap ones (Atom, Celeron, Pentium) do not. The page tells whether this machine can do it; typing works on every machine.
+- **By its name:** touch **Call me by my name: Agronika** and agree. Then say "Agronika, why does it not steer?" at any time. For this the microphone stays open. What is said stays on the machine and is not kept. The same button switches it off.
+
 Its steering advice was tried in a simulator only, not on a tractor yet.
 
 ## Work log
