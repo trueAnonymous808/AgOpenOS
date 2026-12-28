@@ -11,7 +11,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=notify
-ExecStart=/bin/sh -c 'card=%i; exec /usr/lib/aow/aow-linkd --can "$card" --port $((2323 + $${card#can})) --name "ISOBUS ($card)"'
+ExecStart=/bin/sh -c 'card=%i; exec /usr/lib/aow/aow-linkd --can "$$card" --listen 127.0.0.1 --port $$((2323 + $${card#can})) --name "ISOBUS ($$card)"'
 Restart=always
 RestartSec=1
 WatchdogSec=5

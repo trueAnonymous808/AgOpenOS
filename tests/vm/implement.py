@@ -2,10 +2,13 @@
 """An imitation of an ISOBUS implement, on the other end of the cable of the program's CAN adapter.
 
   implement.py can1 [--sections 8] [--width 1.5] [--pool a-real-machine.ddop] [--on 0.5] [--off 0.4] [--dir /run/implement]
+                    [--screen own|a-real-machine.iop]
 
 It does what ISO 11783-10 asks of an implement: claims an address, waits for a task controller, hands over the description
 of itself (its DDOP), takes the section setpoints in automatic, and reports what its valves really do. The description is
 that of a sprayer, or one that a real machine sent once: then it answers for every value that machine has.
+With --screen it has pages on a virtual terminal, too (ISO 11783-6): its own, with keys, a number to enter and an alarm, or those
+that a real machine sent once, which are only shown.
 Written from the standard's messages and not with the library that the task controller is built on: with that one, both ends
 would share its mistakes.
 
@@ -15,6 +18,7 @@ What the driver does at the implement's own terminal comes as lines through <dir
   master 0|1        the main switch of the boom
   own 11110000      the switches of the sections, for work by hand
   stuck 3 0|1|-     a valve that stays shut or open whatever it is told; - repairs it
+  alarm             its screen shows an alarm, until its key OK
 What happens is written to <dir>/log, a JSON object in a line, with the seconds of CLOCK_MONOTONIC. The sections stand
 there from left to right.
 """
@@ -38,6 +42,7 @@ DEVICE, BOOM, SECTION, HITCH = 1, 2, 4, 6       # kinds of elements
 PROCESS_DATA, MASTER, CLAIM, REQUEST, LANGUAGE = 0xCB00, 0xFE0D, 0xEE00, 0xEA00, 0xFE0F
 PARTS, PART, MORE_PARTS, MORE_PART = 0xEC00, 0xEB00, 0xC800, 0xC700      # up to 1785 bytes, and more than that
 SPEEDS = {0xFE49: "ground", 0xFE48: "wheels", 0xF022: "chosen"}         # what the tractor tells, in mm/s
+TO_SCREEN, FROM_SCREEN = 0xE700, 0xE600         # to a virtual terminal, and what it says
 EVERYONE = 255
 ANSWER_WITHIN = TOLD_WITHIN = 6.0               # seconds, both from the standard
 FRAME = struct.Struct("=IB3x8s")
@@ -137,12 +142,219 @@ class Description:
         return self.data[self.at - n:self.at].decode(errors="replace")
 
 
-class Implement:
+class Talk:
+    """Goes through joining() step by step: each yield there waits for an answer that begins with this byte."""
+
+    joined, steps, waits, until, now = False, None, None, 0.0, 0.0
+
+    def begin(self, when):
+        self.steps, self.waits, self.until = self.joining(), None, when
+        next(self.steps)
+
+    def go_on(self, answer):
+        try:
+            self.waits = self.steps.send(answer)
+            self.until = self.now + ANSWER_WITHIN if self.waits != "status" else float("inf")
+        except StopIteration:
+            self.steps, self.waits, self.until = None, None, self.now + 10       # joined, or refused: then once more
+
+    def hurry(self, now):
+        self.now = now
+        if self.steps and now >= self.until:
+            if self.waits is None:
+                self.go_on(None)
+            else:
+                self.note("no answer", to=hex(self.waits))
+                self.begin(now + 5)
+        elif not self.steps and not self.joined and now >= self.until:
+            self.begin(now)
+
+
+class Screen(Talk):
+    """The pages of an implement on a virtual terminal."""
+
+    MAIN, ALARM = 1000, 2000            # its masks
+    AUTO, BOOM, OK = 5001, 5002, 5003   # its keys
+    BUTTON, RATE, OPEN, STATE = 6001, 9001, 12001, 11004
+    LABEL = b"TRIAL 1"                  # of the pages that the terminal keeps
+
+    def __init__(self, implement, pages=None):
+        """pages: those of a real machine, instead of its own."""
+        self.of, self.note, self.pages = implement, implement.note, pages
+        self.terminal, self.status, self.life, self.size = None, 0.0, 0.0, 200
+        self.shown, self.told, self.rate, self.alarm = None, {}, 1200, False
+
+    def say(self, *data):
+        self.of.send(TO_SCREEN, data, self.terminal, 5)
+
+    def alive(self, first=False):
+        self.say(0xFF, int(first), 3)
+        self.life = self.now
+
+    def lost(self, why):
+        if self.joined or self.steps and self.terminal is not None:
+            self.note("screen lost", why=why)
+        self.of.uploads.pop(TO_SCREEN | (self.terminal or 0), None)
+        self.joined, self.terminal, self.shown, self.told = False, None, None, {}
+        self.begin(self.now)
+
+    def joining(self):
+        yield None
+        while self.terminal is None:
+            yield "status"
+        self.of.send(MASTER, [1])
+        self.alive(True)
+        self.say(0xC7)                  # how large is it?
+        answer = yield 0xC7
+        self.size = int.from_bytes(answer[4:6], "little")
+        self.say(0xC2)
+        keys = (yield 0xC2)[7]
+        pages = self.pages or self.draw(self.size)
+        self.say(0xC0, 0xFF, *struct.pack("<I", len(pages)))
+        answer = yield 0xC0
+        self.note("screen", address=self.terminal, version=answer[1], size=self.size, keys=keys, pages=len(pages))
+        if answer[2]:
+            return self.note("refused", at="the memory", answer=answer.hex())
+        kept = False
+        if not self.pages:
+            self.say(0xD1, *self.LABEL)
+            kept = not (yield 0xD1)[5]
+        if not kept:
+            self.of.hand_over(TO_SCREEN, self.terminal, b"\x11" + pages)
+            yield "handed over"
+            self.say(0x12)
+            answer = yield 0x12
+            if answer[1]:
+                return self.note("refused", at="the pages", answer=answer.hex())
+            if not self.pages:
+                self.say(0xD0, *self.LABEL)
+                if (yield 0xD0)[5]:
+                    self.note("refused", at="to keep the pages")
+        self.joined, self.told = True, {}
+        self.note("on the screen", pages=len(pages), kept=kept)
+
+    def heard(self, source, data):
+        self.now = self.of.now
+        if data[0] == 0xFE:             # its status, every second
+            if self.terminal in (None, source):
+                self.status = self.now
+                shown = int.from_bytes(data[2:4], "little") if data[1] == self.of.address else None
+                if shown != self.shown:
+                    self.note("shows", mask=shown)
+                    self.shown = shown
+                if self.waits == "status":
+                    self.terminal = source
+                    self.go_on(data)
+        elif source != self.terminal:
+            return
+        elif data[0] == self.waits:
+            self.go_on(data)
+        elif data[0] in (0x00, 0x01):   # a key, or a button on the page
+            what, code, i, on, number = struct.unpack("<BBHHB", data[:7])
+            self.note("key", kind="sb"[what], code=code, object=i, mask=on, number=number)
+            self.say(*data[:7])         # that it was understood
+            if code == 1:
+                self.pressed(i)
+        elif data[0] == 0x05:           # a number was entered
+            i, value = struct.unpack("<xHxI", data)
+            self.note("number", object=i, value=value)
+            self.say(*data)
+            if i == self.RATE:
+                self.rate = self.told[self.RATE] = value
+        elif data[0] in (0xA8, 0xB3, 0xAD):
+            wrong = data[{0xA8: 3, 0xB3: 5, 0xAD: 3}[data[0]]]
+            if wrong:
+                self.note("refused", at="a change of the page", answer=data.hex())
+
+    def pressed(self, key):
+        if key == self.AUTO:
+            self.of.switch(not self.of.automatic_now)
+        elif key in (self.BOOM, self.BUTTON):
+            self.of.master = 1 - self.of.master
+        elif key == self.OK:
+            self.alarm = False
+
+    def tick(self, now):
+        self.hurry(now)
+        if self.terminal is None:
+            return
+        if now - self.status > 3:
+            return self.lost("no status of it for 3 s")
+        if now - self.life >= 1:
+            self.alive()
+        if not self.joined or self.pages:
+            return
+        for what, value in ((self.MAIN, self.ALARM if self.alarm else self.MAIN), (self.OPEN, sum(self.of.real)), (self.RATE, self.rate),
+                            (self.STATE, f"{'Automatic' if self.of.automatic_now else 'By hand'}, boom {'on' if self.of.master else 'off'}")):
+            if self.told.get(what) == value or TO_SCREEN | self.terminal in self.of.uploads:
+                continue
+            self.told[what] = value
+            if what == self.MAIN:
+                self.say(0xAD, *struct.pack("<HH", 0, value))
+            elif what in (self.OPEN, self.RATE):
+                self.say(0xA8, *struct.pack("<HBI", what, 0xFF, value))
+            else:                       # more than one frame
+                self.of.hand_over(TO_SCREEN, self.terminal, struct.pack("<BHH", 0xB3, what, len(value)) + value.encode())
+
+    def draw(self, size):
+        """Its pages for a terminal of so many points: numbered objects that lie on each other. Laid out on 200 x 200."""
+        out, black, white, green, grey, yellow, red = [], 0, 1, 2, 7, 14, 12
+        fonts = ((6, 8), (8, 8), (8, 12), (12, 16), (16, 16), (16, 24), (24, 32), (32, 32), (32, 48), (48, 64), (64, 64))
+
+        def at(n):
+            return round(n * size / 200)
+
+        def add(i, kind, form, *values, children=()):
+            out.append(struct.pack("<HB" + form, i, kind, *values) + b"".join(struct.pack("<Hhh", *c) for c in children))
+
+        def font(i, high, colour):
+            k = max((k for k, (w, h) in enumerate(fonts) if h <= at(high) and w <= at(high * 0.7)), default=0)
+            add(i, 23, "BBBBB", colour, k, 0, 0, 0)
+
+        def words(i, s, wide, high, f):
+            s = s.encode()
+            add(i, 11, "HHBHBHBH", at(wide), at(high), white, f, 1, 0xFFFF, 0, len(s))      # without a ground of its own
+            out.append(s + b"\0")
+        font(23001, 18, black)
+        font(23002, 12, black)
+        font(23003, 18, red)
+        title = self.of.what.title or "Trial"
+        words(11001, title, 180, 20, 23001)
+        words(11002, "Valves open", 110, 14, 23002)
+        words(11003, "l/ha", 40, 14, 23002)
+        words(self.STATE, "-".ljust(24), 180, 14, 23002)
+        words(11005, "BOOM", 56, 14, 23002)
+        words(11006, "The tank is empty", 190, 20, 23003)
+        for i, s in ((11007, "AUTO"), (11008, "BOOM"), (11009, "OK")):
+            s = s.encode()
+            add(i, 11, "HHBHBHBH", 60, 16, white, 23004, 1, 0xFFFF, 0, len(s))
+            out.append(s + b"\0")
+        add(23004, 23, "BBBBB", black, 2, 0, 0, 0)          # a key is as large as the terminal makes it
+        add(self.OPEN, 12, "HHBHBHIifBBBB", at(50), at(14), white, 23002, 1, 0xFFFF, 0, 0, 1.0, 0, 0, 2, 0)
+        add(self.RATE, 9, "HHBHBHIIIifBBBBB", at(60), at(18), yellow, 23002, 0, 0xFFFF, self.rate, 500, 4000, 0, 0.1, 1, 0, 2, 1, 0)
+        add(self.BUTTON, 6, "HHBBBBBB", at(60), at(30), green, black, 9, 0, 1, 0, children=[(11005, at(4), at(8))])
+        for i, name, code in ((self.AUTO, 11007, 1), (self.BOOM, 11008, 2), (self.OK, 11009, 3)):
+            add(i, 5, "BBBB", grey, code, 1, 0, children=[(name, 4, 20)])
+        for i, keys in ((4001, (self.AUTO, self.BOOM)), (4002, (self.OK,))):
+            add(i, 4, f"BBB{len(keys)}H", grey, len(keys), 0, *keys)
+        page = [(11001, at(10), at(8)), (11002, at(10), at(50)), (self.OPEN, at(130), at(50)), (self.RATE, at(10), at(80)), (11003, at(80), at(82)),
+                (self.STATE, at(10), at(115)), (self.BUTTON, at(10), at(150))]
+        add(self.MAIN, 1, "BHBB", white, 4001, len(page), 0, children=page)
+        add(self.ALARM, 2, "BHBBBB", yellow, 4002, 0, 0, 1, 0, children=[(11006, at(5), at(80))])
+        add(11010, 11, "HHBHBHBH", 60, 16, white, 23004, 1, 0xFFFF, 0, 5)
+        out.append(b"TRIAL\0")
+        add(0, 0, "BBHBBB", white, 1, self.MAIN, 1, 0, 1, children=[(11010, 0, 0)])
+        out.append(b"en")
+        return b"".join(out)
+
+
+class Implement(Talk):
     """Everything but the card: hears frames, says frames, and is told the time."""
 
-    def __init__(self, say, note, describe, width=1.5, on=0.5, off=0.4, from_right=False, says="valves"):
+    def __init__(self, say, note, describe, width=1.5, on=0.5, off=0.4, from_right=False, says="valves", screen=None):
         """describe(version): the DDOP. width: of a section in m, where that does not say it. from_right: its first section is
-        the rightmost. says: "switches" for one that tells how its sections are switched, though the main switch is off."""
+        the rightmost. says: "switches" for one that tells how its sections are switched, though the main switch is off. screen: "own" for pages
+        on a virtual terminal, or those of a real machine."""
         self.say, self.note, self.describe, self.delay, self.says = say, note, describe, (off, on), says
         self.what = Description(describe(3))
         self.address = 0x86
@@ -153,9 +365,9 @@ class Implement:
         self.master, self.own, self.stuck, self.allow = 1, [0] * n, {}, 1
         self.reports = {}               # (element, DDI): [seconds between, change that is told, last value, last time]
         self.task_controller = None
-        self.status, self.told, self.life, self.now = 0.0, None, 0.0, 0.0       # last heard of it; its last status; ours
-        self.joined, self.steps, self.waits, self.until = False, None, None, 0.0
-        self.upload, self.speeds = None, {}
+        self.status, self.told, self.life = 0.0, None, 0.0      # last heard of it; its last status; ours
+        self.uploads, self.speeds = {}, {}                      # what is on its way: {message | to whom: bytes}
+        self.screen = Screen(self, None if screen == "own" else screen) if screen else None
 
     def places(self, width, from_right):
         """The sections from left to right, each as (its element, its middle, its width) in mm."""
@@ -191,20 +403,20 @@ class Implement:
         self.note("claims", address=self.address)
         self.lost("it has another address now")
         self.begin(now + 6)             # the first seconds on the bus are for the others
+        if self.screen:
+            self.screen.now = now
+            self.screen.lost("it has another address now")
 
     def lost(self, why):
         """Without a task controller nobody switches the sections by the map: the boom is shut, and the driver's again."""
         if self.joined:
             self.note("lost", why=why)
         self.switch(0)
-        self.joined, self.reports, self.upload = False, {}, None
-
-    def begin(self, when):
-        self.steps, self.waits, self.until = self.joining(), None, when
-        next(self.steps)
+        self.joined, self.reports = False, {}
+        self.uploads.pop(PROCESS_DATA | (self.task_controller or 0), None)
 
     def joining(self):
-        """The steps to the task controller in their order. Each yield waits for an answer that begins with this byte."""
+        """The steps to the task controller in their order."""
         yield None
         self.task_controller = None
         while self.task_controller is None:
@@ -223,13 +435,8 @@ class Implement:
         self.process(0x41, *struct.pack("<I", len(what) - 1))
         if (yield 0x51)[1]:
             return self.note("refused", at="the size", size=len(what) - 1)
-        self.upload = what
-        if len(what) <= 1785:
-            self.send(PARTS, struct.pack("<BHBB", 16, len(what), (len(what) + 6) // 7, 255) + PROCESS_DATA.to_bytes(3, "little"), self.task_controller, 7)
-        else:
-            self.send(MORE_PARTS, struct.pack("<BI", 20, len(what)) + PROCESS_DATA.to_bytes(3, "little"), self.task_controller, 7)
+        self.hand_over(PROCESS_DATA, self.task_controller, what)
         answer = yield 0x71
-        self.upload = None
         if answer[1]:
             return self.note("refused", at="the description", answer=answer.hex())
         self.process(0x81, 0xFF)
@@ -262,8 +469,10 @@ class Implement:
                     self.send(CLAIM, struct.pack("<Q", self.what.name))
         elif pgn in SPEEDS:
             self.speeds[SPEEDS[pgn]] = int.from_bytes(data[:2], "little")
-        elif pgn in (PARTS, MORE_PARTS) and self.upload and source == self.task_controller:
-            self.parts(data)
+        elif pgn in (PARTS, MORE_PARTS):
+            self.parts(source, data)
+        elif pgn == FROM_SCREEN and self.screen:
+            self.screen.heard(source, data)
         elif pgn == PROCESS_DATA and data[0] == 0xFE:         # its status, every two seconds
             if self.task_controller in (None, source):
                 self.status, self.told = now, data[4:8]
@@ -273,21 +482,41 @@ class Implement:
         elif pgn == PROCESS_DATA and source == self.task_controller:
             self.asked(data)
 
-    def parts(self, data):
-        """It asks for so many parts, from this one on."""
+    def hand_over(self, pgn, to, what):
+        """More than a frame holds: it asks for the parts."""
+        self.uploads[pgn | to] = what
+        if len(what) <= 1785:
+            self.send(PARTS, struct.pack("<BHBB", 16, len(what), (len(what) + 6) // 7, 255) + pgn.to_bytes(3, "little"), to, 7)
+        else:
+            self.send(MORE_PARTS, struct.pack("<BI", 20, len(what)) + pgn.to_bytes(3, "little"), to, 7)
+
+    def parts(self, source, data):
+        """The other one asks for so many parts, from this one on; or it has them all, or gives up."""
+        which = int.from_bytes(data[5:8], "little") | source
+        what = self.uploads.get(which)
+        if what is None:
+            return
+        pages = self.screen and self.screen.waits == "handed over" and source == self.screen.terminal
+        if pages:
+            self.screen.now = self.now
         if data[0] == 17:
             first, part = data[2], PART
         elif data[0] == 21:
             first, part = int.from_bytes(data[2:5], "little"), MORE_PART
             if data[1]:
-                self.send(MORE_PARTS, bytes([22, data[1]]) + (first - 1).to_bytes(3, "little") + data[5:8], self.task_controller, 7)
+                self.send(MORE_PARTS, bytes([22, data[1]]) + (first - 1).to_bytes(3, "little") + data[5:8], source, 7)
         else:
             if data[0] == 255:
                 self.note("refused", at="the parts", answer=data.hex())
+            del self.uploads[which]
+            if data[0] in (19, 23) and pages:
+                self.screen.go_on(None)
             return
+        if pages:                       # it takes its time, but it goes on
+            self.screen.until = self.now + ANSWER_WITHIN
         for i in range(data[1]):
             at = (first - 1 + i) * 7
-            self.send(part, bytes([first + i if part == PART else i + 1]) + self.upload[at:at + 7], self.task_controller, 7)
+            self.send(part, bytes([first + i if part == PART else i + 1]) + what[at:at + 7], source, 7)
 
     def asked(self, data):
         if data[0] == self.waits:
@@ -387,6 +616,8 @@ class Implement:
                 self.stuck[int(rest[0]) - 1] = int(rest[1])
         elif what == "own":
             self.own = [int(c) for c in rest[0]]
+        elif what == "alarm" and self.screen:
+            self.screen.alarm = True
         elif what in ("master", "allow"):
             setattr(self, what, int(rest[0]))
 
@@ -406,24 +637,10 @@ class Implement:
 
     # --- the time
 
-    def go_on(self, answer):
-        try:
-            self.waits = self.steps.send(answer)
-            self.until = self.now + ANSWER_WITHIN if self.waits != "status" else float("inf")
-        except StopIteration:
-            self.steps, self.waits, self.until = None, None, self.now + 10       # joined, or refused: then once more
-
     def tick(self, now):
-        self.now = now
-        if self.steps and now >= self.until:
-            if self.waits is None:
-                self.go_on(None)
-            else:
-                self.note("no answer", to=hex(self.waits))
-                self.upload = None
-                self.begin(now + 5)
-        elif not self.steps and not self.joined and now >= self.until:
-            self.begin(now)
+        self.hurry(now)
+        if self.screen:
+            self.screen.tick(now)
         if self.task_controller is not None:
             if now - self.status > TOLD_WITHIN:
                 self.lost("no status of it for 6 s")
@@ -450,6 +667,7 @@ def main():
     p.add_argument("--says", choices=("valves", "switches"), default="valves")
     p.add_argument("--on", type=float, default=0.5, help="seconds until a valve is open")
     p.add_argument("--off", type=float, default=0.4)
+    p.add_argument("--screen", help="own, or the pages of a real machine")
     p.add_argument("--dir", default="/run/implement")
     a = p.parse_args()
     os.makedirs(a.dir, exist_ok=True)
@@ -473,7 +691,11 @@ def main():
 
     def say(can_id, data):
         waiting.append(FRAME.pack(can_id | socket.CAN_EFF_FLAG, len(data), data))
-    it = Implement(say, note, describe, a.width, a.on, a.off, a.from_right, a.says)
+    pages = a.screen
+    if pages not in (None, "own"):
+        with open(pages, "rb") as f:
+            pages = f.read()
+    it = Implement(say, note, describe, a.width, a.on, a.off, a.from_right, a.says, pages)
     note("power on", title=it.what.title, places=[s[1:] for s in it.sections])
     it.claim(time.monotonic())
     down, spoken = False, 0.0

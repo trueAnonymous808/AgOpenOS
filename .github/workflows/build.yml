@@ -23,7 +23,7 @@ on:
         default: develop
       scenarios:
         description: Which tests in the virtual machines (a release always runs all of them)
-        default: main update repair remote bios faults crash links weak acres lost wifi cuts cuts2 together start older ask implement machines
+        default: main update repair remote bios faults crash links weak acres lost wifi cuts cuts2 together start older ask implement machines screen
       hours:
         description: How long the scenario "day" works (not in the usual run; half of it on a second computer)
         default: '8'
@@ -41,7 +41,7 @@ env:
   # The helper behind the "?". One fixed commit: another one comes in only by a change here, and is tested with it.
   ASK_REPO: ${{ github.repository_owner }}/AgOpenAI
   ASK_REF: 92d7518e704150fb35d3293e83d37be808ea1b7f
-  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults crash links weak acres lost wifi cuts cuts2 together start older ask implement machines' }}
+  SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults crash links weak acres lost wifi cuts cuts2 together start older ask implement machines screen' }}
 
 jobs:
   plan:

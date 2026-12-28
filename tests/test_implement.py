@@ -8,71 +8,85 @@ import unittest
 spec = importlib.util.spec_from_file_location("implement", pathlib.Path(__file__).parent / "vm/implement.py")
 implement = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(implement)
-IT, TC = 0x86, 0xF7
+IT, TC, VT = 0x86, 0xF7, 0x26
 
 
-class TaskController:
-    """Its side of ISO 11783-10, each byte written out; takes a description in both of the bus's ways to send much."""
+class Receiver:
+    """Takes much in both of the bus's ways to send it."""
 
-    def __init__(self, version=3, takes=True, window=16):
-        self.version, self.takes, self.window = version, takes, window
-        self.out, self.clients, self.values, self.refused = collections.deque(), [], collections.defaultdict(list), []
-        self.pool = self.active = None
-        self.alive, self.on, self.status = None, True, -9.0
+    def __init__(self, address, to_it, from_it, window=16):
+        self.address, self.to_it, self.from_it, self.window = address, to_it, from_it, window
+        self.out, self.masters, self.on, self.status = collections.deque(), [], True, -9.0
 
     def say(self, pgn, *data):
-        self.out.append((3 << 26 | pgn << 8 | TC, bytes(data).ljust(8, b"\xff")))
+        self.out.append((3 << 26 | pgn << 8 | self.address, bytes(data).ljust(8, b"\xff")))
+
+    def hears(self, can_id, data, now):
+        pgn, to, me = can_id >> 8 & 0x3FF00, can_id >> 8 & 255, self.address
+        assert can_id & 255 == IT
+        if not self.on:
+            return
+        if pgn == 0xFE00 and to == 0x0D:
+            self.masters.append(data[0])
+        if to != me:
+            return
+        if pgn == self.to_it:
+            self.told(data, now)
+        elif pgn == 0xEC00 and data[0] == 16:
+            self.expect(int.from_bytes(data[1:3], "little"), data[3], data[5:8])
+        elif pgn == 0xC800 and data[0] == 20:
+            size = int.from_bytes(data[1:5], "little")
+            self.expect(size, (size + 6) // 7, data[5:8])
+        elif pgn == 0xC800 and data[0] == 22:
+            assert data[1] == self.asked and int.from_bytes(data[2:5], "little") == self.have // 7, data.hex()
+        elif pgn in (0xEB00, 0xC700):
+            packet = self.have // 7 + 1
+            assert data[0] == (packet if pgn == 0xEB00 else self.asked - self.left + 1), data.hex()
+            self.much += data[1:8]
+            self.have += 7
+            self.left -= 1
+            if not self.left:
+                self.more(pgn == 0xC700)
+
+    def expect(self, size, packets, what):
+        assert packets == (size + 6) // 7 and int.from_bytes(what, "little") == self.to_it
+        self.size, self.packets, self.have, self.much = size, packets, 0, b""
+        self.more(size > 1785)
+
+    def more(self, big):
+        packet, what = self.have // 7 + 1, self.to_it.to_bytes(3, "little")
+        if packet > self.packets:
+            size = self.size.to_bytes(4, "little")
+            self.say(0xC800 | IT, 23, *size, *what) if big else self.say(0xEC00 | IT, 19, *size[:2], self.packets, 0xFF, *what)
+            assert set(self.much[self.size:]) <= {0xFF}
+            return self.got(self.much[:self.size])
+        self.asked = self.left = min(self.window, self.packets - packet + 1)
+        if big:
+            self.say(0xC800 | IT, 21, self.asked, *packet.to_bytes(3, "little"), *what)
+        else:
+            self.say(0xEC00 | IT, 17, self.asked, packet, 0xFF, 0xFF, *what)
+
+
+class TaskController(Receiver):
+    """Its side of ISO 11783-10, each byte written out."""
+
+    def __init__(self, version=3, takes=True, window=16):
+        super().__init__(TC, 0xCB00, 0xCB00, window)
+        self.version, self.takes = version, takes
+        self.values, self.refused = collections.defaultdict(list), []
+        self.pool = self.active = self.alive = None
 
     def tick(self, now):
         if self.on and now - self.status >= 2:
             self.status = now
             self.say(0xCBFF, 0xFE, 0xFF, 0xFF, 0xFF, 1, TC, 0, 0)
 
-    def hears(self, can_id, data, now):
-        pgn = can_id >> 8 & 0x3FFFF
-        assert can_id & 255 == IT
-        if not self.on:
-            return
-        if pgn == 0xFE0D:
-            self.clients.append(data[0])
-        elif pgn == 0xCB00 | TC:
-            self.process(data, now)
-        elif pgn == 0xEC00 | TC and data[0] == 16:
-            self.expect(int.from_bytes(data[1:3], "little"), data[3])
-        elif pgn == 0xC800 | TC and data[0] == 20:
-            size = int.from_bytes(data[1:5], "little")
-            self.expect(size, (size + 6) // 7)
-        elif pgn == 0xC800 | TC and data[0] == 22:
-            assert data[1] == self.asked and int.from_bytes(data[2:5], "little") == self.have // 7, data.hex()
-        elif pgn in (0xEB00 | TC, 0xC700 | TC):
-            packet = self.have // 7 + 1
-            assert data[0] == (packet if pgn == 0xEB00 | TC else self.asked - self.left + 1), data.hex()
-            self.much += data[1:8]
-            self.have += 7
-            self.left -= 1
-            if not self.left:
-                self.more(pgn == 0xC700 | TC)
+    def got(self, what):
+        assert what[0] == 0x61
+        self.pool = what[1:]
+        self.say(0xCB00 | IT, 0x71, 0)
 
-    def expect(self, size, packets):
-        assert packets == (size + 6) // 7
-        self.size, self.packets, self.have, self.much = size, packets, 0, b""
-        self.more(size > 1785)
-
-    def more(self, big):
-        packet = self.have // 7 + 1
-        if packet > self.packets:
-            size = self.size.to_bytes(4, "little")
-            self.say(0xC800 | IT, 23, *size, 0, 0xCB, 0) if big else self.say(0xEC00 | IT, 19, *size[:2], self.packets, 0xFF, 0, 0xCB, 0)
-            assert self.much[0] == 0x61 and set(self.much[self.size:]) <= {0xFF}
-            self.pool = self.much[1:self.size]
-            return self.say(0xCB00 | IT, 0x71, 0)
-        self.asked = self.left = min(self.window, self.packets - packet + 1)
-        if big:
-            self.say(0xC800 | IT, 21, self.asked, *packet.to_bytes(3, "little"), 0, 0xCB, 0)
-        else:
-            self.say(0xEC00 | IT, 17, self.asked, packet, 0xFF, 0xFF, 0, 0xCB, 0)
-
-    def process(self, data, now):
+    def told(self, data, now):
         first = data[0]
         if first == 0x00:
             self.say(0xCB00 | IT, 0x10, self.version, 0xFF, 0, 0, 1, 64, 0)
@@ -96,6 +110,106 @@ class TaskController:
         self.say(0xCB00 | IT, command | (element & 15) << 4, element >> 4, *struct.pack("<HI", ddi, value))
 
 
+class Terminal(Receiver):
+    """Its side of ISO 11783-6."""
+
+    def __init__(self, size=480):
+        super().__init__(VT, 0xE700, 0xE600, 255)
+        self.size, self.kept, self.pages, self.first, self.alive = size, None, None, 0, None
+        self.mask, self.numbers, self.texts, self.heard_back = None, {}, {}, []
+
+    def tick(self, now):
+        if self.on and now - self.status >= 1:
+            self.status = now
+            shown = (IT, *self.mask.to_bytes(2, "little")) if self.mask else (0xFF, 0xFF, 0xFF)
+            self.say(0xE6FF, 0xFE, *shown, 0xFF, 0xFF, 0, 0xFF)
+
+    def got(self, what):
+        if what[0] == 0x11:
+            self.coming = what[1:]
+        else:
+            assert what[0] == 0xB3
+            i, n = struct.unpack("<HH", what[1:5])
+            assert len(what) == 5 + n
+            self.texts[i] = what[5:].decode()
+            self.say(0xE600 | IT, 0xB3, 0xFF, 0xFF, *what[1:3], 0)
+
+    def show(self, pages):
+        self.pages, self.objects = pages, objects(pages)
+        self.mask, = struct.unpack_from("<H", self.objects[0][1], 5)
+
+    def told(self, data, now):
+        first, rest = data[0], data[1:]
+        if first == 0xFF:
+            self.first += rest[0]
+            self.alive = now
+        elif first == 0xC7:
+            self.say(0xE600 | IT, 0xC7, 0, 2, 0x0F, *struct.pack("<HH", self.size, self.size))
+        elif first == 0xC2:
+            self.say(0xE600 | IT, 0xC2, 0, 0xFF, 0xFF, 80, 80, 64, 12)
+        elif first == 0xC0:
+            self.wants, = struct.unpack("<I", rest[1:5])
+            self.say(0xE600 | IT, 0xC0, 5, 0)
+        elif first == 0xD1:
+            there = self.kept and self.kept[0] == rest
+            if there:
+                self.show(self.kept[1])
+            self.say(0xE600 | IT, 0xD1, 0xFF, 0xFF, 0xFF, 0xFF, 0 if there else 1)
+        elif first == 0x12:
+            assert len(self.coming) == self.wants
+            self.show(self.coming)
+            self.say(0xE600 | IT, 0x12, 0)
+        elif first == 0xD0:
+            self.kept = rest, self.pages
+            self.say(0xE600 | IT, 0xD0, 0xFF, 0xFF, 0xFF, 0xFF, 0)
+        elif first == 0xA8:
+            i, value = struct.unpack("<HxI", rest)
+            assert self.objects[i][0] in (9, 12)
+            self.numbers[i] = value
+            self.say(0xE600 | IT, 0xA8, *rest[:2], 0, *rest[3:])
+        elif first == 0xAD:
+            assert rest[:2] == b"\0\0"
+            self.mask = int.from_bytes(rest[2:4], "little")
+            assert self.objects[self.mask][0] in (1, 2)
+            self.say(0xE600 | IT, 0xAD, *rest[2:4], 0)
+        else:
+            assert first in (0, 1, 5), data.hex()
+            self.heard_back.append(data)
+
+    def key(self, i, code, button=0):
+        self.say(0xE600 | IT, button, code, *struct.pack("<HHB", i, self.mask, 1))
+
+
+# Of every kind of object: its bytes up to its lists, where the numbers of its children (id, x, y), macros and languages stand
+KINDS = {0: (10, 7, 8, 9), 1: (8, 6, 7), 2: (10, 8, 9), 5: (7, 5, 6), 6: (13, 11, 12), 9: (38, None, 37), 12: (29, None, 28), 23: (8, None, 7)}
+
+
+def objects(pages):
+    """The objects of a description, each (its kind, its bytes); wrong when anything is left over or refers to nothing."""
+    out, at = {}, 0
+    while at < len(pages):
+        i, kind = struct.unpack_from("<HB", pages, at)
+        assert i not in out, i
+        if kind == 11:
+            size = 16 + struct.unpack_from("<H", pages, at + 14)[0] + 1
+            assert pages[at + size - 1] == 0
+            children = []
+        elif kind == 4:
+            children = struct.unpack_from(f"<{pages[at + 4]}H", pages, at + 6)
+            size = 6 + 2 * len(children)
+        else:
+            head, many, macros, *languages = KINDS[kind]
+            assert pages[at + macros] == 0
+            n = pages[at + many] if many else 0
+            children = [struct.unpack_from("<H", pages, at + head + 6 * k)[0] for k in range(n)]
+            size = head + 6 * n + (2 * pages[at + languages[0]] if languages else 0)
+        out[i] = kind, pages[at:at + size], children
+        at += size
+    assert at == len(pages)
+    assert all(c in out for _, _, children in out.values() for c in children)
+    return out
+
+
 def pool(*elements, name=0xA00C80F00C400000):
     """A short description: elements as (kind, number, the element it is in, {DDI: its value, "s" to be set, "" only told})."""
     out, i = [b"DVC\0\0\4Test\0" + struct.pack("<Q", name) + b"\0" + bytes(14)], 1000
@@ -112,9 +226,9 @@ def pool(*elements, name=0xA00C80F00C400000):
 
 
 class Joined(unittest.TestCase):
-    def begin(self, describe=lambda version: implement.sprayer(8, 1.5, version), tc=None, seconds=12, **kw):
+    def begin(self, describe=lambda version: implement.sprayer(8, 1.5, version), tc=None, seconds=12, vt=None, **kw):
         self.log, self.now, self.frames = [], 100.0, collections.deque()
-        self.tc = tc or TaskController()
+        self.tc, self.vt = tc or TaskController(), vt
         self.it = implement.Implement(lambda i, d: self.frames.append((i, d)), lambda what, **m: self.log.append((round(self.now, 2), what, m)), describe, **kw)
         self.it.claim(self.now)
         self.go(seconds)
@@ -125,13 +239,18 @@ class Joined(unittest.TestCase):
             self.now += 0.01
             self.tc.tick(self.now)
             self.it.tick(self.now)
-            while self.frames or self.tc.out:
+            others = [self.tc, self.vt] if self.vt else [self.tc]
+            if self.vt:
+                self.vt.tick(self.now)
+            while self.frames or any(o.out for o in others):
                 if self.frames:
                     can_id, data = self.frames.popleft()
                     self.assertEqual(len(data), 3 if can_id >> 16 & 255 == 0xEA else 8)
-                    self.tc.hears(can_id, data, self.now)
-                if self.tc.out:
-                    self.it.heard(*self.tc.out.popleft(), self.now)
+                    for o in others:
+                        o.hears(can_id, data, self.now)
+                for o in others:
+                    if o.out:
+                        self.it.heard(*o.out.popleft(), self.now)
 
     def what(self, name):
         return [m for _, what, m in self.log if what == name]
@@ -280,6 +399,77 @@ class Joined(unittest.TestCase):
         self.it.heard(6 << 26 | 0xEEFF << 8 | IT, struct.pack("<Q", 1), self.now)
         self.assertEqual(self.it.address, IT + 1)
         self.assertEqual(self.frames[-1], (6 << 26 | 0xEEFF << 8 | IT + 1, struct.pack("<Q", self.it.what.name)))
+
+
+class OnTheScreen(Joined):
+    """The same implement with pages on a terminal, beside the task controller; what Joined tries holds with them, too."""
+
+    def begin(self, *args, **kw):
+        super().begin(*args, **{"vt": Terminal(), "screen": "own", **kw})
+        self.screen = self.it.screen
+
+    def test_its_pages_are_there(self):
+        for size in 200, 240, 480, 1000:
+            with self.subTest(size=size):
+                self.begin(vt=Terminal(size))
+                self.assertTrue(self.screen.joined and self.it.joined)
+                self.assertEqual(self.vt.pages, self.screen.draw(size))
+                self.assertEqual((self.vt.first, self.vt.mask, self.vt.numbers), (1, 1000, {12001: 0, 9001: 1200}))
+                self.assertEqual(self.vt.texts[11004], "By hand, boom on")
+                self.assertLess(self.now - self.vt.alive, 1.1)
+
+    def test_what_it_does_is_shown(self):
+        self.begin()
+        self.it.order("own 11110000")
+        self.go(1)
+        self.assertEqual(self.vt.numbers[12001], 4)
+        self.tc.about(3, 2, 160, 1)
+        self.go(1)
+        self.assertEqual((self.vt.numbers[12001], self.vt.texts[11004]), (0, "Automatic, boom on"))
+
+    def test_keys_and_numbers(self):
+        self.begin()
+        self.vt.key(5001, 1)
+        self.go(0.5)
+        self.assertEqual(self.it.automatic_now, 1)
+        self.vt.key(5001, 2)            # held, and let go: nothing more
+        self.vt.key(5001, 0)
+        self.vt.key(6001, 1, 1)
+        self.go(0.5)
+        self.assertEqual((self.it.automatic_now, self.it.master), (1, 0))
+        self.vt.say(0xE600 | IT, 5, *struct.pack("<HBI", 9001, 0xFF, 2500))
+        self.go(0.5)
+        self.assertEqual((self.screen.rate, self.vt.numbers[9001]), (2500, 1200))      # what was entered is not sent back
+        self.assertEqual([(m["kind"], m["code"], m["object"]) for m in self.what("key")], [("s", 1, 5001), ("s", 2, 5001), ("s", 0, 5001), ("b", 1, 6001)])
+        self.assertEqual([d[0] for d in self.vt.heard_back], [0, 0, 0, 1, 5])
+
+    def test_an_alarm(self):
+        self.begin()
+        self.it.order("alarm")
+        self.go(1)
+        self.assertEqual(self.vt.mask, 2000)
+        self.vt.key(5003, 1)
+        self.go(1)
+        self.assertEqual(self.vt.mask, 1000)
+
+    def test_the_terminal_goes_and_comes_back(self):
+        self.begin()
+        pages, self.vt.pages, self.vt.on = self.vt.pages, None, False
+        self.go(5)
+        self.assertFalse(self.screen.joined)
+        self.assertTrue(self.it.joined)
+        self.screen.rate, self.vt.on = 3000, True
+        self.go(5)
+        self.assertEqual((self.vt.pages, self.vt.first, self.vt.numbers[9001]), (pages, 2, 3000))
+        self.assertEqual([m["kept"] for m in self.what("on the screen")], [False, True])
+
+    def test_large_pages_of_a_real_machine(self):
+        pages = bytes(range(256)) * 300
+        vt = Terminal()
+        vt.show = lambda got: setattr(vt, "pages", got)
+        self.begin(vt=vt, screen=pages, seconds=20)
+        self.assertEqual(vt.pages, pages)
+        self.assertTrue(self.screen.joined)
 
 
 if __name__ == "__main__":

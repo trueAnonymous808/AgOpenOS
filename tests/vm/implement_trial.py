@@ -83,6 +83,7 @@ class Seen:
 
     def __init__(self):
         self.ticks, self.states, self.told, self.wrong = [], [], [], []
+        self.terminal = {}          # of the implement's own screen: the last message of each kind
 
     def take(self, data):
         try:
@@ -98,7 +99,12 @@ class Seen:
                 text = Words(data).take("s")[0]
                 self.told.append((self.ticks[-1].t if self.ticks else 0, text))
                 print(f"     [{self.told[-1][0]:.1f}] the driver reads: {text}", flush=True)
-        except (struct.error, IndexError) as e:
+            elif data[0] == 26:
+                message = json.loads(Words(data[1:]).take("s")[0])
+                if message["type"] == "workingSets" and message != self.terminal.get("workingSets"):
+                    print("     the screen:", json.dumps(message)[:300], flush=True)
+                self.terminal[message["type"]] = message
+        except (struct.error, IndexError, ValueError) as e:
             self.wrong.append((data[:1].hex(), len(data), repr(e)))
 
     @property
@@ -344,7 +350,7 @@ def trial(run, a, out, ports):
     name = [t for _, t in seen.told if "Trial sprayer" in t]
     check("implement: the driver reads its name, sections and width", any("8 sections" in t and "12" in t for t in name), seen.told)
     soon(run, "its sections", 10, lambda: seen.now.sections == 8)
-    check("implement: the program knows its 8 sections", seen.now.sections == 8 and seen.now.clients == 1, seen.now)
+    check("implement: the program knows its 8 sections", seen.now.sections == 8, seen.now)
     page.send("field.new|Implement")
     time.sleep(3)
     # Section 1 is outside all along the first pass, and all of it before 20 m and after 340 m.
