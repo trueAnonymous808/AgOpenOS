@@ -2437,11 +2437,17 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
     wheels = threading.Thread(target=drive, daemon=True)
     wheels.start()
 
+    def into():
+        """How many metres after the last turn; nothing before the first."""
+        return state["metres"] % (600 + math.pi * 5.5 / 2) if state["metres"] > 600 else None
+
     def straight():
-        """Well after a turn, and before the next: the program turns the map a part of the way with each picture, so on a weak
-        machine it is still turning long after a turn, wherever the tractor stands. Not what late() asks for."""
-        at = state["metres"] % (600 + math.pi * 5.5 / 2)
-        return at < 500 and (at > 100 or state["metres"] < 600)
+        return into() is None or 100 < into() < 500
+
+    def turned():
+        """The machine has just come out of a turn. That is the hardest place to stop: the map has to have turned with it, and up to
+        AgOpenWeb 26.12.28.1 it turned a part of the way with each picture, so on a weak machine it took ten seconds longer."""
+        return into() is not None and into() < 5
 
     # When the steering waited: was it the program, the whole virtual machine, or this computer? Only told, not taken off.
     here = Gaps()
@@ -2490,7 +2496,7 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
     # Where a late picture waits: Recv-Q is with the browser, Send-Q with the program's side of the link.
     print(vm.out_of("ss -tn '( sport = 5174 or dport = 5174 )'"), flush=True)
     print("     the machine itself stood still (when, for how long):", vm.out_of("cat /tmp/still 2>/dev/null; true").split("\n"), flush=True)
-    wait("a straight stretch", 200, straight, 0.2)
+    wait("the end of a turn", 400, turned, 0.05)
     halt.set()
     state["late"] = late(vm, "late")
     going.clear()
