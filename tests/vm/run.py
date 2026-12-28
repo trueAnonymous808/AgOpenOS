@@ -3783,6 +3783,47 @@ def scenario_speak(a, out, ports):
                 per_second, longest, old = steering(f"{name}, {what}", act)
                 check(f"speak: {name}, {what}: the module always has a new command ({per_second:.0f} a second, longest wait {longest} s, nothing new in {old} %)", old < 1 and longest < 0.2, (per_second, longest, old))
     time.sleep(20)
+
+    def waited():
+        """How long the threads of the program were ready and had to wait for a processor, and how long the host gave the machine none (ms, all together)."""
+        got = vm.out_of("cat /proc/$(systemctl show -P MainPID agopenweb)/task/*/schedstat | awk '{s += $2} END {printf \"%d \", s / 1e6}'; awk '/^cpu / {print $9 * 10}' /proc/stat").split()
+        return int(got[0]), int(got[1])
+
+    def trying():
+        nonlocal vm
+        vm.off()
+        vm = boot(out, disk, ports, "speak-try", module=wires, memory=2048)
+        vm.program_up()
+        vm.confirmed()
+        wait("the page", 90, vm.map_drawn)
+        put()
+        weaken(vm)
+        time.sleep(30)
+        print("     TRY opened", opened(), say(question), flush=True)
+        for _ in range(4):
+            print("     TRY first", json.dumps(hear(), ensure_ascii=False), flush=True)
+        ways = {"nothing": (None, "20", ""), "now": ("hear", "20", ""), "client held back": ("hear", "20", "chrt -i 0 "), "helper idle": ("hear", "idle", ""), "both": ("hear", "idle", "chrt -i 0 "),
+                "aloud now": ("say", "20", ""), "aloud both": ("say", "idle", "chrt -i 0 ")}
+        text = base64.b64encode(long.encode()).decode()
+        for turn in range(3):
+            for name, (what, weight, held) in ways.items():
+                vm.sh(f"systemctl set-property --runtime aow-ask.service CPUWeight={weight}")
+
+                def act():
+                    if what is None:
+                        return time.sleep(5)
+                    r = json.loads(vm.out_of(f"{held}python3 -B /run/speak.py " + (f"say hu /run/x.wav {text}" if what == "say" else "again hu /run/said.wav"), 120))
+                    return r["took"], r.get("error")
+                before = waited()
+                got = steering(f"TRY {turn} {name}", act, 30)
+                after = waited()
+                print(f"     TRY= {turn} | {name} | {got[0]:.1f}/s | longest {got[1]} | nothing new {got[2]} % | waited for a processor {after[0] - before[0]} ms | none from the host {after[1] - before[1]} ms", flush=True)
+        print(vm.out_of("systemctl show aow-ask.service -p CPUWeight; cat /sys/fs/cgroup/system.slice/aow-ask.service/cpu.idle; nproc; ps -eo pid,cls,ni,pcpu,comm --sort=-pcpu | head -n 12"), flush=True)
+    trying()
+    going.clear()
+    vm.journal(2000)
+    vm.off()
+    return
     quietly("two processors")
 
     # By sound and by finger: what is played into "mouth" comes out of a microphone, and what the loudspeaker gets is recorded.
