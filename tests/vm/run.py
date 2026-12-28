@@ -3802,12 +3802,31 @@ def scenario_speak(a, out, ports):
         print("     TRY opened", opened(), say(question), flush=True)
         for _ in range(4):
             print("     TRY first", json.dumps(hear(), ensure_ascii=False), flush=True)
-        ways = {"nothing": (None, "20", ""), "now": ("hear", "20", ""), "client held back": ("hear", "20", "chrt -i 0 "), "helper idle": ("hear", "idle", ""), "both": ("hear", "idle", "chrt -i 0 "),
-                "aloud now": ("say", "20", ""), "aloud both": ("say", "idle", "chrt -i 0 ")}
+        slices = """import ctypes, os, struct, sys
+libc = ctypes.CDLL(None, use_errno=True)
+for t in os.listdir(f"/proc/{sys.argv[1]}/task"):
+    a = struct.pack("IIQiIQQQ", 48, 0, 0, 0, 0, int(sys.argv[2]), 0, 0)
+    if libc.syscall(314, int(t), a, 0):
+        print(t, os.strerror(ctypes.get_errno()))
+"""
+        vm.sh(f"echo {base64.b64encode(slices.encode()).decode()} | base64 -d >/run/slice.py")
+        program = "$(systemctl show -P MainPID agopenweb)"
+        plain = f"chrt -a -o -p 0 {program}; python3 -B /run/slice.py {program} 0; systemctl set-property --runtime agopenweb.service CPUWeight=400"
+        ways = {"nothing": (None, "true"), "now": ("hear", "true"), "short slice": ("hear", f"python3 -B /run/slice.py {program} 100000"),
+                "weight 10000": ("hear", "systemctl set-property --runtime agopenweb.service CPUWeight=10000"),
+                "slice and weight": ("hear", f"python3 -B /run/slice.py {program} 100000; systemctl set-property --runtime agopenweb.service CPUWeight=10000"),
+                "real time": ("hear", f"chrt -a -r -p 1 {program}")}
+        print("     TRY cpu", vm.out_of("grep -m1 'model name' /proc/cpuinfo; grep MemAvailable /proc/meminfo; uname -r"), flush=True)
+        for i in range(2):
+            say(question)
+            print("     TRY memory after a voice", vm.out_of("for i in 1 2 3 4 5 6 7 8 9 10; do awk '/MemAvailable/ {printf \"%d \", $2 / 1024}' /proc/meminfo; sleep 0.3; done"), flush=True)
         text = base64.b64encode(long.encode()).decode()
         for turn in range(3):
-            for name, (what, weight, held) in ways.items():
-                vm.sh(f"systemctl set-property --runtime aow-ask.service CPUWeight={weight}")
+            for name, (what, do) in ways.items():
+                said = vm.out_of(f"({plain}; {do}) 2>&1")
+                if said:
+                    print("     TRY setting", name, said[:300], flush=True)
+                held = ""
 
                 def act():
                     if what is None:
@@ -3815,7 +3834,7 @@ def scenario_speak(a, out, ports):
                     r = json.loads(vm.out_of(f"{held}python3 -B /run/speak.py " + (f"say hu /run/x.wav {text}" if what == "say" else "again hu /run/said.wav"), 120))
                     return r["took"], r.get("error")
                 before = waited()
-                got = steering(f"TRY {turn} {name}", act, 30)
+                got = steering(f"TRY {turn} {name}", act, 40)
                 after = waited()
                 print(f"     TRY= {turn} | {name} | {got[0]:.1f}/s | longest {got[1]} | nothing new {got[2]} % | waited for a processor {after[0] - before[0]} ms | none from the host {after[1] - before[1]} ms", flush=True)
         print(vm.out_of("systemctl show aow-ask.service -p CPUWeight; cat /sys/fs/cgroup/system.slice/aow-ask.service/cpu.idle; nproc; ps -eo pid,cls,ni,pcpu,comm --sort=-pcpu | head -n 12"), flush=True)
@@ -3968,7 +3987,8 @@ def scenario_start(a, out, ports):
     print(f"START best: {min(times):.1f} s")
 
 
-PORTS = {"ask": 33100, "speak": 33200, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+scenario_try1 = scenario_try2 = scenario_try3 = scenario_try4 = scenario_try5 = scenario_try6 = scenario_speak
+PORTS = {"try1": 33200, "try2": 33200, "try3": 33200, "try4": 33200, "try5": 33200, "try6": 33200, "ask": 33100, "speak": 33200, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
