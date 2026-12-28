@@ -198,7 +198,7 @@ in_root python3 -m compileall -q --invalidation-mode unchecked-hash /usr/lib/aow
 [ -z "$ASK" ] || in_root systemd-analyze verify --man=no aow-ask.socket aow-ask.service
 if [ -n "$ASK" ]; then       # what the helper hears and speaks with is all there
 	in_root ldd /usr/lib/aow/hear/parakeet-cli | tee "$WORK/hear.txt"
-	! grep 'not found' "$WORK/hear.txt"
+	if grep 'not found' "$WORK/hear.txt"; then exit 1; fi
 	in_root sh -c 'cd /usr/lib/aow && python3 -B -c "import ctypes; from aoa import voice; voice.Runtime(voice.RUNTIME, 1); voice.Sounds(voice.ESPEAK, None, \"hu\")"'
 fi
 in_root systemd-analyze verify --man=no aow-boot.service aow-screen.service aow-readahead.service agopenweb.service aow-system.service \

@@ -2660,6 +2660,13 @@ def scenario_day(a, out, ports):
     check("the first half of the day", all(n == "0" for n in state["looks"][-1]["restarts"] if n), state["looks"][-1]["restarts"])
 
 
+def weaken(vm):
+    """All the processors of the machine together do as much as one of this computer from now on."""
+    group = "/sys/fs/cgroup/aow-weak"
+    subprocess.run(["sudo", "sh", "-ec", f"echo +cpu >/sys/fs/cgroup/cgroup.subtree_control; mkdir -p {group}; echo '10000 10000' >{group}/cpu.max; "
+                    f"echo {vm.proc.pid} >{group}/cgroup.procs"], check=True)
+
+
 def scenario_weak(a, out, ports):
     """A cheap tablet with 2 GB: all of its processors together do as much as one of this computer, and here they
     draw the map, too. The picture may get slower then, the steering not."""
@@ -2673,9 +2680,7 @@ def scenario_weak(a, out, ports):
     vm.confirmed()
 
     def slow():
-        group = "/sys/fs/cgroup/aow-weak"
-        subprocess.run(["sudo", "sh", "-ec", f"echo +cpu >/sys/fs/cgroup/cgroup.subtree_control; mkdir -p {group}; echo '10000 10000' >{group}/cpu.max; "
-                        f"echo {vm.proc.pid} >{group}/cgroup.procs"], check=True)
+        weaken(vm)
         time.sleep(30)
     state = {"metres": 0.0, "looks": []}
     work(vm, module, state, 0.2, 120, slow)
@@ -3649,6 +3654,199 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
     vm.off()
 
 
+# In the machine: a text said by the helper into a file, and a file given to it to be heard, as the page does it.
+SPEAK = r"""
+import array, base64, json, sys, time, urllib.error, urllib.request, wave
+def ask(req):
+    r = urllib.request.Request("http://localhost:5180/api/ask", json.dumps(req).encode(), {"X-AOW-Token": open("/run/aow/ui-token").read().strip(), "Content-Type": "application/json"})
+    begun = time.monotonic()
+    try:
+        a = json.load(urllib.request.urlopen(r, timeout=60))
+    except urllib.error.HTTPError as e:
+        a = json.load(e)
+    return round(time.monotonic() - begun, 2), a
+def sound(path):
+    with wave.open(path) as w:
+        return w.getframerate(), array.array("h", w.readframes(w.getnframes()))[::w.getnchannels()]
+def put(path, rate, s):
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(s.tobytes())
+what, lang, path, *text = sys.argv[1:]
+if what == "say":
+    took, all_, at, left = [], array.array("h"), 0, 1
+    text = base64.b64decode(text[0]).decode()
+    while left:
+        t, a = ask({"do": "say", "lang": lang, "text": text, "at": at})
+        if not a.get("sound"):
+            sys.exit(print(json.dumps({"error": a})))
+        open(path, "wb").write(base64.b64decode(a["sound"]))
+        rate, s = sound(path)
+        took.append(t); all_ += s; left = a["left"]; at += 1
+    put(path, rate, array.array("h", bytes(rate)) + all_ + array.array("h", bytes(2 * rate)))       # half a second of silence before it, one after it
+    print(json.dumps({"took": took, "seconds": round(len(all_) / rate, 1)}))
+else:
+    if what == "hear":      # from its first sound on, 15 seconds at most, with 16 kHz
+        rate, s = sound(path)
+        begins = next((i for i, x in enumerate(s) if abs(x) > 300), 0)
+        s = s[max(0, begins - rate // 2):begins + 15 * rate]
+        n = int(len(s) * 16000 / rate)
+        out = array.array("h", (int(s[int(i * rate / 16000)] * (1 - i * rate / 16000 % 1) + s[min(int(i * rate / 16000) + 1, len(s) - 1)] * (i * rate / 16000 % 1)) for i in range(n)))
+        put("/run/heard.wav", 16000, out)
+    t, a = ask({"do": "hear", "lang": lang, "sound": base64.b64encode(open("/run/heard.wav", "rb").read()).decode(), "state": {}})
+    print(json.dumps({"took": t, "heard": a.get("heard"), "answer": (a.get("answer") or {}).get("id"), "error": a.get("error") or a.get("sorry")}))
+"""
+
+
+def scenario_speak(a, out, ports):
+    """The helper behind the "?" speaks and hears, from fetching what it needs up to a spoken answer to a spoken question; and the steering does not notice it."""
+    disk = install(out, prepare_stick(a.image, out), ports, False)
+    wires = (ports[0] + 20, ports[0] + 21)
+    module = Module(wires, "192.168.5.126")
+    vm = boot(out, disk, ports, "speak", module=wires)
+    vm.program_up()
+    program_settings(vm, simulatorEnabled=False)
+    vm.confirmed()
+    vm.job("settings", {"language": "hu"})
+
+    def opened(lang="hu"):
+        r = vm.api("ask", {"do": "open", "lang": lang, "state": {"app": True}})
+        return r.get("aloud"), r.get("speak")
+    check("speak: before anything is fetched it only writes", opened() == (False, None), opened())
+    now = vm.api("speech")
+    check("speak: the page offers both", now["strong"] and [now[k] and now[k]["there"] for k in ("voice", "hear")] == [False, False], now)
+
+    def fetched(what):
+        begun = time.monotonic()
+        vm.api("speech", {"do": "fetch", "what": what})
+        r = wait(f"the {what}", 900, lambda: (s := vm.api("speech")["state"])["state"] != "running" and s, 2)
+        print(f"     {what}: {now[what]['size'] / 1e6:.0f} MB in {time.monotonic() - begun:.0f} s", flush=True)
+        return check(f"speak: the {what} is fetched", r["state"] == "done" and vm.api("speech")[what]["there"], (r, vm.out_of("journalctl -b -u aow-system -o cat --no-pager | tail -n 5")))
+    if not fetched("voice"):
+        raise RuntimeError("no voice")
+    check("speak: with its voice it reads aloud", opened() == (True, None), opened())
+    if not fetched("hear"):
+        raise RuntimeError("nothing to hear with")
+    check("speak: and hears", opened() == (True, "here"), opened())
+    check("speak: in the languages it hears well enough only", opened("sr") == (False, None), opened("sr"))
+    check("speak: nothing is left over", vm.out_of("ls /data/speech; ls /data/speech/voices").split() == ["parakeet-tdt-0.6b-v3-q4_0.bin", "voices", "berta"], vm.out_of("ls -lR /data/speech"))
+
+    vm.sh(f"echo {base64.b64encode(SPEAK.encode()).decode()} | base64 -d >/run/speak.py")
+
+    def say(text, path="/run/said.wav"):
+        return json.loads(vm.out_of(f"python3 -B /run/speak.py say hu {path} {base64.b64encode(text.encode()).decode()}", 120))
+
+    def hear(path="/run/said.wav", what="hear"):
+        """what: "again" sends what was heard last once more, and does nothing else that takes time."""
+        return json.loads(vm.out_of(f"python3 -B /run/speak.py {what} hu {path}", 120))
+    question = "Miért nem kormányoz?"
+    said, got = say(question), hear()
+    print("     said:", said, "heard:", json.dumps(got, ensure_ascii=False), flush=True)
+    check("speak: it understands its own voice", "kormány" in (got["heard"] or ""), got)
+    peak = int(vm.out_of("systemctl show -P MemoryPeak aow-ask.service")) >> 20
+    print(f"     memory: {peak} MB at most", flush=True)
+    check("speak: and stays below its limit", peak < 690, peak)
+
+    # The tractor drives, and somebody talks to the helper all the time.
+    going, began = threading.Event(), time.monotonic()
+    going.set()
+
+    def drive():
+        while going.is_set():
+            for s in sentences(*rows((time.monotonic() - began) * 8 / 3.6), 8.0):
+                module.send("192.168.5.255", s)
+            time.sleep(max(0.01, 0.1 - (time.monotonic() - began) % 0.1))
+    threading.Thread(target=drive, daemon=True).start()
+    long = "A kormányzás most rendben van, a jel jó, és a traktor a vonalon halad. Ha mégis elromlik valami, kérdezz nyugodtan, és elmondom, mit tehetsz."
+
+    def steering(name, act, seconds=40):
+        """The longest wait of the steering while act goes on again and again."""
+        times, end = [], time.monotonic() + seconds
+        module.steered.take()
+        begun = time.monotonic()
+        while time.monotonic() < end:
+            times.append(act())
+        took = time.monotonic() - begun
+        count, longest = module.steered.take()
+        print(f"     {name}: steering {count / took:.0f} a second, longest wait {longest} s; {json.dumps(times, ensure_ascii=False)[:700]}", flush=True)
+        return count / took, longest
+
+    def quietly(name):
+        for what, act in (("nothing", lambda: time.sleep(5)), ("reading aloud", lambda: say(long)), ("hearing", lambda: [(r := hear(what="again"))["took"], r["error"]])):
+            per_second, longest = steering(f"{name}, {what}", act)
+            check(f"speak: {name}, {what}: the steering goes on ({per_second:.0f} a second, longest wait {longest} s)", per_second > 95 and longest < 0.5, (per_second, longest))
+    time.sleep(20)
+    quietly("two processors")
+
+    # By sound and by finger: what is played into "mouth" comes out of a microphone, and what the loudspeaker gets is recorded.
+    def session(cmd, unit=None):
+        run = f"systemd-run -q --unit={unit} --uid=kiosk --gid=kiosk -p Environment=XDG_RUNTIME_DIR=/run/user/901 " if unit else "setpriv --reuid=kiosk --regid=kiosk --init-groups env XDG_RUNTIME_DIR=/run/user/901 "
+        return vm.out_of(run + cmd, 60)
+    session("pw-loopback -m '[ FL FR ]' --capture-props='media.class=Audio/Sink node.name=mouth priority.session=10' "
+            "--playback-props='media.class=Audio/Source node.name=ear priority.session=9000 priority.driver=9000'", "mouth")
+    time.sleep(3)
+    print(session("wpctl status | sed -n '/Audio/,/Video/p'"), flush=True)
+    check("speak: the microphone of the trial is the one in use", '"ear"' in session("wpctl inspect @DEFAULT_AUDIO_SOURCE@"), session("wpctl inspect @DEFAULT_AUDIO_SOURCE@ | head -n 30"))
+    say(question)
+    say("Agronika, miért nem kormányoz?", "/run/called.wav")
+    vm.sh("chmod a+r /run/*.wav; install -d -o kiosk /run/loud")
+    wait("the page", 90, vm.map_drawn)
+    time.sleep(10)
+    mark = (29, 628)
+
+    def answered(name, play, before=lambda: None):
+        """What the loudspeaker says after this was played."""
+        vm.sh("systemctl stop loud 2>/dev/null; rm -f /run/loud/x.wav")
+        session("pw-record -P stream.capture.sink=true --target @DEFAULT_AUDIO_SINK@ --rate 22050 --channels 1 /run/loud/x.wav", "loud")
+        before()
+        session(f"pw-play --target mouth {play}")
+        for i in range(6):
+            time.sleep(4)
+            vm.shot(f"{name}-{i}")
+        vm.sh("systemctl stop loud")
+        r = hear("/run/loud/x.wav")
+        print(f"     {name}: the loudspeaker said:", json.dumps(r, ensure_ascii=False), flush=True)
+        return r
+
+    def by_touch():
+        vm.touch(*mark)
+        time.sleep(3)
+        vm.shot("panel")
+        vm.touch(278, 121)
+        time.sleep(1.5)
+        vm.shot("listens")
+    r = answered("touch", "/run/said.wav", by_touch)
+    check("speak: a spoken question is answered aloud", len(r["heard"] or "") > 15, r)
+    vm.touch(*mark)
+    time.sleep(1)
+
+    def by_name():
+        vm.touch(*mark)
+        time.sleep(3)
+        vm.touch(278, 193)
+        time.sleep(1.5)
+        vm.shot("name-asked")
+        vm.touch(128, 443)
+        time.sleep(2)
+        vm.touch(*mark)
+        time.sleep(3)
+        vm.shot("name-waits")
+    r = answered("name", "/run/called.wav", by_name)
+    check("speak: and by its name, with the panel closed", len(r["heard"] or "") > 15, r)
+
+    weaken(vm)
+    time.sleep(20)
+    quietly("weak machine")
+    going.clear()
+
+    for what in ("hear", "voice"):
+        vm.api("speech", {"do": "remove", "what": what})
+    check("speak: what was fetched goes again", opened() == (False, None) and not vm.out_of("find /data/speech -type f"), vm.out_of("ls -lR /data/speech"))
+    failed = vm.out_of("systemctl --failed --no-legend --plain")
+    check("speak: no failed service", not failed, failed)
+    vm.journal(2000)
+    vm.off()
+
+
 def scenario_start(a, out, ports):
     """How long a start takes, on a disk as slow as the eMMC of a cheap tablet. Not part of the usual run."""
     stick = prepare_stick(a.image, out)
@@ -3681,7 +3879,7 @@ def scenario_start(a, out, ports):
     print(f"START best: {min(times):.1f} s")
 
 
-PORTS = {"ask": 33100, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+PORTS = {"ask": 33100, "speak": 33200, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
