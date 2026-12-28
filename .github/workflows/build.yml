@@ -73,8 +73,9 @@ jobs:
               while gh release view "v$version" >/dev/null 2>&1; do n=$((n + 1)); version=$day.$n; done
             fi
           fi
+          # "evening" goes on from what "day" leaves, in a job of its own: asked for by itself it would only fail.
           printf '%s\n' "go=$go" "sha=$sha" "version=$version" "publish=$publish" \
-            "scenarios=$(jq -cR 'split(" ") | map(select(. != ""))' <<<"$SCENARIOS")" | tee -a "$GITHUB_OUTPUT"
+            "scenarios=$(jq -cR 'split(" ") | map(select(. != "" and . != "evening"))' <<<"$SCENARIOS")" | tee -a "$GITHUB_OUTPUT"
 
   quick:
     needs: plan
