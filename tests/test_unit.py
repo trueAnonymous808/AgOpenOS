@@ -328,6 +328,20 @@ class Fetch(unittest.TestCase):
             s.do({"do": "remove", "what": "hear"})      # twice does no harm
             self.assertFalse(s.look(None)["hear"]["there"])
 
+    def test_what_an_older_version_used_goes(self):
+        s = self.speech()
+        for old in ("voices/gone", "voices/other"):
+            os.makedirs(f"{self.folder.name}/{old}")
+            pathlib.Path(f"{self.folder.name}/{old}/x.onnx").write_text("x")
+        pathlib.Path(f"{self.folder.name}/old-model.bin").write_text("x")
+        with self.in_language("hu"):
+            s.look(None)
+            self.assertTrue(os.path.exists(f"{self.folder.name}/voices/gone"))       # looking changes nothing
+            s.do({"do": "fetch", "what": "voice"})
+            self.assertEqual(self.finish(s)["state"], "done")
+        self.assertEqual(sorted(os.listdir(self.folder.name)), ["voices"])
+        self.assertEqual(sorted(os.listdir(f"{self.folder.name}/voices")), ["berta", "other"])      # another language's stays
+
     def test_what_came_wrongly_is_not_used(self):
         s = self.speech(sums="0" * 64)
         with self.in_language("hu"):

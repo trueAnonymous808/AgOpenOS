@@ -1124,6 +1124,12 @@ class Speech(Fetching):
                 os.replace(part, path)
                 os.unlink(note)
             before += f["size"]
+        # What an older version used, and nothing knows any more. Only now: until here it may have been the way back.
+        about, known = read_json(self.ABOUT), read_json(f"{SHARE}/aoa/voices.json", {}).get("voices", {})
+        for top, keep in ((self.FOLDER, {os.path.basename(about["model"]), os.path.basename(about["voices"])}), (about["voices"], known)):
+            for name in set(os.listdir(top) if os.path.isdir(top) else ()) - set(keep):
+                old = f"{top}/{name}"
+                shutil.rmtree(old) if os.path.isdir(old) else os.unlink(old)
 
 
 SPEECH = Speech()
