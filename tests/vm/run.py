@@ -1630,7 +1630,7 @@ class Page:
         head = self.sock.recv(4096)
         if b" 101 " not in head.split(b"\r\n")[0]:
             raise RuntimeError(f"no WebSocket: {head[:200]}")
-        self.lock, self.open, self.told, self.heard = threading.Lock(), True, Gaps(), b""
+        self.lock, self.open, self.told, self.heard, self.hearing = threading.Lock(), True, Gaps(), b"", threading.Lock()
         self.sizes, self.kind, self.left, self.head = collections.Counter(), 0, 0, b""
         for work in (self._drain, self._present):
             threading.Thread(target=work, daemon=True).start()
@@ -1639,7 +1639,8 @@ class Page:
         with contextlib.suppress(OSError):
             self.sock.settimeout(None)
             while got := self.sock.recv(1 << 20):
-                self.heard = (self.heard + got)[-4_000_000:]
+                with self.hearing:
+                    self.heard = (self.heard + got)[-4_000_000:]
                 self._weigh(got)
 
     def _weigh(self, got):
@@ -1665,6 +1666,11 @@ class Page:
                 if self.kind == 2:      # where the tractor is, ten times a second
                     self.told.one()
             self.head = b""
+
+    def forget(self):
+        """Only what comes from here on. Without the lock, what is being added at this moment brought the old back."""
+        with self.hearing:
+            self.heard = b""
 
     def weights(self):
         got, self.sizes = self.sizes, collections.Counter()
@@ -2321,6 +2327,17 @@ def rows(metres, length=600.0, width=5.5):
     return n * width + (1 - math.cos(a)) * width / 2, length + out if up else -out, (math.degrees(a) if up else 180 - math.degrees(a)) % 360
 
 
+STILL = """
+import time
+last = time.monotonic()
+while True:
+    time.sleep(0.05)
+    now = time.monotonic()
+    if now - last > 0.25:
+        with open("/tmp/still", "a") as f:
+            f.write(f"{now:.1f} {now - last:.2f}\\n")
+    last = now
+"""
 MEASURE = r"""
 import glob, json, os, re, subprocess, sys, time
 def read(p):
@@ -2418,6 +2435,16 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
         state["metres"] = metres
     wheels = threading.Thread(target=drive, daemon=True)
     wheels.start()
+
+    # When the steering waited: was it the program, the whole virtual machine, or this computer? Only told, not taken off.
+    here = Gaps()
+
+    def stand():
+        while going.is_set():
+            here.one()
+            time.sleep(0.01)
+    threading.Thread(target=stand, daemon=True).start()
+    vm.sh(f"echo {base64.b64encode(STILL.encode()).decode()} | base64 -d >/tmp/still.py; systemd-run -q --unit=still python3 /tmp/still.py 2>/dev/null || true")
     code = base64.b64encode(MEASURE.encode()).decode()
     vm.sh(f"echo {code} | base64 -d >/tmp/measure.py")
     if not state["looks"]:
@@ -2437,23 +2464,24 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
     ready()
     time.sleep(2)
     last, end = None, time.monotonic() + hours * 3600
-    page.told.take(), module.steered.take()
+    page.told.take(), module.steered.take(), here.take()
     while time.monotonic() < end:
         begun = time.monotonic()
         time.sleep(every)
         module.heard.clear()
         now = json.loads(vm.out_of("python3 /tmp/measure.py", 60))
         took = time.monotonic() - begun
-        now["told"], now["steered"] = page.told.take(), module.steered.take()
+        now["told"], now["steered"], now["here"] = page.told.take(), module.steered.take(), here.take()[1]
         now["cpu"] = {n: round((now[n][1] - last[n][1]) / took * 100, 1) for n in ("program", "screen", "page")} if last else None
         last = now
         now["sizes"] = page.weights()
         state["looks"].append(now)
         print(f"WORK {len(state['looks']) * every / 3600:.2f} h: memory program {now['program'][0]} screen {now['screen'][0]} page {now['page'][0]} free {now['free']} MB; worked {now['bytes']} bytes; "
-              f"cpu % {now['cpu']}; map frames {now['told']} steering {now['steered']} (count, longest wait s); threads {now['program'][2]} files {now['program'][3]}; load {now['load']}; MB {now['where']}; bytes by kind {now['sizes']}", flush=True)
+              f"cpu % {now['cpu']}; map frames {now['told']} steering {now['steered']} (count, longest wait s), this computer stood still for {now['here']} s; threads {now['program'][2]} files {now['program'][3]}; load {now['load']}; MB {now['where']}; bytes by kind {now['sizes']}", flush=True)
     vm.shot(f"work-{len(state['looks'])}")
     # Where a late picture waits: Recv-Q is with the browser, Send-Q with the program's side of the link.
     print(vm.out_of("ss -tn '( sport = 5174 or dport = 5174 )'"), flush=True)
+    print("     the machine itself stood still (when, for how long):", vm.out_of("cat /tmp/still 2>/dev/null; true").split("\n"), flush=True)
     halt.set()
     state["late"] = late(vm, "late")
     going.clear()
@@ -2676,7 +2704,8 @@ def scenario_lost(a, out, ports):
                              ("ends and is started again", "pkill -KILL -o chromium", [went_on, went_off])):   # it may come too late
         sections_on(vm)
         time.sleep(5)
-        page.heard, held, offs, begun = b"", int(vm.out_of(CONTROL)), int(vm.out_of(ended)), time.monotonic()
+        held, offs, begun = int(vm.out_of(CONTROL)), int(vm.out_of(ended)), time.monotonic()
+        page.forget()
         did = vm.out_of(how + " 2>&1; true", 60)
         on = off = again = False
         for n in range(20 if len(right) == 1 else 80):
