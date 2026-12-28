@@ -165,7 +165,7 @@ class Talk:
             if self.waits is None:
                 self.go_on(None)
             else:
-                self.note("no answer", to=hex(self.waits))
+                self.note("no answer", to=hex(self.waits) if isinstance(self.waits, int) else self.waits)
                 self.begin(now + 5)
         elif not self.steps and not self.joined and now >= self.until:
             self.begin(now)

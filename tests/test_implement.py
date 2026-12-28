@@ -463,6 +463,22 @@ class OnTheScreen(Joined):
         self.assertEqual((self.vt.pages, self.vt.first, self.vt.numbers[9001]), (pages, 2, 3000))
         self.assertEqual([m["kept"] for m in self.what("on the screen")], [False, True])
 
+    def test_an_upload_that_is_broken_off_begins_again(self):
+        vt = Terminal()
+        expect, broken = vt.expect, []
+
+        def breaks_the_first(size, packets, what):
+            if broken:
+                return expect(size, packets, what)
+            broken.append(size)
+            vt.say(0xC800 | IT, 255, 3, 0xFF, 0xFF, 0xFF, *what)
+        vt.expect = breaks_the_first
+        self.begin(vt=vt, seconds=30)
+        self.assertEqual([m["at"] for m in self.what("refused")], ["the parts"])
+        self.assertEqual([m["to"] for m in self.what("no answer")], ["handed over"])
+        self.assertEqual(self.vt.pages, self.screen.draw(480))
+        self.assertTrue(self.screen.joined and self.it.joined)
+
     def test_large_pages_of_a_real_machine(self):
         pages = bytes(range(256)) * 300
         vt = Terminal()
