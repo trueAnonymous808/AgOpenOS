@@ -196,12 +196,14 @@ function driven(d) {
   tuned = d.tuned || {};
   if (helper) for (const s of d.looks) helper.drive(Object.fromEntries(DROVE.map((n, i) => [n, s[i]])));
 }
-/* The driver touched "Set it". The program's page says whether it took it. */
+/* The driver touched "Set it". The program's page says whether the program has it. When it stood still, it may begin for two seconds
+   and look for one and a half more: only then is "no" the truth. */
 const apply = all => new Promise((yes, no) => {
-  if (!frame || !told || !told.operator) return no('no control');
-  setting = took => { setting = null; clearTimeout(late); took ? yes() : no('refused'); };
-  const late = setTimeout(() => setting && setting(false), 3000);
-  frame.contentWindow.postMessage({ set: all }, new URL(PROGRAM).origin);
+  if (!frame || !told || !told.operator || setting) return no('no control');
+  const until = Date.now() + 2000;        // and which of the driver's touches an answer belongs to
+  setting = (took, of) => { if (of !== until) return; setting = null; clearTimeout(late); took ? yes() : no('refused'); };
+  const late = setTimeout(() => setting && setting(false, until), 4000);
+  frame.contentWindow.postMessage({ set: all, until }, new URL(PROGRAM).origin);
 });
 const minutes = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 /* The machine's power is gone: the root part counts down (watch.py), this only shows it. In the last
@@ -278,7 +280,7 @@ addEventListener('message', async e => {
   if (e.data && typeof e.data.link === 'string') return openLink(e.data.link);
   if (e.data && e.data.open === 'usb') { pane = 'usb'; show('system'); return; }
   if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); tellCovered(); driven(e.data.drive); if (!e.data.still) awake(); }
-  if (e.data && typeof e.data.set === 'boolean') { if (setting) setting(e.data.set); return; }
+  if (e.data && typeof e.data.set === 'boolean') { if (setting) setting(e.data.set, e.data.until); return; }
   if (e.data && e.data.touched) return awake();
   const l = e.data && e.data.language, loaded = !programLang;
   if (typeof l !== 'string' || !l) return;

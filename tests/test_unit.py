@@ -2206,7 +2206,7 @@ let appInfo = { currentLanguage: 'en' }, now = 0;
 let config = null, metric = true; const isMetric = () => metric;
 let steering, iHoldControl = true, tick = { op: { autoSteer: true, autoSteerAvail: true, moduleNotSteering: true } }, hostText = m => `<${m}>`; const performance = { now: () => now }, shown = [];
 const transport = { send: c => sent.push(c) }, window = {};
-const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else if (ms === 200) steering = f; else if (ms === 100) look = f; else alive = f; }, addEventListener = (_, f) => { onMessage = f; };
+const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else if (ms === 200) steering = f; else if (ms === 100) look = f; else if (ms === 50) polls.push(f); else alive = f; return f; }, polls = [], clearInterval = f => polls.splice(polls.indexOf(f), 1), addEventListener = (_, f) => { onMessage = f; };
 eval(fs.readFileSync(process.argv[1], 'utf8'));
 const run = n => { for (let i = 0; i < n; i++) timers[0](); };
 const wish = l => onMessage({ origin: 'http://localhost:5180', source: parent, data: { language: l } });
@@ -2234,11 +2234,18 @@ const drove = () => {
   for (let i = 0; i < 50; i++) look(); tick.op.executing = true; look(); alive(); const all = drives.at(-1); alive();
   return [none, all.looks.length, all.looks[0], all.looks.at(-1)[1], all.tuned, drives.at(-1).looks.length]; };
 const sets = () => { sent.length = 0;
-  const wish = (set, origin = 'http://localhost:5180') => onMessage({ origin, source: parent, data: { set } });
-  wish({ proportionalGain: 24, integralGain: 0.25 });
+  let clock = 1e6; Date.now = () => clock;
+  const wish = (set, origin = 'http://localhost:5180', until = clock + 2000) => onMessage({ origin, source: parent, data: { set, until } });
+  const pass = ms => { for (const end = clock + ms; clock < end; clock += 50) for (const f of [...polls]) f(); };
+  config = { autosteer: { proportionalGain: 50, integralGain: 0 } };
+  wish({ proportionalGain: 24, integralGain: 0.25 }); pass(300); taken.push('waits');
+  config = { autosteer: { proportionalGain: 24, integralGain: 0 } }; pass(300); taken.push('half');
+  config = { autosteer: { proportionalGain: 24, integralGain: Math.fround(0.25) } }; pass(300);
+  wish({ proportionalGain: 30 }); pass(5000);                                 // the link swallowed it
+  const sentThen = sent.length; wish({ proportionalGain: 31 }, undefined, clock - 1); wish({ proportionalGain: 31 }, undefined, null); taken.push(sent.length - sentThen);
   for (const bad of [{ proportionalGain: 24, wasOffset: 5 }, { minPwm: '30' }, { maxPwm: 256 }, { steerResponseHold: NaN }, { toString: 5 }, {}]) wish(bad);
   wish({ minPwm: 30 }, 'http://evil.example'); iHoldControl = false; wish({ minPwm: 30 });
-  return [sent, taken]; };
+  return [sent, taken, polls.length]; };
 if (process.argv[2] === 'drove' || process.argv[2] === 'sets') { console.log(JSON.stringify(process.argv[2] === 'sets' ? sets() : drove())); process.exit(); }
 for (const f of heard.click) f({ type: 'click', target: { closest: s => s === 'a[target=_blank][href]' && { href: 'https://c.example/' } }, preventDefault() {}, stopPropagation() {} });
 console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: signs, said: shown, stick: [opened, kept], links, covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
@@ -2268,10 +2275,12 @@ console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: sign
             "gain": 20, "minPwm": 25, "maxPwm": 200, "hold": 3, "integral": 0.1, "wheelbase": 2.8, "offset": 0, "dead": 0.2, "rate": 12, "centre": 1}, 0], r.stderr)
 
     def test_sets(self):
-        """Five settings and nothing else, all or none, from our page and with the control; then to the module and kept, as the program's own window does it."""
+        """Five settings and nothing else, all or none, from our page and with the control; then to the module and kept, as the program's own window
+        does it. Set is what the program tells back; and what comes so late that the driver has been told "no" is not done any more."""
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "sets"], capture_output=True, text=True)
-        self.assertEqual(json.loads(r.stdout or "null"), [["config.set|autosteer.proportionalGain:24", "config.set|autosteer.integralGain:0.25", "autosteer.sendSave"],
-                                                          [True, False, False, False, False, False, False, False]], r.stderr)
+        self.assertEqual(json.loads(r.stdout or "null"), [["config.set|autosteer.proportionalGain:24", "config.set|autosteer.integralGain:0.25", "autosteer.sendSave",
+                                                           "config.set|autosteer.proportionalGain:30", "autosteer.sendSave"],
+                                                          ["waits", "half", True, False, False, False, 0, False, False, False, False, False, False, False], 0], r.stderr)
 
     def test_stick(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "stick"], capture_output=True, text=True)

@@ -47,14 +47,18 @@
       wheelbase: config.vehicle.wheelbase, offset: a.learntOffset, dead: a.learntDeadTime, rate: a.learntTurnRate, centre: a.learntCentreCm } } : null;
   }
   // What the driver has just touched "Set it" for: only these, only within the program's own limits, and only from the screen that
-  // has control. Then as the "OK" of the program's own window does it: to the steer module, and kept.
+  // has control. Then as the "OK" of the program's own window does it: to the steer module, and kept. It is set when the program tells
+  // it back: a link that has just broken swallows what is sent. After "until" the driver has been told "no", so it is not done any more.
   const SETS = { proportionalGain: [1, 200], minPwm: [1, 200], maxPwm: [50, 255], steerResponseHold: [1, 10], integralGain: [0, 1] };
-  function set(all) {
+  function set(all, until, done) {
     const names = Object.keys(all), good = n => Object.hasOwn(SETS, n) && Number.isFinite(all[n]) && all[n] >= SETS[n][0] && all[n] <= SETS[n][1];
-    if (!iHoldControl || !names.length || !names.every(good)) return false;
+    if (!iHoldControl || !until || Date.now() > until || !names.length || !names.every(good)) return done(false);
     for (const n of names) transport.send(`config.set|autosteer.${n}:${all[n]}`);
     transport.send('autosteer.sendSave');
-    return true;
+    const look = setInterval(() => {
+      const a = config && config.autosteer, there = !!a && names.every(n => Math.abs(a[n] - all[n]) < 0.001);
+      if (there || Date.now() > until + 1500) { clearInterval(look); done(there); }
+    }, 50);
   }
   // From AgOpenWeb's own state; null when this page has no link to the program at the moment.
   function ready() {
@@ -94,7 +98,7 @@
   addEventListener('message', e => {
     if (e.origin !== SYSTEM || e.source !== parent) return;
     if (e.data && typeof e.data.covered === 'boolean') { covered = e.data.covered; return; }
-    if (e.data && e.data.set && typeof e.data.set === 'object') { parent.postMessage({ set: set(e.data.set) }, SYSTEM); return; }
+    if (e.data && e.data.set && typeof e.data.set === 'object') { set(e.data.set, e.data.until, took => parent.postMessage({ set: took, until: e.data.until }, SYSTEM)); return; }
     const code = e.data && e.data.language;
     if (/^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(code)) { want = code; tries = 0; }
   });
