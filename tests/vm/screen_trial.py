@@ -20,7 +20,9 @@ PAGES = "https://raw.githubusercontent.com/gunicsba/AgIsoObjectPoolCollection/2b
 # Every maker of the collection of whom a machine's first page is among what it sent. (Not vt-cca044d7 of John Deere and vt-2f01519a
 # of Sulky: their first page came with a later part, which nobody wrote down.) The last is by far the largest one.
 REAL = ("active-research/vt-797f52d6", "open-agriculture/vt-7d9e96b7", "digi-star/vt-035a97bb", "ptx-trimble/vt-2be5f6c0", "kverneland-group/vt-ecd03d36",
-        "john-deere/vt-ab54454b", "vaderstad/vt-a4b54f27", "hardi-international/vt-ef97a5b9", "berthoud-agricole/vt-71be8503", "horsch-maschinen/vt-4ad00ad9")
+        "john-deere/vt-ab54454b", "vaderstad/vt-a4b54f27", "hardi-international/vt-ef97a5b9", "berthoud-agricole/vt-71be8503", "horsch-maschinen/vt-4ad00ad9",
+        "ptx-trimble/vt-436ea276")
+BLANK = "ptx-trimble/vt-2be5f6c0"         # nothing stands on the first page that it sends: it fills it later
 
 
 def words(items):
@@ -124,10 +126,10 @@ def pages(run, a, out, ports):
         it.put(f"/run/{number}.iop", data)
         t = terminal.clock()
         it.start()
-        soon(run, "its pages", 60 + len(data) // 3000, lambda: it.last("refused") or it.last("on the screen") and terminal.own() and terminal("screen").get("items"))
+        soon(run, "its pages", 60 + len(data) // 3000, lambda: it.last("refused") or it.last("on the screen") and terminal.own() and terminal("screen").get("items" if name != BLANK else "kind"))
         ready = terminal.sets().get(terminal.own() or "", {})
         things = len(terminal("screen").get("items") or [])
-        check(f"pages: a real machine's are shown: {name} ({len(data)} bytes)", ready.get("state") == "ready" and things, ([x for x in it.log if x["what"] != "speed"][-6:], terminal.told()))
+        check(f"pages: a real machine's are shown: {name} ({len(data)} bytes)", ready.get("state") == "ready" and (things > 0) == (name != BLANK), ([x for x in it.log if x["what"] != "speed"][-6:], terminal.told()))
         print(f"     {name}: {ready.get('objects')} objects, {things} things on the page, {terminal.clock() - t:.0f} s", flush=True)
         it.stop()
         soon(run, "it to be gone", 20, lambda: not terminal.own())
