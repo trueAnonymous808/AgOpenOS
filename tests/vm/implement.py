@@ -172,9 +172,10 @@ class Implement:
     # --- the bus
 
     def send(self, pgn, data, to=EVERYONE, priority=6):
+        size = 3 if pgn == REQUEST else 8       # every other message is filled up
         if pgn & 0xFF00 < 0xF000:
             pgn = pgn & 0x3FF00 | to
-        self.say(priority << 26 | pgn << 8 | self.address, bytes(data) if len(data) == 3 else bytes(data).ljust(8, b"\xff"))
+        self.say(priority << 26 | pgn << 8 | self.address, bytes(data).ljust(size, b"\xff"))
 
     def process(self, *data):
         self.send(PROCESS_DATA, data, self.task_controller, 3)

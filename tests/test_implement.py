@@ -142,6 +142,13 @@ class Joined(unittest.TestCase):
     def valves(self):
         return "".join(map(str, self.it.real))
 
+    def test_a_description_of_any_length_arrives_whole(self):
+        for letters in range(7):        # the last part is full, or holds one to six bytes
+            with self.subTest(letters=letters):
+                self.begin(lambda version: implement.sprayer(8, 1.5, version, "Trial sprayer" + "s" * letters))
+                self.assertTrue(self.it.joined)
+                self.assertEqual(self.tc.pool, implement.sprayer(8, 1.5, 3, "Trial sprayer" + "s" * letters))
+
     def test_it_hands_itself_over(self):
         for version in 3, 4:
             self.begin(tc=TaskController(version))
