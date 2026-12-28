@@ -153,7 +153,7 @@ A szélső sáv **?** gombja mögött Agronika, a segítő válaszol, internet n
 
 - **Válaszok felolvasása:** minden nyelven megy (20–150 MB, magyarul 63 MB). Magától sosem szólal meg: a szóban feltett kérdésre hangosan válaszol, a többi választ az **Olvasd fel** gombbal hallgathatod meg.
 - **Kérdezés szóban:** egyelőre magyarul, angolul, németül, lengyelül és ukránul megy (356 MB). Nyomd meg az **Érintsd meg és beszélj** gombot, és kérdezz; észreveszi, ha befejezted. Mikrofon kell hozzá, és olyan processzor, amelyik tudja az AVX2-t: az Intel Core processzorok 2013 óta tudják, sok olcsóbb (Atom, Celeron, Pentium) nem. Az oldal megmondja, hogy ez a gép alkalmas-e rá; írásban minden gépen lehet kérdezni.
-- **A nevén szólítva:** nyomd meg a **Szólíts a nevemen: Agronika** gombot, és fogadd el. Ezután bármikor mondhatod: „Agronika, miért nem kormányoz?” Ilyenkor a mikrofon nyitva marad. Amit mondtok, a gépen marad, és nem őrzi meg. Ugyanaz a gomb kapcsolja ki.
+- **A nevén szólítva:** nyomd meg a **Szólíts a nevemen: Agronika** gombot, és fogadd el. Ezután bármikor mondhatod: „Hé, Agronika, miért nem kormányoz?” A „Hé” elöl segít, úgy hallja meg a legbiztosabban a nevét. Ilyenkor a mikrofon nyitva marad. Amit mondtok, a gépen marad, és nem őrzi meg. Ugyanaz a gomb kapcsolja ki.
 
 A kormányzási tanácsait eddig csak szimulátorban próbáltuk, traktoron még nem.
 

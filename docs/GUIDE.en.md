@@ -152,7 +152,7 @@ Agronika, the helper behind the **?** in the strip, answers on the machine itsel
 
 - **Reading answers aloud:** in every language (20 to 150 MB). It never speaks unless it is asked: after a spoken question by itself, otherwise when you touch **Read aloud** under an answer.
 - **Asking by voice:** in Hungarian, English, German, Polish and Ukrainian so far (356 MB). Touch **Touch and speak** and ask; it notices when you have finished. It needs a microphone and a processor with AVX2: Intel's Core processors have it from 2013 on, many cheap ones (Atom, Celeron, Pentium) do not. The page tells whether this machine can do it; typing works on every machine.
-- **By its name:** touch **Call me by my name: Agronika** and agree. Then say "Agronika, why does it not steer?" at any time. For this the microphone stays open. What is said stays on the machine and is not kept. The same button switches it off.
+- **By its name:** touch **Call me by my name: Agronika** and agree. Then say "Hey Agronika, why does it not steer?" at any time; with the "Hey" it hears its name best. For this the microphone stays open. What is said stays on the machine and is not kept. The same button switches it off.
 
 Its steering advice was tried in a simulator only, not on a tractor yet.
 

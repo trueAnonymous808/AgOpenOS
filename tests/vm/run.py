@@ -3803,8 +3803,12 @@ def scenario_speak(a, out, ports):
     print(session("wpctl status | sed -n '/Audio/,/Video/p'"), flush=True)
     check("speak: the microphone of the trial is the one in use", '"ear"' in session("wpctl inspect @DEFAULT_AUDIO_SOURCE@"), session("wpctl inspect @DEFAULT_AUDIO_SOURCE@ | head -n 30"))
     say(question)
-    say("Agronika, miért nem kormányoz?", "/run/called.wav")
+    say("Hé, Agronika! Miért nem kormányoz?", "/run/called.wav")
+    # No real microphone gives nothing at all between two words, and what listens for the name was taught with real ones: a still room, five minutes long.
+    vm.sh("python3 -c 'import array, random, wave; w = wave.open(\"/run/room.wav\", \"wb\"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); "
+          "s = array.array(\"h\", (random.randint(-60, 60) for _ in range(160000))); w.writeframes(s.tobytes() * 30)'", 60)
     vm.sh("chmod a+r /run/*.wav; install -d -o kiosk /run/loud")
+    session("pw-play --target mouth /run/room.wav", "room")
     wait("the page", 90, vm.map_drawn)
     time.sleep(10)
     mark = (29, 628)
@@ -3856,6 +3860,7 @@ def scenario_speak(a, out, ports):
         r = answered("name", "/run/called.wav", by_name)
         check("speak: and by its name, with the panel closed", len(r["heard"] or "") > 15, r)
     part(asked_by_name)
+    vm.sh("systemctl stop room 2>/dev/null; true")
 
     def weak_machine():
         """The same disk in a machine with 2 GB, held back as in the scenario weak. There may be too little memory for hearing: then it has to say so."""
