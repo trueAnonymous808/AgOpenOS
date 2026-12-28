@@ -2179,9 +2179,8 @@ def scenario_cuts(a, out, ports, seed=1, cuts=26):
     def close(vm):
         """After a power cut the program opens the field again that was worked on, and goes on writing to it. Closed by the
         driver nothing of it may be less, and from then on nobody writes to it any more. Returns the page and what is there."""
-        vm.sh("systemctl stop aow-kiosk", 60)
-        page, before = Page(ports[0], claims=True), look(vm)["fields"]
-        time.sleep(1)
+        page = in_control(vm)
+        before = look(vm)["fields"]
         page.send("field.close")
         time.sleep(6)
         after = look(vm)["fields"]
@@ -2273,11 +2272,18 @@ def scenario_cuts(a, out, ports, seed=1, cuts=26):
     vm.plug(data, "stick")
     page, before, less = close(vm)
     page.open = False
-    check("the last field closed: nothing of it is less", not less, less)
+    # It was open, so closing it writes into its job. Without that the program has it open still, and writes to it after it was brought back.
+    job = f"{name}/jobs/seeding/job.json"
+    closed = now["fields"][name]["files"].get(job) != before[name]["files"].get(job)
+    if less or not closed:
+        vm.journal(400)
+    check("the last field closed: nothing of it is less", closed and not less, (less, "closed" if closed else "not closed"))
     r = vm.job("usb-export", {"what": "full"}, 300)
     vm.sh("systemctl stop agopenweb; rm -r /data/agopenweb/AgOpenWeb/Fields; systemctl start agopenweb", 60)
     b = vm.job("usb-import", {"what": "full"}, 300)
     after = look(vm)["fields"]
+    if before != after:
+        vm.journal(400)
     check("saved to a stick and brought back: every byte is the same", r["state"] == b["state"] == "done" and before == after and len(before) > 5,
           (r, b, [n for n in before if before[n] != after.get(n)]))
     vm.off()
@@ -2503,13 +2509,19 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
 CONTROL = "journalctl -b -u agopenweb -o cat | grep -cE 'has control|took control' || true"
 
 
-def driver(vm, *commands):
-    """What is asked for beside the screen. Only one page has control, so the screen's own makes room for it. While
-    work is on, the program keeps the place of a screen that went for it, ten seconds long: no other page gets it then."""
+def in_control(vm):
+    """A page that has the control. Only one has it, so the screen's own makes room for it. While work is on, the program keeps
+    the place of a screen that went for it, ten seconds long: no other page gets it then, and what it asks for is refused."""
     vm.sh("systemctl stop aow-kiosk", 60)
     had = int(vm.out_of(CONTROL))
     page = Page(vm.ports[0], claims=True)
     wait("the control", 40, lambda: int(vm.out_of(CONTROL)) > had, 0.5)
+    return page
+
+
+def driver(vm, *commands):
+    """What is asked for beside the screen."""
+    page = in_control(vm)
     time.sleep(1.5)
     for c in commands:
         if isinstance(c, str):
