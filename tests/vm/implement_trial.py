@@ -285,6 +285,19 @@ def sprayed(ticks, valves, places, east, north, width, height):
     return rows
 
 
+def as_known(valves, log, cut, shut):
+    """The valves as this end of the cable can know them, and by how many seconds that differs. Each end says every 2 s that it
+    is there and gives the other up 6 s after the last word that it heard; which one that was, the other does not know. So after a
+    cut the implement shuts at another moment than the one at which the program has to take it for shut, and nobody can help that."""
+    lost = next((x["t"] for x in log if x["what"] == "lost" and x["t"] > cut), None)
+    if lost is None or shut is None:
+        return valves, math.inf
+    k = next((k for k, (t, v) in enumerate(valves) if t >= lost and "1" not in v), None)
+    if k is None:
+        return valves, math.inf
+    return [*valves[:k], (valves[k][0] + shut - lost, valves[k][1]), *valves[k + 1:]], shut - lost
+
+
 def inner(rows):
     """Without the cells at the edges: there the two may differ by the width of a cell."""
     thin = [r & r >> 1 & r << 1 for r in rows]
@@ -424,7 +437,7 @@ def trial(run, a, out, ports):
     at(5, 0)
     marks["the task controller dies"] = gone = at(5, 60)
     old = vm.out_of("pidof AOG-TaskController || true")
-    vm.sh("kill -KILL $(pidof AOG-TaskController)")
+    silent = float(vm.out_of("kill -KILL $(pidof AOG-TaskController); cut -d' ' -f1 /proc/uptime"))
     new = soon(run, "another one", 60, lambda: (p := vm.out_of("pidof AOG-TaskController || true")) and p != old and p)
     check("implement: the task controller is started again by itself", new, (old, new, task_controller(vm)))
     soon(run, "it to join again", 60, lambda: sprayer.since(gone, "joined"))
@@ -434,7 +447,7 @@ def trial(run, a, out, ports):
     check("implement: after that nobody tells the driver that it refused", not any("did not switch" in t for t in told), told)
     at(6, 0)
     marks["the adapter"] = away = at(6, 60)
-    vm.sh("d=$(readlink -f /sys/class/net/can0/device); echo 1 >$d/remove; sleep 5; echo 1 >/sys/bus/pci/rescan", 60)
+    pulled_out = float(vm.out_of("d=$(readlink -f /sys/class/net/can0/device); echo 1 >$d/remove; cut -d' ' -f1 /proc/uptime; sleep 5; echo 1 >/sys/bus/pci/rescan", 60))
     soon(run, "it to join again", 90, lambda: sprayer.since(away, "joined"))
     check("implement: with the adapter plugged in again it joins", sprayer.since(away, "joined"), (sprayer.log[-8:], task_controller(vm), vm.out_of("ip -br link show type can")))
     check("implement: with the adapter plugged in again it goes on in automatic", *is_automatic())
@@ -448,6 +461,15 @@ def trial(run, a, out, ports):
     sprayer.read()
     piece = (-100, 0, 800, 3600)
     ground, truth = painted(vm, "Implement", *piece), sprayed(seen.ticks, sprayer.valves(), sprayer.log[0]["places"], *piece)
+    # When the implement is to be taken for shut: the task controller has given it up; 6 s after the task controller's last word.
+    known, shuts = sprayer.valves(), {
+        "the cable of the implement": next((t for t, now in seen.states if t > pulled and not now.sections), None),
+        "the task controller dies": silent + 6, "the adapter": pulled_out + 6}
+    for name, shut in shuts.items():
+        known, off = as_known(known, sprayer.log, marks[name], shut)
+        print(f"     {name}: the implement is to be taken for shut {off:+.1f} s from when it shut", flush=True)
+        check(f"implement: {name}: the two ends give each other up at nearly the same time", abs(off) < 2.5, (off, shut))
+    known = sprayed(seen.ticks, known, sprayer.log[0]["places"], *piece)
     names = [*marks, ""]
     ends = [*(marks[n] for n in names[1:-1]), seen.ticks[-1].t]
     for name, end in zip(names, ends):
@@ -458,6 +480,9 @@ def trial(run, a, out, ports):
         both = square([t & w for t, w in zip(truth, went)])
         more, less = square(inner(too_much)), square(inner(missing))
         print(f"     {name}: sprayed {both:.0f} m², painted and not sprayed {more:.1f}, sprayed and not painted {less:.1f}", flush=True)
+        if name in shuts:
+            more, less = (square(inner(x)) for x in ([g & w & ~t for g, w, t in zip(ground, went, known)], [t & w & ~g for g, w, t in zip(ground, went, known)]))
+            print(f"     {name}: of what can be known, painted and not sprayed {more:.1f}, sprayed and not painted {less:.1f}", flush=True)
         check(f"implement: {name}: painted is what was sprayed", more + less < 25, f"sprayed {both:.0f} m2, painted and not sprayed {more:.1f}, sprayed and not painted {less:.1f}")
     # What it has to spray on the first two passes: sections 2 to 8 inside the boundary, then the four beside them.
     strip = [t >> 100 - 45 & (1 << 45 + 60) - 1 for t in truth]
