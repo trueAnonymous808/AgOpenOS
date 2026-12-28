@@ -89,8 +89,9 @@ def devices():
     out = {}
     for dev, kind, state, con in terse(cmd("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device")):
         if kind in ("wifi", "ethernet"):
-            state = state.split(" ")[0]
-            out[dev] = {"type": kind, "state": "connected" if state == "connecting" and lent(dev) else state, "connection": con}
+            state, _, step = state.partition(" ")
+            out[dev] = {"type": kind, "state": "connected" if state == "connecting" and lent(dev) else state, "connection": con,
+                        "asks": "IP" in step}       # let in, and now asks for an address
     return out
 
 
@@ -112,22 +113,31 @@ def saved_wifi():
     return out
 
 
-def wifi_list():
-    saved, nets, ways = saved_wifi(), {}, {}
+def wifi_heard(devs, ways):
+    """The networks in reach, and whether we are in one and still wait for an address there: then the internet and the
+    corrections are out of reach. nmcli marks a network only when all is done: not one whose router gives no address, nor
+    one where we go on with the address from last time. ways: gets the address of each card that is in a network."""
     rows = cmd("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,FREQ,DEVICE", "device", "wifi", "list", "--rescan", "no")
     for use, ssid, signal, security, freq, card in terse(rows):
+        dev = devs.get(card, {})
+        active = use == "*" or bool(ssid) and dev.get("asks", False) and dev["connection"] == ssid
+        if active and card not in ways:
+            ways[card] = address(card)
+        yield ssid, int(signal or 0), security, freq, active, active and not ways[card]
+
+
+def wifi_list():
+    saved, devs, nets, ways = saved_wifi(), devices(), {}, {}
+    for ssid, signal, security, freq, active, waits in wifi_heard(devs, ways):
         if not ssid:
             continue
-        if use == "*" and card not in ways:
-            ways[card] = address(card)
-        # Let in, but the router has given no address yet: the internet and the corrections are still out of reach.
-        net = {"ssid": ssid, "signal": int(signal or 0), "active": use == "*", "waits": use == "*" and not ways[card],
+        net = {"ssid": ssid, "signal": signal, "active": active, "waits": waits,
                "security": "" if security in ("", "--") else security, "saved": ssid in saved,
                "band": "5" if freq.startswith(("5", "6")) else "2.4"}
         old = nets.get(ssid)
         if not old or (net["active"], net["signal"]) > (old["active"], old["signal"]):
             nets[ssid] = net
-    cards = {name: d for name, d in devices().items() if d["type"] == "wifi"}
+    cards = {name: d for name, d in devs.items() if d["type"] == "wifi"}
     adapters, joined = len(cards), [name for name, d in cards.items() if d["state"] == "connected" and d["connection"] != "own-wifi"]
     here = (ways.get(joined[0]) or address(joined[0])).partition("/")[0] if joined else ""
     return {"page": f"http://{here}:5174" if here else "", "radio": cmd("nmcli", "radio", "wifi").strip() == "enabled", "adapter": adapters > 0, "adapters": adapters,
@@ -468,11 +478,11 @@ class State(threading.Thread):
             devs = devices()
             new["wired"] = any(d["type"] == "ethernet" and d["state"] == "connected" for d in devs.values())
             new["wifi"] = None
-            if cards := [name for name, d in devs.items() if d["type"] == "wifi" and d["state"] == "connected"]:
-                for use, ssid, signal in terse(cmd("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL", "device", "wifi",
-                                                   "list", "--rescan", "no")):
-                    if use == "*":
-                        new["wifi"] = {"ssid": ssid, "signal": int(signal or 0), "waits": not any(address(card) for card in cards)}
+            if any(d["type"] == "wifi" and (d["asks"] or d["state"] == "connected") for d in devs.values()):
+                ours = [(not waits, signal, ssid) for ssid, signal, _, _, active, waits in wifi_heard(devs, {}) if active]
+                if ours:
+                    there, signal, ssid = max(ours)
+                    new["wifi"] = {"ssid": ssid, "signal": signal, "waits": not there}
         self.value = new
 
 

@@ -38,8 +38,8 @@ SLOW = float(os.environ.get("MOCK_SLOW", 0))       # a router that takes so many
 
 
 def devices():
-    return {"wlan0": {"type": "wifi", "state": "connected" if USED["ssid"] else "disconnected", "connection": USED["ssid"]},
-            "enp1s0": {"type": "ethernet", "state": "connected", "connection": "modules"}}
+    return {"wlan0": {"type": "wifi", "state": "connected" if USED["ssid"] else "disconnected", "connection": USED["ssid"], "asks": False},
+            "enp1s0": {"type": "ethernet", "state": "connected", "connection": "modules", "asks": False}}
 
 
 def connect(req):

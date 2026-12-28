@@ -1252,19 +1252,28 @@ class Api(unittest.TestCase):
 
     def test_a_router_that_has_given_no_address_yet(self):
         """Let in is not connected: without an address there is no way out, and the page says so."""
-        def look(state, ip):
+        def look(state, ip, lent=False):
             def cmd(*a, **_):
-                if "list" in a:
-                    return "*:Farm:70:WPA2:5180 MHz:wlan0\n :Farm:40:WPA2:2437 MHz:wlan0\n :Other:90:WPA2:2412 MHz:wlan0\n"
+                if "list" in a:         # it marks a network only when all is done, not while the address is still missing
+                    return f"{'*' if state == 'connected' else ' '}:Farm:70:WPA2:5180 MHz:wlan0\n :Farm:40:WPA2:2437 MHz:wlan0\n :Other:90:WPA2:2412 MHz:wlan0\n"
                 if a[-2:-1] == ("show",):
                     return f"IP4.ADDRESS[1]:{ip}\n" if ip else ""
                 return f"wlan0:wifi:{state}:Farm\n" if a[-1] == "device" else "Farm:u1:802-11-wireless\n" if a[-1] == "connection" else "enabled\n"
-            with mock.patch.object(server, "cmd", cmd), mock.patch.object(server, "lent", lambda _: False):
-                got = server.wifi_list()
-            return {n["ssid"]: (n["active"], n["waits"]) for n in got["networks"]}, got["page"]
-        self.assertEqual(look("connecting (getting IP configuration)", ""), ({"Farm": (True, True), "Other": (False, False)}, ""))
-        self.assertEqual(look("connected", ""), ({"Farm": (True, True), "Other": (False, False)}, ""))         # NetworkManager is content with IPv6
-        self.assertEqual(look("connected", "192.168.0.22/24"), ({"Farm": (True, False), "Other": (False, False)}, "http://192.168.0.22:5174"))
+            with mock.patch.object(server, "cmd", cmd), mock.patch.object(server, "lent", lambda _: lent), \
+                    mock.patch.object(server, "battery", lambda: None), mock.patch.object(server, "warnings", lambda *_: []), \
+                    mock.patch.object(server, "storage", lambda: (0, 0)):
+                got, strip = server.wifi_list(), server.State()
+                strip.refresh(0)
+            return {n["ssid"]: (n["active"], n["waits"]) for n in got["networks"]}, got["page"], strip.value["wifi"]
+        out, wait = {"Farm": (False, False), "Other": (False, False)}, {"Farm": (True, True), "Other": (False, False)}
+        there, sign = {"Farm": (True, False), "Other": (False, False)}, {"ssid": "Farm", "signal": 70}
+        self.assertEqual(look("disconnected", ""), (out, "", None))
+        self.assertEqual(look("connecting (configuring)", ""), (out, "", None))         # not let in yet: the password can be wrong
+        self.assertEqual(look("connecting (getting IP configuration)", ""), (wait, "", {**sign, "waits": True}))
+        self.assertEqual(look("connected", ""), (wait, "", {**sign, "waits": True}))        # NetworkManager is content with IPv6
+        page = "http://192.168.0.22:5174"
+        self.assertEqual(look("connected", "192.168.0.22/24"), (there, page, {**sign, "waits": False}))
+        self.assertEqual(look("connecting (getting IP configuration)", "192.168.0.22/24", True), (there, page, {**sign, "waits": False}))      # the one from last time
 
     @unittest.skipUnless(helper, "needs Linux")
     def test_what_is_heard_without_an_address(self):

@@ -3234,6 +3234,12 @@ def scenario_wifi(a, out, ports):
         wait("an address", 40, joined, 0.5)
     print(f"     an address after {time.time() - begun:.0f} s", flush=True)
     check("silent router: goes on with the address from last time", ip in vm.out_of("ip -4 addr show wlan0"), vm.out_of(f"{lent}; {log}"))
+    mine = next((n for n in vm.api("wifi")["networks"] if n["ssid"] == "Silent"), {})
+    check("silent router: the list calls that connected", mine.get("active") and mine.get("waits") is False, mine)
+    with contextlib.suppress(TimeoutError):
+        wait("the sign in the strip", 20, lambda: (vm.api("state")["wifi"] or {}).get("waits") is False)
+    sign = vm.api("state")["wifi"]
+    check("silent router: the strip shows it, too", (sign or {}).get("ssid") == "Silent" and sign["waits"] is False, sign)
     check("silent router: the router is reached", "default via 10.77.0.1 dev wlan0" in vm.out_of("ip route")
           and ":" in vm.out_of("python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/aow\"); import address; print(address.who_has(\"wlan0\", \"10.77.0.1\"))'"),
           vm.out_of("ip addr show wlan0; ip route"))      # no ping: the router is this same machine, which answers itself on another way
