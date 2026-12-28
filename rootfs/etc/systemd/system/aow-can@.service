@@ -2,6 +2,7 @@
 Description=AgOpenOS: CAN card %i for the ISOBUS
 BindsTo=sys-subsystem-net-devices-%i.device
 After=sys-subsystem-net-devices-%i.device aow-boot.service
+Wants=aow-link@%i.service
 
 [Service]
 Type=oneshot

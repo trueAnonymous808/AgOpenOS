@@ -243,6 +243,7 @@ public sealed class Together : IDisposable
                 together.CardCame = (card, again) => CardCameFor(isobus, card, again, Log);
                 _ = Task.Run(() => KeepOn(isobus, Get<ISettingsService>(), Log));
             }
+            if (sp.GetService(typeof(IVirtualTerminalService)) is IVirtualTerminalService terminal) Screens.Start(terminal, Log);
             if (Environment.GetEnvironmentVariable("AOW_TOGETHER") is { Length: > 0 } socket) _ = Task.Run(() => together.Listen(socket));
         }
         catch (Exception e) { Console.WriteLine("[together] does not start: " + e.Message); }       // guidance goes on without it
