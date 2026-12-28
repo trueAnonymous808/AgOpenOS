@@ -1,8 +1,9 @@
-"""The scenario screen of run.py: the implement's own pages on the tablet, as on a terminal of the factory.
+"""The scenarios screen and pages of run.py: the implement's own pages on the tablet, as on a terminal of the factory.
 
 The implement is implement.py with pages of its own, on the other end of the cable of the CAN adapter. The terminal is that of the
 guidance program, and aow-link@.service brings it the bus. The task controller works on the same card at the same time, and
-has a page for a terminal, too. At the end everything once more with a finger on the screen.
+has a page for a terminal, too. At the end everything once more with a finger on the screen. The scenario pages plays what
+real machines of other makers sent to a terminal once.
 """
 import base64
 import contextlib
@@ -16,28 +17,10 @@ from implement_trial import HERE, Implement, begin, soon, task_controller, watch
 HERE_IT_IS = "127.0.0.1\tISOBUS (can0)"
 AUTO, BOOM, OK, BUTTON, RATE = 5001, 5002, 5003, 6001, 9001
 PAGES = "https://raw.githubusercontent.com/gunicsba/AgIsoObjectPoolCollection/2b3c54a515de14404c181096e977f9fcd71eec85/pools/"
-REAL = ("john-deere/vt-cca044d7", "active-research/vt-797f52d6", "digi-star/vt-035a97bb", "kverneland-group/vt-ecd03d36")
-
-# Asks the browser on the screen for the value of an expression, over its debugger.
-ASK = r"""
-import base64, json, os, socket, sys, urllib.request
-page = next(p for p in json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=5)) if p["type"] == "page")
-s = socket.create_connection(("127.0.0.1", 9222), 10)
-s.sendall(f"GET /devtools/{page['webSocketDebuggerUrl'].split('/devtools/')[1]} HTTP/1.1\r\nHost: 127.0.0.1:9222\r\nUpgrade: websocket\r\n"
-          f"Connection: Upgrade\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
-f = s.makefile("rb")
-while f.readline().strip():
-    pass
-ask = json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": base64.b64decode(sys.argv[1]).decode(), "returnByValue": True}}).encode()
-s.sendall(b"\x81\xfe" + len(ask).to_bytes(2, "big") + b"\0\0\0\0" + ask)
-while True:
-    size = f.read(2)[1]
-    size = int.from_bytes(f.read({126: 2, 127: 8}[size]), "big") if size > 125 else size
-    got = json.loads(f.read(size))
-    if got.get("id") == 1:
-        print(json.dumps(got["result"].get("result", {}).get("value")))
-        break
-"""
+# Every maker of the collection of whom a machine's first page is among what it sent. (Not vt-cca044d7 of John Deere and vt-2f01519a
+# of Sulky: their first page came with a later part, which nobody wrote down.) The last is by far the largest one.
+REAL = ("active-research/vt-797f52d6", "open-agriculture/vt-7d9e96b7", "digi-star/vt-035a97bb", "ptx-trimble/vt-2be5f6c0", "kverneland-group/vt-ecd03d36",
+        "john-deere/vt-ab54454b", "vaderstad/vt-a4b54f27", "hardi-international/vt-ef97a5b9", "berthoud-agricole/vt-71be8503", "horsch-maschinen/vt-4ad00ad9")
 
 
 def words(items):
@@ -48,24 +31,29 @@ def words(items):
 
 
 class Finger:
-    """On the screen of the machine: finds things on the page, and touches them."""
+    """On the screen of the machine: finds things on the program's page, and touches them."""
 
     def __init__(self, vm):
         self.vm = vm
         # Only here: the browser with its debugger open, to know where on the page a thing is.
         vm.sh("mkdir -p /run/chromium.d && cp -a /etc/chromium.d/. /run/chromium.d/ && "
               "echo 'export CHROMIUM_FLAGS=\"$CHROMIUM_FLAGS --remote-debugging-port=9222\"' >/run/chromium.d/trial && mount --bind /run/chromium.d /etc/chromium.d")
-        vm.sh(f"echo {base64.b64encode(ASK.encode()).decode()} | base64 -d >/run/ask.py")
+        vm.sh(f"echo {base64.b64encode((HERE / 'ask_browser.py').read_bytes()).decode()} | base64 -d >/run/ask_browser.py")
 
     def ask(self, expression):
-        out = self.vm.out_of(f"python3 /run/ask.py {base64.b64encode(expression.encode()).decode()} 2>/dev/null || echo null", 40)
+        """The value of an expression there; None without a browser or a page, too."""
+        out = self.vm.out_of(f"python3 /run/ask_browser.py 9222 http://localhost:5174/ {base64.b64encode(expression.encode()).decode()} 2>/run/ask.err || echo null", 40)
         return json.loads(out.splitlines()[-1] if out else "null")
 
     def place(self, what, across=0.5, down=0.5):
-        """Where an element stands that can be seen, in the page's points of 1280 a line; None: nowhere. what: a selector, or an expression."""
+        """Where an element stands that can be seen, on a screen that is 1280 wide; None: nowhere. what: a selector, or an expression."""
         find = what if what.startswith("[...") else f"document.querySelector({json.dumps(what)})"
-        return self.ask(f"(() => {{ const e = {find}; if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(), k = 1280 / innerWidth; "
-                        f"return [(r.x + r.width * {across}) * k, (r.y + r.height * {down}) * k]; }})()")
+        got = self.ask(f"(() => {{ const e = {find}; if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); "
+                       f"return [r.x + r.width * {across}, r.y + r.height * {down}]; }})()")
+        return got and got["value"] and [(got["value"][i] + got["frame"][i]) * 1280 / got["wide"] for i in (0, 1)]
+
+    def value(self, expression):
+        return (self.ask(expression) or {}).get("value")
 
     def touch(self, what, across=0.5, down=0.5):
         at = self.place(what, across, down)
@@ -75,10 +63,45 @@ class Finger:
         return at
 
 
-def trial(run, a, out, ports):
+class Terminal:
+    """What the program tells its page of the terminal."""
+
+    def __init__(self, vm, seen):
+        self.vm, self.seen = vm, seen
+
+    def __call__(self, kind):
+        return self.seen.terminal.get(kind) or {}
+
+    def clock(self):
+        return float(self.vm.out_of("python3 -c 'import time; print(time.monotonic())'"))
+
+    def shown(self):
+        return words([self("screen").get("items") or []])
+
+    def sets(self):
+        return {w["name"]: w for w in self("workingSets").get("list") or []}
+
+    def own(self):
+        """The implement's name, when it is the one that is shown."""
+        name = self("workingSets").get("active")
+        return name if name and int(name, 16) >> 40 & 255 == 132 and self("screen").get("ws") == name else None
+
+    def told(self):
+        return json.dumps([self("link"), self("workingSets"), str(self("screen"))[:400]])
+
+
+def control(run, vm, seen):
+    """A page that has the control. It asks for it once: taking it again lets go of every key that is held down."""
+    page = run.in_control(vm, watcher(run, seen))
+    page.claims = False
+    return page
+
+
+def pages(run, a, out, ports):
+    """The scenario pages: every machine sends its pages, and they are shown."""
     check = run.check
 
-    def real(name):
+    def sent(name):
         for again in range(5):
             try:
                 with urllib.request.urlopen(PAGES + name + "/pool.iop", timeout=30) as r:
@@ -87,34 +110,45 @@ def trial(run, a, out, ports):
                 problem = e
                 time.sleep(5 * again)
         raise problem
-    pages = {name: real(name) for name in REAL}
+    real = {name: sent(name) for name in REAL}
+    vm, tractor, seen, page = begin(run, a, out, ports, "pages")
+    page.claims = False
+    terminal = Terminal(vm, seen)
+    Implement(vm, "").put("/run/implement.py", (HERE / "implement.py").read_bytes())
+    soon(run, "the card to be offered", 20, lambda: terminal("link").get("gateways"))
+    page.send(f"vt.gateway|{HERE_IT_IS}")
+    for number, (name, data) in enumerate(real.items()):
+        it = Implement(vm, f"--sections 8 --width 1.5 --screen /run/{number}.iop", f"/run/implement-{number}")
+        it.put(f"/run/{number}.iop", data)
+        t = terminal.clock()
+        it.start()
+        soon(run, "its pages", 60 + len(data) // 3000, lambda: it.last("refused") or it.last("on the screen") and terminal.own() and terminal("screen").get("items"))
+        ready = terminal.sets().get(terminal.own() or "", {})
+        things = len(terminal("screen").get("items") or [])
+        check(f"pages: a real machine's are shown: {name} ({len(data)} bytes)", ready.get("state") == "ready" and things, ([x for x in it.log if x["what"] != "speed"][-6:], terminal.told()))
+        print(f"     {name}: {ready.get('objects')} objects, {things} things on the page, {terminal.clock() - t:.0f} s", flush=True)
+        it.stop()
+        soon(run, "it to be gone", 20, lambda: not terminal.own())
+    check("pages: every message of the program could be read", not seen.wrong, seen.wrong[:3])
+    check("pages: the program ran all the time", vm.out_of("systemctl show -p NRestarts --value agopenweb") == "0")
+    tractor.gone = True
+    vm.journal(6000)
+    vm.off()
+
+
+def trial(run, a, out, ports):
+    """The scenario screen."""
+    check = run.check
     vm, tractor, seen, page = begin(run, a, out, ports, "screen")
+    page.claims = False
+    terminal = Terminal(vm, seen)
+    clock, shown, sets, own, told = terminal.clock, terminal.shown, terminal.sets, terminal.own, terminal.told
     it = Implement(vm, "--sections 8 --width 1.5 --screen own")
     it.put("/run/implement.py", (HERE / "implement.py").read_bytes())
-
-    def terminal(kind):
-        return seen.terminal.get(kind) or {}
-
-    def clock():
-        return float(vm.out_of("python3 -c 'import time; print(time.monotonic())'"))
-
-    def shown():
-        return words([terminal("screen").get("items") or []])
-
-    def sets():
-        return {w["name"]: w for w in terminal("workingSets").get("list") or []}
-
-    def own():
-        """The implement's name, when it is the one that is shown."""
-        name = terminal("workingSets").get("active")
-        return name if name and int(name, 16) >> 40 & 255 == 132 and terminal("screen").get("ws") == name else None
 
     def in_front(what, since, seconds=60, title="Trial sprayer"):
         soon(run, "its pages", seconds, lambda: it.since(since, "on the screen") and own() and title in shown())
         check(f"screen: {what}", it.since(since, "on the screen") and own() and title in shown(), (it.log[-6:], terminal("workingSets"), terminal("link"), shown()))
-
-    def told():
-        return json.dumps([terminal("link"), terminal("workingSets"), str(terminal("screen"))[:400]])
 
     def key(number, kind="s"):
         page.send(f"vt.key|0,{kind},{number},p")
@@ -125,8 +159,8 @@ def trial(run, a, out, ports):
     soon(run, "the card to be offered", 20, lambda: terminal("link").get("gateways"))
     offered = terminal("link").get("gateways") or [{}]
     check("screen: the CAN card is offered", offered[0] == {"name": "ISOBUS (can0)", "address": "127.0.0.1"} and terminal("link")["state"] == "off", terminal("link"))
-    listens = vm.out_of("ss -Hltn 'sport = :2323' | cat")
-    check("screen: nobody outside this machine reaches the bus", "127.0.0.1:2323" in listens and "0.0.0.0" not in listens and "*:2323" not in listens and "[::]" not in listens,
+    listens = [line.split()[3] for line in vm.out_of("ss -Hltn 'sport = :2323' | cat").splitlines()]
+    check("screen: nobody outside this machine reaches the bus", listens == ["127.0.0.1:2323"],
           (listens, vm.out_of("systemctl status --no-pager aow-link@can0 | cat")))
     it.start()
     soon(run, "the task controller", 60, lambda: it.last("joined"))
@@ -219,26 +253,12 @@ def trial(run, a, out, ports):
     t = clock()
     vm.sh("systemctl kill -s KILL agopenweb")
     vm.program_up()
-    page = run.in_control(vm, watcher(run, seen))
+    page = control(run, vm, seen)
     in_front("the program started again: it is back without a touch", t, 90)
     it.stop()
 
-    # --- the pages of real machines
-    soon(run, "it to be gone", 20, lambda: not own())
-    for number, (name, data) in enumerate(pages.items()):
-        one = Implement(vm, f"--sections 8 --width 1.5 --screen /run/{number}.iop", f"/run/implement-{number}")
-        one.put(f"/run/{number}.iop", data)
-        t = clock()
-        one.start()
-        soon(run, "its pages", 120, lambda: one.last("on the screen") and own() and terminal("screen").get("items"))
-        ready = sets().get(own() or "", {})
-        check(f"screen: the pages of a real machine are shown: {name} ({len(data)} bytes)", ready.get("state") == "ready" and terminal("screen").get("items"),
-              (one.read()[-6:], told()))
-        print(f"     {name}: {ready.get('objects')} objects, {len(terminal('screen').get('items') or [])} things on the page, {clock() - t:.0f} s", flush=True)
-        one.stop()
-        soon(run, "it to be gone", 20, lambda: not own())
-
     # --- with a finger
+    soon(run, "it to be gone", 20, lambda: not own())
     page.send("vt.gateway|")
     soon(run, "it to be off", 10, lambda: terminal("link").get("state") == "off")
     check("screen: it can be switched off", terminal("link").get("state") == "off", terminal("link"))
@@ -248,7 +268,7 @@ def trial(run, a, out, ports):
     vm.sh("systemctl start aow-kiosk")
     soon(run, "the page", 90, lambda: finger.place("#ln-vt"), 3)
     time.sleep(5)
-    check("screen: its button is on the screen", finger.place("#ln-vt"), finger.ask("document.title"))
+    check("screen: its button is on the screen", finger.place("#ln-vt"), finger.value("document.title"))
     vm.shot("button")
     vm.sh("d=$(readlink -f /sys/class/net/can0/device); echo 1 >$d/remove", 60)
     soon(run, "the button to go", 20, lambda: not finger.place("#ln-vt"))
@@ -266,7 +286,7 @@ def trial(run, a, out, ports):
     time.sleep(8)
     vm.shot("pages")
     check("screen: two touches bring its pages", it.since(t, "on the screen"), it.log[-5:])
-    check("screen: nothing lies over them", finger.ask("getComputedStyle(document.querySelector('.vt-msg')).display") == "none", finger.ask("document.querySelector('.vt-msg').textContent"))
+    check("screen: nothing lies over them", finger.value("getComputedStyle(document.querySelector('.vt-msg')).display") == "none", finger.value("document.querySelector('.vt-msg').textContent"))
     t = clock()
     finger.touch(".vt-keys button")
     soon(run, "the key", 10, lambda: len(it.since(t, "key")) > 1)
@@ -277,7 +297,7 @@ def trial(run, a, out, ports):
     vm.shot("number")
     vm.keys("1", "8", "0", "ret")
     soon(run, "the number", 10, lambda: it.since(t, "number"))
-    check("screen: a number typed into its field reaches it", [x["value"] for x in it.since(t, "number")] == [1800], (it.log[-4:], finger.ask("document.querySelector('.vt-edit').textContent")))
+    check("screen: a number typed into its field reaches it", [x["value"] for x in it.since(t, "number")] == [1800], (it.log[-4:], finger.value("document.querySelector('.vt-edit').textContent")))
     finger.touch(".vt-x")
     check("screen: its card can be closed", not finger.place(".vt-card"))
     it.order("alarm")

@@ -362,16 +362,18 @@ def trial(run, a, out, ports):
     check("implement: with a field open it is in automatic", *is_automatic())
     check("implement: standing, every valve is shut", (sprayer.last("valves") or {"sections": "0" * 8})["sections"] == "0" * 8, sprayer.last("valves"))
 
-    # --- the field: six passes of 360 m
+    # --- the field: six passes of 360 m. The second lies over the first with sections 1 to 4 and 0.3 m of section 5, which
+    # has ground of its own to spray, too: with the edge of a section on that of the worked ground it could be either.
+    apart = (5.7, 12, 12, 12, 12)
     def turn(passes, way):
         tractor.arc(passes / 2, way * 180)
     began, marks = tractor.metres, {}
-    for width, way in ((6, 1), (12, -1), (12, 1), (12, -1), (12, 1), (0, 0)):
+    for width, way in zip((*apart, 0), itertools.cycle((1, -1))):
         tractor.line(360)
         if width:
             turn(width, way)
     starts = [began]
-    for width in (6, 12, 12, 12, 12):
+    for width in apart:
         starts.append(starts[-1] + 360 + math.pi * width / 2)
 
     def at(number, metres):

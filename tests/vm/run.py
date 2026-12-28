@@ -3702,7 +3702,13 @@ def scenario_screen(a, out, ports):
     screen_trial.trial(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"ask": 33100, "implement": 33200, "machines": 33300, "screen": 33400, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+def scenario_pages(a, out, ports):
+    """The pages of real machines on that screen."""
+    import screen_trial
+    screen_trial.pages(sys.modules[__name__], a, out, ports)
+
+
+PORTS = {"ask": 33100, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
