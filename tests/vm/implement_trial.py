@@ -524,6 +524,8 @@ def machines(run, a, out, ports):
         """The sections of the program, each on or not by the driver's finger."""
         def one_more():
             now = seen.ticks[-1].sections
+            if len(now) != len(want):       # the tool of the one before
+                return False
             wrong = [i for i, on in enumerate(want) if (now[i] == 1) != (on == "1")]
             page.send(*(f"section.toggle|{i}" for i in wrong))
             return not wrong
