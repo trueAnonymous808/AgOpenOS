@@ -37,7 +37,7 @@ grep -q '^function drawCoverageEdgeSk(canvas)' "$www/js/map-layers.js" && grep -
 	{ echo "AgOpenWeb draws its map in another way: look at build/agopenweb-aow-together.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-together.js" "$www/js/aow-together.js"
 # The program draws the machines in 3D itself. It tells which make and which tool it draws, for the others to see.
-sed -i 's|^  return { choose };$|  return { choose, looks: () => looks };|' "$www/js/machines.js"
+sed -i 's|^  return { choose\b|  return { looks: () => looks, choose|' "$www/js/machines.js"
 grep -q 'looks: () => looks' "$www/js/machines.js" && grep -q '= config\.look || looks;' "$www/js/machines.js" ||
 	{ echo "AgOpenWeb draws its machines in another way: look at build/agopenweb-aow-together.js" >&2; exit 1; }
 grep -q '\.stk-open' "$www/js/stick.js" || { echo "AgOpenWeb has no .stk-open any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }

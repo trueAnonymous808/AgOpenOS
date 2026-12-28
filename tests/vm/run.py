@@ -2461,10 +2461,16 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
     page.close()
 
 
+CONTROL = "journalctl -b -u agopenweb -o cat | grep -cE 'has control|took control' || true"
+
+
 def driver(vm, *commands):
-    """What is asked for beside the screen. Only one page has control, so the screen's own makes room for it."""
+    """What is asked for beside the screen. Only one page has control, so the screen's own makes room for it. While
+    work is on, the program keeps the place of a screen that went for it, ten seconds long: no other page gets it then."""
     vm.sh("systemctl stop aow-kiosk", 60)
-    page = Page(vm.ports[0])
+    had = int(vm.out_of(CONTROL))
+    page = Page(vm.ports[0], claims=True)
+    wait("the control", 40, lambda: int(vm.out_of(CONTROL)) > had, 0.5)
     time.sleep(1.5)
     for c in commands:
         if isinstance(c, str):
@@ -2476,17 +2482,20 @@ def driver(vm, *commands):
     vm.sh("systemctl start aow-kiosk")
 
 
+def sections_off(vm):
+    """The sections stand red at the bottom of the map."""
+    w, h, pixel = vm.pixels()
+    return any(all(abs(a - b) < 14 for a, b in zip(pixel(x, 692), (217, 51, 49))) for x in range(652, 684))
+
+
 def sections_on(vm):
-    """The hand at the right of the map, with a finger. The program switches the sections off when the control
-    changes its place, given or lost, so this has to come from the screen itself, once its page is calm."""
-    def off():
-        w, h, pixel = vm.pixels()
-        return any(all(abs(a - b) < 14 for a, b in zip(pixel(x, 692), (217, 51, 49))) for x in range(652, 684))
+    """The hand at the right of the map, with a finger. The program switches the sections off when the control is
+    given away or stays lost, so this has to come from the screen itself, once its page is calm."""
     time.sleep(20)
-    if off():
+    if sections_off(vm):
         vm.touch(1244, 412)
         time.sleep(3)
-        if off():
+        if sections_off(vm):
             vm.shot("sections-off")
             raise RuntimeError("the sections are still off")
 
@@ -2657,21 +2666,33 @@ def scenario_lost(a, out, ports):
     driver(vm, "field.new|Lost", 3, "field.startJob|Lost\tseeding\t\tseeding", 1)
     sections_on(vm)             # the screen first: the first page there has the control
     page = Page(ports[0])       # a phone beside the screen, which only looks
-    control = "journalctl -b -u agopenweb -o cat | grep -cE '127.0.0.1, has control|took control'"
-    for what, how in (("freezes for five seconds", "pkill -STOP chromium; sleep 5; pkill -CONT chromium"),
-                      ("loses its link", "ss -K 'dst 127.0.0.1 and dport = 5174'")):
+    ended = "journalctl -b -u agopenweb -o cat | grep -c 'the sections turned off: browser control ended' || true"
+    # For ten seconds the work goes on without its screen; the one that comes back in time finds it still on.
+    # Away for longer, everything goes off. Whichever it was, the driver has to be told, and told right.
+    went_on, went_off = {"told: on": True, "told: off": False, "turned off": False, "red": False}, {"told: on": False, "told: off": True, "turned off": True, "red": True}
+    for what, how, right in (("freezes for five seconds", "pkill -STOP chromium; sleep 5; pkill -CONT chromium", [went_on]),
+                             ("loses its link", "ss -K 'dst 127.0.0.1 and dport = 5174'", [went_on]),
+                             ("stands still for fifteen seconds", "pkill -STOP chromium; sleep 15; pkill -CONT chromium", [went_off]),
+                             ("ends and is started again", "pkill -KILL -o chromium", [went_on, went_off])):   # it may come too late
         sections_on(vm)
         time.sleep(5)
-        page.heard, held = b"", int(vm.out_of(control))
+        page.heard, held, offs, begun = b"", int(vm.out_of(CONTROL)), int(vm.out_of(ended)), time.monotonic()
         did = vm.out_of(how + " 2>&1; true", 60)
-        told = False
-        for n in range(20):
-            told = told or b"turned off at" in page.heard
+        on = off = again = False
+        for n in range(20 if len(right) == 1 else 80):
+            on, off = on or b"went on working" in page.heard, off or b"turned off at" in page.heard
+            if not again and int(vm.out_of(CONTROL)) > held:
+                again = round(time.monotonic() - begun, 1)
             if n in (3, 8, 19):     # what the driver sees, and for how long
                 vm.shot(f"{what.split()[0]}-{n}")
+            if len(right) > 1 and (on or off):
+                break
             time.sleep(0.5)
-        check(f"the screen {what}: it really lost the control, and has it again", int(vm.out_of(control)) > held, held)
-        check(f"the screen {what}: the driver is told that the sections went off", told, (did, page.heard[-200:]))
+        time.sleep(3)
+        got = {"told: on": on, "told: off": off, "turned off": int(vm.out_of(ended)) > offs, "red": sections_off(vm)}
+        print(f"     the screen {what}: the control again after {again} s, the work went {'on' if got == went_on else 'off'}", flush=True)
+        check(f"the screen {what}: it really lost the control, and has it again", again, held)
+        check(f"the screen {what}: the work goes {' or '.join('on' if r is went_on else 'off' for r in right)}, and the driver is told so", got in right, (got, did, page.heard[-200:]))
     page.close()
     driving = False
     vm.journal(1500)
