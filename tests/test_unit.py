@@ -1459,9 +1459,19 @@ class Api(unittest.TestCase):
             lend(200)
             at(210, False)
             world.update(own="10.0.0.5", con="u2", given="10.0.0.5")    # another WiFi, joined before that: its own settings stay
-            for now in 214, 250:
-                at(now, True)
+            at(214, True)                   # seen at once: a silent router can be there as well
             self.assertEqual((len(did), lent.exists()), (2, False))
+            lend(300)
+            for now, up in (310, False), (314, True), (344, True):
+                at(now, up)
+            self.assertEqual((len(did), lent.exists()), (2, True))      # the same one is back: it goes on
+            world["con"] = ""               # no answer from NetworkManager: that tells nothing
+            for now, up in (374, True), (380, False), (396, False):
+                at(now, up)
+            self.assertEqual((len(did), lent.exists()), (2, True))
+            world["con"] = "u1"
+            at(401, False)
+            self.assertEqual(len(did), 3)
 
     def test_country_of_the_time_zone(self):
         table = "# x\nDE\t+5230+01322\tEurope/Berlin\tmost\nHU\t+4730+01905\tEurope/Budapest\n"

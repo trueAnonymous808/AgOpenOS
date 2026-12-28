@@ -159,7 +159,8 @@ class Address:
                 if now - self.down.setdefault(card, now) >= GONE and os.path.exists(lent):
                     self.let_go(card, lent)
                 continue
-            self.down.pop(card, None)
+            if self.down.pop(card, None) is not None:
+                self.next[card] = now       # back, but maybe in another network: look at once
             waits = now - self.since.setdefault(card, now)
             if os.path.exists(lent):
                 if now >= self.next.setdefault(card, now + LOOK):
@@ -223,15 +224,20 @@ class Address:
     def let_go(self, card, lent):
         """NetworkManager ends a connection whose WiFi is gone only when it was all done. This one still asks for an address,
         for ever as we wanted: it would hold on to nothing, and no other WiFi would be joined."""
-        if own(card) and about(card)["con"] == read_json(lent, {}).get("con"):
+        now = about(card)
+        if not own(card) or self.another(now, lent):
+            os.unlink(lent)
+        elif now["con"]:        # and once more at the next look, if it did not work
             print("the WiFi is gone, and the address from last time with it", flush=True)
             out("nmcli", "device", "modify", card, "ipv4.gateway", "", "ipv4.addresses", "", "ipv4.dns", "", "ipv4.dhcp-timeout", "1")
-        else:       # else once more at the next look
-            os.unlink(lent)
+
+    def another(self, now, lent):
+        """Another network was joined, faster than we look. No answer from NetworkManager does not mean that."""
+        return now["con"] not in ("", read_json(lent, {}).get("con"))
 
     def give_back(self, card, lent):
         now = about(card)
-        if now["con"] != read_json(lent, {}).get("con"):       # another network was joined, faster than we look
+        if self.another(now, lent):
             os.unlink(lent)
         elif now["given"]:
             out("nmcli", "device", "modify", card, "ipv4.gateway", "", "ipv4.addresses", "", "ipv4.dns", "")
