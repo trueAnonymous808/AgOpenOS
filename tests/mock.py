@@ -207,7 +207,7 @@ if os.environ.get("MOCK_ASK"):  # AgOpenAI's checkout; MOCK_NAMES: the i18n fold
     sys.path.insert(0, str(ai / "service"))
     from aoa.helper import Helper, Refused  # noqa: E402
     HELPER = Helper(str(ai / "knowledge"), f"{TMP}/share/ui", os.environ["MOCK_NAMES"])
-    for f in ("ask.js", "ask.css"):
+    for f in ("ask.js", "ask.css", "drive.js", "mind.js", "mind.bin"):
         shutil.copy(ai / "ui" / f, f"{TMP}/share/ui/{f}")
 
     def passed_on(path, req, most):
@@ -227,7 +227,7 @@ if "warn" in sys.argv:          # everything that can be wrong at once
     server.GET["/api/state"] = lambda q: {**old_state(q), "power": {"left": max(0, int(END - time.time()))}}
 server.cmd = lambda *a, **k: "id1"
 server.devices = devices
-server.terse = lambda text: [["*", USED["ssid"], "82"]]
+server.terse = lambda text: [["*", USED["ssid"], "82", "WPA2", "5200 MHz", "wlan0"]]
 server.STATE.start()
 print(f"http://localhost:{server.PORT}/?k=mock", flush=True)
 server.Server(("127.0.0.1", server.PORT), server.Handler).serve_forever()

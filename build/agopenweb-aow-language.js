@@ -6,7 +6,7 @@
   if (parent === window) return;
   let told = '', want = '', tries = 0;
   // A sign of life: AgOpenOS loads this page again when it stays away.
-  setInterval(() => parent.postMessage({ alive: true, ready: ready(), still: still() }, SYSTEM), 2000);
+  setInterval(() => parent.postMessage({ alive: true, ready: ready(), still: still(), drive: drive() }, SYSTEM), 2000);
   // Standing still for long, with nobody at the screen: on its battery the machine makes the screen darker.
   const still = () => typeof connState !== 'undefined' && connState === 'connected' && typeof lastTick !== 'undefined' && !!lastTick && Math.abs(lastTick.speed) < 0.1;
   for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => parent.postMessage({ touched: true }, SYSTEM), { capture: true, passive: true });
@@ -30,6 +30,31 @@
     const a = typeof config !== 'undefined' && config && config.autosteer;
     return a ? { tune: !!a.autoTune, held: a.tuneHeld || '', checks: a.tractorChecks || '', inches: !isMetric(),
       tuned: (a.tuneLog || '').split('\n').filter(l => !l.includes('\tImplement:')).slice(0, 20).join('\n') } : {};
+  }
+  // How it steers, as this page draws it, for "Why does it weave?": no position is among it. And what is set and learnt.
+  let drove = [];
+  setInterval(() => {
+    if (typeof tick === 'undefined' || !tick || !tick.op || !tick.pose) return;
+    const o = tick.op;
+    drove.push([performance.now() / 1000, o.autoSteer && !o.moduleNotSteering && !o.executing && !o.contour ? 1 : 0, o.passNumber, tick.crossTrackError, tick.chartSetSteer,
+      tick.chartActualSteer, tick.chartPwm, tick.roll, tick.chartImuHeading, tick.chartGpsHeading, tick.pose.speed * 3.6, tick.fix]);
+    if (drove.length > 30) drove.shift();
+  }, 100);
+  function drive() {
+    const a = typeof config !== 'undefined' && config && config.autosteer, looks = drove;
+    drove = [];
+    return a && config.vehicle ? { looks, tuned: { gain: a.proportionalGain, minPwm: a.minPwm, maxPwm: a.maxPwm, hold: a.steerResponseHold, integral: a.integralGain,
+      wheelbase: config.vehicle.wheelbase, offset: a.learntOffset, dead: a.learntDeadTime, rate: a.learntTurnRate, centre: a.learntCentreCm } } : null;
+  }
+  // What the driver has just touched "Set it" for: only these, only within the program's own limits, and only from the screen that
+  // has control. Then as the "OK" of the program's own window does it: to the steer module, and kept.
+  const SETS = { proportionalGain: [1, 200], minPwm: [1, 200], maxPwm: [50, 255], steerResponseHold: [1, 10], integralGain: [0, 1] };
+  function set(all) {
+    const names = Object.keys(all), good = n => Object.hasOwn(SETS, n) && Number.isFinite(all[n]) && all[n] >= SETS[n][0] && all[n] <= SETS[n][1];
+    if (!iHoldControl || !names.length || !names.every(good)) return false;
+    for (const n of names) transport.send(`config.set|autosteer.${n}:${all[n]}`);
+    transport.send('autosteer.sendSave');
+    return true;
   }
   // From AgOpenWeb's own state; null when this page has no link to the program at the moment.
   function ready() {
@@ -69,6 +94,7 @@
   addEventListener('message', e => {
     if (e.origin !== SYSTEM || e.source !== parent) return;
     if (e.data && typeof e.data.covered === 'boolean') { covered = e.data.covered; return; }
+    if (e.data && e.data.set && typeof e.data.set === 'object') { parent.postMessage({ set: set(e.data.set) }, SYSTEM); return; }
     const code = e.data && e.data.language;
     if (/^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(code)) { want = code; tries = 0; }
   });

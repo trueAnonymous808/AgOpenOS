@@ -64,7 +64,7 @@ cp -a --no-preserve=ownership rootfs/. "$R/"
 if [ -n "$ASK" ]; then        # before the rights are set below
 	cp -r --no-preserve=ownership "$ASK/service/aoa" "$R/usr/lib/aow/aoa"
 	cp -r --no-preserve=ownership "$ASK/knowledge" "$R/usr/share/aow/aoa"
-	cp --no-preserve=ownership "$ASK/ui/ask.js" "$ASK/ui/ask.css" "$R/usr/share/aow/ui/"
+	cp --no-preserve=ownership "$ASK"/ui/{ask.js,ask.css,drive.js,mind.js,mind.bin} "$R/usr/share/aow/ui/"      # listen.js and agronika.json only with speaking
 	rm -rf "$R/usr/lib/aow/aoa/__pycache__"
 	install -D -m 0644 "$ASK/LICENSE.md" "$R/usr/share/doc/agopenai/copyright"
 else

@@ -40,7 +40,7 @@ env:
   APP_REF: ${{ inputs.app_ref || 'develop' }}
   # The helper behind the "?". One fixed commit: another one comes in only by a change here, and is tested with it.
   ASK_REPO: ${{ github.repository_owner }}/AgOpenAI
-  ASK_REF: 881e6943b928109415b26fe2f920196656d21589
+  ASK_REF: 004da0f251d9ed34fe7cd911d3ef41a4c86cacc0
   SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults crash links weak acres lost wifi cuts cuts2 together start older ask' }}
 
 jobs:

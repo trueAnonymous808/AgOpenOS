@@ -14,6 +14,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -39,7 +40,7 @@ ORIGINS = {f"http://{h}" for h in HOSTS}
 MIN_DISK = 14 * 1000 ** 3
 MAX_UPDATE = 3 * 1000 ** 3
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml"}
+         ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".bin": "application/octet-stream"}
 LOGS = {"program": ["-u", "agopenweb"], "screen": ["-u", "aow-kiosk"],
         "system": ["-u", "aow-system", "-u", "aow-boot", "-u", "aow-screen", "-u", "aow-health", "-u", "aow-watch", "-u", "aow-address", "-u", "aow-send", "-u", "aow-buttons", "-u", "aow-do@*"],
         "network": ["-u", "NetworkManager", "-u", "wpa_supplicant"], "kernel": ["-k"]}
@@ -1115,16 +1116,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, status, body, kind="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.head(status, kind, len(data))
+        self.wfile.write(data)
+
+    def head(self, status, kind, size):
         self.send_response(status)
         self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Length", str(size))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; frame-src http://localhost:5174 https://docs.agopenweb.org; "
                          "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
-        self.wfile.write(data)
 
     def allowed(self, given):
         return (self.headers.get("Host") in HOSTS
@@ -1151,7 +1155,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.allowed(query.get("k", [""])[0]):
                 return self.reply(403, {"error": "forbidden"})
             return self.file("index.html")
-        if m := re.fullmatch(r"/ui/([a-z0-9-]+\.(?:js|css|json|svg))", url.path):
+        if m := re.fullmatch(r"/ui/([a-z0-9-]+\.(?:js|css|json|svg|bin))", url.path):
             return self.file(m.group(1))
         if not self.allowed(self.headers.get("X-AOW-Token")):
             return self.reply(403, {"error": "forbidden"})
@@ -1184,10 +1188,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def file(self, name):
         try:
-            with open(f"{SHARE}/ui/{name}", "rb") as f:
-                self.reply(200, f.read(), TYPES[os.path.splitext(name)[1]])
+            f = open(f"{SHARE}/ui/{name}", "rb")
         except OSError:
-            self.reply(404, {"error": "bad-request"})
+            return self.reply(404, {"error": "bad-request"})
+        with f:         # piece by piece: what the helper has learnt (mind.bin) is 44 MB
+            self.head(200, TYPES[os.path.splitext(name)[1]], os.fstat(f.fileno()).st_size)
+            shutil.copyfileobj(f, self.wfile)
 
 
 class Server(ThreadingHTTPServer):

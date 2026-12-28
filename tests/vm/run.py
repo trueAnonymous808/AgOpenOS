@@ -345,6 +345,7 @@ class Module:
 
     def __init__(self, ports, address):
         self.address, self.heard, self.to, self.silent = address, [], ("127.0.0.1", ports[0]), False
+        self.last = {}          # the last message of each kind
         self.steered = Gaps()
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", ports[1]))
@@ -369,6 +370,7 @@ class Module:
             if target not in ("255.255.255.255", net + ".255", self.address) or data[:3] != b"\x80\x81\x7f":
                 continue        # not for this module, as its network chip sees it
             self.heard.append((source, target, data[3]))
+            self.last[data[3]] = data
             if data[3] == 254:
                 self.steered.one()
             own = socket.inet_aton(self.address)
@@ -3443,7 +3445,10 @@ def scenario_older(a, out, ports):
 def scenario_ask(a, out, ports):
     """The "?" (AgOpenAI), in an image that was built with it: by touch over the map, what the page tells it, and that nothing else needs it."""
     disk = install(out, prepare_stick(a.image, out), ports, False)
-    vm = boot(out, disk, ports, "ask")
+    wires = (ports[0] + 20, ports[0] + 21)
+    module = Module(wires, "192.168.5.126")
+    module.silent = True
+    vm = boot(out, disk, ports, "ask", module=wires)
     vm.program_up()
     vm.confirmed()
 
@@ -3515,9 +3520,78 @@ rm -f /run/aow-ask/ask.sock; systemd-run -q --unit=ear python3 /run/ear.py""")
     print("     the tractor check:", {k: told.get(k) for k in ("tune", "checks", "tuned", "held", "inches")}, flush=True)
     check("ask: the page tells what the program found out about the tractor",
           all(isinstance(told.get(k), kind) for k, kind in (("tune", bool), ("inches", bool), ("checks", str), ("tuned", str), ("held", str))), got)
+
+    # A question in the driver's own words, and settings that change at a touch, all by finger. In the helper's place stands one that
+    # writes down what it is asked, answers as the real one, and has something to set.
+    vm.sh("systemctl stop ear; rm -f /run/aow-ask/ask.sock")
+    vm.sh("""cat >/run/ear2.py <<'E'
+import json, os, socket, sys
+sys.path.insert(0, "/usr/lib/aow")
+from aoa.helper import Helper
+app = open("/run/aow/app-dir").read().strip() if os.path.exists("/run/aow/app-dir") else "/opt/agopenweb"
+helper = Helper("/usr/share/aow/aoa", "/usr/share/aow/ui", app + "/i18n")
+s = socket.socket(socket.AF_UNIX); s.bind("/run/aow-ask/ask.sock"); os.chmod("/run/aow-ask/ask.sock", 0o666); s.listen()
+while True:
+    c = s.accept()[0]; req = json.loads(c.makefile("rb").readline()); a = helper.ask(req)
+    with open("/run/asked", "a") as f:
+        f.write(json.dumps(req) + "\\n")
+    if req["do"] == "answer":
+        a["answer"].update(lead=[["x"]], list=[["look", "x"]], set={"say": "x", "off": 9, "all": [["proportionalGain", "x", 50, 31]]})
+    c.sendall(json.dumps(a).encode() + b"\\n"); c.close()
+E
+systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
+
+    def asked(do):
+        lines = [json.loads(line) for line in vm.out_of("cat /run/asked 2>/dev/null; true").splitlines()]
+        return [r for r in lines if r["do"] == do]
+    module.silent = False
+    vm.touch(*mark)
+    wait("the list of questions", 30, lambda: asked("open"), 0.5)
+    time.sleep(2)
+    vm.touch(242, 113)          # the field; then the panel's own keys
+    time.sleep(1.5)
+    for at in ((640, 634), (1162, 572), (292, 634)):
+        vm.touch(*at)
+        time.sleep(0.4)
+    vm.shot("ask-typed")
+    begun = time.monotonic()
+    vm.touch(1182, 758)
+    typed = wait("the typed question", 20, lambda: asked("find"), 0.2)
+    print(f"     asked after {time.monotonic() - begun:.1f} s: {json.dumps(typed)[:300]}", flush=True)
+    check("ask: what is typed is understood on the machine itself", typed[0]["text"] == "gps" and (typed[0].get("sure") or [[""]])[0][0] == "no-gps", typed)
+    check("ask: how it drove goes with a question, as sums only", "sums" in typed[0].get("drive", {}) and not {"looks", "tuned"} & set(typed[0]["state"]), typed)
+
+    def gain():
+        return (module.last.get(252) or bytes(9))[5]
+
+    def set_it():
+        vm.touch(270, 227)      # the first question of the list
+        time.sleep(2.5)
+        vm.shot("ask-set")
+        module.last.pop(252, None)
+        vm.touch(149, 402)
+        return wait("the new setting at the module", 10, lambda: gain() == 31, 0.2)
+    vm.touch(*mark)
+    time.sleep(1)
+    module.last.pop(252, None)
+    vm.touch(*mark)
+    time.sleep(3)
+    check("ask: nothing is set by asking", not module.last.get(252), module.last.get(252))
+    check("ask: a touch of the button sets it, up to the steer module", set_it(), module.last.get(252))
+    time.sleep(1)
+    vm.shot("ask-was-set")
+    vm.touch(189, 295)
+    check("ask: and another one puts the old value back", wait("the old setting at the module", 10, lambda: gain() == 50, 0.2), module.last.get(252))
+    time.sleep(2)
+    check("ask: and it can be set again", set_it(), module.last.get(252))
+    vm.touch(*mark)
+    module.last.clear()
+    vm.sh("systemctl stop ear2; rm -f /run/aow-ask/ask.sock; systemd-run -q --unit=ear python3 /run/ear.py")
     # The program knows a screen that had control and lets it in again, until its own next start. So the other one comes first then.
     vm.sh("systemctl stop aow-kiosk; systemctl restart agopenweb", 120)
     vm.program_up()
+    check("ask: what was set is still there after a new start of the program", wait("the setting after the start", 30, lambda: gain() == 31, 0.5), module.last.get(252))
+    module.silent = True
     page = Page(vm.ports[0], claims=True)
     time.sleep(3)
     vm.sh("systemctl start aow-kiosk", 60)
