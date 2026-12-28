@@ -140,6 +140,17 @@ Mást a programban választhatsz: a jármű
 beállításainál a típus alatt, illetve a munkagép beállításainál. Minden jármű és munkagép
 megjegyzi a sajátját, és a veled dolgozó gépek is így látják.
 
+## Kérdezz: a „?” gomb
+
+A szélső sáv **?** gombja mögött Agronika, a segítő válaszol, internet nélkül is. Amit kérdezel, nem hagyja el a gépet.
+
+- **Írd be a kérdésed a saját szavaiddal**, vagy válassz a listából. A **Mutasd** megjelöli a képernyőn azt a gombot, amelyikről a válasz szól. Ha nem biztos benne, mire gondolsz, visszakérdez, ha pedig nem tudja a választ, megmondja.
+- **„Miért nem kormányoz?”** Megnézi, mit tud a gép abban a pillanatban, és megmondja, mi hiányzik.
+- **„Miért kígyózik a traktor?”** Abból ítéli meg, hogyan ment a traktor az utolsó öt percben bekapcsolt robotkormánnyal. Előbb menj egy darabon a vonalon, utána kérdezd. Ehhez csak néhány kiszámolt adatot használ, helyzetet nem.
+- **Állítsd be:** ha más kormánybeállítás jobb lenne, megmutatja a régi és az új értékeket. Semmi nem változik, amíg meg nem nyomod az **Állítsd be** gombot, és ezt csak az a képernyő teheti meg, amelyiknél az irányítás van. A **Vissza a régi értékekre** gomb visszavonja. Először lassan menj, a kézi leállítás legyen kéznél, és pár perc múlva kérdezd meg újra: akkor megmondja, jobb lett-e.
+
+A kormányzási tanácsait eddig csak szimulátorban próbáltuk, traktoron még nem.
+
 ## Munkanapló
 
 **Rendszer → Táblák → Munkanapló**: naponta látszik, melyik táblán, melyik géppel, mennyi ideig és hány hektárt dolgoztál. Magától íródik,

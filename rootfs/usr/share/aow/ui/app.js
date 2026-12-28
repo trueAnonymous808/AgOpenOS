@@ -174,18 +174,37 @@ let helper = null, fetching = false;
 function helpful() {
   if (!state.app) return;
   fetching = true;
-  const style = h('link', { rel: 'stylesheet', href: '/ui/ask.css' }), code = h('script', { src: '/ui/ask.js' });
-  code.onerror = () => { style.remove(); code.remove(); setTimeout(() => { fetching = false; }, 60000); };
+  const style = h('link', { rel: 'stylesheet', href: '/ui/ask.css' }), drive = h('script', { src: '/ui/drive.js' }), code = h('script', { src: '/ui/ask.js' });
+  drive.async = code.async = false;       // in this order; without the first it only can not say how it steers
+  code.onerror = () => { style.remove(); drive.remove(); code.remove(); setTimeout(() => { fetching = false; }, 60000); };
   code.onload = () => {
     helper = AgOpenAI.mount({
       box: document.querySelector('main'), button: $('st-ask'), call: r => api('ask', r), lang: () => lang, rtl: () => RTL.includes(lang),
       state: () => ({ app: !!state.app, ...(performance.now() - heard < 8000 ? told : null) }),
       page: name => { if (name === 'program') return show('program'); pane = (PANES[name] && there(name)) ? name : 'ready'; show('system'); },
+      tuned: () => tuned, apply,
     });
     $('st-ask').hidden = false;
   };
-  document.head.append(style, code);
+  document.head.append(style, drive, code);
 }
+/* How it steers, for "Why does it weave?": what the program's page gathered in the last two seconds. It stays on this page. */
+const DROVE = ['t', 'engaged', 'line', 'xte', 'asked', 'actual', 'pwm', 'roll', 'imu', 'gps', 'speed', 'fix'];
+let tuned = {}, setting = null;
+function driven(d) {
+  if (!d || !Array.isArray(d.looks)) return;
+  tuned = d.tuned || {};
+  if (helper) for (const s of d.looks) helper.drive(Object.fromEntries(DROVE.map((n, i) => [n, s[i]])));
+}
+/* The driver touched "Set it". The program's page says whether the program has it. When it stood still, it may begin for two seconds
+   and look for one and a half more: only then is "no" the truth. */
+const apply = all => new Promise((yes, no) => {
+  if (!frame || !told || !told.operator || setting) return no('no control');
+  const until = Date.now() + 2000;        // and which of the driver's touches an answer belongs to
+  setting = (took, of) => { if (of !== until) return; setting = null; clearTimeout(late); took ? yes() : no('refused'); };
+  const late = setTimeout(() => setting && setting(false, until), 4000);
+  frame.contentWindow.postMessage({ set: all, until }, new URL(PROGRAM).origin);
+});
 const minutes = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 /* The machine's power is gone: the root part counts down (watch.py), this only shows it. In the last
    minute it asks by itself. */
@@ -260,7 +279,8 @@ addEventListener('message', async e => {
   if (e.data && typeof e.data.look === 'string') { drawn = e.data.look; tellLook(); return; }
   if (e.data && typeof e.data.link === 'string') return openLink(e.data.link);
   if (e.data && e.data.open === 'usb') { pane = 'usb'; show('system'); return; }
-  if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); tellCovered(); if (!e.data.still) awake(); }
+  if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); tellCovered(); driven(e.data.drive); if (!e.data.still) awake(); }
+  if (e.data && typeof e.data.set === 'boolean') { if (setting) setting(e.data.set, e.data.until); return; }
   if (e.data && e.data.touched) return awake();
   const l = e.data && e.data.language, loaded = !programLang;
   if (typeof l !== 'string' || !l) return;

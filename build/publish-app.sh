@@ -27,6 +27,20 @@ for name in autoTune tuneLog tuneHeld tractorChecks; do
 	grep -q "\b$name: " "$www/transport.js" || { echo "AgOpenWeb's settings have no $name any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 done
 grep -q '^let config ' "$www/js/core.js" && grep -q '^function isMetric()' "$www/js/core.js" || { echo "AgOpenWeb's page keeps its settings elsewhere: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+# "Why does it weave?" reads these, and sets five of them when the driver touches the button for it.
+for name in crossTrackError chartSetSteer chartActualSteer chartPwm chartImuHeading chartGpsHeading roll fix; do
+	grep -Eq "(const|,) $name = (f32|u8)\(\)" "$www/transport.js" || { echo "AgOpenWeb's state has no $name any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+done
+for name in executing passNumber; do
+	grep -q "op\.$name = " "$www/transport.js" || { echo "AgOpenWeb's state has no $name any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+done
+for name in proportionalGain minPwm maxPwm steerResponseHold integralGain wheelbase learntOffset learntDeadTime learntTurnRate learntCentreCm; do
+	grep -Eq "\b$name: (i32|f64)\(\)" "$www/transport.js" || { echo "AgOpenWeb's settings have no $name any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+done
+for name in proportionalGain minPwm maxPwm steerResponseHold integralGain; do
+	grep -q "case \"autosteer\.$name\":" "$tmp"/app/Shared/AgOpenWeb.RemoteWiring/RemoteServerWiring*.cs || { echo "AgOpenWeb sets $name in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+done
+grep -q 'case "autosteer.sendSave":' "$tmp"/app/Shared/AgOpenWeb.RemoteWiring/RemoteServerWiring.cs || { echo "AgOpenWeb sends its steer settings in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
 # Machines that work together (docs/TOGETHER.md) draw on the map...
 grep -q '^function drawCoverageEdgeSk(canvas)' "$www/js/map-layers.js" && grep -q '^  drawCoverageEdgeSk(canvas);' "$www/js/frame.js" &&
