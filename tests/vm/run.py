@@ -2430,6 +2430,7 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
             now = time.monotonic()
             if not halt.is_set():
                 metres += (now - then) * pace * 8 / 3.6
+                state["metres"] = metres
             then = now
             for s in sentences(*rows(metres), 0.0 if halt.is_set() else 8.0 * pace):
                 module.send("192.168.5.255", s)
@@ -2437,6 +2438,12 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
         state["metres"] = metres
     wheels = threading.Thread(target=drive, daemon=True)
     wheels.start()
+
+    def straight():
+        """Well after a turn, and before the next: the program turns the map a part of the way with each picture, so on a weak
+        machine it is still turning long after a turn, wherever the tractor stands. Not what late() asks for."""
+        at = state["metres"] % (600 + math.pi * 5.5 / 2)
+        return at < 500 and (at > 100 or state["metres"] < 600)
 
     # When the steering waited: was it the program, the whole virtual machine, or this computer? Only told, not taken off.
     here = Gaps()
@@ -2460,6 +2467,7 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
     else:       # the signal was away while the machine moved to this computer, so the sections went off
         sections_on(vm)
     page = Page(vm.ports[0])       # a phone beside the screen, which only looks
+    wait("a straight stretch", 200, straight, 0.2)
     halt.set()          # what a stop looks like while nothing can be late yet
     state["early"] = late(vm, "early")
     halt.clear()
@@ -2484,6 +2492,7 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
     # Where a late picture waits: Recv-Q is with the browser, Send-Q with the program's side of the link.
     print(vm.out_of("ss -tn '( sport = 5174 or dport = 5174 )'"), flush=True)
     print("     the machine itself stood still (when, for how long):", vm.out_of("cat /tmp/still 2>/dev/null; true").split("\n"), flush=True)
+    wait("a straight stretch", 200, straight, 0.2)
     halt.set()
     state["late"] = late(vm, "late")
     going.clear()
