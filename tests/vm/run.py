@@ -3559,7 +3559,8 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
     typed = wait("the typed question", 20, lambda: asked("find"), 0.2)
     print(f"     asked after {time.monotonic() - begun:.1f} s: {json.dumps(typed)[:300]}", flush=True)
     check("ask: what is typed is understood on the machine itself", typed[0]["text"] == "gps" and (typed[0].get("sure") or [[""]])[0][0] == "no-gps", typed)
-    check("ask: how it drove goes with a question, as sums only", "sums" in typed[0].get("drive", {}) and not {"looks", "tuned"} & set(typed[0]["state"]), typed)
+    check("ask: how it drove goes with a question, as sums only", "sums" in typed[0].get("drive", {}) and not {"looks", "drive", "gain"} & set(typed[0]["state"])
+          and isinstance(typed[0]["state"].get("tuned"), str), typed)        # tuned: what the program changed by itself, in words
 
     def gain():
         return (module.last.get(252) or bytes(9))[5]
