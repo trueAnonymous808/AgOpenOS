@@ -113,12 +113,15 @@ def saved_wifi():
 
 
 def wifi_list():
-    saved, nets = saved_wifi(), {}
-    rows = cmd("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,FREQ", "device", "wifi", "list", "--rescan", "no")
-    for use, ssid, signal, security, freq in terse(rows):
+    saved, nets, ways = saved_wifi(), {}, {}
+    rows = cmd("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,FREQ,DEVICE", "device", "wifi", "list", "--rescan", "no")
+    for use, ssid, signal, security, freq, card in terse(rows):
         if not ssid:
             continue
-        net = {"ssid": ssid, "signal": int(signal or 0), "active": use == "*",
+        if use == "*" and card not in ways:
+            ways[card] = address(card)
+        # Let in, but the router has given no address yet: the internet and the corrections are still out of reach.
+        net = {"ssid": ssid, "signal": int(signal or 0), "active": use == "*", "waits": use == "*" and not ways[card],
                "security": "" if security in ("", "--") else security, "saved": ssid in saved,
                "band": "5" if freq.startswith(("5", "6")) else "2.4"}
         old = nets.get(ssid)
@@ -126,7 +129,7 @@ def wifi_list():
             nets[ssid] = net
     cards = {name: d for name, d in devices().items() if d["type"] == "wifi"}
     adapters, joined = len(cards), [name for name, d in cards.items() if d["state"] == "connected" and d["connection"] != "own-wifi"]
-    here = address(joined[0]).partition("/")[0] if joined else ""
+    here = (ways.get(joined[0]) or address(joined[0])).partition("/")[0] if joined else ""
     return {"page": f"http://{here}:5174" if here else "", "radio": cmd("nmcli", "radio", "wifi").strip() == "enabled", "adapter": adapters > 0, "adapters": adapters,
             "networks": sorted(nets.values(), key=lambda n: (not n["active"], -n["signal"])),
             "saved": sorted(saved)}
@@ -465,11 +468,11 @@ class State(threading.Thread):
             devs = devices()
             new["wired"] = any(d["type"] == "ethernet" and d["state"] == "connected" for d in devs.values())
             new["wifi"] = None
-            if any(d["type"] == "wifi" and d["state"] == "connected" for d in devs.values()):
+            if cards := [name for name, d in devs.items() if d["type"] == "wifi" and d["state"] == "connected"]:
                 for use, ssid, signal in terse(cmd("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL", "device", "wifi",
                                                    "list", "--rescan", "no")):
                     if use == "*":
-                        new["wifi"] = {"ssid": ssid, "signal": int(signal or 0)}
+                        new["wifi"] = {"ssid": ssid, "signal": int(signal or 0), "waits": not any(address(card) for card in cards)}
         self.value = new
 
 

@@ -12,6 +12,7 @@ import pathlib
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tarfile
@@ -333,6 +334,20 @@ class Watch(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     watch.look_after_wifi(wifi, {})
                 self.assertEqual(([p[-1] for p in plain], len(asked)), (pmf, tries), self.now)
+
+    def test_the_country_is_told_again_after_each_joining(self):
+        """A router that names a country Linux does not know makes it forget ours, 3 s after the joining."""
+        told = []
+        with tempfile.TemporaryDirectory() as net, mock.patch.object(watch, "NET", net), mock.patch.object(watch.time, "monotonic", lambda: now), \
+                mock.patch.object(watch, "wifi_region", lambda _: "HU"), mock.patch.object(watch, "out", lambda *cmd: told.append((now, *cmd)) if cmd[0] == "iw" else ""):
+            os.makedirs(f"{net}/wlan0/wireless")
+            state = pathlib.Path(f"{net}/wlan0/operstate")
+            wifi = watch.Wifi()
+            for now, up in ((0, "down"), (5, "up"), (8, "up"), (10, "up"), (15, "up"), (20, "up"), (25, "down"), (30, "up"), (33, "down"), (35, "up"), (40, "up"), (45, "up")):
+                state.write_text(up + "\n")
+                watch.look_after_wifi(wifi, {})
+        tell = ("iw", "reg", "set", "HU")
+        self.assertEqual(told, [(0, *tell), (10, *tell), (40, *tell)])
 
     def test_a_wifi_that_is_just_being_joined_is_not_begun_again(self):
         """The search for networks makes NetworkManager join by itself; a second order would break that off."""
@@ -1234,6 +1249,79 @@ class Api(unittest.TestCase):
                 self.assertEqual([d["state"] for d in server.devices().values()], ["connected", "connecting"])
         self.assertEqual(up([(0, 50)]), (False, 1, 30))
         self.assertEqual(up([(0, 50), (5, 120)]), (False, 1, 5))
+
+    def test_a_router_that_has_given_no_address_yet(self):
+        """Let in is not connected: without an address there is no way out, and the page says so."""
+        def look(state, ip):
+            def cmd(*a, **_):
+                if "list" in a:
+                    return "*:Farm:70:WPA2:5180 MHz:wlan0\n :Farm:40:WPA2:2437 MHz:wlan0\n :Other:90:WPA2:2412 MHz:wlan0\n"
+                if a[-2:-1] == ("show",):
+                    return f"IP4.ADDRESS[1]:{ip}\n" if ip else ""
+                return f"wlan0:wifi:{state}:Farm\n" if a[-1] == "device" else "Farm:u1:802-11-wireless\n" if a[-1] == "connection" else "enabled\n"
+            with mock.patch.object(server, "cmd", cmd), mock.patch.object(server, "lent", lambda _: False):
+                got = server.wifi_list()
+            return {n["ssid"]: (n["active"], n["waits"]) for n in got["networks"]}, got["page"]
+        self.assertEqual(look("connecting (getting IP configuration)", ""), ({"Farm": (True, True), "Other": (False, False)}, ""))
+        self.assertEqual(look("connected", ""), ({"Farm": (True, True), "Other": (False, False)}, ""))         # NetworkManager is content with IPv6
+        self.assertEqual(look("connected", "192.168.0.22/24"), ({"Farm": (True, False), "Other": (False, False)}, "http://192.168.0.22:5174"))
+
+    @unittest.skipUnless(helper, "needs Linux")
+    def test_what_is_heard_without_an_address(self):
+        import address
+        ip = lambda source, target: bytes([0x45]) + bytes(8) + bytes([17]) + bytes(10) + struct.pack("!HHHH", source, target, 8, 0)      # noqa: E731
+        self.assertEqual(address.sort_out(4, 0x0800, ip(68, 67)), ["asked"])
+        self.assertEqual(address.sort_out(1, 0x0800, ip(67, 68)), ["to all", "answered"])
+        self.assertEqual(address.sort_out(0, 0x0800, ip(67, 68)), ["to us", "answered"])
+        self.assertEqual(address.sort_out(2, 0x86dd, bytes(40)), ["to many"])
+        self.assertEqual(address.sort_out(0, 0x0800, b""), ["to us"])
+        self.assertEqual((address.sort_out(4, 0x0800, ip(53, 53)), address.sort_out(3, 0x0800, ip(67, 68))), ([], []))     # ours; for somebody else
+        now, own, sent, open_ones = 0, "", [], []
+
+        class Socket:
+            def __init__(self):
+                open_ones.append(self)
+
+            def recvfrom(self, _):
+                if not sent:
+                    raise BlockingIOError
+                return sent.pop(0)
+
+            def close(self):
+                open_ones.remove(self)
+        said = io.StringIO()
+        with tempfile.TemporaryDirectory() as net, mock.patch.multiple(address, NET=net, RUN=net, own=lambda _: own, listen=lambda _: Socket()), contextlib.redirect_stdout(said):
+            os.makedirs(f"{net}/wlan0/wireless")
+            state = pathlib.Path(f"{net}/wlan0/operstate")
+            state.write_text("up\n")
+            ears = address.Ears()
+            ears.step(0)
+            sent += [(ip(68, 67), ("wlan0", 0x0800, 4, 1, b""))] * 3 + [(bytes(40), ("wlan0", 0x86dd, 0, 1, b""))] * 2
+            own = "192.168.0.22"
+            ears.step(5)                                    # quick enough: nothing to tell
+            self.assertEqual((said.getvalue(), open_ones), ("", []))
+            own = ""
+            ears.step(10)
+            sent += [(ip(68, 67), ("wlan0", 0x0800, 4, 1, b""))] * 3 + [(bytes(40), ("wlan0", 0x86dd, 0, 1, b""))] * 2
+            ears.step(20)
+            common.write_json(f"{net}/lent-wlan0.json", {})
+            own = "192.168.0.22"                            # lent: the router has still not answered
+            ears.step(30)
+            self.assertEqual((said.getvalue(), len(open_ones)), ("", 1))
+            sent += [(ip(67, 68), ("wlan0", 0x0800, 1, 1, b""))]
+            os.unlink(f"{net}/lent-wlan0.json")
+            ears.step(43)
+            line = "an address after 33 s: asked 3 times, answered 1 times; heard 1 to all, 0 to many, 2 to us"
+            self.assertEqual((said.getvalue().strip(), open_ones), (line, []))
+            own = ""
+            for now in range(50, 200, 5):                   # never: told once, and it does not listen for ever
+                ears.step(now)
+            self.assertEqual((said.getvalue().strip().splitlines()[1:], open_ones), (["no address for 60 s: asked 0 times, answered 0 times; heard 0 to all, 0 to many, 0 to us"], []))
+            state.write_text("down\n")
+            ears.step(200)
+            state.write_text("up\n")
+            ears.step(205)
+            self.assertEqual(len(open_ones), 1)             # another joining, another look
 
     @unittest.skipUnless(helper, "needs Linux")
     def test_the_address_from_last_time(self):

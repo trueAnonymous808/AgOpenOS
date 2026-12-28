@@ -33,7 +33,8 @@ if LIVE:
     pathlib.Path(f"{TMP}/run/live").touch()
 NETS = [["Tanya", 82, "WPA2", "5180 MHz", True], ["Telefon", 55, "WPA2 WPA3", "2437 MHz", False],
         ["Szomszed", 31, "WPA2", "2412 MHz", False], ["Kavezo", 20, "", "2462 MHz", False]]
-USED = {"ssid": "Tanya"}
+USED = {"ssid": "Tanya", "at": 0}
+SLOW = float(os.environ.get("MOCK_SLOW", 0))       # a router that takes so many seconds to give an address
 
 
 def devices():
@@ -45,16 +46,17 @@ def connect(req):
     time.sleep(1.5)
     if req.get("password") == "wrongwrong":
         raise common.BadRequest("wifi-failed")
-    USED["ssid"] = req["ssid"]
+    USED.update(ssid=req["ssid"], at=time.time())
     for n in NETS:
         n[4] = n[4] or n[0] == req["ssid"]
     return {}
 
 
 def wifi():
-    return {"page": "http://192.168.1.50:5174" if USED["ssid"] else "", "radio": True, "adapter": True, "adapters": 1, "saved": [n[0] for n in NETS if n[4]] + ["Muhely"], "networks": [
+    waits = time.time() - USED["at"] < SLOW
+    return {"page": "http://192.168.1.50:5174" if USED["ssid"] and not waits else "", "radio": True, "adapter": True, "adapters": 1, "saved": [n[0] for n in NETS if n[4]] + ["Muhely"], "networks": [
         {"ssid": s, "signal": g, "security": sec, "band": "5" if f[0] == "5" else "2.4", "saved": sv,
-         "active": s == USED["ssid"]} for s, g, sec, f, sv in NETS]}
+         "active": s == USED["ssid"], "waits": s == USED["ssid"] and waits} for s, g, sec, f, sv in NETS]}
 
 
 def disk(path, size, model, **kw):
@@ -197,7 +199,7 @@ server.GET["/api/test"] = lambda q: {"wifi": 1, "wired": 1, "usb": ["SanDisk Cru
                                      "battery": {"health": 81, "watts": 9.4, "hours": 3.6}, "care": True}
 server.charge_limits = lambda: ["BAT0"]
 common.write_json(common.LIGHT, {"f": 0.2})
-server.GET["/api/internet"] = lambda q: {"ok": True}
+server.GET["/api/internet"] = lambda q: {"ok": time.time() - USED["at"] >= SLOW}
 server.DL.newer = "v27.1.5"
 server.STICK.last = {"time": 1798033800}
 if os.environ.get("MOCK_ASK"):  # AgOpenAI's checkout; MOCK_NAMES: the i18n folder of AgOpenWeb's page

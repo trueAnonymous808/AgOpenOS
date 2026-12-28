@@ -17,7 +17,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from address import Address
+from address import Address, Ears
 from common import DATA, RUN, SYSRUN, external_power, load_settings, wifi_region, write_json
 
 EVERY = 5
@@ -81,6 +81,7 @@ class Wifi:
         self.tried = {}     # network: how often it was tried since the card had one
         self.cards = set()
         self.joining = {}   # what was being joined at the last look
+        self.tell = {}      # card: when the country has to be told again; 0 once it was
 
     def new_card(self):
         now = {os.path.basename(os.path.dirname(p)) for p in glob.glob(f"{NET}/*/wireless")}
@@ -135,13 +136,22 @@ def without_wpa3(tries):
 
 
 def look_after_wifi(wifi, _):
-    if wifi.new_card():     # the country can be told only when a driver is there, and that can be long after the start
+    now = time.monotonic()
+    told = wifi.new_card()      # the country can be told only when a driver is there, and that can be long after the start
+    for card in wifi.cards:
+        # A router can name a country Linux has no rules for ("EU"). The kernel then waits 3 s for an answer nobody gives
+        # and forgets ours as well: from then on it finds other routers only now and then.
+        if first(f"{NET}/{card}/operstate") != "up":
+            wifi.tell.pop(card, None)
+        elif 0 < wifi.tell.setdefault(card, now + 5) <= now:
+            wifi.tell[card], told = 0, True
+    if told:
         out("iw", "reg", "set", wifi_region(load_settings()))
     if any(first(f"{NET}/{card}/operstate") != "up" for card in wifi.cards):
         wifi.joining = without_wpa3(wifi.joining)
     else:
         wifi.joining = {}
-    for card in wifi.step(time.monotonic()):
+    for card in wifi.step(now):
         states = dict(ln.split(":", 1) for ln in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines() if ":" in ln)
         busy = states.get(card, "").startswith("connecting")
         if states.get(card) != "disconnected" and not busy:     # switched off
@@ -333,10 +343,11 @@ def main():
     for path in (POWER, HUNG):
         remove(path)
     screen, power, wifi, address, trace, state = Screen(), Power(), Wifi(), Address(), Trace(), {"hung": 0, "last": 0, "shown": False}
+    ears = Ears()
     while True:
         time.sleep(EVERY)
         for task, thing in ((look_after_screen, screen), (look_after_power, power), (look_after_own_wifi, f"{RUN}/own-wifi-waits"), (look_after_wifi, wifi),
-                            (look_after_address, address),
+                            (look_after_address, ears), (look_after_address, address),
                             (lambda t, _: t.step(time.monotonic(), machine_now), trace)):
             try:
                 task(thing, state)

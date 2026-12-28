@@ -3148,11 +3148,11 @@ def scenario_wifi(a, out, ports):
         wait("the country", 30, lambda: "HU" in vm.out_of(said))
     check("country: holds for a card that comes late", "country HU" in vm.out_of(said), vm.out_of("iw reg get | cat"))
 
-    def router(name, more, dhcp=True, password="secretpass1"):
+    def router(name, more, dhcp=True, password="secretpass1", first=""):
         """An access point beside NetworkManager, so that it can be as odd as a real one."""
         vm.sh("pkill -F /run/ap.pid; pkill -F /run/ap-dhcp.pid; nmcli device set wlan1 managed no; sleep 1; true")
         wait("WiFi to be gone", 60, lambda: not joined())       # or the old connection would pass for a new one
-        conf = f'network={{\n ssid="{name}"\n mode=2\n frequency=2437\n proto=RSN\n pairwise=CCMP\n psk="{password}"\n {more}\n}}\n'
+        conf = first + f'\nnetwork={{\n ssid="{name}"\n mode=2\n frequency=2437\n proto=RSN\n pairwise=CCMP\n psk="{password}"\n {more}\n}}\n'
         code = base64.b64encode(conf.encode()).decode()
         vm.sh(f"echo {code} | base64 -d >/run/ap.conf; wpa_supplicant -B -P /run/ap.pid -i wlan1 -D nl80211 -c /run/ap.conf -f /run/ap.log; "
               "ip addr replace 10.77.0.1/24 dev wlan1; nft insert rule inet aow input iifname wlan1 accept")
@@ -3174,6 +3174,17 @@ def scenario_wifi(a, out, ports):
     got = join(net)
     check("router with WPA2: joined", got == {} and joined(), (got, vm.out_of(log)))
     vm.api("wifi/forget", {"ssid": "Plain"})
+    # A router that names a country Linux has no rules for: 3 s after the joining the kernel forgets the one we chose.
+    net = router("Abroad", "key_mgmt=WPA-PSK", first="ap_vendor_elements=0706455520010d14")
+    vm.sh("(for i in $(seq 120); do iw reg get | grep -m1 ^country | cut -c9-10 >>/run/countries; sleep 0.5; done) >/dev/null 2>&1 &")
+    got = join(net)
+    check("router from a country nobody knows: joined", got == {} and joined(), (got, vm.out_of(log)))
+    time.sleep(20)
+    seen = vm.out_of("uniq /run/countries").split()
+    print(f"     the country meanwhile: {seen}", flush=True)
+    check("router from a country nobody knows: ours was forgotten, as on a real machine", "00" in seen, vm.out_of("iw reg get | cat; dmesg | grep -i regul | tail"))
+    check("router from a country nobody knows: ours holds again", seen[-1:] == ["HU"], seen)
+    vm.api("wifi/forget", {"ssid": "Abroad"})
     # Many routers offer WPA2 and WPA3 together, and with some of them only the older one works.
     mixed = 'key_mgmt=WPA-PSK SAE\n ieee80211w=1\n sae_password="not-the-same"'
     net = router("Mixed", mixed)
@@ -3237,8 +3248,26 @@ def scenario_wifi(a, out, ports):
     vm.sh(f"ip addr del {ip}/32 dev wlan1")
     vm.api("wifi/forget", {"ssid": "Silent"})
     net = router("NoAddress", "key_mgmt=WPA-PSK", dhcp=False)
-    got = join(net)
+    body = json.dumps({"ssid": net["ssid"], "password": "secretpass1", "security": net["security"]})
+    vm.sh(f"(curl -s -m 130 -H \"X-AOW-Token: $(cat /run/aow/ui-token)\" -H 'Content-Type: application/json' -d '{body}' http://localhost:5180/api/wifi/connect >/run/join) >/dev/null 2>&1 &")
+
+    def mine():
+        return next((n for n in vm.api("wifi")["networks"] if n["ssid"] == "NoAddress" and n["active"]), {})
+    with contextlib.suppress(TimeoutError):
+        wait("to be let in", 40, lambda: "up" in vm.out_of("cat /sys/class/net/wlan0/operstate") and mine())
+    now = mine()
+    check("router that gives no address: the list does not call that connected", now.get("waits") is True, now or vm.out_of(log))
+    with contextlib.suppress(TimeoutError):
+        wait("the answer", 120, lambda: vm.out_of("cat /run/join"))
+    got = json.loads(vm.out_of("cat /run/join") or "{}")
     check("router that gives no address: said", got.get("error") == "wifi-no-address", got)
+    heard = "journalctl -b --no-pager -o cat -u aow-watch | grep -a 'no address for' | tail -n 1"
+    with contextlib.suppress(TimeoutError):
+        wait("the line about it", 40, lambda: "asked" in vm.out_of(heard))
+    line = vm.out_of(heard)
+    print(f"     {line}", flush=True)
+    check("router that gives no address: the log tells that it was asked and did not answer",
+          bool(re.search(r"asked [1-9]\d* times, answered 0 times", line)), line or vm.out_of("journalctl -b --no-pager -u aow-watch | tail -n 20"))
     vm.journal(3000)
     vm.off()
 

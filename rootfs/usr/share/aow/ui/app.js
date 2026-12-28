@@ -155,7 +155,7 @@ function show(what) {
 }
 function strip() {
   const s = state, w = s.wifi;
-  const wifi = $('st-wifi'); wifi.className = 'st' + (w ? ' good s' + (w.signal > 65 ? 3 : w.signal > 35 ? 2 : 1) : '');
+  const wifi = $('st-wifi'); wifi.className = 'st' + (w ? (w.waits ? '' : ' good') + ' s' + (w.signal > 65 ? 3 : w.signal > 35 ? 2 : 1) : '');
   $('st-wired').className = 'st' + (s.wired ? ' good' : '');
   const b = $('st-battery'); b.hidden = !s.battery;
   if (s.battery) { b.textContent = (s.battery.charging ? '⚡' : '') + s.battery.percent + '%'; b.classList.toggle('low', s.battery.percent < 20 && !s.battery.charging); }
@@ -516,12 +516,13 @@ async function readyPane(box) {
 async function wifiPane(box) {
   const list = h('div'), again = h('button.btn', { onclick: () => fill(true) }, t('wifi-scan'));
   const radio = toggle(true, async on => { try { await api('wifi/radio', { on }); await sleep(1500); fill(on); } catch (e) { message(errText(e), true); return false; } });
-  const net = h('span'), online = async () => { net.textContent = '…'; let ok = false; try { ok = (await api('internet')).ok; } catch { /* none */ } net.textContent = t(ok ? 'net-ok' : 'net-none'); };
+  let ok = null; const net = h('span', null, '…'), online = async () => { try { ok = (await api('internet')).ok; } catch { ok = false; } net.textContent = t(ok ? 'net-ok' : 'net-none'); };
   // For a phone on the same WiFi: where the page is.
   const page = h('div'); let at = null, makes = false, name = '';
   const drawPage = () => page.replaceChildren(...(!state.settings.share || at === null ? [] : !at ? makes ? [] : [h('div.note', null, t('sh-none'))] : [pageQr({ page: at, ssid: active, name })]));
-  let active = '';
-  const nets = h('div', null, h('div.btns', null, again, h('button.btn', { onclick: () => ask({ ssid: '', security: 'WPA2', hidden: true }) }, t('wifi-other'))), list);
+  let active = '', shown = '', since = 0;
+  const silent = h('div.note.bad', { hidden: true }, t('err-wifi-no-address'));
+  const nets = h('div', null, silent, h('div.btns', null, again, h('button.btn', { onclick: () => ask({ ssid: '', security: 'WPA2', hidden: true }) }, t('wifi-other'))), list);
   box.append(field(t('wifi-on'), '', radio), field(t('net-title'), '', net), nets,
     field(t('share'), t('share-hint'), toggle(state.settings.share, async share => { const ok = await save({ share }); drawPage(); return ok; })), page, ...ownWifi(on => { nets.hidden = makes = on; if (here(box)) fill(false); }));
   function ask(net) {
@@ -545,24 +546,29 @@ async function wifiPane(box) {
       .then(() => here(box) && fill(false));
   };
   const forget = ssid => confirmDialog(ssid, t('wifi-forget-q'), t('wifi-forget'), true, async () => { try { await api('wifi/forget', { ssid }); } catch (e) { return message(errText(e), true); } fill(false); });
-  async function fill(scan) {
+  async function fill(scan, quiet) {
     if (scan) { again.disabled = true; again.textContent = t('wifi-scanning'); }
     try {
-      const w = await (scan ? api('wifi/scan', {}) : api('wifi'));
+      const w = await (scan ? api('wifi/scan', {}) : api('wifi')), waits = w.networks.some(n => n.waits);
+      since = waits ? since || performance.now() : 0; silent.hidden = !since || performance.now() - since < 60000;
+      const now = JSON.stringify([w.radio, w.adapters, w.page, w.saved, w.networks.map(n => [n.ssid, n.active, n.waits]).sort()]), same = now === shown; shown = now;
+      if (quiet) { if (!same || !ok) online(); if (same) return; }      // a line is not replaced under the finger
       radio.classList.toggle('on', w.radio); if (w.adapters > 1) nets.hidden = false;
       at = w.page; active = (w.networks.find(n => n.active) || { ssid: '' }).ssid; drawPage();
       const seen = new Set(w.networks.map(n => n.ssid));
       const rows = w.networks.map(n => h('div.row' + (n.active ? '.on' : ''), null,
-        h('div.name', { onclick: () => connect(n) }, n.ssid, h('small', null, joined([n.active ? t('wifi-connected') : n.saved ? t('wifi-saved') : '', n.security || t('wifi-open'), n.band + '\u00a0GHz', n.signal + '\u00a0%']))),
+        h('div.name', { onclick: () => connect(n) }, n.ssid, h('small', null, joined([n.waits ? t('wifi-connecting') : n.active ? t('wifi-connected') : n.saved ? t('wifi-saved') : '', n.security || t('wifi-open'), n.band + '\u00a0GHz', n.signal + '\u00a0%']))),
         n.saved ? h('button.btn', { onclick: () => forget(n.ssid) }, t('wifi-forget')) : h('button.btn', { onclick: () => connect(n) }, t('wifi-connect'))));
       for (const s of w.saved) if (!seen.has(s)) rows.push(h('div.row', null, h('div.name', null, s, h('small', null, t('wifi-saved'))), h('button.btn', { onclick: () => forget(s) }, t('wifi-forget'))));
       list.replaceChildren(...(w.adapter ? rows.length ? rows : [h('p.hint', null, t('wifi-none'))] : [h('div.note', null, t('wifi-no-adapter'))]));
-    } catch (e) { list.replaceChildren(h('div.note.bad', null, errText(e))); }
-    again.disabled = false; again.textContent = t('wifi-scan');
-    if (!scan) online();
+    } catch (e) { if (quiet) return; shown = ''; list.replaceChildren(h('div.note.bad', null, errText(e))); }
+    if (quiet) return;
+    again.disabled = false; again.textContent = t('wifi-scan'); online();
   }
   api('phone').then(p => { name = p.name; drawPage(); }, () => { /* the address does, too */ });
-  await fill(false); if (here(box)) fill(true);
+  await fill(false);
+  // The machine joins by itself, and a router can take its time for the address: the page follows, without a touch.
+  (async () => { if (here(box)) await fill(true); while (here(box)) { await sleep(4000); if (here(box) && !again.disabled) await fill(false, true); } })();
 }
 
 /* The machine as the access point: a phone needs nothing else. */

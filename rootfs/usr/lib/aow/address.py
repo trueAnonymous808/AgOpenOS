@@ -60,6 +60,62 @@ def who_has(card, ip, tries=3, wait=0.5):
     return ""
 
 
+def listen(card):
+    s = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0003))
+    s.bind((card, 0x0003))
+    s.setblocking(False)
+    return s
+
+
+def sort_out(kind, protocol, packet):
+    """What one packet counts as. kind: 0 to us, 1 to all, 2 to many, 3 to somebody else, 4 from us."""
+    ports = ()
+    if protocol == 0x0800 and len(packet) >= 28 and packet[9] == 17:
+        head = (packet[0] & 15) * 4
+        ports = struct.unpack("!HH", packet[head:head + 4]) if len(packet) >= head + 4 else ()
+    if kind > 2:
+        return ["asked"] if kind == 4 and ports == (68, 67) else []
+    return [("to us", "to all", "to many")[kind]] + (["answered"] if ports == (67, 68) else [])
+
+
+class Ears:
+    """For the log: a router that gives no address, does it not answer, or does its answer not get here? It may send the
+    answer to all, and a card that has gone deaf to those goes on well with everything that is sent to it alone."""
+    TELL, LONG = 8, 60      # seconds: a shorter wait is no trouble; longer nobody listens
+
+    def __init__(self):
+        self.at = {}
+
+    def step(self, now):
+        for card in (os.path.basename(os.path.dirname(p)) for p in glob.glob(f"{NET}/*/wireless")):
+            try:
+                with open(f"{NET}/{card}/operstate", encoding="ascii") as f:
+                    up = f.read().strip() == "up"
+            except OSError:
+                up = False
+            waits = up and (not own(card) or os.path.exists(f"{RUN}/lent-{card}.json"))
+            if waits and card not in self.at:
+                self.at[card] = {"since": now, "from": listen(card), "asked": 0, "answered": 0, "to all": 0, "to many": 0, "to us": 0}
+            if not (at := self.at.get(card)):
+                continue
+            for _ in range(5000 if at["from"] else 0):
+                try:
+                    packet, (_, protocol, kind, *_) = at["from"].recvfrom(96)
+                except OSError:         # nothing more; or the card is down
+                    break
+                for what in sort_out(kind, protocol, packet):
+                    at[what] += 1
+            waited = now - at["since"]
+            if at["from"] and (not waits or waited >= self.LONG):
+                at["from"].close()
+                at["from"] = None
+                if waited >= self.TELL:
+                    print(f"{'no address for' if waits or not up else 'an address after'} {waited:.0f} s: asked {at['asked']} times, answered {at['answered']} times; "
+                          f"heard {at['to all']} to all, {at['to many']} to many, {at['to us']} to us", flush=True)
+            if not waits:
+                del self.at[card]
+
+
 def about(card):
     """What NetworkManager knows: {"con", "address", "gateway", "dns", "given"}. given: it came from the router."""
     got = {"con": "", "address": "", "gateway": "", "dns": [], "given": False}
@@ -168,12 +224,13 @@ class Address:
 
 def main():
     """At the start, until a WiFi has its address; watch.py begins later, not to be in the way of the map."""
-    look, end = Address(notes=False), time.monotonic() + 60
+    parts, end = (Ears(), Address(notes=False)), time.monotonic() + 60
     while time.monotonic() < end:
-        try:
-            look.step(time.monotonic())
-        except Exception as e:
-            print(f"address: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        for part in parts:
+            try:
+                part.step(time.monotonic())
+            except Exception as e:
+                print(f"address: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         if any(own(os.path.basename(os.path.dirname(p))) for p in glob.glob(f"{NET}/*/wireless")):
             break
         time.sleep(1)
