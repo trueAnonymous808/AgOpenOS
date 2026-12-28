@@ -1,4 +1,5 @@
-"""The scenario implement of run.py: a sprayer on the ISOBUS, from its description to the ground that is painted on the map.
+"""The scenarios implement and machines of run.py: implements on the ISOBUS, from their description to the ground that is painted
+on the map.
 
 The implement is implement.py, on the other end of the cable of the CAN adapter; the task controller and the guidance program
 are the real ones. A tractor of the imagination drives over a field, and at its end the painted ground is laid over the ground
@@ -15,6 +16,7 @@ import pathlib
 import struct
 import threading
 import time
+import urllib.request
 import zlib
 
 CELL = 0.1          # m, of the program's painted ground
@@ -179,8 +181,8 @@ class Tractor:
 class Implement:
     """implement.py in the guest: its start, the hands of the driver on it, and what it writes down."""
 
-    def __init__(self, vm, *args, card="can1"):
-        self.vm, self.args, self.card, self.at, self.log = vm, args, card, 0, []
+    def __init__(self, vm, args, place="/run/implement"):
+        self.vm, self.args, self.place, self.at, self.log = vm, args, place, 0, []
 
     def put(self, path, data):
         text = base64.b64encode(gzip.compress(data, mtime=0)).decode()
@@ -190,17 +192,16 @@ class Implement:
         self.vm.sh(f"base64 -d /run/put | gzip -d >{path}")
 
     def start(self):
-        args = " ".join(self.args)
-        self.vm.sh(f"(setsid python3 /run/implement.py {self.card} {args} >>/run/implement.out 2>&1 &)")
+        self.vm.sh(f"(setsid python3 /run/implement.py can1 --dir {self.place} {self.args} >>/run/implement.out 2>&1 &)")
 
     def stop(self):
         self.vm.sh("pkill -f '^python3 /run/implement.py' || true")
 
     def order(self, line):
-        self.vm.sh(f"echo '{line}' >/run/implement/orders")
+        self.vm.sh(f"echo '{line}' >{self.place}/orders")
 
     def read(self):
-        text = self.vm.out_of(f"tail -c +{self.at + 1} /run/implement/log 2>/dev/null | head -c 600000 | gzip | base64 -w 0; echo", 60)
+        text = self.vm.out_of(f"tail -c +{self.at + 1} {self.place}/log 2>/dev/null | head -c 600000 | gzip | base64 -w 0; echo", 60)
         got = gzip.decompress(base64.b64decode(text))
         got = got[:got.rfind(b"\n") + 1]
         self.at += len(got)
@@ -288,38 +289,48 @@ def square(rows):
     return sum(r.bit_count() for r in rows) * CELL * CELL
 
 
-def trial(run, a, out, ports):
-    check, wait = run.check, run.wait
+def soon(run, what, seconds, fn, every=1.0):
+    """The same as wait, but without an end of the trial."""
+    with contextlib.suppress(TimeoutError):
+        return run.wait(what, seconds, fn, every)
 
-    def soon(what, seconds, fn, every=1.0):
-        """The same as wait, but without an end of the trial."""
-        with contextlib.suppress(TimeoutError):
-            return wait(what, seconds, fn, every)
+
+def begin(run, a, out, ports, name):
+    """A machine with the program on it, its tractor, and a page that has the control."""
     stick = run.prepare_stick(a.image, out)
     disk = run.install(out, stick, ports, False)
     wires = (ports[0] + 20, ports[0] + 21)
     tractor = Tractor(run, run.Module(wires, "192.168.5.126"))
-    vm = run.boot(out, disk, ports, "implement", module=wires, can=True)
+    vm = run.boot(out, disk, ports, name, module=wires, can=True)
     vm.program_up()
     run.program_settings(vm, simulatorEnabled=False, isobusRuns=True)
     seen = Seen()
     page = run.in_control(vm, watcher(run, seen))
     vm.sh("systemctl start aow-kiosk")          # it only looks on
+    return vm, tractor, seen, page
+
+
+def task_controller(vm):
+    """What it says of itself."""
+    return vm.out_of("curl -s -m 5 -X POST -d '' 'http://127.0.0.1:5174/agio?what=iso.look'")
+
+
+def trial(run, a, out, ports):
+    """The scenario implement."""
+    check, wait = run.check, run.wait
+    vm, tractor, seen, page = begin(run, a, out, ports, "implement")
     # A tool of 8 sections; what is on its way to the valves is not late with the look ahead of their own time.
     page.send("config.set|tool.numSections:8", *(f"config.set|tool.sectionWidth:{i},150" for i in range(8)),
               "config.set|tool.lookAheadOn:0.5", "config.set|tool.lookAheadOff:0.4", "profile.save")
     sprayer = Implement(vm, "--sections 8 --width 1.5 --on 0.5 --off 0.4")
     sprayer.put("/run/implement.py", (HERE / "implement.py").read_bytes())
 
-    def ask():
-        return vm.out_of("curl -s -m 5 -X POST -d '' 'http://127.0.0.1:5174/agio?what=iso.look'")
-
     def clock():
         return float(vm.out_of("python3 -c 'import time; print(time.monotonic())'"))
 
     def is_automatic(on=1, seconds=40):
         """The implement, and the button of the program."""
-        soon("automatic" if on else "by hand", seconds, lambda: seen.now.automatic == on and (sprayer.last("automatic", "by hand", "lost") or {}).get("what") == ("automatic" if on else "by hand"))
+        soon(run, "automatic" if on else "by hand", seconds, lambda: seen.now.automatic == on and (sprayer.last("automatic", "by hand", "lost") or {}).get("what") == ("automatic" if on else "by hand"))
         what = sprayer.last("automatic", "by hand", "lost")
         return seen.now.automatic == on and what and what["what"] == ("automatic" if on else "by hand"), (seen.now, what)
 
@@ -327,12 +338,12 @@ def trial(run, a, out, ports):
     clocks = abs(clock() - wait("where the tool is", 30, lambda: seen.ticks and seen.ticks[-1]).t)
     check("implement: one clock for all", clocks < 3 and not seen.wrong, (clocks, seen.wrong[:3]))
     sprayer.start()
-    joined = soon("the sprayer to join", 60, lambda: sprayer.last("joined"))
-    check("implement: the task controller takes the sprayer", joined, (sprayer.log[-12:], vm.out_of("cat /run/implement.out"), ask()))
-    soon("its name", 30, lambda: any("Trial sprayer" in t for _, t in seen.told))
+    joined = soon(run, "the sprayer to join", 60, lambda: sprayer.last("joined"))
+    check("implement: the task controller takes the sprayer", joined, (sprayer.log[-12:], vm.out_of("cat /run/implement.out"), task_controller(vm)))
+    soon(run, "its name", 30, lambda: any("Trial sprayer" in t for _, t in seen.told))
     name = [t for _, t in seen.told if "Trial sprayer" in t]
     check("implement: the driver reads its name, sections and width", any("8 sections" in t and "12" in t for t in name), seen.told)
-    soon("its sections", 10, lambda: seen.now.sections == 8)
+    soon(run, "its sections", 10, lambda: seen.now.sections == 8)
     check("implement: the program knows its 8 sections", seen.now.sections == 8 and seen.now.clients == 1, seen.now)
     page.send("field.new|Implement")
     time.sleep(3)
@@ -390,21 +401,21 @@ def trial(run, a, out, ports):
     check("implement: switched on at its own terminal, it is told the sections at once", "1" * 8 in wanted, (wanted, sprayer.log[-6:]))
     marks["the cable of the implement"] = pulled = at(4, 170)
     vm.sh("ip link set can1 down")
-    soon("the driver to be told", 25, lambda: any("lost" in t for t in seen.since(pulled)))
+    soon(run, "the driver to be told", 25, lambda: any("lost" in t for t in seen.since(pulled)))
     check("implement: pulled off, the driver is told", any("lost" in t for t in seen.since(pulled)), seen.since(pulled))
     at(4, 240)
     here = clock()
     vm.sh("ip link set can1 up")
-    soon("it to join again", 60, lambda: sprayer.since(here, "joined"))
+    soon(run, "it to join again", 60, lambda: sprayer.since(here, "joined"))
     check("implement: plugged in again it joins", sprayer.since(here, "joined"), sprayer.log[-8:])
     check("implement: plugged in again it goes on in automatic", *is_automatic())
     at(5, 0)
     marks["the task controller dies"] = gone = at(5, 60)
     old = vm.out_of("pidof AOG-TaskController || true")
     vm.sh("pkill -KILL AOG-TaskController || true")
-    new = soon("another one", 60, lambda: (p := vm.out_of("pidof AOG-TaskController || true")) and p != old and p)
-    check("implement: the task controller is started again by itself", new, (old, new, ask()))
-    soon("it to join again", 60, lambda: sprayer.since(gone, "joined"))
+    new = soon(run, "another one", 60, lambda: (p := vm.out_of("pidof AOG-TaskController || true")) and p != old and p)
+    check("implement: the task controller is started again by itself", new, (old, new, task_controller(vm)))
+    soon(run, "it to join again", 60, lambda: sprayer.since(gone, "joined"))
     check("implement: after that it joins again", sprayer.since(gone, "joined"), sprayer.log[-8:])
     check("implement: after that it goes on in automatic", *is_automatic())
     told = seen.since(gone)
@@ -412,8 +423,8 @@ def trial(run, a, out, ports):
     at(6, 0)
     marks["the adapter"] = away = at(6, 60)
     vm.sh("d=$(readlink -f /sys/class/net/can0/device); echo 1 >$d/remove; sleep 5; echo 1 >/sys/bus/pci/rescan", 60)
-    soon("it to join again", 90, lambda: sprayer.since(away, "joined"))
-    check("implement: with the adapter plugged in again it joins", sprayer.since(away, "joined"), (sprayer.log[-8:], ask(), vm.out_of("ip -br link show type can")))
+    soon(run, "it to join again", 90, lambda: sprayer.since(away, "joined"))
+    check("implement: with the adapter plugged in again it joins", sprayer.since(away, "joined"), (sprayer.log[-8:], task_controller(vm), vm.out_of("ip -br link show type can")))
     check("implement: with the adapter plugged in again it goes on in automatic", *is_automatic())
     told = seen.since(away)
     check("implement: the adapter pulled, the driver is told", any("ISOBUS" in t or "lost" in t for t in told), told)
@@ -455,7 +466,7 @@ def trial(run, a, out, ports):
     # --- a tool with other sections, and the program anew
     t = seen.ticks[-1].t
     page.send("config.set|tool.numSections:6")
-    soon("a word about the sections", 15, lambda: any("8 sections" in x and "6" in x for x in seen.since(t)))
+    soon(run, "a word about the sections", 15, lambda: any("8 sections" in x and "6" in x for x in seen.since(t)))
     check("implement: a tool with other sections: the driver is told", any("8 sections" in x and "6" in x for x in seen.since(t)), seen.since(t))
     page.send("config.set|tool.numSections:8", "profile.save")
     time.sleep(3)
@@ -464,15 +475,99 @@ def trial(run, a, out, ports):
     vm.sh("systemctl kill -s KILL agopenweb")
     vm.program_up()
     page = run.in_control(vm, watcher(run, seen))
-    soon("it to join again", 90, lambda: sprayer.since(t, "joined") or not sprayer.since(t, "lost") and seen.now.sections == 8)
-    soon("its sections", 60, lambda: seen.now.sections == 8 and seen.ticks[-1].t > t)
-    check("implement: the program started again knows it again", seen.now.sections == 8, (seen.now, sprayer.log[-8:], ask()))
+    soon(run, "it to join again", 90, lambda: sprayer.since(t, "joined") or not sprayer.since(t, "lost") and seen.now.sections == 8)
+    soon(run, "its sections", 60, lambda: seen.now.sections == 8 and seen.ticks[-1].t > t)
+    check("implement: the program started again knows it again", seen.now.sections == 8, (seen.now, sprayer.log[-8:], task_controller(vm)))
     check("implement: every message of the program could be read", not seen.wrong, seen.wrong[:3])
-    pathlib.Path(f"{out}/task-controller.log").write_text(ask())
+    pathlib.Path(f"{out}/task-controller.log").write_text(task_controller(vm))
     sprayer.stop()
     tractor.gone = True
     page.close()
     pathlib.Path(f"{out}/implement.log").write_text("\n".join(map(json.dumps, sprayer.log)))
     pathlib.Path(f"{out}/ticks.log").write_text("\n".join(map(str, seen.ticks[::10])))
+    vm.journal(6000)
+    vm.off()
+
+
+# What real machines sent of themselves, collected and freed of their numbers by others; see its README.
+COLLECTION = "https://raw.githubusercontent.com/gunicsba/AgIsoObjectPoolCollection/2b3c54a515de14404c181096e977f9fcd71eec85/ddop/"
+MACHINES = (        # the file, its sections; together they have every way that there is to switch sections
+    ("combined/AMAZONE_PRECEA_4500_6sec_2booms", 6), ("seeder/KUHN_ESPRO_2sec_DDI290_hu", 2), ("seeder/SKY_EASYDRILL_E2_1sec", 1),
+    ("sprayer/AGL_SPRAYER_7sec", 7), ("sprayer/JD_740_SPRAYER_9sec", 9), ("sprayer/ME_ECO_SPRITZE_SC_BOX_9sec", 9),
+    ("sprayer/ME_SPRITZE_SPR_MIDI_3_11sec", 11), ("spreader/KVERNELAND_EDW2_ISO_2015_2sec", 2), ("spreader/SULKY_ISOLINK_SPREADER_12sec", 12),
+    ("unsorted/MFG89_PSD_MB_DEMO_12sec", 12), ("unsorted/MFG89_PWRW_II_ISO_SIM_16sec", 16), ("unsorted/MFG89_ESA_FC_DEMO_2sec", 2))
+TRACTOR = "tractor/JD_6R150_TRACTOR"        # has no sections: no implement
+
+
+def machines(run, a, out, ports):
+    """The scenario machines: every one is joined, and its sections are switched one by one, standing."""
+    check = run.check
+
+    def description(name):
+        for again in range(5):
+            try:
+                with urllib.request.urlopen(COLLECTION + name + ".ddop", timeout=30) as r:
+                    return r.read()
+            except OSError as e:
+                problem = e
+                time.sleep(5 * again)
+        raise problem
+    pools = {name: description(name) for name in (*(m[0] for m in MACHINES), TRACTOR)}
+    vm, tractor, seen, page = begin(run, a, out, ports, "machines")
+    Implement(vm, "").put("/run/implement.py", (HERE / "implement.py").read_bytes())
+    page.send("field.new|Machines")
+    time.sleep(3)
+    page.send("field.startJob|Machines\tSpraying\ttrial\tSpraying Machines")
+    time.sleep(3)
+
+    def by_hand(want):
+        """The sections of the program, each on or not by the driver's finger."""
+        def one_more():
+            now = seen.ticks[-1].sections
+            wrong = [i for i, on in enumerate(want) if (now[i] == 1) != (on == "1")]
+            page.send(*(f"section.toggle|{i}" for i in wrong))
+            return not wrong
+        return soon(run, f"the sections {want}", 15, one_more, 0.7)
+
+    def machine(number, name, sections):
+        short = name.partition("/")[2]
+        it = Implement(vm, f"--pool /run/{number}.ddop --width 1 --on 0.2 --off 0.2", f"/run/implement-{number}")
+        it.put(f"/run/{number}.ddop", pools[name])
+        t = seen.ticks[-1].t
+        if sections:
+            page.send(f"config.set|tool.numSections:{sections}", *(f"config.set|tool.sectionWidth:{i},100" for i in range(sections)))
+        it.start()
+        soon(run, "it to join", 45, lambda: it.last("joined"))
+        check(f"machines: {short} is taken", it.last("joined"), it.log[-8:])
+        soon(run, "its sections", 15, lambda: seen.now.sections == sections)
+        time.sleep(3)
+        check(f"machines: {short} has its {sections} sections", seen.now.sections == sections, (seen.now, seen.since(t)))
+        if sections:
+            soon(run, "automatic", 10, lambda: seen.now.automatic)
+            check(f"machines: {short} is in automatic", seen.now.automatic and it.last("automatic", "by hand")["what"] == "automatic", (seen.now, it.log[-5:]))
+            bad = []
+            for want in dict.fromkeys(("1" + "0" * (sections - 1), "0" * (sections - 1) + "1", ("110" * 6)[:sections], "0" * sections)):
+                by_hand(want)
+                bits = sum(int(c) << i for i, c in enumerate(want))
+                soon(run, f"the valves {want}", 6, lambda: it.read() and it.valves()[-1][1] == want and seen.now.reported == bits, 0.5)
+                if it.valves()[-1][1] != want or seen.now.reported != bits:
+                    bad.append((want, it.valves()[-1][1], f"{seen.now.reported:b}"[::-1], seen.ticks[-1].sections))
+            check(f"machines: {short} opens the sections that are wanted, and tells so", not bad, bad)
+        odd = [x for x in it.read() if x["what"] in ("not known to it", "asks for what is not there", "refused", "no answer")]
+        check(f"machines: {short}: neither asks for what the other does not know", not odd, odd[:6])
+        it.stop()
+        soon(run, "it to be gone", 20, lambda: seen.now.sections == 0)
+        pathlib.Path(f"{out}/{short}.log").write_text("\n".join(map(json.dumps, it.log)))
+    for number, (name, sections) in enumerate((*MACHINES, (TRACTOR, 0))):
+        try:
+            machine(number, name, sections)
+        except Exception as e:      # noqa: BLE001  the others are worth a try
+            check(f"machines: {name} to its end", False, f"{type(e).__name__}: {e}")
+            vm.sh("pkill -f '^python3 /run/implement.py' || true")
+            time.sleep(8)
+    check("machines: every message of the program could be read", not seen.wrong, seen.wrong[:3])
+    pathlib.Path(f"{out}/task-controller.log").write_text(task_controller(vm))
+    tractor.gone = True
+    page.close()
     vm.journal(6000)
     vm.off()
