@@ -236,6 +236,7 @@ connection is made through RustDesk's public servers, encrypted.
 | Black screen | Choose *safe graphics* in the start menu. The menu shows by itself after three starts that failed. |
 | The map stays white or empty | The same *safe graphics*. Slower, but it draws. |
 | No WiFi | Linux may not know the chip. A USB WiFi adapter (Intel, MediaTek or Atheros chip) solves it. |
+| The WiFi stays at "Connecting" | The router let the machine in, but has given no address yet: there is no internet until then. Wait a minute, then start the router again. Does it work with the phone's hotspot? Then the machine is all right. |
 | "Modules" is not green | **System > Networks > Cable network > Cable check** tells who is on the cable. If the address of the machine is what is wrong, one press puts it right. |
 | Everything too small or too big | **System > Screen and language > Screen and sound > Size of everything** |
 | Does not start at all | Installer stick, then **Repair**. Fields and settings stay. |

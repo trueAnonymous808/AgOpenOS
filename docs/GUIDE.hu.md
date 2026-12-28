@@ -239,6 +239,7 @@ A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 | Fekete a kép | Indításkor a menüben válaszd a *safe graphics* sort. A menü három sikertelen indulás után magától megjelenik. |
 | Fehér vagy üres a térkép | Szintén a *safe graphics*. Lassabb, de rajzol. |
 | Nincs WiFi | Lehet, hogy a chipet nem ismeri a Linux. Egy USB-s WiFi adapter (Intel, MediaTek vagy Atheros chip) megoldja. |
+| A WiFi „Csatlakozás" állapotban marad | A router beengedte a gépet, de még nem adott neki címet, addig nincs internet. Várj egy percet, aztán indítsd újra a routert. A telefon hotspotjával működik? Akkor a géppel nincs baj. |
 | A „Modulok" lámpa nem zöld | A **Rendszer → Hálózatok → Kábeles hálózat** oldalon a **Kábel ellenőrzése** kiírja, ki van a kábelen. Ha a gép címe a rossz, egy gombnyomással átállítható. |
 | Kicsi vagy nagy minden | **Rendszer → Képernyő és nyelv → Képernyő és hang → Minden mérete** |
 | El sem indul | Telepítő pendrive → **Javítás**. A táblák és a beállítások megmaradnak. |
