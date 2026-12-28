@@ -3207,7 +3207,7 @@ def help_menu(vm, out):
     check("help: and back again", not back())
     link(196, "help-2-phone", ())
     got = subprocess.run(["zbarimg", "-q", "--raw", f"{out}/{vm.name}-help-2-phone.png"], capture_output=True, text=True).stdout.strip()
-    check("help: another link comes as a code for the phone", got == "https://github.com/AgOpenGPS-Official/AgOpenWeb", got)
+    check("help: another link comes as a code for the phone", got == "https://github.com/trueAnonymous808/AgOpenWeb", got)
     vm.touch(865, 442)
 
 

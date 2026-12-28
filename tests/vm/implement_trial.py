@@ -509,7 +509,7 @@ def trial(run, a, out, ports):
     time.sleep(3)
     page.close()
     t = clock()
-    vm.sh("systemctl kill -s KILL agopenweb")
+    vm.sh("p=$(systemctl show -p MainPID --value agopenweb); systemctl kill -s KILL agopenweb; while [ -e /proc/$p ]; do sleep 0.1; done")    # or the old one still answers
     vm.program_up()
     page = run.in_control(vm, watcher(run, seen))
     soon(run, "it to join again", 90, lambda: sprayer.since(t, "joined") or not sprayer.since(t, "lost") and seen.now.sections == 8)
