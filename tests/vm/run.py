@@ -1632,8 +1632,9 @@ class Page:
         head = self.sock.recv(4096)
         if b" 101 " not in head.split(b"\r\n")[0]:
             raise RuntimeError(f"no WebSocket: {head[:200]}")
-        self.lock, self.open, self.told, self.heard, self.hearing = threading.Lock(), True, Gaps(), b"", threading.Lock()
+        self.lock, self.open, self.told, self.heard = threading.Lock(), True, Gaps(), b""
         self.sizes, self.kind, self.left, self.head = collections.Counter(), 0, 0, b""
+        self.toasts, self.toast = [], b""       # (what the driver is told, whether it stays until it is tapped)
         for work in (self._drain, self._present):
             threading.Thread(target=work, daemon=True).start()
 
@@ -1641,8 +1642,7 @@ class Page:
         with contextlib.suppress(OSError):
             self.sock.settimeout(None)
             while got := self.sock.recv(1 << 20):
-                with self.hearing:
-                    self.heard = (self.heard + got)[-4_000_000:]
+                self.heard = (self.heard + got)[-4_000_000:]
                 self._weigh(got)
 
     def _weigh(self, got):
@@ -1652,6 +1652,11 @@ class Page:
             if self.left:
                 n = min(self.left, len(got) - at)
                 self.sizes[self.kind] += n
+                if self.kind == 23:
+                    self.toast += got[at:at + n]
+                    if n == self.left:      # i32 length, the text, u8 stays
+                        self.toasts.append((self.toast[4:-1].decode(errors="replace"), self.toast[-1] == 1))
+                        self.toast = b""
                 self.left, at = self.left - n, at + n
                 continue
             self.head += got[at:at + 1]
@@ -1668,11 +1673,6 @@ class Page:
                 if self.kind == 2:      # where the tractor is, ten times a second
                     self.told.one()
             self.head = b""
-
-    def forget(self):
-        """Only what comes from here on. Without the lock, what is being added at this moment brought the old back."""
-        with self.hearing:
-            self.heard = b""
 
     def weights(self):
         got, self.sizes = self.sizes, collections.Counter()
@@ -2593,8 +2593,8 @@ def scenario_crash(a, out, ports):
     vm.sh("dd if=/dev/zero of=/data/filler bs=4M 2>/dev/null; dd if=/dev/zero of=/data/filler2 bs=4k 2>/dev/null; sync", 280)
     told = False
     with contextlib.suppress(TimeoutError):
-        told = wait("the warning", 100, lambda: b"the storage is full" in page.heard, 0.2)
-    check("storage full during a job: the driver is told", told, page.heard[-300:])
+        told = wait("the warning", 100, lambda: any("the storage is full" in text for text, _ in page.toasts), 0.2)
+    check("storage full during a job: the driver is told", told, page.toasts)
     full = done(vm)
     check("storage full during a job: what was worked is still there", all(full.get(k, 0) >= n * 0.9 for k, n in after.items()), (after, full))
     vm.sh("rm /data/filler /data/filler2")
@@ -2706,24 +2706,25 @@ def scenario_lost(a, out, ports):
                              ("ends and is started again", "pkill -KILL -o chromium", [went_on, went_off])):   # it may come too late
         sections_on(vm)
         time.sleep(5)
-        held, offs, begun = int(vm.out_of(CONTROL)), int(vm.out_of(ended)), time.monotonic()
-        page.forget()
+        held, offs, seen, begun = int(vm.out_of(CONTROL)), int(vm.out_of(ended)), len(page.toasts), time.monotonic()
         did = vm.out_of(how + " 2>&1; true", 60)
         on = off = again = False
         for n in range(20 if len(right) == 1 else 80):
-            on, off = on or b"went on working" in page.heard, off or b"turned off at" in page.heard
+            # Only what is put before the driver now: every page also gets the program's log, with what was said before. And
+            # what was turned off has to stay there until it is tapped; that the work went on is told in passing.
+            on, off = (any(word in text and stays is long for text, stays in page.toasts[seen:]) for word, long in (("went on working", False), ("turned off at", True)))
             if not again and int(vm.out_of(CONTROL)) > held:
                 again = round(time.monotonic() - begun, 1)
             if n in (3, 8, 19):     # what the driver sees, and for how long
                 vm.shot(f"{what.split()[0]}-{n}")
-            if len(right) > 1 and (on or off):
+            if len(right) > 1 and (on or off) and again:
                 break
             time.sleep(0.5)
         time.sleep(3)
         got = {"told: on": on, "told: off": off, "turned off": int(vm.out_of(ended)) > offs, "red": sections_off(vm)}
         print(f"     the screen {what}: the control again after {again} s, the work went {'on' if got == went_on else 'off'}", flush=True)
         check(f"the screen {what}: it really lost the control, and has it again", again, held)
-        check(f"the screen {what}: the work goes {' or '.join('on' if r is went_on else 'off' for r in right)}, and the driver is told so", got in right, (got, did, page.heard[-200:]))
+        check(f"the screen {what}: the work goes {' or '.join('on' if r is went_on else 'off' for r in right)}, and the driver is told so", got in right, (got, did, page.toasts[seen:]))
     page.close()
     driving = False
     vm.journal(1500)
