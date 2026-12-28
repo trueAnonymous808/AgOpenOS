@@ -550,7 +550,7 @@ def machines(run, a, out, ports):
                 time.sleep(5 * again)
         raise problem
     pools = {name: description(name) for name in (*(m[0] for m in MACHINES), TRACTOR)}
-    vm, tractor, seen, page = begin(run, a, out, ports, "machines")
+    vm, tractor, seen, page = begin(run, a, out, ports, "machines", cards=False)      # so an upload that is broken off is the program's fault
     Implement(vm, "").put("/run/implement.py", (HERE / "implement.py").read_bytes())
     page.send("field.new|Machines")
     time.sleep(3)
