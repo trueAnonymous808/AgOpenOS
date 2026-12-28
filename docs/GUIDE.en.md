@@ -139,6 +139,17 @@ The make of the machine and the kind of tool are read from the names you gave th
 example "Fendt 724" or "Sprayer 24 m". Other ones can be chosen in the program:
 in the settings of the vehicle under its type, and in the settings of the tool. Each vehicle and tool keeps its own, and the machines you work with see them too.
 
+## Ask: the "?" button
+
+Agronika, the helper behind the **?** in the strip, answers on the machine itself, without internet. Nothing you ask leaves the machine.
+
+- **Type your question in your own words**, or choose one from the list. **Show me** marks the button on the screen that the answer is about. When it is not sure what you mean, it asks which one; when it does not know, it says so.
+- **"Why does it not steer?"** It looks at what the machine knows at this moment and names what is missing.
+- **"Why does the tractor weave?"** It judges from how the tractor drove in the last five minutes with AutoSteer on. Drive along a line first, then ask. Only a few numbers worked out from that are used, no positions.
+- **Set it:** when other steering settings would be better, it shows the old and the new values. Nothing changes until you touch **Set it**, and only the screen that has control can do it. **Put the old values back** undoes it. Drive slowly at first, with the manual stop within reach, and ask again after a few minutes: then it tells whether it got better.
+
+Its steering advice was tried in a simulator only, not on a tractor yet.
+
 ## Work log
 
 **System > Fields > Work log** shows day by day which field you worked, with which machine, how long and how many hectares. It writes itself
