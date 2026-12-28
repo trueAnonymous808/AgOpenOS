@@ -35,15 +35,17 @@ class Finger:
 
     def __init__(self, vm):
         self.vm = vm
-        # Only here: the browser with its debugger open, to know where on the page a thing is.
+        # Only here: the browser with its debugger open, to know where on the page a thing is. The system forbids it.
         vm.sh("mkdir -p /run/chromium.d && cp -a /etc/chromium.d/. /run/chromium.d/ && "
               "echo 'export CHROMIUM_FLAGS=\"$CHROMIUM_FLAGS --remote-debugging-port=9222\"' >/run/chromium.d/trial && mount --bind /run/chromium.d /etc/chromium.d")
-        vm.sh(f"echo {base64.b64encode((HERE / 'ask_browser.py').read_bytes()).decode()} | base64 -d >/run/ask_browser.py")
+        vm.sh("cp -a /etc/chromium/policies /run/ && sed -i '/DeveloperToolsAvailability/d' /run/policies/managed/* && mount --bind /run/policies /etc/chromium/policies")
+        Implement(vm, "").put("/run/ask_browser.py", (HERE / "ask_browser.py").read_bytes())
 
     def ask(self, expression):
-        """The value of an expression there; None without a browser or a page, too."""
-        out = self.vm.out_of(f"python3 /run/ask_browser.py 9222 http://localhost:5174/ {base64.b64encode(expression.encode()).decode()} 2>/run/ask.err || echo null", 40)
-        return json.loads(out.splitlines()[-1] if out else "null")
+        """The value of an expression there; None without a browser or a page, too. What went wrong stays in self.wrong."""
+        out = self.vm.out_of(f"python3 /run/ask_browser.py 9222 http://localhost:5174/ {base64.b64encode(expression.encode()).decode()} || true", 40).splitlines() or [""]
+        self.wrong = "" if out[-1].startswith("{") else out[-1]
+        return None if self.wrong or not out[-1] else json.loads(out[-1])
 
     def place(self, what, across=0.5, down=0.5):
         """Where an element stands that can be seen, on a screen that is 1280 wide; None: nowhere. what: a selector, or an expression."""
@@ -111,7 +113,7 @@ def pages(run, a, out, ports):
                 time.sleep(5 * again)
         raise problem
     real = {name: sent(name) for name in REAL}
-    vm, tractor, seen, page = begin(run, a, out, ports, "pages")
+    vm, tractor, seen, page = begin(run, a, out, ports, "pages", cards=False)
     page.claims = False
     terminal = Terminal(vm, seen)
     Implement(vm, "").put("/run/implement.py", (HERE / "implement.py").read_bytes())
@@ -268,7 +270,7 @@ def trial(run, a, out, ports):
     vm.sh("systemctl start aow-kiosk")
     soon(run, "the page", 90, lambda: finger.place("#ln-vt"), 3)
     time.sleep(5)
-    check("screen: its button is on the screen", finger.place("#ln-vt"), finger.value("document.title"))
+    check("screen: its button is on the screen", finger.place("#ln-vt"), (finger.value("document.title"), finger.wrong))
     vm.shot("button")
     vm.sh("d=$(readlink -f /sys/class/net/can0/device); echo 1 >$d/remove", 60)
     soon(run, "the button to go", 20, lambda: not finger.place("#ln-vt"))

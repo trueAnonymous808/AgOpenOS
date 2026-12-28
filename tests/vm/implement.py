@@ -24,6 +24,7 @@ there from left to right.
 """
 import argparse
 import collections
+import contextlib
 import errno
 import itertools
 import json
@@ -657,6 +658,15 @@ class Implement(Talk):
                 self.tell(element, ddi)
 
 
+def read_all(card, heard):
+    """Every frame that waits. One a round would be too few while others say a lot: what the implement answers would come seconds late."""
+    with contextlib.suppress(BlockingIOError):
+        while True:
+            can_id, size, data = FRAME.unpack(card.recv(16))
+            if can_id >> 31:            # the long numbers of the ISOBUS
+                heard(can_id & (1 << 29) - 1, data[:size])
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("card")
@@ -704,9 +714,7 @@ def main():
         now = time.monotonic()
         if card in ready:
             try:
-                can_id, size, data = FRAME.unpack(card.recv(16))
-                if can_id & socket.CAN_EFF_FLAG:
-                    it.heard(can_id & socket.CAN_EFF_MASK, data[:size], now)
+                read_all(card, lambda can_id, data: it.heard(can_id, data, now))
             except OSError as e:
                 if not down:
                     note("the cable", error=errno.errorcode.get(e.errno))

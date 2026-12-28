@@ -472,5 +472,33 @@ class OnTheScreen(Joined):
         self.assertTrue(self.screen.joined)
 
 
+
+class Card:
+    """A CAN card on which frames wait to be read."""
+
+    def __init__(self, frames):
+        self.frames = collections.deque(frames)
+
+    def recv(self, _):
+        if not self.frames:
+            raise BlockingIOError
+        return self.frames.popleft()
+
+
+class Waiting(unittest.TestCase):
+    def test_all_that_waits_is_read_at_once(self):
+        """The task controller sends its pages while the implement sends its own: one frame a round, and an answer to the implement
+        is read seconds after it came, when the terminal does not wait for it any more."""
+        heard = []
+        card = Card(implement.FRAME.pack(0x18E72686 | 1 << 31, 8, bytes([i & 255] * 8)) for i in range(300))
+        implement.read_all(card, lambda can_id, data: heard.append((can_id, data[0])))
+        self.assertEqual(heard, [(0x18E72686, i & 255) for i in range(300)])
+
+    def test_a_frame_of_another_kind_is_left_out(self):
+        heard = []
+        implement.read_all(Card([implement.FRAME.pack(0x123, 8, bytes(8))]), lambda *what: heard.append(what))
+        self.assertEqual(heard, [])
+
+
 if __name__ == "__main__":
     unittest.main()

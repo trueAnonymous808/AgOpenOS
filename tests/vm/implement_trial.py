@@ -301,13 +301,17 @@ def soon(run, what, seconds, fn, every=1.0):
         return run.wait(what, seconds, fn, every)
 
 
-def begin(run, a, out, ports, name):
-    """A machine with the program on it, its tractor, and a page that has the control."""
+def begin(run, a, out, ports, name, cards=True):
+    """A machine with the program on it, its tractor, and a page that has the control. Without cards the two ends of the cable are a
+    pair that Linux makes itself: it loses nothing, while a card of the virtual machine has room for five frames only and
+    loses one now and then when much comes at once and its processor is late. No upload of a hundred thousand bytes gets through that."""
     stick = run.prepare_stick(a.image, out)
     disk = run.install(out, stick, ports, False)
     wires = (ports[0] + 20, ports[0] + 21)
     tractor = Tractor(run, run.Module(wires, "192.168.5.126"))
-    vm = run.boot(out, disk, ports, name, module=wires, can=True)
+    vm = run.boot(out, disk, ports, name, module=wires, can=cards)
+    if not cards:
+        vm.sh("modprobe vxcan && ip link add can0 type vxcan peer name can1")       # the system switches them on, as any card
     vm.program_up()
     run.program_settings(vm, simulatorEnabled=False, isobusRuns=True)
     seen = Seen()

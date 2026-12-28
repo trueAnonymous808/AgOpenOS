@@ -20,6 +20,9 @@ class Talk:
         self.sock.sendall(f"GET /devtools/{url.split('/devtools/')[1]} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n"
                           f"Connection: Upgrade\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
         self.file = self.sock.makefile("rb")
+        answer = self.file.readline()
+        if b" 101 " not in answer:
+            raise ConnectionError(answer + self.file.read(500))
         while self.file.readline().strip():
             pass
 
