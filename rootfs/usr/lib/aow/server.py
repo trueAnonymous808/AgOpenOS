@@ -942,8 +942,9 @@ class Fetching:
             idle = 0 if done > before else idle + 1
             if idle > 6:
                 raise OSError("no more data")
-            if done < size:
-                time.sleep(min(2 ** idle, 20))
+            for _ in range(2 * min(2 ** idle, 20) if done < size else 0):
+                time.sleep(0.5)
+                tell(done, idle > 0)        # who stops it is not kept waiting
         with open(part, "rb+") as f:
             os.fsync(f.fileno())
 

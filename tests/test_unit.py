@@ -366,6 +366,20 @@ class Fetch(unittest.TestCase):
             self.assertEqual(self.finish(s)["state"], "done")
         self.assertEqual(self.asked[:2], [None, f"bytes={self.give}-"])
 
+    def test_stopping_is_noticed_while_it_waits_for_internet(self):
+        s, self.give, slept = self.speech(), 0, []
+
+        def sleep(seconds):
+            slept.append(seconds)
+            if len(self.asked) == 4:        # by now it waits 16 s between two tries
+                s.do({"do": "stop"})
+        server.time.sleep.side_effect = sleep
+        with self.in_language("hu"):
+            s.do({"do": "fetch", "what": "hear"})
+            self.assertEqual(self.finish(s), {"state": "idle"})
+        self.assertEqual(len(self.asked), 4)
+        self.assertLessEqual(max(slept), 0.5)
+
     def test_only_what_there_is_for_the_language(self):
         s = self.speech()
         with self.in_language("sr"):
