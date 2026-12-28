@@ -94,6 +94,19 @@ window of the guidance program, adapter `SocketCAN`, channel `can0`. Pulled and 
 Under **Try the machine**, "CAN / ISOBUS" shows whether the adapter was found, and whether nobody answers
 on the bus. With nothing connected to the adapter that is normal: the task controller then writes "Failed to send TC Status message".
 
+### The implement's own screen
+
+The pages of an ISOBUS implement (its keys, settings and alarms) are shown on the tablet, too, as on a terminal of the factory.
+With a CAN adapter in the machine the button **VT** stands beside the map. Touch it, choose `ISOBUS (can0)`, then **Connect**. That is
+needed once; from then on it connects at every start. The first time the pages can take some minutes to come over, later they do not.
+
+- To change a number, touch its field. An alarm of the implement opens its screen, even when it was closed.
+- **With a terminal of the factory in the tractor, too:** the implement shows itself on one of them. Which one is chosen in the implement's
+  own settings (VT number, preferred VT). Ours is **VT 1**. Under ⚙ there can be more than one (**Terminals**).
+- **To switch it off:** ⚙, **Disconnect**.
+- **Not yet:** the implement's functions on the buttons of a joystick, and the implement's screen over the WiFi adapters of Proemion.
+- Tried with an imitation implement, also with the pages of real machines of ten makers. On a real one, try it standing still first.
+
 ## Every day
 
 - **System > Before work** shows on one page whether GPS, the correction (NTRIP), the modules, the internet and the power
