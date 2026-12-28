@@ -938,7 +938,7 @@ class Send(unittest.TestCase):
         real.SHARE, real.SPEED = f"{top}/rootfs/usr/share/aow", 10**9
         send.main()
         letter = real.seal(self.sent[0][2])
-        self.assertNotIn(b"PK", letter[:2000])
+        self.assertNotIn(b"PK\x03\x04", letter)        # two letters alone come up by chance among so many
         for n in range(5):
             real.post(f"http://127.0.0.1:{port}", f"{n:016x}", letter)
         with self.assertRaises(send.urllib.error.HTTPError) as e:      # a second one on the same day
@@ -1112,6 +1112,7 @@ class Api(unittest.TestCase):
         self.assertEqual(self.ask("GET", "/?k=secret-token")[0], 200)
         self.assertEqual(self.ask("GET", "/ui/app.js")[0], 200)
         self.assertNotEqual(self.ask("GET", "/ui/../version.json")[0], 200)
+        self.assertEqual(self.ask("GET", "/ui/mind.bin")[0], 404)       # an image without the helper
 
     def test_bad_requests(self):
         good = {"X_AOW_Token": "secret-token"}
@@ -2197,14 +2198,15 @@ class ProgramLanguage(unittest.TestCase):
     """build/agopenweb-aow-language.js: a wish is repeated until the program has taken it."""
     JS = """
 const fs = require('fs'), sent = [], told = [], timers = []; let onMessage;
-const parent = { postMessage: m => { if (m.language) told.push(m.language); if (m.alive) signs.push(m.ready); if (m.open) opened.push(m.open); if (m.link) links.push(m.link); } };
+const parent = { postMessage: m => { if (m.language) told.push(m.language); if (m.alive) { signs.push(m.ready); drives.push(m.drive); } if ('set' in m) taken.push(m.set); if (m.open) opened.push(m.open); if (m.link) links.push(m.link); } };
 let drawn = 0, renderSkia = () => { drawn++; }, lastTick = null;
+const drives = [], taken = []; let look = null;
 const signs = [], opened = [], links = [], location = { href: 'http://localhost:5174/' }, heard = {}, document = { addEventListener: (type, f, early) => { if (early) (heard[type] ||= []).push(f); } }; let alive, statusBar = null, connState = 'connecting';
 let appInfo = { currentLanguage: 'en' }, now = 0;
 let config = null, metric = true; const isMetric = () => metric;
 let steering, iHoldControl = true, tick = { op: { autoSteer: true, autoSteerAvail: true, moduleNotSteering: true } }, hostText = m => `<${m}>`; const performance = { now: () => now }, shown = [];
 const transport = { send: c => sent.push(c) }, window = {};
-const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else if (ms === 200) steering = f; else alive = f; }, addEventListener = (_, f) => { onMessage = f; };
+const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else if (ms === 200) steering = f; else if (ms === 100) look = f; else alive = f; }, addEventListener = (_, f) => { onMessage = f; };
 eval(fs.readFileSync(process.argv[1], 'utf8'));
 const run = n => { for (let i = 0; i < n; i++) timers[0](); };
 const wish = l => onMessage({ origin: 'http://localhost:5180', source: parent, data: { language: l } });
@@ -2224,6 +2226,20 @@ const found = () => {     // after all the others: it changes what the page has
   const c = { autoTune: true, tuneHeld: 'held', tractorChecks: '2\\tAntenna to the side\\ta\\tb', tuneLog: '10:02\\tImplement: \\x1fname=North plough\\n' + Array.from({ length: 30 }, (_, i) => `09:${59 - i}\\tchange ${i}`).join('\\n') };
   config = { autosteer: c }; metric = false; alive(); const all = signs.at(-1);
   config = {}; alive(); return [all.tune, all.held, all.checks, all.inches, all.tuned.split('\\n').length, all.tuned.split('\\n')[0], all.tuned.includes('plough'), 'tune' in signs.at(-1)]; };
+const drove = () => {
+  tick = { pose: { e: 5, n: 6, speed: 2 }, crossTrackError: 0.03, chartSetSteer: 1, chartActualSteer: 2, chartPwm: 30, roll: 0.5, chartImuHeading: 90, chartGpsHeading: 91, fix: 4,
+    op: { autoSteer: true, moduleNotSteering: false, executing: false, contour: false, passNumber: 3 } };
+  config = null; for (let i = 0; i < 50; i++) look(); alive(); const none = drives.at(-1);
+  config = { vehicle: { wheelbase: 2.8 }, autosteer: { proportionalGain: 20, minPwm: 25, maxPwm: 200, steerResponseHold: 3, integralGain: 0.1, learntOffset: 0, learntDeadTime: 0.2, learntTurnRate: 12, learntCentreCm: 1 } };
+  for (let i = 0; i < 50; i++) look(); tick.op.executing = true; look(); alive(); const all = drives.at(-1); alive();
+  return [none, all.looks.length, all.looks[0], all.looks.at(-1)[1], all.tuned, drives.at(-1).looks.length]; };
+const sets = () => { sent.length = 0;
+  const wish = (set, origin = 'http://localhost:5180') => onMessage({ origin, source: parent, data: { set } });
+  wish({ proportionalGain: 24, integralGain: 0.25 });
+  for (const bad of [{ proportionalGain: 24, wasOffset: 5 }, { minPwm: '30' }, { maxPwm: 256 }, { steerResponseHold: NaN }, { toString: 5 }, {}]) wish(bad);
+  wish({ minPwm: 30 }, 'http://evil.example'); iHoldControl = false; wish({ minPwm: 30 });
+  return [sent, taken]; };
+if (process.argv[2] === 'drove' || process.argv[2] === 'sets') { console.log(JSON.stringify(process.argv[2] === 'sets' ? sets() : drove())); process.exit(); }
 for (const f of heard.click) f({ type: 'click', target: { closest: s => s === 'a[target=_blank][href]' && { href: 'https://c.example/' } }, preventDefault() {}, stopPropagation() {} });
 console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: signs, said: shown, stick: [opened, kept], links, covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
 """
@@ -2244,6 +2260,18 @@ console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: sign
         """What the program found out about the tractor and changed by itself; the names of implements stay out."""
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "found"], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), [True, "held", "2\tAntenna to the side\ta\tb", True, 20, "09:59\tchange 0", False, False], r.stderr)
+
+    def test_drove(self):
+        """How it steers: the last three seconds at most, without a position, each look once, and not as AutoSteer's while a turn is driven."""
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "drove"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), [None, 30, [7, 1, 3, 0.03, 1, 2, 30, 0.5, 90, 91, 7.2, 4], 0, {
+            "gain": 20, "minPwm": 25, "maxPwm": 200, "hold": 3, "integral": 0.1, "wheelbase": 2.8, "offset": 0, "dead": 0.2, "rate": 12, "centre": 1}, 0], r.stderr)
+
+    def test_sets(self):
+        """Five settings and nothing else, all or none, from our page and with the control; then to the module and kept, as the program's own window does it."""
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "sets"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), [["config.set|autosteer.proportionalGain:24", "config.set|autosteer.integralGain:0.25", "autosteer.sendSave"],
+                                                          [True, False, False, False, False, False, False, False]], r.stderr)
 
     def test_stick(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "stick"], capture_output=True, text=True)
