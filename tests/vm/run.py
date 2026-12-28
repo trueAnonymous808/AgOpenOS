@@ -3567,6 +3567,8 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
         lines = [json.loads(line) for line in vm.out_of("cat /run/asked 2>/dev/null; true").splitlines()]
         return [r for r in lines if r["do"] == do]
     module.silent = False
+    # It reads all the helper knows before it listens, and what is asked before that is refused. The real one's door is kept by systemd.
+    wait("the one that listens", 30, lambda: vm.out_of("ss -xlH src /run/aow-ask/ask.sock"), 0.5)
     vm.touch(*mark)
     wait("the list of questions", 30, lambda: asked("open"), 0.5)
     time.sleep(2)
