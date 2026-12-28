@@ -63,6 +63,7 @@ def who_has(card, ip, tries=3, wait=0.5):
 
 def listen(card):
     s = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0003))
+    s.setsockopt(socket.SOL_SOCKET, 33, 8 << 20)        # SO_RCVBUFFORCE: we look every 5 s, and the usual room is full before that
     s.bind((card, 0x0003))
     s.setblocking(False)
     return s
@@ -108,11 +109,13 @@ class Ears:
                     at[what] += 1
             waited = now - at["since"]
             if at["from"] and (not waits or waited >= self.LONG):
+                lost = struct.unpack("II", at["from"].getsockopt(263, 6, 8))[1]     # PACKET_STATISTICS
                 at["from"].close()
                 at["from"] = None
                 if waited >= self.TELL:
                     print(f"{'no address for' if waits or not up else 'an address after'} {waited:.0f} s: asked {at['asked']} times, answered {at['answered']} times; "
-                          f"heard {at['to all']} to all, {at['to many']} to many, {at['to us']} to us", flush=True)
+                          f"heard {at['to all']} to all, {at['to many']} to many, {at['to us']} to us"
+                          + (f"; {lost} not counted" if lost else ""), flush=True)
             if not waits:
                 del self.at[card]
 

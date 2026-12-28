@@ -1296,9 +1296,12 @@ class Api(unittest.TestCase):
                     raise BlockingIOError
                 return sent.pop(0)
 
+            def getsockopt(self, *_):
+                return struct.pack("II", 99, lost)
+
             def close(self):
                 open_ones.remove(self)
-        said = io.StringIO()
+        said, lost = io.StringIO(), 0
         with tempfile.TemporaryDirectory() as net, mock.patch.multiple(address, NET=net, RUN=net, own=lambda _: own, listen=lambda _: Socket()), contextlib.redirect_stdout(said):
             os.makedirs(f"{net}/wlan0/wireless")
             state = pathlib.Path(f"{net}/wlan0/operstate")
@@ -1322,10 +1325,10 @@ class Api(unittest.TestCase):
             ears.step(43)
             line = "an address after 33 s: asked 3 times, answered 1 times; heard 1 to all, 0 to many, 2 to us"
             self.assertEqual((said.getvalue().strip(), open_ones), (line, []))
-            own = ""
+            own, lost = "", 7
             for now in range(50, 200, 5):                   # never: told once, and it does not listen for ever
                 ears.step(now)
-            self.assertEqual((said.getvalue().strip().splitlines()[1:], open_ones), (["no address for 60 s: asked 0 times, answered 0 times; heard 0 to all, 0 to many, 0 to us"], []))
+            self.assertEqual((said.getvalue().strip().splitlines()[1:], open_ones), (["no address for 60 s: asked 0 times, answered 0 times; heard 0 to all, 0 to many, 0 to us; 7 not counted"], []))
             state.write_text("down\n")
             ears.step(200)
             state.write_text("up\n")

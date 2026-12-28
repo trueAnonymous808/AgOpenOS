@@ -3286,8 +3286,8 @@ def scenario_wifi(a, out, ports):
         wait("the line about it", 40, lambda: "asked" in vm.out_of(heard))
     line = vm.out_of(heard)
     print(f"     {line}", flush=True)
-    check("router that gives no address: the log tells that it was asked and did not answer",
-          bool(re.search(r"asked [1-9]\d* times, answered 0 times", line)), line or vm.out_of("journalctl -b --no-pager -u aow-watch | tail -n 20"))
+    check("router that gives no address: the log tells that it was asked again and again and did not answer",
+          bool(re.search(r"asked ([2-9]|\d\d) times, answered 0 times", line)) and "not counted" not in line, line or vm.out_of("journalctl -b --no-pager -u aow-watch | tail -n 20"))
     vm.journal(3000)
     vm.off()
 
