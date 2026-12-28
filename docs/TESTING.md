@@ -38,6 +38,11 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **older**: the newest release is updated to this version; the fields, the settings and the vehicle stay as they were.
 - **ask**: the "?" opens by touch beside the map and answers; what the page tells it when AutoSteer is refused or another
   screen has control; nothing of it runs before the first question, and nothing else needs it.
+- **implement**: an imitation sprayer of eight sections on the ISOBUS and a field of six passes: it joins the task controller, its sections
+  go by the map (fresh and worked ground, the boundary), the ISOBUS button and its own switch, a valve that does not open, its cable, the task
+  controller, the adapter and the program gone and back. At the end the painted ground is laid over what its valves really sprayed.
+- **machines**: twelve descriptions that real implements sent once (Amazone, Kuhn, Sky, John Deere, Müller, Kverneland, Sulky and others, from a
+  [public collection](https://github.com/gunicsba/AgIsoObjectPoolCollection)), each played by the imitation: joined, named, its sections switched one by one.
 - **cuts**, **cuts2**: 26 power cuts each at random moments of work, saving, copying and updating; every field is compared
   byte by byte, then all of it goes to a stick, is wiped and brought back.
 - **day** (by hand only): hours of work with a moving receiver on a machine with 2 GB of memory; memory, processor,
@@ -60,6 +65,7 @@ No virtual machine can show these. They need a real machine:
 - real steering, GPS and machine modules, and a day's work with AutoSteer
 - the terminal's own WiFi on a real WiFi chip, and reading its QR codes with a real phone
 - the cable check with real modules
+- a real ISOBUS implement: the ones in the trials are imitations, and only their descriptions are real
 - opening agopenos.local on a real phone, and the work log and recorder on a real tractor
 - a phone or LTE stick as the way to the internet
 - a built-in LTE modem with a real SIM card: that it is found, its PIN, the provider's settings, WiFi and back, and the unlocking of a modem its maker locked
