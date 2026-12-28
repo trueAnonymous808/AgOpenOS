@@ -123,6 +123,10 @@ blue.Drive(20, 60, 5);
 Check("strips: the other way too", await Until(() => red.Covered(20, 30 + north)));
 var (_, on, _) = ((ICoverageMapService)blue.Ground).GetSegmentCoverageMulti(new Vec2(0, 40 - north), 0, 1.4, 1, 1);
 Check("sections: section control finds the ground worked", on.CoveragePercent > 0.99, on);
+// To its very edge, as sure as ground of its own: a section that fits it exactly has to go off there, and stay off.
+double Worked(double e, double half) => ((ICoverageMapService)blue.Ground).GetSegmentCoverageMulti(new Vec2(e, 40 - north), 0, half, 1, 1).LookOff.CoveragePercent;
+foreach (var (what, at, half) in new[] { ("the left section", -1.5, 1.5), ("the right section", 1.5, 1.5), ("a tool of one section", 0.0, 3.0) })
+    Check($"sections: {what} over the same ground as the other's", Worked(at, half) >= 0.999 && Worked(20 + at, half) >= 0.999, $"the other's {Worked(at, half)}, its own {Worked(20 + at, half)}");
 Check("area: another's work is not counted as ours", Math.Abs(((ICoverageMapService)blue.Ground).TotalWorkedArea - 60 * 6) < 12, ((ICoverageMapService)blue.Ground).TotalWorkedArea);
 Check("map: the other's ground is not in our own colour", !blue.Pictured(0) && blue.Pictured(20));
 var strips = blue.Seen();

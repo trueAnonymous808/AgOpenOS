@@ -142,6 +142,11 @@ public sealed class SharedCoverage(ConfigurationStore config) : CoverageMapServi
         if (!IsFieldBoundsSet || BitmapDimensions is not { } grid) return;
         // A broken message must not cost the control loop its time.
         if (Math.Max(Gap(l0, r0), Gap(l1, r1)) > 80 || Math.Max(Gap(l0, l1), Gap(r0, r1)) > 60) return;
+        // As wide as the program notes its own strips (RasterizeQuadToBitmap): without these few centimetres the last cell
+        // at the edge was missing, and a section exactly over the other's strip came on, or did not go off. And one more:
+        // places come rounded to the centimetre.
+        var margin = config.Tool.CoverageMarginMeters + 0.01;
+        ((l0, r0), (l1, r1)) = (Wider(l0, r0, margin), Wider(l1, r1, margin));
         double low = Math.Min(Math.Min(l0.Northing, r0.Northing), Math.Min(l1.Northing, r1.Northing)),
             high = Math.Max(Math.Max(l0.Northing, r0.Northing), Math.Max(l1.Northing, r1.Northing));
         int first = Math.Max((int)Math.Floor(low / Cell), grid.OriginN), last = Math.Min((int)Math.Floor(high / Cell), grid.OriginN + grid.Height - 1);
@@ -164,6 +169,14 @@ public sealed class SharedCoverage(ConfigurationStore config) : CoverageMapServi
                 NewOf(this).RemoveWhere(c => c.Zone == OtherZone);
             }
         }
+    }
+
+    private static (Vec2 L, Vec2 R) Wider(Vec2 l, Vec2 r, double by)
+    {
+        var size = Gap(l, r);
+        if (by <= 0 || size < 1e-9) return (l, r);
+        double e = (r.Easting - l.Easting) * by / size, n = (r.Northing - l.Northing) * by / size;
+        return (new Vec2(l.Easting - e, l.Northing - n), new Vec2(r.Easting + e, r.Northing + n));
     }
 
     private void Row(int row, Vec2 a, Vec2 b, Vec2 c, (int Width, int Height, int OriginE, int OriginN) grid)
