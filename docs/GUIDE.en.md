@@ -160,6 +160,7 @@ Agronika, the helper behind the **?** in the strip, answers on the machine itsel
 - **"Why does it not steer?"** It looks at what the machine knows at this moment and names what is missing.
 - **"Why does the tractor weave?"** It judges from how the tractor drove in the last five minutes with AutoSteer on. Drive along a line first, then ask. Only a few numbers worked out from that are used, no positions.
 - **Set it:** when other steering settings would be better, it shows the old and the new values. Nothing changes until you touch **Set it**, and only the screen that has control can do it. **Put the old values back** undoes it. Drive slowly at first, with the manual stop within reach, and ask again after a few minutes: then it tells whether it got better.
+- **Uneven joints between the passes:** choose **There is a gap between two passes**, then touch **Measure the joints with a tape**. Drive three passes, measure what it asks for, and type or say the numbers. It works out how far the implement runs to the side, and sets its offset when you touch **Set it**. Switch AutoSteer off for that.
 
 **It can speak and hear, too,** once you have fetched what it needs: **System → Screen and language → Language and time**, at the bottom. That takes internet once, afterwards none.
 

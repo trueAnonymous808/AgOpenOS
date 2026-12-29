@@ -41,22 +41,26 @@
     if (drove.length > 30) drove.shift();
   }, 100);
   function drive() {
-    const a = typeof config !== 'undefined' && config && config.autosteer, looks = drove;
+    const a = typeof config !== 'undefined' && config && config.autosteer, tool = a && config.tool, looks = drove;
     drove = [];
     return a && config.vehicle ? { looks, tuned: { gain: a.proportionalGain, minPwm: a.minPwm, maxPwm: a.maxPwm, hold: a.steerResponseHold, integral: a.integralGain,
-      wheelbase: config.vehicle.wheelbase, offset: a.learntOffset, dead: a.learntDeadTime, rate: a.learntTurnRate, centre: a.learntCentreCm, method: a.steerMethod } } : null;
+      wheelbase: config.vehicle.wheelbase, offset: a.learntOffset, dead: a.learntDeadTime, rate: a.learntTurnRate, centre: a.learntCentreCm, method: a.steerMethod },
+      tool: tool ? { offset: tool.offset, overlap: tool.overlap, turns: !!tool.isReversible } : null } : null;
   }
   // What the driver has just touched "Set it" for: only these, only within the program's own limits, and only from the screen that
   // has control. Then as the "OK" of the program's own window does it: to the steer module, and kept. It is set when the program tells
   // it back: a link that has just broken swallows what is sent. After "until" the driver has been told "no", so it is not done any more.
-  const SETS = { proportionalGain: [1, 200], minPwm: [1, 200], maxPwm: [50, 255], steerResponseHold: [1, 10], integralGain: [0, 1] };
+  // The implement's offset (m) by itself: it belongs to the implement, not to the steer module, and the program lets go of the steering when it changes.
+  const IMPLEMENT = 'tool.offset', SETS = { proportionalGain: [1, 200], minPwm: [1, 200], maxPwm: [50, 255], steerResponseHold: [1, 10], integralGain: [0, 1], [IMPLEMENT]: [-25, 25] };
   function set(all, until, done) {
     const names = Object.keys(all), good = n => Object.hasOwn(SETS, n) && Number.isFinite(all[n]) && all[n] >= SETS[n][0] && all[n] <= SETS[n][1];
     if (!iHoldControl || !until || Date.now() > until || !names.length || !names.every(good)) return done(false);
-    for (const n of names) transport.send(`config.set|autosteer.${n}:${all[n]}`);
-    transport.send('autosteer.sendSave');
+    const implement = names.includes(IMPLEMENT);
+    if (implement && (names.length > 1 || !tick || !tick.op || tick.op.autoSteer)) return done(false);
+    for (const n of names) transport.send(`config.set|${implement ? n : 'autosteer.' + n}:${all[n]}`);
+    transport.send(implement ? 'profile.save' : 'autosteer.sendSave');
     const look = setInterval(() => {
-      const a = config && config.autosteer, there = !!a && names.every(n => Math.abs(a[n] - all[n]) < 0.001);
+      const a = config && (implement ? config.tool : config.autosteer), there = !!a && names.every(n => Math.abs(a[implement ? 'offset' : n] - all[n]) < 0.001);
       if (there || Date.now() > until + 1500) { clearInterval(look); done(there); }
     }, 50);
   }

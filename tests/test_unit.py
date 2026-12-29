@@ -102,16 +102,16 @@ class Ask(PassedOn):
     door, call = "ASK", staticmethod(server.ask)
 
     def test_passes_on(self):
-        for do in ("open", "find", "answer", "hear", "say"):
+        for do in ("open", "find", "answer", "hear", "say", "tape"):
             self.assertEqual(self.ask({"do": do}, b'{"now": []}\n'), {"now": []})
             self.assertEqual(self.heard, b'{"do": "%s"}\n' % do.encode())
 
     def test_speaking_may_take_longer(self):
         waits = []
         with mock.patch.object(server, "passed_on", lambda path, req, most, wait: waits.append(wait) or {}):
-            for do in ("open", "find", "answer", "hear", "say"):
+            for do in ("open", "find", "answer", "hear", "say", "tape"):
                 server.ask({"do": do})
-        self.assertEqual(waits, [8, 8, 8, 30, 30])
+        self.assertEqual(waits, [8, 8, 8, 30, 30, 8])
 
     def test_errors(self):
         for req, answer, code in (({"do": "find"}, b'{"error": "empty"}\n', "ask-empty"), ({"do": "find"}, b"", "ask-off"),
@@ -2405,9 +2405,10 @@ const drove = () => {
   tick = { pose: { e: 5, n: 6, speed: 2 }, crossTrackError: 0.03, chartSetSteer: 1, chartActualSteer: 2, chartPwm: 30, roll: 0.5, chartImuHeading: 90, chartGpsHeading: 91, fix: 4,
     op: { autoSteer: true, moduleNotSteering: false, executing: false, contour: false, passNumber: 3 } };
   config = null; for (let i = 0; i < 50; i++) look(); alive(); const none = drives.at(-1);
-  config = { vehicle: { wheelbase: 2.8 }, autosteer: { proportionalGain: 20, minPwm: 25, maxPwm: 200, steerResponseHold: 3, integralGain: 0.1, learntOffset: 0, learntDeadTime: 0.2, learntTurnRate: 12, learntCentreCm: 1, steerMethod: 6 } };
+  config = { vehicle: { wheelbase: 2.8 }, autosteer: { proportionalGain: 20, minPwm: 25, maxPwm: 200, steerResponseHold: 3, integralGain: 0.1, learntOffset: 0, learntDeadTime: 0.2, learntTurnRate: 12, learntCentreCm: 1, steerMethod: 6 },
+    tool: { offset: 0.04, overlap: -0.05, isReversible: true, look: 'North plough' } };
   for (let i = 0; i < 50; i++) look(); tick.op.executing = true; look(); alive(); const all = drives.at(-1); alive();
-  return [none, all.looks.length, all.looks[0], all.looks.at(-1)[1], all.tuned, drives.at(-1).looks.length]; };
+  return [none, all.looks.length, all.looks[0], all.looks.at(-1)[1], all.tuned, all.tool, drives.at(-1).looks.length]; };
 const sets = () => { sent.length = 0;
   let clock = 1e6; Date.now = () => clock;
   const wish = (set, origin = 'http://localhost:5180', until = clock + 2000) => onMessage({ origin, source: parent, data: { set, until } });
@@ -2419,7 +2420,12 @@ const sets = () => { sent.length = 0;
   wish({ proportionalGain: 30 }); pass(5000);                                 // the link swallowed it
   const sentThen = sent.length; wish({ proportionalGain: 31 }, undefined, clock - 1); wish({ proportionalGain: 31 }, undefined, null); taken.push(sent.length - sentThen);
   for (const bad of [{ proportionalGain: 24, wasOffset: 5 }, { minPwm: '30' }, { maxPwm: 256 }, { steerResponseHold: NaN }, { toString: 5 }, {}]) wish(bad);
-  wish({ minPwm: 30 }, 'http://evil.example'); iHoldControl = false; wish({ minPwm: 30 });
+  // The implement's offset: alone, within what the program takes, and never under the steering.
+  const before = sent.length; tick.op.autoSteer = true; wish({ 'tool.offset': 0.04 }); tick.op.autoSteer = false;
+  for (const bad of [{ 'tool.offset': 0.04, minPwm: 30 }, { 'tool.offset': 25.1 }, { 'tool.offset': '0.04' }, { 'tool.overlap': 0.1 }, { offset: 0.04 }]) wish(bad);
+  taken.push(sent.length - before);
+  wish({ 'tool.offset': -0.04 }); pass(300); taken.push('waits'); config = { autosteer: {}, tool: { offset: -0.04 } }; pass(300);
+  wish({ minPwm: 30 }, 'http://evil.example'); iHoldControl = false; wish({ minPwm: 30 }); wish({ 'tool.offset': 0.1 });
   return [sent, taken, polls.length]; };
 if (process.argv[2] === 'drove' || process.argv[2] === 'sets') { console.log(JSON.stringify(process.argv[2] === 'sets' ? sets() : drove())); process.exit(); }
 for (const f of heard.click) f({ type: 'click', target: { closest: s => s === 'a[target=_blank][href]' && { href: 'https://c.example/' } }, preventDefault() {}, stopPropagation() {} });
@@ -2447,15 +2453,16 @@ console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: sign
         """How it steers: the last three seconds at most, without a position, each look once, and not as AutoSteer's while a turn is driven."""
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "drove"], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), [None, 30, [7, 1, 3, 0.03, 1, 2, 30, 0.5, 90, 91, 7.2, 4], 0, {
-            "gain": 20, "minPwm": 25, "maxPwm": 200, "hold": 3, "integral": 0.1, "wheelbase": 2.8, "offset": 0, "dead": 0.2, "rate": 12, "centre": 1, "method": 6}, 0], r.stderr)
+            "gain": 20, "minPwm": 25, "maxPwm": 200, "hold": 3, "integral": 0.1, "wheelbase": 2.8, "offset": 0, "dead": 0.2, "rate": 12, "centre": 1, "method": 6},
+            {"offset": 0.04, "overlap": -0.05, "turns": True}, 0], r.stderr)
 
     def test_sets(self):
-        """Five settings and nothing else, all or none, from our page and with the control; then to the module and kept, as the program's own window
+        """Five settings, and the offset of the implement by itself; nothing else, all or none, from our page and with the control; then to the module and kept, as the program's own window
         does it. Set is what the program tells back; and what comes so late that the driver has been told "no" is not done any more."""
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "sets"], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), [["config.set|autosteer.proportionalGain:24", "config.set|autosteer.integralGain:0.25", "autosteer.sendSave",
-                                                           "config.set|autosteer.proportionalGain:30", "autosteer.sendSave"],
-                                                          ["waits", "half", True, False, False, False, 0, False, False, False, False, False, False, False], 0], r.stderr)
+                                                           "config.set|autosteer.proportionalGain:30", "autosteer.sendSave", "config.set|tool.offset:-0.04", "profile.save"],
+                                                          ["waits", "half", True, False, False, False, 0, *[False] * 6, *[False] * 6, 0, "waits", True, False, False], 0], r.stderr)
 
     def test_stick(self):
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "stick"], capture_output=True, text=True)

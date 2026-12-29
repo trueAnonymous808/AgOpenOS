@@ -182,7 +182,7 @@ function helpful() {
       box: document.querySelector('main'), button: $('st-ask'), call: r => api('ask', r), lang: () => lang, rtl: () => RTL.includes(lang),
       state: () => ({ app: !!state.app, ...(performance.now() - heard < 8000 ? told : null) }),
       page: name => { if (name === 'program') return show('program'); pane = (PANES[name] && there(name)) ? name : 'ready'; show('system'); },
-      tuned: () => tuned, apply,
+      tuned: () => tuned, tool: () => tool, apply,
     });
     $('st-ask').hidden = false;
   };
@@ -190,10 +190,10 @@ function helpful() {
 }
 /* How it steers, for "Why does it weave?": what the program's page gathered in the last two seconds. It stays on this page. */
 const DROVE = ['t', 'engaged', 'line', 'xte', 'asked', 'actual', 'pwm', 'roll', 'imu', 'gps', 'speed', 'fix'];
-let tuned = {}, setting = null;
+let tuned = {}, tool = null, setting = null;        // tool: what is set for the implement, for "There is a gap between two passes"
 function driven(d) {
   if (!d || !Array.isArray(d.looks)) return;
-  tuned = d.tuned || {};
+  tuned = d.tuned || {}; tool = d.tool || null;
   if (helper) for (const s of d.looks) helper.drive(Object.fromEntries(DROVE.map((n, i) => [n, s[i]])));
 }
 /* The driver touched "Set it". The program's page says whether the program has it. When it stood still, it may begin for two seconds

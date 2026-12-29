@@ -1183,7 +1183,7 @@ def passed_on(path, req, most, wait=8):
 def ask(req):
     """The "?" (AgOpenAI): it answers from ready texts. The first question starts it. Hearing and speaking take their time: it
     gives up after 25 s by itself."""
-    if req.get("do") not in ("open", "find", "answer", "hear", "say"):
+    if req.get("do") not in ("open", "find", "answer", "hear", "say", "tape"):
         raise BadRequest("bad-request")
     try:
         answer = passed_on(ASK, req, 1024 * 1024, 30 if req["do"] in ("hear", "say") else 8)

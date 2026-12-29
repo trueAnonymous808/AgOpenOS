@@ -161,6 +161,7 @@ A szélső sáv **?** gombja mögött Agronika, a segítő válaszol, internet n
 - **„Miért nem kormányoz?”** Megnézi, mit tud a gép abban a pillanatban, és megmondja, mi hiányzik.
 - **„Miért kígyózik a traktor?”** Abból ítéli meg, hogyan ment a traktor az utolsó öt percben bekapcsolt robotkormánnyal. Előbb menj egy darabon a vonalon, utána kérdezd. Ehhez csak néhány kiszámolt adatot használ, helyzetet nem.
 - **Állítsd be:** ha más kormánybeállítás jobb lenne, megmutatja a régi és az új értékeket. Semmi nem változik, amíg meg nem nyomod az **Állítsd be** gombot, és ezt csak az a képernyő teheti meg, amelyiknél az irányítás van. A **Vissza a régi értékekre** gomb visszavonja. Először lassan menj, a kézi leállítás legyen kéznél, és pár perc múlva kérdezd meg újra: akkor megmondja, jobb lett-e.
+- **Egyenetlen csatlakozás a sorok között:** válaszd a **Kimarad egy sáv két sor között** kérdést, aztán nyomd meg a **Csatlakozások mérése szalaggal** gombot. Menj három menetet, mérd meg, amit kér, és írd be vagy mondd be a számokat. Kiszámolja, mennyivel jár oldalra a munkagép, és az **Állítsd be** gombbal átállítja az eltolását. Ehhez kapcsold ki az automata kormányzást.
 
 **Beszélni és hallani is tud**, ha egyszer letöltöd, ami kell hozzá: **Rendszer → Képernyő és nyelv → Nyelv és idő**, az oldal alján. Ehhez egyszer kell internet, utána már nem.
 

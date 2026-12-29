@@ -40,6 +40,10 @@ done
 for name in proportionalGain minPwm maxPwm steerResponseHold integralGain; do
 	grep -q "case \"autosteer\.$name\":" "$tmp"/app/Shared/AgOpenWeb.RemoteWiring/RemoteServerWiring*.cs || { echo "AgOpenWeb sets $name in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 done
+# ... and the implement's offset, when the driver measured the joints of the passes with a tape.
+grep -q '^          const tool = {' "$www/transport.js" && grep -q '\boffset: f64(), overlap: f64(),' "$www/transport.js" && grep -q '\bisReversible: !!u8()' "$www/transport.js" &&
+	grep -q 'case "tool.offset":' "$tmp"/app/Shared/AgOpenWeb.RemoteWiring/RemoteServerWiring*.cs && grep -q 'case "profile.save":' "$tmp"/app/Shared/AgOpenWeb.RemoteWiring/RemoteServerWiring.cs ||
+	{ echo "AgOpenWeb keeps the implement's offset in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 grep -q 'case "autosteer.sendSave":' "$tmp"/app/Shared/AgOpenWeb.RemoteWiring/RemoteServerWiring.cs || { echo "AgOpenWeb sends its steer settings in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
 # Machines that work together (docs/TOGETHER.md) draw on the map...

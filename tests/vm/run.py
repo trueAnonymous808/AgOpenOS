@@ -3580,6 +3580,8 @@ def scenario_ask(a, out, ports):
     used = int(vm.out_of("systemctl show -P MemoryPeak aow-ask.service"))
     print(f"     memory: {used >> 20} MB at most", flush=True)
     check("ask: it needs little memory", used < 80 << 20, used)
+    r = vm.api("ask", {"do": "tape", "lang": "hu", "state": {"app": True}, "places": [[8, -8]] * 3, "tool": {"offset": 0.1, "overlap": 0, "turns": False}})
+    check("ask: joints measured with a tape tell how the implement's offset has to be", (r["answer"].get("set") or {}).get("all", [[]])[0][2:4] == [0.1, 0.14], r)
     seen = vm.out_of("systemd-analyze security --no-pager aow-ask.service | tail -n 1")
     print("    ", seen, flush=True)
 
@@ -3647,7 +3649,8 @@ while True:
     with open("/run/asked", "a") as f:
         f.write(json.dumps(req) + "\\n")
     if req["do"] == "answer":
-        a["answer"].update(lead=[["x"]], list=[["look", "x"]], set={"say": "x", "off": 9, "all": [["proportionalGain", "x", 50, 31]]})
+        tape = {"say": "x", "tape": 4, "all": [["tool.offset", "x", 0, 0.04]]}
+        a["answer"].update(lead=[["x"]], list=[["look", "x"]], set=tape if os.path.exists("/run/tape") else {"say": "x", "off": 9, "all": [["proportionalGain", "x", 50, 31]]})
     c.sendall(json.dumps(a).encode() + b"\\n"); c.close()
 E
 systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
@@ -3698,6 +3701,26 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
     check("ask: and another one puts the old value back", wait("the old setting at the module", 10, lambda: gain() == 50, 0.2), module.last.get(252))
     time.sleep(2)
     check("ask: and it can be set again", set_it(), module.last.get(252))
+    vm.touch(*mark)
+
+    # The implement's offset, when the joints of the passes were measured with a tape: it goes to the implement's own file.
+    offsets = f"grep -rhoE '\"offset\": *-?[0-9.]+' /data/agopenweb/AgOpenWeb/Tools/ -i | sort -u"
+    time.sleep(1)
+    vm.sh("touch /run/tape")
+    vm.touch(*mark)
+    time.sleep(3)
+    vm.touch(270, 227)
+    time.sleep(2.5)
+    vm.shot("ask-tape")
+    check("ask: the implement's offset is not changed by asking", "0.04" not in vm.out_of(offsets), vm.out_of(offsets))
+    vm.touch(149, 402)
+    try:
+        kept = wait("the implement's offset in its file", 15, lambda: "0.04" in vm.out_of(offsets), 0.5)
+    except TimeoutError:
+        kept = False
+    vm.shot("ask-tape-set")
+    check("ask: a touch of the button sets the implement's offset, and it is kept", kept, vm.out_of(offsets))
+    vm.sh("rm /run/tape")
     vm.touch(*mark)
     module.last.clear()
     vm.sh("systemctl stop ear2; rm -f /run/aow-ask/ask.sock; systemd-run -q --unit=ear python3 /run/ear.py")
