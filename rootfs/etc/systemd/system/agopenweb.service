@@ -36,6 +36,8 @@ SyslogIdentifier=agopenweb
 CPUWeight=400
 CPUSchedulingPolicy=rr
 CPUSchedulingPriority=1
+# run-app puts it back for the start of the machine, and may put it first again.
+LimitRTPRIO=1
 OOMScoreAdjust=-500
 NoNewPrivileges=true
 # No ProtectProc: .NET reads /proc/1/comm to see that it runs under systemd. Hidden from it, the

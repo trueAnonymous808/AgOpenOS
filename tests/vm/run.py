@@ -2700,8 +2700,11 @@ def scenario_weak(a, out, ports):
     def slow():
         weaken(vm)
         time.sleep(30)
-    plain = vm.out_of("chrt -a -p $(systemctl show -P MainPID agopenweb) | grep policy | grep -v SCHED_RR; cat /proc/sys/kernel/sched_rr_timeslice_ms")
-    check("weak machine: every thread of the program goes before all others, and they take turns", plain == "4", plain)
+    def behind():
+        return vm.out_of("chrt -a -p $(systemctl show -P MainPID agopenweb) | grep policy | grep -v SCHED_RR; cat /proc/sys/kernel/sched_rr_timeslice_ms")
+    with contextlib.suppress(TimeoutError):
+        wait("the first right to the processor", 60, lambda: behind() == "4", 2)
+    check("weak machine: every thread of the program goes before all others soon after the start, and they take turns", behind() == "4", behind())
     state = {"metres": 0.0, "looks": []}
     work(vm, module, state, 0.2, 120, slow)
     looks = state["looks"]
