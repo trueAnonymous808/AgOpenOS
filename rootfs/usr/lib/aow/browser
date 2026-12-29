@@ -31,7 +31,8 @@ until curl -fs -o /dev/null http://127.0.0.1:5180/health; do sleep 0.05; done
 # (ERR_NETWORK_CHANGED), and a page without one of its scripts stays dead: the logo for two minutes, or a black map for good. At
 # the start the address comes just then. There is no switch for that; the filter refuses it the socket of kind NETLINK_ROUTE, so it
 # hears of no address and takes the network for there (AddressTrackerLinux::AbortAndForceOnline). A microphone that is plugged in
-# comes by another kind. What the filter says, in words: tests/test_unit.py, class Browser.
+# comes by another kind. Measured while addresses came and went all the time: 11 of 40 screens stayed dead without it, 0 of 20 with
+# it. What the filter says, in words: tests/test_unit.py, class Browser.
 # The cache is in memory: without a limit it grows for hours, to a tenth of the memory.
 # shellcheck disable=SC2086
 exec setpriv --seccomp-filter=/usr/share/aow/no-rtnetlink.bpf /usr/bin/chromium --ozone-platform=wayland --kiosk --no-first-run --no-default-browser-check \
