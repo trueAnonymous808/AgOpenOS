@@ -3804,6 +3804,66 @@ def scenario_speak(a, out, ports):
                 per_second, longest, old = steering(f"{name}, {what}", act)
                 check(f"speak: {name}, {what}: the module always has a new command ({per_second:.0f} a second, longest wait {longest} s, nothing new in {old} %)", old < 1 and longest < 0.2, (per_second, longest, old))
     time.sleep(20)
+
+    def trying():
+        nonlocal vm
+        vm.off()
+        vm = boot(out, disk, ports, "speak-try", module=wires, memory=2048)
+        vm.program_up()
+        vm.confirmed()
+        wait("the page", 90, vm.map_drawn)
+        put()
+        program = "$(systemctl show -P MainPID agopenweb)"
+        wait("the first right", 90, lambda: "SCHED_OTHER" not in vm.out_of(f"chrt -a -p {program}"), 1)
+        print("     TRY cpu", vm.out_of("grep -m1 'model name' /proc/cpuinfo; systemd-cgls --no-pager -u user.slice | head -n 12; ps -eo pid,cls,rtprio,ni,comm | grep -E 'ksoftirqd|rcu|kworker/[01]:' | head"), flush=True)
+
+        def put_weights(outer, inner):
+            return f"systemctl set-property --runtime system.slice CPUWeight={outer}; systemctl set-property --runtime agopenweb.service CPUWeight={inner}"
+        soft = "for p in $(pgrep ksoftirqd); do chrt {} $p; done"
+        other, first = f"chrt -a -o -p 0 {program}", f"chrt -a -r -p 1 {program}"
+        ways = {"old": (other, put_weights(100, 400), soft.format("-o -p 0")), "first": (first, put_weights(100, 400), soft.format("-o -p 0")),
+                "first, network too": (first, put_weights(100, 400), soft.format("-r -p 2")),
+                "weight 1000": (other, put_weights(1000, 10000), soft.format("-o -p 0")), "weight 10000": (other, put_weights(10000, 10000), soft.format("-o -p 0"))}
+
+        def way(name):
+            said = vm.out_of("(" + "; ".join(ways[name]) + ") 2>&1")
+            if said:
+                print("     TRY setting", name, said[:300], flush=True)
+            time.sleep(2)
+
+        def wild(on, name):
+            """As if threads of the program itself took every processor: in its group, with its right."""
+            if on:
+                policy = "-r 1" if name.startswith("first") else "-o 0"
+                vm.sh(f"echo 'echo $$ >/sys/fs/cgroup/system.slice/agopenweb.service/cgroup.procs; for i in $(seq $(nproc)); do chrt {policy} sh -c \"while :; do :; done\" & done; wait' >/run/wild.sh; "
+                      "systemd-run -q --collect --unit=wild sh /run/wild.sh")
+            else:
+                vm.sh("pkill -f 'while :; do :; done' || true; systemctl stop wild || true")
+
+        def line(turn, load, name, got):
+            print(f"     TRY= {turn} | {load} | {name} | {got[0]:.1f}/s | longest {got[1]} | nothing new {got[2]} %", flush=True)
+        for turn in range(3):
+            for name in ways:
+                way(name)
+                wild(True, name)
+                time.sleep(1)
+                try:
+                    line(turn, "runs wild", name, steering(f"TRY {turn} wild {name}", lambda: vm.api("state")["settings"]["language"], 20))
+                finally:
+                    wild(False, name)
+        weaken(vm)
+        time.sleep(30)
+        say(question)
+        hear()
+        for turn in range(3):
+            for name in ("old", "first", "weight 1000", "weight 10000"):
+                way(name)
+                line(turn, "weak, hearing", name, steering(f"TRY {turn} {name}", lambda: hear(what="again")["took"], 40))
+    trying()
+    going.clear()
+    vm.journal(2000)
+    vm.off()
+    return
     quietly("two processors")
 
     # By sound and by finger: what is played into "mouth" comes out of a microphone, and what the loudspeaker gets is recorded.
@@ -3948,7 +4008,8 @@ def scenario_start(a, out, ports):
     print(f"START best: {min(times):.1f} s")
 
 
-PORTS = {"ask": 33100, "speak": 33200, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+scenario_try1 = scenario_try2 = scenario_try3 = scenario_try4 = scenario_speak
+PORTS = {"try1": 33200, "try2": 33200, "try3": 33200, "try4": 33200, "ask": 33100, "speak": 33200, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
