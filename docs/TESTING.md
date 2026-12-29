@@ -31,7 +31,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
   update, power cuts while updating, a full storage, damaged settings, a wrong clock, a storage that can not be written; fault data goes to a letter box after a *Yes* only, once, and without names.
 - **links**: the receiver, the network card, a phone's internet and WiFi go away and come back, for a moment and for long; the screen
   starts while addresses come and go.
-- **crash**: the guidance program dies, hangs or loses its power during a job, and the job goes on; threads of its own take every processor: the steering goes on, and it can still be ended.
+- **crash**: the guidance program dies, hangs or loses its power during a job, and the job goes on; threads of its own take every processor: the steering and the work go on, and it can still be ended.
 - **weak**: a machine with 2 GB whose processors together do as much as one of the build computer; the steering must not wait: its program goes before everything else.
 - **acres**: a long day's worked ground in three quarters of an hour (ten times as fast): a page is not sent more and more, and the map on the screen is never late.
 - **lost**: the screen freezes or loses its link to the program during the work; the driver is told that the sections went off.

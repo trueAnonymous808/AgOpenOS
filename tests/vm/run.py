@@ -2643,6 +2643,8 @@ def scenario_crash(a, out, ports):
     vm.sh(f"echo 'echo $$ >/sys/fs/cgroup$(systemctl show -P ControlGroup agopenweb)/cgroup.procs; for i in $(seq $(nproc)); do sh -c \"{wild}\" & done; wait' >/run/wild.sh; "
           "systemd-run -q --collect --unit=wild sh /run/wild.sh")
     time.sleep(2)
+    ended = "journalctl -b -u agopenweb -o cat | grep -c 'browser control ended' || true"
+    alone = int(vm.out_of(ended))
     module.steered.take()
     asked = time.monotonic()
     answers = 0
@@ -2653,6 +2655,8 @@ def scenario_crash(a, out, ports):
     print(f"     runs wild: steering {count / took:.0f} a second, longest wait {longest} s, nothing new for the module in {old / (took / 0.04) * 100:.2f} %, the system answered {answers} times", flush=True)
     check("the program runs wild: the steering goes on, as often as the module looks", count / took > 25 and longest < 0.5, (count / took, longest))
     check("the program runs wild: the system still answers", answers > 5, answers)
+    check("the program runs wild: it still hears its screen, so the work goes on", int(vm.out_of(ended)) == alone and not sections_off(vm),
+          vm.out_of("journalctl -b -u agopenweb -o cat | grep -E 'Control' | cut -c1-200 | tail -n 6"))
     there = int(vm.out_of(f"grep -lF '{wild}' $(sed 's:.*:/proc/&/cmdline:' /sys/fs/cgroup$(systemctl show -P ControlGroup agopenweb)/cgroup.procs) | wc -l"))
     began = time.monotonic()
     vm.sh(f"pkill -KILL -f '{wild}' || true; systemctl stop wild || true")
@@ -2728,7 +2732,7 @@ def scenario_weak(a, out, ports):
         time.sleep(30)
     def weights():
         return vm.out_of("cd /sys/fs/cgroup; cat guidance.slice/cpu.weight user.slice/cpu.weight system.slice/cpu.weight; systemctl show -P ControlGroup agopenweb; systemctl show -P Slice aow-ask; systemctl show -P CPUWeight helper.slice").split()
-    first = ["1000", "100", "100", "/guidance.slice/agopenweb.service", "helper.slice", "20"]
+    first = ["1000", "400", "100", "/guidance.slice/agopenweb.service", "helper.slice", "80"]
     with contextlib.suppress(TimeoutError):
         wait("the first right to the processor", 60, lambda: weights() == first, 2)
     check("weak machine: once the machine has started the guidance goes before the picture, and the helper comes last", weights() == first, weights())

@@ -4,4 +4,5 @@ Description=AgOpenOS: only what the guidance and the picture leave
 Before=slices.target
 
 [Slice]
-CPUWeight=20
+# A fifth of the screen's (user.slice.d/screen.conf): with less it answers a spoken question on a weak machine in 6 s in place of 4.
+CPUWeight=80
