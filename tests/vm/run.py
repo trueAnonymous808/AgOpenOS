@@ -2981,6 +2981,26 @@ def scenario_links(a, out, ports):
     vm.shot("among-addresses")
     check("the screen starts while addresses come and go", all(took), took)
     print("     the screen, while addresses come and go: after", ", ".join(f"{t:.0f} s" if t else "never" for t in took), flush=True)
+    vm.sh("systemctl stop aow-kiosk; mv /usr/share/aow/ui/qr.js /run/qr.js; systemctl start aow-kiosk", 60)
+    begun = time.time()
+
+    def stays():
+        """For five seconds: while the page loads itself again and again, the map never stands so long."""
+        until = time.time() + 5
+        while time.time() < until:
+            if not vm.map_there():
+                return False
+            time.sleep(0.2)
+        return True
+    try:
+        wait("the map without one of the page's files", 40, stays, 0.5)
+        there = time.time() - begun
+    except TimeoutError:
+        there = None
+    vm.shot("file-missing")
+    check("a file of the page that is gone for good does not keep the map away", there, there)
+    vm.sh("mv /run/qr.js /usr/share/aow/ui/qr.js; systemctl restart aow-kiosk", 60)
+    wait("the whole page again", 40, vm.map_there, 0.5)
 
     # The receiver and the steer module, both on the cable.
     speaks = threading.Event()
