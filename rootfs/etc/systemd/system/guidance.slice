@@ -8,5 +8,9 @@ Before=slices.target
 
 [Slice]
 CPUWeight=1000
-# While the machine starts, the screen needs the processor as much.
+# While the machine starts, the screen needs the processor as much: with the full weight from the beginning the map came 0.3 s later.
 StartupCPUWeight=100
+# systemd 257 forgets to put the weight in after the start (unit_has_startup_cgroup_constraints) unless there is another setting
+# for the start as well. These two are the usual values and change nothing by themselves.
+IOWeight=100
+StartupIOWeight=100
