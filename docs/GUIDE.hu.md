@@ -94,6 +94,19 @@ Task Controllert, az átalakító `SocketCAN`, a csatorna `can0`. Ha kihúzod é
 **A gép kipróbálása** oldalon a „CAN / ISOBUS” sor mutatja, megvan-e az átalakító, és azt is, ha a buszon senki nem
 válaszol. Ha semmi nincs az átalakítóra kötve, ez rendben van: a Task Controller ilyenkor azt írja, hogy „Failed to send TC Status message”.
 
+### A munkagép saját képernyője
+
+Az ISOBUS-os munkagép lapjai (gombok, beállítások, riasztások) a táblagépen is megjelennek, ahogy egy gyári terminálon.
+Ha van CAN-átalakító a gépben, a térkép mellett megjelenik a **VT** gomb. Koppints rá, válaszd ki: `ISOBUS (can0)`, aztán **Kapcsolódás**.
+Ezt csak egyszer kell, utána minden induláskor magától kapcsolódik. Az első alkalommal a lapok átküldése eltarthat pár percig, később már nem.
+
+- Számot úgy írsz át, hogy a mezőjére koppintasz. A munkagép riasztása akkor is megnyílik, ha a képernyője be volt csukva.
+- **Van a traktorban gyári terminál is:** a munkagép csak az egyiken jelenik meg. Hogy melyiken, azt a munkagép saját beállításai között lehet megadni
+  (VT száma, elsődleges VT). A miénk a **VT 1**. A ⚙ gombnál többet is kérhetsz (**Terminálok**).
+- **Kikapcsolni:** ⚙, **Lecsatlakozás**.
+- **Még nem megy:** a munkagép funkcióit botkormány gombjaira tenni, és a Proemion WiFi-s átalakítóin át a munkagép képernyője.
+- Eddig utánzott munkagéppel próbáltuk, tíz gyártó valódi gépeinek lapjaival is. Valódi gépen először állva próbáld ki.
+
 ## Mindennapi használat
 
 - **Rendszer → Munka előtt**: egy oldalon látszik, rendben van-e a GPS, a korrekció (NTRIP), a modulok, az internet és

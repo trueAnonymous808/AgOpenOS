@@ -38,6 +38,21 @@ Check("secret: opened with its key only", Secret.Open(new byte[32], box) is [1, 
 box[14] ^= 1;
 Check("secret: a changed one is refused", Secret.Open(new byte[32], box) is null);
 
+// The implements' own screens: which one is shown, of those that say what they are in their names.
+const string Tc = "A000820000000014", Sprayer = "A00C840AFE000328", Seeder = "A00880FFFE000001";
+static string Sets(string? active, params string[] list) => "{\"type\":\"workingSets\",\"active\":" + (active is null ? "null" : $"\"{active}\"") + ",\"list\":["
+    + string.Join(',', list.Select(n => n.Split(' ')).Select(n => $"{{\"name\":\"{n[0]}\",\"address\":134,\"state\":\"{(n.Length > 1 ? n[1] : "ready")}\",\"progress\":100}}")) + "]}";
+var screens = new Screens();
+Check("screens: the task controller's page alone stays", screens.ToShow(0, Sets(Tc, Tc)) is null);
+Check("screens: an implement that is not ready yet is waited for", screens.ToShow(0, Sets(Tc, Tc, Sprayer + " transferring")) is null);
+Check("screens: then it is shown", screens.ToShow(0, Sets(Tc, Tc, Sprayer)) == Convert.ToUInt64(Sprayer, 16));
+Check("screens: who goes back to the task controller's page stays there", screens.ToShow(0, Sets(Tc, Tc, Sprayer)) is null);
+Check("screens: another implement does not take the place of the first", screens.ToShow(0, Sets(Sprayer, Tc, Sprayer, Seeder)) is null);
+Check("screens: one that went and comes back is shown again", screens.ToShow(0, Sets(Tc, Tc)) is null && screens.ToShow(0, Sets(Tc, Tc, Sprayer)) is not null);
+Check("screens: of every terminal for itself", screens.ToShow(1, Sets(Tc, Tc, Sprayer)) is not null);
+Check("screens: with none shown, and of other messages, nothing", screens.ToShow(0, Sets(null)) is null && screens.ToShow(0, "{\"type\":\"screen\",\"ws\":null}") is null
+    && screens.ToShow(-1, "{\"type\":\"link\"}") is null);
+
 var log = Path.Combine(top, "full.strips");
 var kept = new Strips(log);
 kept.Reset(5); kept.Rows.Add([0, 0, 1, 2, 3, 4]); kept.Save();

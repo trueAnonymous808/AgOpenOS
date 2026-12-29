@@ -1,6 +1,13 @@
 #!/bin/sh
 # can <card>: switches a CAN card on at the speed of the ISOBUS, 250 kbit/s (aow-can@.service).
+# can <card> gone: the service ends. A task controller whose card was pulled out does not see that and goes on telling the
+# program that all is well, while the implement hears nothing any more and shuts 6 s after the last word. The program counts
+# these from the task controller's last word: that has to be the same one. It starts it anew when the card is back.
 card=$1
+if [ "$2" = gone ]; then
+	[ -e "/sys/class/net/$card" ] || pkill -KILL -f -- "AOG-TaskController .*--can_channel=$card( |\$)"
+	exit 0
+fi
 # With restart-ms it comes back by itself after a short circuit on the bus; not every driver can.
 ip link set "$card" type can bitrate 250000 restart-ms 100 2>/dev/null ||
 	ip link set "$card" type can bitrate 250000 || echo "$card: keeps its speed"

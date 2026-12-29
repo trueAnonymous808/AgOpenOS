@@ -127,6 +127,14 @@ if [ -n "$ASK" ]; then
 	install -D -m 0644 "$WORK/whisper/LICENSE" "$R/usr/share/doc/whisper.cpp/copyright"
 fi
 
+echo "==> aow-linkd (the implement's own screen on the CAN card), as its makers publish it"
+link=0.1.4 link_sum=2b3890f65f02ab76d588f9821075b86b7191cc1925502edf94afbf9099119347
+curl -fsSL --retry 5 -o "$WORK/aow-linkd.tar.gz" "https://github.com/chriskinal/SharpIsoTerm/releases/download/v$link/aow-linkd-linux-x64.tar.gz"
+echo "$link_sum  $WORK/aow-linkd.tar.gz" | sha256sum -c -
+mkdir "$WORK/aow-linkd" && tar -xzf "$WORK/aow-linkd.tar.gz" -C "$WORK/aow-linkd" --no-same-owner
+install -m 0755 "$WORK/aow-linkd/aow-linkd/aow-linkd" "$R/usr/lib/aow/aow-linkd"
+install -D -m 0644 "$WORK/aow-linkd/aow-linkd/LICENSE" "$R/usr/share/doc/aow-linkd/copyright"
+
 echo "==> System set-up"
 in_root() { chroot "$R" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C.UTF-8 "$@"; }
 mount -t proc proc "$R/proc"; trap 'umount "$R/proc" 2>/dev/null || true' EXIT
@@ -192,6 +200,7 @@ S
 
 echo "==> Checks"
 in_root visudo -cq
+test "$(in_root /usr/lib/aow/aow-linkd --version)" = "aow-linkd $link"
 in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import address, bios, buttons, canserial, common, helper, records, send, server, watch, dbus'
 # Compiled here once, not on the tablet at every start. The root is read-only: nobody has to compare them with the source.
 in_root python3 -m compileall -q --invalidation-mode unchecked-hash /usr/lib/aow
@@ -203,7 +212,7 @@ if [ -n "$ASK" ]; then       # what the helper hears and speaks with is all ther
 fi
 in_root systemd-analyze verify --man=no aow-boot.service aow-screen.service aow-readahead.service agopenweb.service aow-system.service \
 	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-address.service aow-buttons.service aow-keep.service aow-keep.timer aow-send.service aow-send.timer aow-do@settings.service \
-	aow-can@can0.service aow-slcan@ttyACM0.service aow-canserial@ttyUSB0.service
+	aow-can@can0.service aow-link@can0.service aow-slcan@ttyACM0.service aow-canserial@ttyUSB0.service
 missing=$(in_root sh -c 'find /opt/agopenweb -maxdepth 1 -name "*.so" -exec ldd {} + 2>/dev/null | grep "not found"' | sort -u || true)
 [ -z "$missing" ] || printf 'note, libraries the program does not find:\n%s\n' "$missing"
 in_root dpkg-query -W >"$OUT/packages-$VERSION.txt"

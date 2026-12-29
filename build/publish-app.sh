@@ -63,13 +63,21 @@ sed -i 's|^\( *\)return new WebBackend { Server = server, ViewModel = vm };|\1Ag
 grep -q 'Together.SharedCoverage>()' "$wiring/BackendServices.cs" && grep -q 'Together.Together.Start(sp);' "$wiring/WebBackend.cs" &&
 	grep -q 'readonly object _coverageLock' "$tmp/app/Shared/AgOpenWeb.Services/Coverage/CoverageMapService.cs" ||
 	{ echo "AgOpenWeb is put together in another way: look at together/ and docs/TOGETHER.md" >&2; exit 1; }
+# The implement's own screen reaches the bus through a CAN card of this machine: offered with the gateways on the network. The
+# program shows the button only where there is something to connect it to.
+screen=$tmp/app/Shared/AgOpenWeb.VirtualTerminal/VirtualTerminalService.cs
+sed -i 's|_settings.Settings.VtGatewayName, _gateways, |_settings.Settings.VtGatewayName, OwnCards.And(_gateways), |' "$screen"
+grep -q 'OwnCards.And(_gateways)' "$screen" && grep -q 'internal sealed record FoundGateway(' "$screen" && grep -q "const some = m.state !== 'off' || (m.gateways || \[\]).length > 0;" "$www/js/vt.js" &&
+	grep -q 'Default = SwitchedFeature.VirtualTerminal;' "$tmp/app/Shared/AgOpenWeb.Models/FeatureSwitches.cs" ||
+	{ echo "AgOpenWeb shows the implement's own screen in another way: look at build/agopenweb-aow-screen.cs" >&2; exit 1; }
+cp "$here/agopenweb-aow-screen.cs" "$tmp/app/Shared/AgOpenWeb.VirtualTerminal/OwnCards.cs"
 sed -i 's|^\( *\)<script src="/js/frame.js"></script>|&\n\1<script src="/js/aow-language.js"></script>\n\1<script src="/js/aow-together.js"></script>|' "$www/index.html"
 grep -q 'js/aow-together.js' "$www/index.html" || { echo "no place for the language script in index.html" >&2; exit 1; }
 
 # The version the program shows stays that of its commit, without "-dirty".
-printf '%s\n' '/Shared/AgOpenWeb.RemoteServer/wwwroot/js/aow-*.js' /Shared/AgOpenWeb.RemoteWiring/Together/ >>"$tmp/app/.git/info/exclude"
+printf '%s\n' '/Shared/AgOpenWeb.RemoteServer/wwwroot/js/aow-*.js' /Shared/AgOpenWeb.RemoteWiring/Together/ /Shared/AgOpenWeb.VirtualTerminal/OwnCards.cs >>"$tmp/app/.git/info/exclude"
 git -C "$tmp/app" update-index --assume-unchanged Shared/AgOpenWeb.RemoteServer/wwwroot/{index.html,js/machines.js} \
-	Shared/AgOpenWeb.RemoteWiring/BackendServices.cs Shared/AgOpenWeb.RemoteWiring/WebBackend.cs
+	Shared/AgOpenWeb.RemoteWiring/BackendServices.cs Shared/AgOpenWeb.RemoteWiring/WebBackend.cs Shared/AgOpenWeb.VirtualTerminal/VirtualTerminalService.cs
 test -z "$(git -C "$tmp/app" status --porcelain)"
 
 # ReadyToRun: compiled ahead, so a slow processor has less to do at every start.

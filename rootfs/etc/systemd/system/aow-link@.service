@@ -1,0 +1,23 @@
+# The implement's own screen (the ISOBUS virtual terminal of AgOpenWeb) reaches the bus through this: aow-linkd of
+# SharpIsoTerm, as its makers publish it (build/build.sh). It carries every frame of one CAN card to one terminal on this
+# machine and back. The task controller goes on using the same card: every program there gets all of its frames.
+# can0 is on port 2323, can1 on 2324 and so on; build/agopenweb-aow-screen.cs offers them in the program.
+[Unit]
+Description=AgOpenOS: the implement's own screen on CAN card %i
+# Ends with its card: one that was pulled and put back is another card, and aow-linkd would keep waiting for the old one.
+BindsTo=sys-subsystem-net-devices-%i.device
+After=sys-subsystem-net-devices-%i.device
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/bin/sh -c 'card=%i; exec /usr/lib/aow/aow-linkd --can "$$card" --listen 127.0.0.1 --port $$((2323 + $${card#can})) --name "ISOBUS ($$card)"'
+Restart=always
+RestartSec=1
+WatchdogSec=5
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_CAN AF_NETLINK

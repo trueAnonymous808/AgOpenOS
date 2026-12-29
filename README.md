@@ -58,7 +58,8 @@ tests/mock.py live` shows the installer. `python -m unittest discover -s tests` 
 Licence: Apache-2.0, as AgOpenWeb. The AgOpenGPS logo is from the AgOpenGPS documentation (MIT License,
 Copyright (c) 2025 AgOpenGPS Community). The Debian packages in the image keep their own licences.
 Remote help is [RustDesk](https://github.com/rustdesk/rustdesk), unchanged as its makers publish it (AGPL-3.0; the version
-and its checksum are in `build/build.sh`). The helper behind the "?" is [AgOpenAI](https://github.com/trueAnonymous808/AgOpenAI)
+and its checksum are in `build/build.sh`). So is `aow-linkd` of [SharpIsoTerm](https://github.com/chriskinal/SharpIsoTerm) (MIT),
+which brings the implement's own screen to the CAN card. The helper behind the "?" is [AgOpenAI](https://github.com/trueAnonymous808/AgOpenAI)
 (Apache-2.0); its commit is in `.github/workflows/build.yml`. It speaks with [ONNX Runtime](https://onnxruntime.ai) (MIT) and
 [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0-or-later), both from Debian, and hears with
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT). The voices and the speech model (Parakeet TDT 0.6B v3, NVIDIA, CC-BY 4.0) are not in

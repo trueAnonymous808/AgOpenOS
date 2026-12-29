@@ -40,6 +40,16 @@ summary page. The records (`vm-records`) hold screenshots and logs.
   screen has control; nothing of it runs before the first question, and nothing else needs it.
 - **speak**: the helper's voice and what it hears with are fetched over the page; it understands a question said by its own voice; by touch and by its name, through a
   made-up microphone, up to the answer that the loudspeaker gives; and how evenly the steering commands come while it speaks and hears, also on a weak machine.
+- **implement**: an imitation sprayer of eight sections on the ISOBUS and a field of six passes: it joins the task controller, its sections
+  go by the map (fresh and worked ground, the boundary), the ISOBUS button and its own switch, a valve that does not open, its cable, the task
+  controller, the adapter and the program gone and back. At the end the painted ground is laid over what its valves really sprayed.
+- **machines**: twelve descriptions that real implements sent once (Amazone, Kuhn, Sky, John Deere, Müller, Kverneland, Sulky and others, from a
+  [public collection](https://github.com/gunicsba/AgIsoObjectPoolCollection)), each played by the imitation: joined, named, its sections switched one by one.
+- **screen**: the implement's own pages on the terminal of the program (ISO 11783-6), beside the task controller on the same adapter: nothing on
+  the bus without the driver's word; a key, a button, a number and an alarm reach the other side; the cable, the link, the adapter, the task
+  controller and the program gone and back; then all of it with a finger on the screen.
+- **pages**: the pages that real machines of ten makers sent to a terminal once (Berthoud, Digi-Star, Hardi, Horsch, John Deere, Kverneland,
+  Väderstad and others, from the same collection), each sent by the imitation and shown.
 - **cuts**, **cuts2**: 26 power cuts each at random moments of work, saving, copying and updating; every field is compared
   byte by byte, then all of it goes to a stick, is wiped and brought back.
 - **day** (by hand only): hours of work with a moving receiver on a machine with 2 GB of memory; memory, processor,
@@ -62,6 +72,7 @@ No virtual machine can show these. They need a real machine:
 - real steering, GPS and machine modules, and a day's work with AutoSteer
 - the terminal's own WiFi on a real WiFi chip, and reading its QR codes with a real phone
 - the cable check with real modules
+- a real ISOBUS implement: the ones in the trials are imitations, and only their descriptions and pages are real
 - opening agopenos.local on a real phone, and the work log and recorder on a real tractor
 - a phone or LTE stick as the way to the internet
 - a built-in LTE modem with a real SIM card: that it is found, its PIN, the provider's settings, WiFi and back, and the unlocking of a modem its maker locked

@@ -1637,12 +1637,15 @@ class Page:
         self.lock, self.open, self.told, self.heard = threading.Lock(), True, Gaps(), b""
         self.sizes, self.kind, self.left, self.head = collections.Counter(), 0, 0, b""
         self.toasts, self.toast = [], b""       # (what the driver is told, whether it stays until it is tapped)
+        self.first = head.partition(b"\r\n\r\n")[2]     # what came together with the answer
         for work in (self._drain, self._present):
             threading.Thread(target=work, daemon=True).start()
 
     def _drain(self):
         with contextlib.suppress(OSError):
             self.sock.settimeout(None)
+            if self.first:
+                self._weigh(self.first)
             while got := self.sock.recv(1 << 20):
                 self.heard = (self.heard + got)[-4_000_000:]
                 self._weigh(got)
@@ -2517,12 +2520,12 @@ def work(vm, module, state, hours, every=300, ready=lambda: None, pace=1):
 CONTROL = "journalctl -b -u agopenweb -o cat | grep -cE 'has control|took control' || true"
 
 
-def in_control(vm):
+def in_control(vm, kind=Page):
     """A page that has the control. Only one has it, so the screen's own makes room for it. While work is on, the program keeps
     the place of a screen that went for it, ten seconds long: no other page gets it then, and what it asks for is refused."""
     vm.sh("systemctl stop aow-kiosk", 60)
     had = int(vm.out_of(CONTROL))
-    page = Page(vm.ports[0], claims=True)
+    page = kind(vm.ports[0], claims=True)
     wait("the control", 40, lambda: int(vm.out_of(CONTROL)) > had, 0.5)
     return page
 
@@ -3948,7 +3951,31 @@ def scenario_start(a, out, ports):
     print(f"START best: {min(times):.1f} s")
 
 
-PORTS = {"ask": 33100, "speak": 33200, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+def scenario_implement(a, out, ports):
+    """A sprayer of eight sections on the ISOBUS, worked with on a field."""
+    import implement_trial
+    implement_trial.trial(sys.modules[__name__], a, out, ports)
+
+
+def scenario_machines(a, out, ports):
+    """What real implements said of themselves on the ISOBUS, each played by the imitation."""
+    import implement_trial
+    implement_trial.machines(sys.modules[__name__], a, out, ports)
+
+
+def scenario_screen(a, out, ports):
+    """The implement's own screen (virtual terminal), beside the task controller."""
+    import screen_trial
+    screen_trial.trial(sys.modules[__name__], a, out, ports)
+
+
+def scenario_pages(a, out, ports):
+    """The pages of real machines on that screen."""
+    import screen_trial
+    screen_trial.pages(sys.modules[__name__], a, out, ports)
+
+
+PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
