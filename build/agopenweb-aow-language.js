@@ -44,7 +44,7 @@
     const a = typeof config !== 'undefined' && config && config.autosteer, looks = drove;
     drove = [];
     return a && config.vehicle ? { looks, tuned: { gain: a.proportionalGain, minPwm: a.minPwm, maxPwm: a.maxPwm, hold: a.steerResponseHold, integral: a.integralGain,
-      wheelbase: config.vehicle.wheelbase, offset: a.learntOffset, dead: a.learntDeadTime, rate: a.learntTurnRate, centre: a.learntCentreCm } } : null;
+      wheelbase: config.vehicle.wheelbase, offset: a.learntOffset, dead: a.learntDeadTime, rate: a.learntTurnRate, centre: a.learntCentreCm, method: a.steerMethod } } : null;
   }
   // What the driver has just touched "Set it" for: only these, only within the program's own limits, and only from the screen that
   // has control. Then as the "OK" of the program's own window does it: to the steer module, and kept. It is set when the program tells

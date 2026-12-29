@@ -2405,7 +2405,7 @@ const drove = () => {
   tick = { pose: { e: 5, n: 6, speed: 2 }, crossTrackError: 0.03, chartSetSteer: 1, chartActualSteer: 2, chartPwm: 30, roll: 0.5, chartImuHeading: 90, chartGpsHeading: 91, fix: 4,
     op: { autoSteer: true, moduleNotSteering: false, executing: false, contour: false, passNumber: 3 } };
   config = null; for (let i = 0; i < 50; i++) look(); alive(); const none = drives.at(-1);
-  config = { vehicle: { wheelbase: 2.8 }, autosteer: { proportionalGain: 20, minPwm: 25, maxPwm: 200, steerResponseHold: 3, integralGain: 0.1, learntOffset: 0, learntDeadTime: 0.2, learntTurnRate: 12, learntCentreCm: 1 } };
+  config = { vehicle: { wheelbase: 2.8 }, autosteer: { proportionalGain: 20, minPwm: 25, maxPwm: 200, steerResponseHold: 3, integralGain: 0.1, learntOffset: 0, learntDeadTime: 0.2, learntTurnRate: 12, learntCentreCm: 1, steerMethod: 6 } };
   for (let i = 0; i < 50; i++) look(); tick.op.executing = true; look(); alive(); const all = drives.at(-1); alive();
   return [none, all.looks.length, all.looks[0], all.looks.at(-1)[1], all.tuned, drives.at(-1).looks.length]; };
 const sets = () => { sent.length = 0;
@@ -2447,7 +2447,7 @@ console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: sign
         """How it steers: the last three seconds at most, without a position, each look once, and not as AutoSteer's while a turn is driven."""
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "drove"], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), [None, 30, [7, 1, 3, 0.03, 1, 2, 30, 0.5, 90, 91, 7.2, 4], 0, {
-            "gain": 20, "minPwm": 25, "maxPwm": 200, "hold": 3, "integral": 0.1, "wheelbase": 2.8, "offset": 0, "dead": 0.2, "rate": 12, "centre": 1}, 0], r.stderr)
+            "gain": 20, "minPwm": 25, "maxPwm": 200, "hold": 3, "integral": 0.1, "wheelbase": 2.8, "offset": 0, "dead": 0.2, "rate": 12, "centre": 1, "method": 6}, 0], r.stderr)
 
     def test_sets(self):
         """Five settings and nothing else, all or none, from our page and with the control; then to the module and kept, as the program's own window

@@ -34,7 +34,7 @@ done
 for name in executing passNumber; do
 	grep -q "op\.$name = " "$www/transport.js" || { echo "AgOpenWeb's state has no $name any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 done
-for name in proportionalGain minPwm maxPwm steerResponseHold integralGain wheelbase learntOffset learntDeadTime learntTurnRate learntCentreCm; do
+for name in proportionalGain minPwm maxPwm steerResponseHold integralGain wheelbase learntOffset learntDeadTime learntTurnRate learntCentreCm steerMethod; do
 	grep -Eq "\b$name: (i32|f64)\(\)" "$www/transport.js" || { echo "AgOpenWeb's settings have no $name any more: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 done
 for name in proportionalGain minPwm maxPwm steerResponseHold integralGain; do
