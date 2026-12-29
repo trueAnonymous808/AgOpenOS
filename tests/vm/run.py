@@ -3718,8 +3718,16 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
         kept = wait("the implement's offset in its file", 15, lambda: "0.04" in vm.out_of(offsets), 0.5)
     except TimeoutError:
         kept = False
-    vm.shot("ask-tape-set")
     check("ask: a touch of the button sets the implement's offset, and it is kept", kept, vm.out_of(offsets))
+    # The way back stands there only when the page has heard from the program that it was set.
+    time.sleep(2)
+    vm.shot("ask-tape-set")
+    vm.touch(189, 270)
+    try:
+        undone = wait("the old offset in the file", 15, lambda: "0.04" not in vm.out_of(offsets), 0.5)
+    except TimeoutError:
+        undone = False
+    check("ask: the page knows that the offset was set, and puts the old one back", kept and undone, vm.out_of(offsets))
     vm.sh("rm /run/tape")
     vm.touch(*mark)
     module.last.clear()
