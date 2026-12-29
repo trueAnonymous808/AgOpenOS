@@ -3848,7 +3848,7 @@ def scenario_speak(a, out, ports):
         driver(vm, "field.new|Share", 3, "field.startJob|Share\tseeding\t\tseeding", 1)
         sections_on(vm)
         wait("the weight after the start", 90, lambda: vm.out_of("cat /sys/fs/cgroup/guidance.slice/cpu.weight") == "1000", 1)
-        ways = {"100/100": (100, 100, 100), "1000/100": (1000, 100, 100), "1000/400": (1000, 400, 100), "1000/1000": (1000, 1000, 100), "400/100": (400, 100, 100), "1000/400/50": (1000, 400, 50)}
+        ways = {"100/100": (100, 100, 100), "1000/100": (1000, 100, 100), "1000/400": (1000, 400, 100), "1000/1000": (1000, 1000, 100), "1000/400/50": (1000, 400, 50)}
 
         def way(name):
             g, u, s = ways[name]
@@ -3863,7 +3863,7 @@ def scenario_speak(a, out, ports):
                 vm.sh("pkill -KILL -f 'while :; do :; done' || true; systemctl stop wild || true")
 
         def used():
-            return [int(n) / 1e6 for n in vm.out_of("for s in guidance user system; do awk '/^usage_usec/ {print $2}' /sys/fs/cgroup/$s.slice/cpu.stat; done; cut -d' ' -f1 /proc/uptime | awk '{print $1 * 1000000}'").split()]
+            return [float(n) / 1e6 for n in vm.out_of("for s in guidance user system; do awk '/^usage_usec/ {print $2}' /sys/fs/cgroup/$s.slice/cpu.stat; done; cut -d' ' -f1 /proc/uptime | awk '{print $1 * 1000000}'").split()]
 
         def measured(turn, load, name, act, seconds):
             before, ended = used(), int(vm.out_of("journalctl -b -u agopenweb -o cat | grep -c 'browser control ended' || true"))
@@ -3872,7 +3872,7 @@ def scenario_speak(a, out, ports):
             share = [round((b - a) / (after[3] - before[3]), 2) for a, b in zip(before[:3], after[:3])]
             lost = int(vm.out_of("journalctl -b -u agopenweb -o cat | grep -c 'browser control ended' || true")) - ended
             print(f"     TRY= {turn} | {load} | {name} | {got[0]:.1f}/s | longest {got[1]} | nothing new {got[2]} % | processors: program {share[0]} screen {share[1]} system {share[2]} | control ended {lost} | sections off {sections_off(vm)}", flush=True)
-        for turn in range(3):
+        for turn in range(1):
             for name in ways:
                 way(name)
                 if sections_off(vm):
@@ -3890,7 +3890,7 @@ def scenario_speak(a, out, ports):
         time.sleep(30)
         say(question)
         hear()
-        for turn in range(3):
+        for turn in range(5):
             for name in ways:
                 way(name)
                 measured(turn, "weak, hearing", name, lambda: hear(what="again")["took"], 40)
