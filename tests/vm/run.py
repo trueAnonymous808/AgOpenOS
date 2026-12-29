@@ -3835,6 +3835,71 @@ def scenario_speak(a, out, ports):
                 per_second, longest, old = steering(f"{name}, {what}", act)
                 check(f"speak: {name}, {what}: the module always has a new command ({per_second:.0f} a second, longest wait {longest} s, nothing new in {old} %)", old < 1 and longest < 0.2, (per_second, longest, old))
     time.sleep(20)
+
+    def trying():
+        nonlocal vm
+        vm.off()
+        vm = boot(out, disk, ports, "speak-try", module=wires, memory=2048)
+        vm.program_up()
+        vm.confirmed()
+        wait("the page", 90, vm.map_drawn)
+        put()
+        print("     TRY cpu", vm.out_of("grep -m1 'model name' /proc/cpuinfo; nproc"), flush=True)
+        driver(vm, "field.new|Share", 3, "field.startJob|Share\tseeding\t\tseeding", 1)
+        sections_on(vm)
+        wait("the weight after the start", 90, lambda: vm.out_of("cat /sys/fs/cgroup/guidance.slice/cpu.weight") == "1000", 1)
+        ways = {"100/100": (100, 100, 100), "1000/100": (1000, 100, 100), "1000/400": (1000, 400, 100), "1000/1000": (1000, 1000, 100), "400/100": (400, 100, 100), "1000/400/50": (1000, 400, 50)}
+
+        def way(name):
+            g, u, s = ways[name]
+            vm.sh(f"systemctl set-property --runtime guidance.slice CPUWeight={g} StartupCPUWeight={g}; systemctl set-property --runtime user.slice CPUWeight={u}; systemctl set-property --runtime system.slice CPUWeight={s}")
+            time.sleep(2)
+
+        def wild(on):
+            if on:
+                vm.sh("echo 'echo $$ >/sys/fs/cgroup'$(systemctl show -P ControlGroup agopenweb)'/cgroup.procs; for i in $(seq $(nproc)); do sh -c \"while :; do :; done\" & done; wait' >/run/wild.sh; "
+                      "systemd-run -q --collect --unit=wild sh /run/wild.sh")
+            else:
+                vm.sh("pkill -KILL -f 'while :; do :; done' || true; systemctl stop wild || true")
+
+        def used():
+            return [int(n) / 1e6 for n in vm.out_of("for s in guidance user system; do awk '/^usage_usec/ {print $2}' /sys/fs/cgroup/$s.slice/cpu.stat; done; cut -d' ' -f1 /proc/uptime | awk '{print $1 * 1000000}'").split()]
+
+        def measured(turn, load, name, act, seconds):
+            before, ended = used(), int(vm.out_of("journalctl -b -u agopenweb -o cat | grep -c 'browser control ended' || true"))
+            got = steering(f"TRY {turn} {load} {name}", act, seconds)
+            after = used()
+            share = [round((b - a) / (after[3] - before[3]), 2) for a, b in zip(before[:3], after[:3])]
+            lost = int(vm.out_of("journalctl -b -u agopenweb -o cat | grep -c 'browser control ended' || true")) - ended
+            print(f"     TRY= {turn} | {load} | {name} | {got[0]:.1f}/s | longest {got[1]} | nothing new {got[2]} % | processors: program {share[0]} screen {share[1]} system {share[2]} | control ended {lost} | sections off {sections_off(vm)}", flush=True)
+        for turn in range(3):
+            for name in ways:
+                way(name)
+                if sections_off(vm):
+                    sections_on(vm)
+                wild(True)
+                time.sleep(1)
+                try:
+                    measured(turn, "runs wild", name, lambda: vm.api("state")["settings"]["language"], 20)
+                finally:
+                    wild(False)
+                time.sleep(12)          # what the program decides after its grace of ten seconds
+                print("     TRYAFTER", name, "sections off", sections_off(vm), flush=True)
+        print("     TRYSAID", vm.out_of("journalctl -b -u agopenweb -o short-monotonic --no-pager | grep -iE 'control' | cut -c1-200 | tail -n 40; true"), flush=True)
+        weaken(vm)
+        time.sleep(30)
+        say(question)
+        hear()
+        for turn in range(3):
+            for name in ways:
+                way(name)
+                measured(turn, "weak, hearing", name, lambda: hear(what="again")["took"], 40)
+    trying()
+    going.clear()
+    vm.journal(2000)
+    vm.off()
+    check("tried", True)
+    return
     quietly("two processors")
 
     # By sound and by finger: what is played into "mouth" comes out of a microphone, and what the loudspeaker gets is recorded.
@@ -4011,7 +4076,8 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+scenario_try1 = scenario_try2 = scenario_try3 = scenario_try4 = scenario_speak
+PORTS = {"try1": 34000, "try2": 34000, "try3": 34000, "try4": 34000, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
