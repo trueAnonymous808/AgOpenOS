@@ -14,7 +14,7 @@ ExecStart=/bin/sh -c 'dir=$(cat /run/aow/app-dir 2>/dev/null); [ -d "$dir/i18n" 
 WorkingDirectory=/usr/lib/aow
 DynamicUser=true
 # Only what the map and the steering leave.
-CPUWeight=20
+Slice=helper.slice
 Nice=10
 # 40 MB as long as it only writes. Hearing takes up to 480 MB for some seconds, a voice up to 300, never both at once.
 MemoryMax=700M

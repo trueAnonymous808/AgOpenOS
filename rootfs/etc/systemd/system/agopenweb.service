@@ -31,13 +31,8 @@ WatchdogSignal=SIGKILL
 TimeoutStartSec=90
 TimeoutStopSec=15
 SyslogIdentifier=agopenweb
-# Guidance goes before the picture when the processor is busy: it gets one at once, whoever has it. More weight alone does not do
-# that. Measured on machines held back to one processor while the helper heard: 93 of 100 steering commands a second, 99 like this.
-CPUWeight=400
-CPUSchedulingPolicy=rr
-CPUSchedulingPriority=1
-# run-app puts it back for the start of the machine, and may put it first again.
-LimitRTPRIO=1
+# Before the picture and the rest.
+Slice=guidance.slice
 OOMScoreAdjust=-500
 NoNewPrivileges=true
 # No ProtectProc: .NET reads /proc/1/comm to see that it runs under systemd. Hidden from it, the
