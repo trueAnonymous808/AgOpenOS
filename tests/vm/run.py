@@ -3704,7 +3704,15 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
     vm.touch(*mark)
 
     # The implement's offset, when the joints of the passes were measured with a tape: it goes to the implement's own file.
-    offsets = f"grep -rhoE '\"offset\": *-?[0-9.]+' /data/agopenweb/AgOpenWeb/Tools/ -i | sort -u"
+    # Beside it the program keeps the one before as .bak.
+    def offsets():
+        return vm.out_of("grep -rhoiE --include='*.json' '\"offset\": *-?[0-9.]+' /data/agopenweb/AgOpenWeb/Tools/ | sort -u").split("\n")
+
+    def offset(value):
+        try:
+            return wait("the implement's offset in its file", 15, lambda: [float(line.split(":")[1]) for line in offsets() if line] == [value], 0.5)
+        except TimeoutError:
+            return False
     time.sleep(1)
     vm.sh("touch /run/tape")
     vm.touch(*mark)
@@ -3712,22 +3720,14 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
     vm.touch(270, 227)
     time.sleep(2.5)
     vm.shot("ask-tape")
-    check("ask: the implement's offset is not changed by asking", "0.04" not in vm.out_of(offsets), vm.out_of(offsets))
+    check("ask: the implement's offset is not changed by asking", not any("0.04" in line for line in offsets()), offsets())
     vm.touch(149, 402)
-    try:
-        kept = wait("the implement's offset in its file", 15, lambda: "0.04" in vm.out_of(offsets), 0.5)
-    except TimeoutError:
-        kept = False
-    check("ask: a touch of the button sets the implement's offset, and it is kept", kept, vm.out_of(offsets))
+    check("ask: a touch of the button sets the implement's offset, and it is kept", offset(0.04), offsets())
     # The way back stands there only when the page has heard from the program that it was set.
     time.sleep(2)
     vm.shot("ask-tape-set")
     vm.touch(189, 270)
-    try:
-        undone = wait("the old offset in the file", 15, lambda: "0.04" not in vm.out_of(offsets), 0.5)
-    except TimeoutError:
-        undone = False
-    check("ask: the page knows that the offset was set, and puts the old one back", kept and undone, vm.out_of(offsets))
+    check("ask: the page knows that the offset was set, and puts the old one back", offset(0), offsets())
     vm.sh("rm /run/tape")
     vm.touch(*mark)
     module.last.clear()
