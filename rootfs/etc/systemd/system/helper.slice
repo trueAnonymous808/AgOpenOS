@@ -1,0 +1,7 @@
+# What may wait. In a slice of its own, or it would take as much as the picture: the weight of a service counts only within its slice.
+[Unit]
+Description=AgOpenOS: only what the guidance and the picture leave
+Before=slices.target
+
+[Slice]
+CPUWeight=20

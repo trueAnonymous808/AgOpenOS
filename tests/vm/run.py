@@ -2618,8 +2618,10 @@ def scenario_crash(a, out, ports):
         after = done(vm)
         check(f"the program {what} during a job: the same job goes on by itself", len(after) == 1 and all(after.get(k, 0) > n for k, n in kept.items()), (kept, after))
         before = after or before
-    # It goes before everything else. When it runs wild, the steering has to go on, and the rest has to get enough to end it.
-    vm.sh("systemd-run -q --collect --unit=wild -p CPUSchedulingPolicy=rr -p CPUSchedulingPriority=1 sh -c 'for i in $(seq $(nproc)); do while :; do :; done & done; wait'")
+    # It goes before everything else. When threads of its own take every processor, the steering has to go on, and the rest has to get enough to end it.
+    wild = "while :; do :; done"
+    vm.sh(f"echo 'echo $$ >/sys/fs/cgroup$(systemctl show -P ControlGroup agopenweb)/cgroup.procs; for i in $(seq $(nproc)); do sh -c \"{wild}\" & done; wait' >/run/wild.sh; "
+          "systemd-run -q --collect --unit=wild sh /run/wild.sh")
     time.sleep(2)
     module.steered.take()
     asked = time.monotonic()
@@ -2631,9 +2633,10 @@ def scenario_crash(a, out, ports):
     print(f"     runs wild: steering {count / took:.0f} a second, longest wait {longest} s, nothing new for the module in {old / (took / 0.04) * 100:.2f} %, the system answered {answers} times", flush=True)
     check("the program runs wild: the steering goes on, as often as the module looks", count / took > 25 and longest < 0.5, (count / took, longest))
     check("the program runs wild: the system still answers", answers > 5, answers)
+    there = int(vm.out_of(f"grep -lF '{wild}' $(sed 's:.*:/proc/&/cmdline:' /sys/fs/cgroup$(systemctl show -P ControlGroup agopenweb)/cgroup.procs) | wc -l"))
     began = time.monotonic()
-    vm.sh("systemctl stop wild")
-    check("the program runs wild: it can be ended", time.monotonic() - began < 10 and vm.out_of("systemctl is-active wild || true") == "inactive", time.monotonic() - began)
+    vm.sh(f"pkill -KILL -f '{wild}' || true; systemctl stop wild || true")
+    check("the program runs wild: it can be ended", there > 1 and time.monotonic() - began < 10 and vm.out_of(f"pgrep -fc '{wild}' || true") == "0", (there, time.monotonic() - began))
     empty = vm.out_of("find /data/agopenweb/AgOpenWeb -type f -size 0 | head")
     check("crashes during a job: no file of the program is left empty", not empty, empty)
     # Not a byte is free while the tractor works: the driver has to know, or drives on for nothing.
@@ -2703,11 +2706,12 @@ def scenario_weak(a, out, ports):
     def slow():
         weaken(vm)
         time.sleep(30)
-    def behind():
-        return vm.out_of("chrt -a -p $(systemctl show -P MainPID agopenweb) | grep policy | grep -v SCHED_RR; cat /proc/sys/kernel/sched_rr_timeslice_ms")
+    def weights():
+        return vm.out_of("cd /sys/fs/cgroup; cat guidance.slice/cpu.weight user.slice/cpu.weight system.slice/cpu.weight; systemctl show -P ControlGroup agopenweb; systemctl show -P Slice aow-ask; systemctl show -P CPUWeight helper.slice").split()
+    first = ["1000", "100", "100", "/guidance.slice/agopenweb.service", "helper.slice", "20"]
     with contextlib.suppress(TimeoutError):
-        wait("the first right to the processor", 60, lambda: behind() == "4", 2)
-    check("weak machine: every thread of the program goes before all others soon after the start, and they take turns", behind() == "4", behind())
+        wait("the first right to the processor", 60, lambda: weights() == first, 2)
+    check("weak machine: once the machine has started the guidance goes before the picture, and the helper comes last", weights() == first, weights())
     state = {"metres": 0.0, "looks": []}
     work(vm, module, state, 0.2, 120, slow)
     looks = state["looks"]
