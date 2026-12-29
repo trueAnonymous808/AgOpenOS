@@ -42,10 +42,12 @@ DEVICE, BOOM, SECTION, HITCH = 1, 2, 4, 6       # kinds of elements
 # The messages
 PROCESS_DATA, MASTER, CLAIM, REQUEST, LANGUAGE = 0xCB00, 0xFE0D, 0xEE00, 0xEA00, 0xFE0F
 PARTS, PART, MORE_PARTS, MORE_PART = 0xEC00, 0xEB00, 0xC800, 0xC700      # up to 1785 bytes, and more than that
+ANSWER = 0xE800                         # to something that was asked for, or that is not possible
 SPEEDS = {0xFE49: "ground", 0xFE48: "wheels", 0xF022: "chosen"}         # what the tractor tells, in mm/s
 TO_SCREEN, FROM_SCREEN = 0xE700, 0xE600         # to a virtual terminal, and what it says
 EVERYONE = 255
 ANSWER_WITHIN = TOLD_WITHIN = 6.0               # seconds, both from the standard
+CHANGED_WITHIN = 2.0                            # seconds for the answer to a change of its page
 FRAME = struct.Struct("=IB3x8s")
 
 
@@ -184,6 +186,7 @@ class Screen(Talk):
         self.of, self.note, self.pages = implement, implement.note, pages
         self.terminal, self.status, self.life, self.size = None, 0.0, 0.0, 200
         self.shown, self.told, self.rate, self.alarm = None, {}, 1200, False
+        self.changes = {}               # of the page that wait for their answer: {what: until when}
 
     def say(self, *data):
         self.of.send(TO_SCREEN, data, self.terminal, 5)
@@ -196,7 +199,7 @@ class Screen(Talk):
         if self.joined or self.steps and self.terminal is not None:
             self.note("screen lost", why=why)
         self.of.uploads.pop(TO_SCREEN | (self.terminal or 0), None)
-        self.joined, self.terminal, self.shown, self.told = False, None, None, {}
+        self.joined, self.terminal, self.shown, self.told, self.changes = False, None, None, {}, {}
         self.begin(self.now)
 
     def joining(self):
@@ -263,6 +266,8 @@ class Screen(Talk):
             if i == self.RATE:
                 self.rate = self.told[self.RATE] = value
         elif data[0] in (0xA8, 0xB3, 0xAD):
+            at = 3 if data[0] == 0xB3 else 1
+            self.changes.pop(self.MAIN if data[0] == 0xAD else int.from_bytes(data[at:at + 2], "little"), None)
             wrong = data[{0xA8: 3, 0xB3: 5, 0xAD: 3}[data[0]]]
             if wrong:
                 self.note("refused", at="a change of the page", answer=data.hex())
@@ -285,11 +290,18 @@ class Screen(Talk):
             self.alive()
         if not self.joined or self.pages:
             return
+        for what in [w for w, until in self.changes.items() if now >= until]:       # it, or its answer, was lost: once more
+            self.note("no answer", to=f"a change of the page: {what}")
+            del self.changes[what]
+            self.told.pop(what, None)
+            if what == self.STATE:
+                self.of.uploads.pop(TO_SCREEN | self.terminal, None)
         for what, value in ((self.MAIN, self.ALARM if self.alarm else self.MAIN), (self.OPEN, sum(self.of.real)), (self.RATE, self.rate),
                             (self.STATE, f"{'Automatic' if self.of.automatic_now else 'By hand'}, boom {'on' if self.of.master else 'off'}")):
             if self.told.get(what) == value or TO_SCREEN | self.terminal in self.of.uploads:
                 continue
             self.told[what] = value
+            self.changes[what] = now + CHANGED_WITHIN
             if what == self.MAIN:
                 self.say(0xAD, *struct.pack("<HH", 0, value))
             elif what in (self.OPEN, self.RATE):
@@ -474,6 +486,10 @@ class Implement(Talk):
             self.parts(source, data)
         elif pgn == FROM_SCREEN and self.screen:
             self.screen.heard(source, data)
+        elif pgn == ANSWER and self.screen and source == self.screen.terminal:
+            if data[0] == 1 and int.from_bytes(data[5:8], "little") == TO_SCREEN:
+                self.screen.now = now
+                self.screen.lost("it does not know it any more")
         elif pgn == PROCESS_DATA and data[0] == 0xFE:         # its status, every two seconds
             if self.task_controller in (None, source):
                 self.status, self.told = now, data[4:8]
@@ -694,9 +710,13 @@ def main():
             with open(a.pool, "rb") as f:
                 return f.read()
         return sprayer(a.sections, a.width, version)
-    card = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
-    card.bind((a.card,))
-    card.setblocking(False)
+
+    def plugged_in():
+        it = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
+        it.bind((a.card,))
+        it.setblocking(False)
+        return it, socket.if_nametoindex(a.card)
+    card, which = plugged_in()
     waiting = collections.deque()
 
     def say(can_id, data):
@@ -720,6 +740,11 @@ def main():
                     note("the cable", error=errno.errorcode.get(e.errno))
                 down = True
                 time.sleep(0.1)
+        if down:                        # the whole card may have been away: then it is another one now
+            with contextlib.suppress(OSError):
+                if socket.if_nametoindex(a.card) != which:
+                    card.close()
+                    card, which = plugged_in()
         if orders in ready:
             for line in os.read(orders, 4096).decode().splitlines():
                 it.order(line)

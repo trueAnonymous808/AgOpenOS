@@ -17,6 +17,7 @@ class Receiver:
     def __init__(self, address, to_it, from_it, window=16):
         self.address, self.to_it, self.from_it, self.window = address, to_it, from_it, window
         self.out, self.masters, self.on, self.status = collections.deque(), [], True, -9.0
+        self.whole, self.left = None, 0          # of what is on its way; how much of what was asked for has yet to come
 
     def say(self, pgn, *data):
         self.out.append((3 << 26 | pgn << 8 | self.address, bytes(data).ljust(8, b"\xff")))
@@ -40,8 +41,12 @@ class Receiver:
         elif pgn == 0xC800 and data[0] == 22:
             assert data[1] == self.asked and int.from_bytes(data[2:5], "little") == self.have // 7, data.hex()
         elif pgn in (0xEB00, 0xC700):
+            if self.whole is None:
+                return
             packet = self.have // 7 + 1
-            assert data[0] == (packet if pgn == 0xEB00 else self.asked - self.left + 1), data.hex()
+            if data[0] != (packet if pgn == 0xEB00 else self.asked - self.left + 1):
+                self.whole = None                # one is missing: all of it is thrown away
+                return self.say((0xEC00 if pgn == 0xEB00 else 0xC800) | IT, 255, 7, 0xFF, 0xFF, 0xFF, *self.to_it.to_bytes(3, "little"))
             self.much += data[1:8]
             self.have += 7
             self.left -= 1
@@ -50,16 +55,17 @@ class Receiver:
 
     def expect(self, size, packets, what):
         assert packets == (size + 6) // 7 and int.from_bytes(what, "little") == self.to_it
-        self.size, self.packets, self.have, self.much = size, packets, 0, b""
+        self.whole, self.packets, self.have, self.much = size, packets, 0, b""
         self.more(size > 1785)
 
     def more(self, big):
         packet, what = self.have // 7 + 1, self.to_it.to_bytes(3, "little")
         if packet > self.packets:
-            size = self.size.to_bytes(4, "little")
+            size = self.whole.to_bytes(4, "little")
             self.say(0xC800 | IT, 23, *size, *what) if big else self.say(0xEC00 | IT, 19, *size[:2], self.packets, 0xFF, *what)
-            assert set(self.much[self.size:]) <= {0xFF}
-            return self.got(self.much[:self.size])
+            assert set(self.much[self.whole:]) <= {0xFF}
+            size, self.whole = self.whole, None
+            return self.got(self.much[:size])
         self.asked = self.left = min(self.window, self.packets - packet + 1)
         if big:
             self.say(0xC800 | IT, 21, self.asked, *packet.to_bytes(3, "little"), *what)
@@ -117,6 +123,7 @@ class Terminal(Receiver):
         super().__init__(VT, 0xE700, 0xE600, 255)
         self.size, self.kept, self.pages, self.first, self.alive = size, None, None, 0, None
         self.mask, self.numbers, self.texts, self.heard_back = None, {}, {}, []
+        self.knows = True
 
     def tick(self, now):
         if self.on and now - self.status >= 1:
@@ -140,6 +147,10 @@ class Terminal(Receiver):
 
     def told(self, data, now):
         first, rest = data[0], data[1:]
+        if first == 0xFF and rest[0]:
+            self.knows = True
+        if not self.knows:
+            return self.say(0xE800 | IT, 1, 0xFF, 0xFF, 0xFF, IT, 0x00, 0xE7, 0x00)
         if first == 0xFF:
             self.first += rest[0]
             self.alive = now
@@ -227,11 +238,16 @@ def pool(*elements, name=0xA00C80F00C400000):
 
 class Joined(unittest.TestCase):
     def begin(self, describe=lambda version: implement.sprayer(8, 1.5, version), tc=None, seconds=12, vt=None, **kw):
-        self.log, self.now, self.frames = [], 100.0, collections.deque()
+        self.log, self.now, self.frames, self.carried, self.lost = [], 100.0, collections.deque(), 0, None
         self.tc, self.vt = tc or TaskController(), vt
         self.it = implement.Implement(lambda i, d: self.frames.append((i, d)), lambda what, **m: self.log.append((round(self.now, 2), what, m)), describe, **kw)
         self.it.claim(self.now)
         self.go(seconds)
+
+    def arrives(self):
+        """Every frame does, but the one that is to be lost."""
+        self.carried += 1
+        return self.carried != self.lost
 
     def go(self, seconds):
         end = self.now + seconds
@@ -246,11 +262,14 @@ class Joined(unittest.TestCase):
                 if self.frames:
                     can_id, data = self.frames.popleft()
                     self.assertEqual(len(data), 3 if can_id >> 16 & 255 == 0xEA else 8)
-                    for o in others:
-                        o.hears(can_id, data, self.now)
+                    if self.arrives():
+                        for o in others:
+                            o.hears(can_id, data, self.now)
                 for o in others:
                     if o.out:
-                        self.it.heard(*o.out.popleft(), self.now)
+                        heard = o.out.popleft()
+                        if self.arrives():
+                            self.it.heard(*heard, self.now)
 
     def what(self, name):
         return [m for _, what, m in self.log if what == name]
@@ -327,6 +346,16 @@ class Joined(unittest.TestCase):
         self.tc.about(4, 2, 141, 1000)
         self.go(5.05)
         self.assertEqual(self.tc.values[2, 141], [0] * 6)
+
+    def test_whatever_frame_is_lost_it_joins(self):
+        self.begin(seconds=14)
+        for lost in range(1, self.carried, 5):
+            with self.subTest(lost=lost):
+                self.begin(seconds=0)
+                self.lost = lost
+                self.go(32)
+                self.assertTrue(self.it.joined)
+                self.assertEqual(self.tc.pool, implement.sprayer(8, 1.5, 3))
 
     def test_a_silent_task_controller(self):
         self.begin()
@@ -478,6 +507,30 @@ class OnTheScreen(Joined):
         self.assertEqual([m["to"] for m in self.what("no answer")], ["handed over"])
         self.assertEqual(self.vt.pages, self.screen.draw(480))
         self.assertTrue(self.screen.joined and self.it.joined)
+
+    def test_whatever_frame_is_lost_its_page_shows_what_is(self):
+        self.begin()
+        self.carried = 0
+        changes = lambda: (self.it.order("own 11110000"), self.it.order("alarm"), self.go(0.5), self.it.order("own 11000000"), self.it.order("master 0"), self.it.order("master 1"), self.it.order("auto 1"))
+        changes()
+        self.go(1)
+        for lost in range(1, self.carried + 1):
+            with self.subTest(lost=lost):
+                self.begin()
+                self.carried, self.lost = 0, lost
+                changes()
+                self.go(8)
+                self.assertTrue(self.screen.joined and self.it.joined)
+                self.assertEqual((self.vt.mask, self.vt.numbers[12001], self.vt.texts[11004]), (2000, 0, "Automatic, boom on"))
+
+    def test_the_terminal_does_not_know_it_any_more(self):
+        """The link to the terminal was away for as long as the terminal waits, and a little less than the implement does."""
+        self.begin()
+        pages, self.vt.pages, self.vt.mask, self.vt.knows = self.vt.pages, None, None, False
+        self.go(10)
+        self.assertTrue(self.screen.joined)
+        self.assertEqual((self.vt.pages, self.vt.mask), (pages, 1000))
+        self.assertEqual([m["why"] for m in self.what("screen lost")], ["it does not know it any more"])
 
     def test_large_pages_of_a_real_machine(self):
         pages = bytes(range(256)) * 300
