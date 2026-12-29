@@ -3,4 +3,5 @@
 dir=$(cat /run/aow/app-dir 2>/dev/null)
 [ -x "$dir/AgOpenWeb.Desktop" ] || dir=/opt/agopenweb
 cd "$dir" || exit 1
+[ -e /data/agopenweb/plain ] && chrt -o -p 0 $$
 exec "$dir/AgOpenWeb.Desktop" --headless
