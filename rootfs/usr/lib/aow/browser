@@ -27,9 +27,14 @@ echo "output=$out mode=$mode rotate=$rot scale=$scale soft=$AOW_SOFT"
 until token=$(cat /run/aow/ui-token 2>/dev/null) && [ -n "$token" ]; do sleep 0.05; done
 until curl -fs -o /dev/null http://127.0.0.1:5180/health; do sleep 0.05; done
 
+# Each time an address of this machine comes or goes, Chromium breaks off whatever it is loading, from this machine too
+# (ERR_NETWORK_CHANGED), and a page without one of its scripts stays dead: the logo for two minutes, or a black map for good. At
+# the start the address comes just then. There is no switch for that; the filter refuses it the socket of kind NETLINK_ROUTE, so it
+# hears of no address and takes the network for there (AddressTrackerLinux::AbortAndForceOnline). A microphone that is plugged in
+# comes by another kind. What the filter says, in words: tests/test_unit.py, class Browser.
 # The cache is in memory: without a limit it grows for hours, to a tenth of the memory.
 # shellcheck disable=SC2086
-exec /usr/bin/chromium --ozone-platform=wayland --kiosk --no-first-run --no-default-browser-check \
+exec setpriv --seccomp-filter=/usr/share/aow/no-rtnetlink.bpf /usr/bin/chromium --ozone-platform=wayland --kiosk --no-first-run --no-default-browser-check \
 	--noerrdialogs --disable-session-crashed-bubble --hide-crash-restore-bubble --disable-infobars \
 	--password-store=basic --autoplay-policy=no-user-gesture-required --touch-events=enabled \
 	--disable-pinch --overscroll-history-navigation=0 --disable-background-networking \

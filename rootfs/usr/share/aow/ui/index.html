@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <meta name="referrer" content="no-referrer">
 <title>AgOpenOS</title>
+<!-- A page that misses one of its files stays dead: once more. server.py knows this script by its sum (SCRIPT). -->
+<script>addEventListener('error', e => { if (document.readyState === 'loading' && /^(SCRIPT|LINK)$/.test(e.target.tagName)) setTimeout(() => location.reload(), 300); }, true);</script>
 <link rel="stylesheet" href="/ui/style.css">
 </head>
 <body>

@@ -1,4 +1,5 @@
 """Fast checks without a virtual machine: python3 -m unittest discover -s tests"""
+import base64
 import contextlib
 import hashlib
 import http.client
@@ -1195,6 +1196,51 @@ class Terse(unittest.TestCase):
 
     def test_two_adapters(self):
         self.assertEqual(list(server.terse("a:1\n\nb:2\n")), [["a", "1"], ["b", "2"]])
+
+
+class Browser(unittest.TestCase):
+    """What Chromium is kept from (usr/lib/aow/browser)."""
+
+    def refused(self, arch, call, *args):
+        """Runs the filter as the kernel does: the error number a call gets, or 0."""
+        code = list(struct.iter_unpack("<HBBI", (TOP / "rootfs/usr/share/aow/no-rtnetlink.bpf").read_bytes()))
+        data = struct.pack("<IIQ6Q", call, arch, 0, *args, *[0] * (6 - len(args)))
+        at = a = 0
+        while True:
+            op, yes, no, k = code[at]
+            at += 1
+            if op == 0x20:                                  # load a word
+                a, = struct.unpack_from("<I", data, k)
+            elif op == 0x15:                                # the same?
+                at += yes if a == k else no
+            else:
+                self.assertEqual(op, 0x06)                  # done
+                if k == 0x7FFF0000:                         # SECCOMP_RET_ALLOW
+                    return 0
+                self.assertEqual(k >> 16, 5)                # SECCOMP_RET_ERRNO
+                return k & 0xFFFF
+
+    def test_it_hears_of_no_address(self):
+        pc, socket_, bind = 0xC000003E, 41, 49
+        inet, netlink, raw, dgram, cloexec = 2, 16, 3, 2, 0o2000000
+        for kind in (raw, raw | cloexec, dgram):
+            self.assertEqual(self.refused(pc, socket_, netlink, kind, 0), 97)       # NETLINK_ROUTE: address family not supported
+            self.assertEqual(self.refused(pc, socket_, netlink, kind, 15), 0)       # udev: a microphone, plugged in
+        self.assertEqual(self.refused(pc, socket_, inet, 1, 0), 0)
+        self.assertEqual(self.refused(pc, socket_, 1, 1, 0), 0)
+        self.assertEqual(self.refused(pc, bind, netlink, raw, 0), 0)
+        self.assertEqual(self.refused(0x40000003, socket_, netlink, raw, 0), 0)     # another numbering of the calls
+
+    def test_the_filter_is_used(self):
+        self.assertIn("\nexec setpriv --seccomp-filter=/usr/share/aow/no-rtnetlink.bpf /usr/bin/chromium ",
+                      (TOP / "rootfs/usr/lib/aow/browser").read_text(encoding="utf-8"))
+
+    def test_the_script_of_the_page_is_allowed(self):
+        page = (TOP / "rootfs/usr/share/aow/ui/index.html").read_text(encoding="utf-8")
+        own = re.findall(r"<script>(.*?)</script>", page, re.S)
+        self.assertEqual(len(own), 1)
+        self.assertEqual(server.SCRIPT, "sha256-" + base64.b64encode(hashlib.sha256(own[0].encode()).digest()).decode())
+        self.assertLess(page.index("<script>"), page.index("<link"))      # before the first file that can be missing
 
 
 class Api(unittest.TestCase):

@@ -38,6 +38,7 @@ PORT = int(os.environ.get("AOW_PORT", "5180"))
 APP_PORT = 5174
 HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 ORIGINS = {f"http://{h}" for h in HOSTS}
+SCRIPT = "sha256-55xISBUH1iry80EKu64qP0mb3FFjkwD8yWj52FLOLYs="       # the one in index.html itself
 MIN_DISK = 14 * 1000 ** 3
 MAX_UPDATE = 3 * 1000 ** 3
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -1235,7 +1236,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-src http://localhost:5174 https://docs.agopenweb.org; "
+        self.send_header("Content-Security-Policy", f"default-src 'self'; script-src 'self' '{SCRIPT}'; frame-src http://localhost:5174 https://docs.agopenweb.org; "
                          "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
 

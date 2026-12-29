@@ -173,6 +173,25 @@ class VM:
         colours = collections.Counter(at)
         return len(colours) > 20 or len(colours) > 10 and max(colours.values()) < len(at) / 2
 
+    def map_there(self):
+        """The map itself, not the logo of the start: beside the middle, where only the map has a texture."""
+        w, h, pixel = self.pixels()
+        return len({pixel(x, y) for y in range(h // 5, h // 3, 3) for x in range(w // 4, w * 2 // 5, 3)}) > 20
+
+    def screen_among_addresses(self, seconds=30):
+        """The screen starts anew while an address of the machine comes and goes ten times a second, for eight seconds: each time
+        Chromium breaks off what it loads, if it hears of it (usr/lib/aow/browser). Gives how long the map took, or None."""
+        self.sh("systemctl stop aow-kiosk; rm -f /run/user/901/aow-kiosk-fails", 60)
+        self.sh("printf '%s\\n' 'd=$(ls /sys/class/net | grep -m1 ^e)' 'for i in $(seq 80); do ip addr add 10.99.0.1/32 dev $d; sleep 0.05;"
+                " ip addr del 10.99.0.1/32 dev $d; sleep 0.05; done' >/run/addresses.sh; systemd-run -q --collect sh /run/addresses.sh; systemctl start aow-kiosk", 60)
+        begun = time.time()
+        time.sleep(2)
+        try:
+            wait("the map", seconds, self.map_there, 0.3)
+        except TimeoutError:
+            return None
+        return time.time() - begun
+
     def system_shown(self):
         """The System page: most of the middle is its own dark ground."""
         w, h, pixel = self.pixels()
@@ -2953,6 +2972,10 @@ def scenario_links(a, out, ports):
         back(f"the screen after a restart of the program ({after} s)", 20, screens, "journalctl -b --no-pager -o cat | grep -a Browser | tail -n 5")
         time.sleep(12)
         check(f"the screen loads the program once ({after} s)", len(screens()) == 1, screens())
+    took = [vm.screen_among_addresses() for _ in range(4)]
+    vm.shot("among-addresses")
+    check("the screen starts while addresses come and go", all(took), took)
+    print("     the screen, while addresses come and go: after", ", ".join(f"{t:.0f} s" if t else "never" for t in took), flush=True)
 
     # The receiver and the steer module, both on the cable.
     speaks = threading.Event()
@@ -3930,11 +3953,7 @@ def scenario_start(a, out, ports):
     times = []
     for i in range(3):
         vm = VM(out, f"start{i}", disk, ports, slow=",throttling.bps-read=150000000,throttling.iops-read=6000")
-
-        def map_there():
-            w, h, pixel = vm.pixels()       # beside the middle, where only the map has a texture
-            return len({pixel(x, y) for y in range(h // 5, h // 3, 3) for x in range(w // 4, w * 2 // 5, 3)}) > 20
-        wait("the map", 200, map_there, 0.2)
+        wait("the map", 200, vm.map_there, 0.2)
         seen = time.time() - vm.started
         vm.ready()
         vm.confirmed()
