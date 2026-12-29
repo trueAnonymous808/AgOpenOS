@@ -125,6 +125,7 @@ class VM:
                      "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
         if bios:        # QEMU's own SeaBIOS: without the two flash chips and what belongs to them
             args = [a for i, a in enumerate(args) if not any("pflash" in x for x in (a, *args[i + 1:i + 2]))]
+        args += EXTRA
         for p in (self.serial_path, self.qmp_path):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(p)
@@ -3979,7 +3980,41 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+EXTRA = []
+
+
+def scenario_try1(a, out, ports):
+    """Trial only: does the start take longer with the guidance in a slice of its own? The same disk, by turns."""
+    disk = install(out, prepare_stick(a.image, out), ports, False)
+    texts = {"new": "[Unit]\nDescription=AgOpenWeb guidance host\n", "old": "[Service]\nSlice=system.slice\nCPUWeight=400\n"}
+    got = {"new": [], "old": []}
+    for i in range(21):
+        way = "old" if i % 2 else "new"
+        code = base64.b64encode(texts[way].encode()).decode()
+        EXTRA[:] = ["-smbios", f"type=11,value=io.systemd.credential.binary:systemd.unit-dropin.agopenweb.service~trya={code}"]
+        vm = VM(out, f"start{i}", disk, ports, slow=",throttling.bps-read=150000000,throttling.iops-read=6000")
+
+        def map_there():
+            w, h, pixel = vm.pixels()
+            return len({pixel(x, y) for y in range(h // 5, h // 3, 3) for x in range(w // 4, w * 2 // 5, 3)}) > 20
+        wait("the map", 200, map_there, 0.1)
+        seen = time.time() - vm.started
+        vm.ready()
+        vm.confirmed()
+        group, state, weight = vm.out_of("systemctl show -P ControlGroup agopenweb; systemctl is-system-running || true; cat /sys/fs/cgroup/guidance.slice/cpu.weight || echo none").split()
+        page = float(vm.out_of("journalctl -b -u agopenweb -o short-monotonic --no-pager | grep -m1 'connected from' | tr -d '[]' | awk '{print $1}'"))
+        begun = vm.out_of("systemctl show -P ExecMainStartTimestampMonotonic agopenweb; systemctl show -P ActiveEnterTimestampMonotonic agopenweb").split()
+        print(f"STARTTRY {i} {way} {group} {state} {weight}: map {seen:.2f} page {page:.2f} program begins {int(begun[0]) / 1e6:.2f} ready {int(begun[1]) / 1e6:.2f}", flush=True)
+        if i == 0:
+            wait("the weight after the start", 90, lambda: vm.out_of("cat /sys/fs/cgroup/guidance.slice/cpu.weight") == "1000", 1)
+            print("STARTTRY the weight counts after", vm.out_of("cut -d' ' -f1 /proc/uptime"), flush=True)
+        vm.sh("sync")
+        vm.off()
+    check("start: measured", True)
+
+
+scenario_try2 = scenario_try3 = scenario_try4 = scenario_try1
+PORTS = {"try1": 33700, "try2": 33700, "try3": 33700, "try4": 33700, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
