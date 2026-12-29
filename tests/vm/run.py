@@ -3975,7 +3975,50 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+def scenario_try1(a, out, ports):
+    """Trial only: one start in some hundreds showed the map after two and a half minutes. Starts, one after the other; what waits is written down."""
+    disk = install(out, prepare_stick(a.image, out), ports, False)
+    end, times, i = time.time() + 55 * 60, [], 0
+    looks = ("cut -d' ' -f1 /proc/uptime", "systemctl list-jobs --no-pager | cat", "systemctl --no-pager --failed | cat", "ps -eo pid,ppid,etimes,stat,cls,wchan:30,args --sort=pid | grep -v '\\]$' | cut -c1-200",
+             "for p in $(pgrep -u kiosk) $(systemctl show -P MainPID aow-system); do echo \"== $p $(cat /proc/$p/comm) $(cat /proc/$p/syscall)\"; cat /proc/$p/stack; done",
+             "ss -tanp | cut -c1-200; ss -xlp | grep -E 'aow|wayland|pipewire' | cut -c1-200", "ls -la /run/aow /run/aow-system; cat /run/aow/display.env", "timeout 3 curl -sv -m 2 http://127.0.0.1:5180/health 2>&1 | tail -n 12",
+             "journalctl -b --no-pager -o short-monotonic | grep -v audit | tail -n 260 | cut -c1-220")
+    while time.time() < end:
+        vm = VM(out, "start", disk, ports, slow=",throttling.bps-read=150000000,throttling.iops-read=6000")
+
+        def map_there():
+            w, h, pixel = vm.pixels()
+            return len({pixel(x, y) for y in range(h // 5, h // 3, 3) for x in range(w // 4, w * 2 // 5, 3)}) > 20
+        try:
+            wait("the map", 25, map_there, 0.1)
+        except TimeoutError:
+            print(f"LONG {i}: no map after {time.time() - vm.started:.0f} s", flush=True)
+            vm.shot(f"long-{i}")
+            vm.ready()
+            for n in range(2):
+                for look in looks:
+                    with contextlib.suppress(RuntimeError, OSError):
+                        print(f"LONG {i}.{n} $ {look[:60]}\n" + vm.sh(look, 30), flush=True)
+                if n == 0:
+                    with contextlib.suppress(TimeoutError):
+                        wait("the map", 60, map_there, 0.5)
+            with contextlib.suppress(TimeoutError):
+                wait("the map", 200, map_there, 0.5)
+            print(f"LONG {i}: map after {time.time() - vm.started:.0f} s", flush=True)
+            vm.shot(f"long-{i}-after")
+            print(vm.sh("journalctl -b --no-pager -o short-monotonic | grep -E 'systemd|sh\\[|aow-|connected from' | tail -n 60 | cut -c1-200"), flush=True)
+        times.append(time.time() - vm.started)
+        vm.ready()
+        vm.confirmed()
+        vm.sh("sync")
+        vm.off()
+        i += 1
+    print(f"STARTS {len(times)}: {min(times):.1f} to {max(times):.1f} s, over 20 s: {sum(t > 20 for t in times)}", flush=True)
+    check("start: measured", True)
+
+
+scenario_try2 = scenario_try3 = scenario_try4 = scenario_try5 = scenario_try6 = scenario_try7 = scenario_try8 = scenario_try9 = scenario_try10 = scenario_try1
+PORTS = {"try1": 33400, "try2": 33400, "try3": 33400, "try4": 33400, "try5": 33400, "try6": 33400, "try7": 33400, "try8": 33400, "try9": 33400, "try10": 33400, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
