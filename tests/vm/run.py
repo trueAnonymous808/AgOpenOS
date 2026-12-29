@@ -3975,7 +3975,24 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+HELD = None
+
+
+def held(name, how):
+    def go(a, out, ports):
+        global HELD
+        HELD = how
+        globals()["scenario_" + name](a, out, ports)
+    return go
+
+
+scenario_screenweak = held("screen", "weak")
+scenario_screenplain = held("screen", "plain")
+scenario_screenlink = held("screen", "link")
+scenario_implementweak = held("implement", "weak")
+scenario_implementplain = held("implement", "plain")
+scenario_implementlink = held("implement", "link")
+PORTS = {"screenweak": 33400, "screenplain": 33400, "screenlink": 33400, "implementweak": 33400, "implementplain": 33400, "implementlink": 33400, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 

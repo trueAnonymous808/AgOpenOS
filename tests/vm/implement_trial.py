@@ -330,6 +330,18 @@ def begin(run, a, out, ports, name, cards=True):
     seen = Seen()
     page = run.in_control(vm, watcher(run, seen))
     vm.sh("systemctl start aow-kiosk")          # it only looks on
+    if run.HELD:
+        run.wait("the first right to the processor", 90, lambda: "SCHED_OTHER" not in vm.out_of("chrt -a -p $(systemctl show -P MainPID agopenweb)"), 1)
+        first = "CPUSchedulingPolicy=rr\\nCPUSchedulingPriority=1\\n"
+        for unit, text in {"plain": [("agopenweb", "CPUSchedulingPolicy=other\\nCPUSchedulingPriority=0\\n")], "link": [("aow-link@", first)]}.get(run.HELD, []):
+            vm.sh(f"mkdir -p /run/systemd/system/{unit}.service.d; printf '[Service]\\n{text}' >/run/systemd/system/{unit}.service.d/try.conf")
+        vm.sh("systemctl daemon-reload")
+        if run.HELD == "plain":
+            vm.sh("chrt -a -o -p 0 $(systemctl show -P MainPID agopenweb)")
+        vm.sh("systemctl restart aow-link@can0")
+        time.sleep(3)
+        print("     HELD", run.HELD, vm.out_of("for u in agopenweb aow-link@can0; do chrt -a -p $(systemctl show -P MainPID $u) | grep -o 'SCHED_[A-Z]*' | sort | uniq -c; done; pidof AOG-TaskController | xargs -r -n1 chrt -p | head -2; grep -m1 'model name' /proc/cpuinfo"), flush=True)
+        run.weaken(vm)
     return vm, tractor, seen, page
 
 
