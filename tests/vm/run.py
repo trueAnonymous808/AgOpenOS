@@ -4001,14 +4001,14 @@ def scenario_try1(a, out, ports):
         seen = time.time() - vm.started
         vm.ready()
         vm.confirmed()
-        group, state, weight = vm.out_of("systemctl show -P ControlGroup agopenweb; systemctl is-system-running || true; cat /sys/fs/cgroup/guidance.slice/cpu.weight || echo none").split()
+        group, state, weight = vm.out_of("systemctl show -P ControlGroup agopenweb; systemctl is-system-running || true; cat /sys/fs/cgroup/guidance.slice/cpu.weight 2>/dev/null || echo none").split()
         page = float(vm.out_of("journalctl -b -u agopenweb -o short-monotonic --no-pager | grep -m1 'connected from' | tr -d '[]' | awk '{print $1}'"))
         begun = vm.out_of("systemctl show -P ExecMainStartTimestampMonotonic agopenweb; systemctl show -P ActiveEnterTimestampMonotonic agopenweb").split()
         print(f"STARTTRY {i} {way} {group} {state} {weight}: map {seen:.2f} page {page:.2f} program begins {int(begun[0]) / 1e6:.2f} ready {int(begun[1]) / 1e6:.2f}", flush=True)
         if i < 3:
             with contextlib.suppress(TimeoutError):
-                wait("the weight after the start", 20, lambda: vm.out_of("cat /sys/fs/cgroup/guidance.slice/cpu.weight") == "1000", 1)
-            print(f"STARTTRY {way}: after", vm.out_of("cut -d' ' -f1 /proc/uptime; cat /sys/fs/cgroup/guidance.slice/cpu.weight; systemctl show guidance.slice -P StartupCPUWeight").split(), flush=True)
+                wait("the weight after the start", 20, lambda: vm.out_of("cat /sys/fs/cgroup/guidance.slice/cpu.weight 2>/dev/null || true") == "1000", 1)
+            print(f"STARTTRY {way}: after", vm.out_of("cut -d' ' -f1 /proc/uptime; cat /sys/fs/cgroup/guidance.slice/cpu.weight 2>/dev/null; systemctl show guidance.slice -P StartupCPUWeight").split(), flush=True)
         vm.sh("sync")
         vm.off()
     check("start: measured", True)
