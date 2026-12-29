@@ -4018,15 +4018,21 @@ def scenario_try1(a, out, ports):
     vm.program_up()
     wait("the map", 200, vm.map_there, 0.3)
     b, p = "/usr/lib/aow/browser", "/usr/share/aow/ui/index.html"
-    vm.sh(f"cp {b} /run/b.new; cp {p} /run/p.new; sed 's#^exec setpriv --seccomp-filter=[^ ]* #exec #' {b} >/run/b.old; sed '/^<script>addEventListener/d' {p} >/run/p.old; chmod 755 /run/b.*; chmod 644 /run/p.*;"
-          f" cp /run/b.new /run/b; cp /run/p.new /run/p; mount --bind /run/b {b}; mount --bind /run/p {p}")
+    vm.sh(f"cp {b} /run/b.new; cp {p} /run/p.new; sed 's#^exec setpriv --seccomp-filter=[^ ]* #exec #' {b} >/run/b.old; sed '/^<script>addEventListener/d' {p} >/run/p.old; true")
     print("TRYDIFF", vm.out_of("diff /run/b.old /run/b.new; diff /run/p.old /run/p.new; true"), flush=True)
     ways = {"old": ("old", "old"), "page": ("old", "new"), "new": ("new", "new")}
+    for way in ways:        # first in peace: each has to work at all
+        vm.sh(f"cat /run/b.{ways[way][0]} >{b}; cat /run/p.{ways[way][1]} >{p}; test -x {b}; cmp /run/b.{ways[way][0]} {b}; systemctl stop aow-kiosk; rm -f /run/user/901/aow-kiosk-fails; systemctl start aow-kiosk", 60)
+        begun = time.time()
+        time.sleep(2)
+        wait(f"the map, in peace, {way}", 60, vm.map_there, 0.3)
+        print(f"TRYPEACE {way} {time.time() - begun:.1f}", flush=True)
+        time.sleep(3)
     end = time.time() + 40 * 60
     i = 0
     while time.time() < end and i < 45:
         way = list(ways)[i % 3]
-        vm.sh(f"cat /run/b.{ways[way][0]} >/run/b; cat /run/p.{ways[way][1]} >/run/p")
+        vm.sh(f"cat /run/b.{ways[way][0]} >{b}; cat /run/p.{ways[way][1]} >{p}")
         since = vm.out_of("cut -d' ' -f1 /proc/uptime")
         took = vm.screen_among_addresses(45)
         vm.shot(f"{i}-{way}")
