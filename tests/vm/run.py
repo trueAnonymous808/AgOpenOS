@@ -3986,12 +3986,12 @@ EXTRA = []
 def scenario_try1(a, out, ports):
     """Trial only: does the start take longer with the guidance in a slice of its own? The same disk, by turns."""
     disk = install(out, prepare_stick(a.image, out), ports, False)
-    texts = {"new": "[Unit]\nDescription=AgOpenWeb guidance host\n", "old": "[Service]\nSlice=system.slice\nCPUWeight=400\n"}
-    got = {"new": [], "old": []}
-    for i in range(21):
-        way = "old" if i % 2 else "new"
-        code = base64.b64encode(texts[way].encode()).decode()
-        EXTRA[:] = ["-smbios", f"type=11,value=io.systemd.credential.binary:systemd.unit-dropin.agopenweb.service~trya={code}"]
+    texts = {"always": ("guidance.slice", "[Slice]\nStartupCPUWeight=1000\n"), "old": ("agopenweb.service", "[Service]\nSlice=system.slice\nCPUWeight=400\n"),
+             "later": ("guidance.slice", "[Slice]\nIOWeight=100\nStartupIOWeight=100\n")}
+    for i in range(25):
+        way = list(texts)[i % 3]
+        code = base64.b64encode(texts[way][1].encode()).decode()
+        EXTRA[:] = ["-smbios", f"type=11,value=io.systemd.credential.binary:systemd.unit-dropin.{texts[way][0]}~trya={code}"]
         vm = VM(out, f"start{i}", disk, ports, slow=",throttling.bps-read=150000000,throttling.iops-read=6000")
 
         def map_there():
@@ -4005,9 +4005,10 @@ def scenario_try1(a, out, ports):
         page = float(vm.out_of("journalctl -b -u agopenweb -o short-monotonic --no-pager | grep -m1 'connected from' | tr -d '[]' | awk '{print $1}'"))
         begun = vm.out_of("systemctl show -P ExecMainStartTimestampMonotonic agopenweb; systemctl show -P ActiveEnterTimestampMonotonic agopenweb").split()
         print(f"STARTTRY {i} {way} {group} {state} {weight}: map {seen:.2f} page {page:.2f} program begins {int(begun[0]) / 1e6:.2f} ready {int(begun[1]) / 1e6:.2f}", flush=True)
-        if i == 0:
-            wait("the weight after the start", 90, lambda: vm.out_of("cat /sys/fs/cgroup/guidance.slice/cpu.weight") == "1000", 1)
-            print("STARTTRY the weight counts after", vm.out_of("cut -d' ' -f1 /proc/uptime"), flush=True)
+        if i < 3:
+            with contextlib.suppress(TimeoutError):
+                wait("the weight after the start", 20, lambda: vm.out_of("cat /sys/fs/cgroup/guidance.slice/cpu.weight") == "1000", 1)
+            print(f"STARTTRY {way}: after", vm.out_of("cut -d' ' -f1 /proc/uptime; cat /sys/fs/cgroup/guidance.slice/cpu.weight; systemctl show guidance.slice -P StartupCPUWeight").split(), flush=True)
         vm.sh("sync")
         vm.off()
     check("start: measured", True)
