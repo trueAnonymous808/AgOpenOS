@@ -4010,7 +4010,39 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+def scenario_try1(a, out, ports):
+    """Trial only: the screen starts among coming and going addresses, as before, with a page that loads itself once more, and with Chromium deaf."""
+    disk = install(out, prepare_stick(a.image, out), ports, False)
+    vm = VM(out, "try", disk, ports)
+    vm.ready()
+    vm.program_up()
+    wait("the map", 200, vm.map_there, 0.3)
+    b, p = "/usr/lib/aow/browser", "/usr/share/aow/ui/index.html"
+    vm.sh(f"cp {b} /run/b.new; cp {p} /run/p.new; sed 's#^exec setpriv --seccomp-filter=[^ ]* #exec #' {b} >/run/b.old; sed '/^<script>addEventListener/d' {p} >/run/p.old; chmod 755 /run/b.*; chmod 644 /run/p.*;"
+          f" cp /run/b.new /run/b; cp /run/p.new /run/p; mount --bind /run/b {b}; mount --bind /run/p {p}")
+    print("TRYDIFF", vm.out_of("diff /run/b.old /run/b.new; diff /run/p.old /run/p.new; true"), flush=True)
+    ways = {"old": ("old", "old"), "page": ("old", "new"), "new": ("new", "new")}
+    end = time.time() + 40 * 60
+    i = 0
+    while time.time() < end and i < 45:
+        way = list(ways)[i % 3]
+        vm.sh(f"cat /run/b.{ways[way][0]} >/run/b; cat /run/p.{ways[way][1]} >/run/p")
+        since = vm.out_of("cut -d' ' -f1 /proc/uptime")
+        took = vm.screen_among_addresses(45)
+        vm.shot(f"{i}-{way}")
+        said = vm.out_of(f"journalctl -b -o short-monotonic --no-pager | tr -d '[]' | awk -v s={since} '$1 > s' | grep -E 'connected from|page: page' | cut -c1-150 | tail -n 3; true")
+        print(f"TRYNET {i} {way} {took and round(took, 1)} | {said!r}", flush=True)
+        if i < 3:
+            print("TRYBOX", way, vm.out_of("for p in $(pgrep -f type=renderer) $(pgrep -f type=utility | head -n 3); do tr '\\0' ' ' </proc/$p/cmdline | cut -c1-90; echo; grep -E '^(NSpid|NoNewPrivs|Seccomp)' /proc/$p/status | tr '\\n' ' '; readlink /proc/$p/ns/user; done; readlink /proc/1/ns/user;"
+                                           " journalctl -b --no-pager -o cat -u aow-kiosk | grep -iE 'netlink|udev|sandbox|address_tracker' | sort | uniq -c | cut -c1-200; true"), flush=True)
+        i += 1
+    vm.journal(3000)
+    vm.off()
+    check("tried", True)
+
+
+scenario_try2 = scenario_try1
+PORTS = {"try1": 34000, "try2": 34000, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
