@@ -179,11 +179,12 @@ class VM:
         return len({pixel(x, y) for y in range(h // 5, h // 3, 3) for x in range(w // 4, w * 2 // 5, 3)}) > 20
 
     def screen_among_addresses(self, seconds=30):
-        """The screen starts anew while an address of the machine comes and goes ten times a second, for eight seconds: each time
-        Chromium breaks off what it loads, if it hears of it (usr/lib/aow/browser). Gives how long the map took, or None."""
-        self.sh("systemctl stop aow-kiosk; rm -f /run/user/901/aow-kiosk-fails", 60)
-        self.sh("printf '%s\\n' 'd=$(ls /sys/class/net | grep -m1 ^e)' 'for i in $(seq 80); do ip addr add 10.99.0.1/32 dev $d; sleep 0.05;"
-                " ip addr del 10.99.0.1/32 dev $d; sleep 0.05; done' >/run/addresses.sh; systemd-run -q --collect sh /run/addresses.sh; systemctl start aow-kiosk", 60)
+        """The screen starts anew while an address of the machine comes and goes as fast as it can, for eight seconds: each time
+        Chromium breaks off what it is about to load, if it hears of it (usr/lib/aow/browser). Gives how long the map took, or None."""
+        self.sh("systemctl stop aow-kiosk; systemctl stop addresses 2>/dev/null; rm -f /run/user/901/aow-kiosk-fails", 60)
+        self.sh("printf '%s\\n' 'd=$(ls /sys/class/net | grep -m1 ^e); n=0; end=$(($(date +%s) + 8))' 'while [ $(date +%s) -lt $end ]; do for i in 1 2 3 4 5; do"
+                " ip addr add 10.99.0.1/32 dev $d; ip addr del 10.99.0.1/32 dev $d; n=$((n + 2)); done; done; echo $n >/run/addresses.n' >/run/addresses.sh;"
+                " systemd-run -q --collect --unit=addresses sh /run/addresses.sh; systemctl start aow-kiosk", 60)
         begun = time.time()
         time.sleep(2)
         try:
