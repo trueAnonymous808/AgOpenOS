@@ -341,8 +341,8 @@ def begin(run, a, out, ports, name, cards=True, weak=False):
     """A machine with the program on it, its tractor, and a page that has the control. Without cards the two ends of the cable are a
     pair that Linux makes itself: it loses nothing, while a card of the virtual machine has room for five frames only and
     loses one now and then when much comes at once and its processor is late. No upload of a hundred thousand bytes gets through that.
-    weak: all processors of the machine together do as much as one of this computer. It stands still for hundredths of a second then,
-    its cards with it, but not whoever sends to them: only without cards is a frame that is missing the fault of a program."""
+    weak: all processors of the machine together do as much as one of this computer. Only without cards, then: measured like that, the
+    cards lost 12 frames of a field and 127 of a trial of the screen, and the pair none, whoever went first."""
     stick = run.prepare_stick(a.image, out)
     disk = run.install(out, stick, ports, False)
     wires = (ports[0] + 20, ports[0] + 21)
