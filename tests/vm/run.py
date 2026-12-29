@@ -3948,7 +3948,40 @@ def scenario_start(a, out, ports):
     print(f"START best: {min(times):.1f} s")
 
 
-PORTS = {"ask": 33100, "speak": 33200, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+def scenario_try1(a, out, ports):
+    """Trial only: does the start take longer when the program goes before all others? The same disk, by turns."""
+    disk = install(out, prepare_stick(a.image, out), ports, False)
+    got = {"first": [], "plain": []}
+    for i in range(17):
+        way = "plain" if i % 2 else "first"
+        vm = VM(out, f"start{i}", disk, ports, slow=",throttling.bps-read=150000000,throttling.iops-read=6000")
+
+        def map_there():
+            w, h, pixel = vm.pixels()
+            return len({pixel(x, y) for y in range(h // 5, h // 3, 3) for x in range(w // 4, w * 2 // 5, 3)}) > 20
+        wait("the map", 200, map_there, 0.1)
+        seen = time.time() - vm.started
+        vm.ready()
+        vm.confirmed()
+        policy = vm.out_of("chrt -p $(systemctl show -P MainPID agopenweb) | grep -o 'SCHED_[A-Z]*'")
+        page = float(vm.out_of("journalctl -b -u agopenweb -o short-monotonic --no-pager | grep -m1 'connected from' | tr -d '[]' | awk '{print $1}'"))
+        begun = vm.out_of("systemctl show -P ExecMainStartTimestampMonotonic agopenweb; systemctl show -P ActiveEnterTimestampMonotonic agopenweb").split()
+        print(f"STARTTRY {i} {way} {policy}: map {seen:.2f} page {page:.2f} program begins {int(begun[0]) / 1e6:.2f} ready {int(begun[1]) / 1e6:.2f}", flush=True)
+        if way == "first" and i in (0, 16):
+            wait("the first right to the processor", 60, lambda: "SCHED_OTHER" not in vm.out_of("chrt -a -p $(systemctl show -P MainPID agopenweb)"), 1)
+            print(f"STARTTRY {i} every thread first after", vm.out_of("cut -d' ' -f1 /proc/uptime; ps -eo stat,comm | grep -c '^Z' || true").split(), flush=True)
+        if i:       # the first start after the installation does more
+            got[way].append((seen, page, int(begun[1]) / 1e6))
+        vm.sh("rm -f /data/agopenweb/plain" if way == "plain" else "touch /data/agopenweb/plain; chmod a+r /data/agopenweb/plain")
+        vm.sh("sync")
+        vm.off()
+    for way, rows_ in got.items():
+        print(f"STARTTRY mean {way}: " + ", ".join(f"{name} {sum(r[k] for r in rows_) / len(rows_):.2f} ({min(r[k] for r in rows_):.2f} to {max(r[k] for r in rows_):.2f})" for k, name in enumerate(("map", "page", "ready"))), flush=True)
+    check("start: measured", True)
+
+
+scenario_try2 = scenario_try3 = scenario_try1
+PORTS = {"try1": 33300, "try2": 33300, "try3": 33300, "ask": 33100, "speak": 33200, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 

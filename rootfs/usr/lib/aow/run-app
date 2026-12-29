@@ -6,7 +6,9 @@ cd "$dir" || exit 1
 # It goes before all others (agopenweb.service), but not while the machine starts: there the screen needs the processors as much, and
 # the map came 0.3 s later. So it starts as any other then, and is put first half a minute later. Twice, for a thread that is just made.
 read -r up _ </proc/uptime
-if [ "${up%.*}" -lt 60 ]; then
+if [ -e /data/agopenweb/plain ]; then
+	chrt -o -p 0 $$
+elif [ "${up%.*}" -lt 60 ]; then
 	chrt -o -p 0 $$
 	( (sleep 30; chrt -a -r -p 1 $$; sleep 1; chrt -a -r -p 1 $$) & )
 fi
