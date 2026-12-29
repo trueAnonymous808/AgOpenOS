@@ -2615,6 +2615,22 @@ def scenario_crash(a, out, ports):
         after = done(vm)
         check(f"the program {what} during a job: the same job goes on by itself", len(after) == 1 and all(after.get(k, 0) > n for k, n in kept.items()), (kept, after))
         before = after or before
+    # It goes before everything else. When it runs wild, the steering has to go on, and the rest has to get enough to end it.
+    vm.sh("systemd-run -q --collect --unit=wild -p CPUSchedulingPolicy=rr -p CPUSchedulingPriority=1 sh -c 'for i in $(seq $(nproc)); do while :; do :; done & done; wait'")
+    time.sleep(2)
+    module.steered.take()
+    asked = time.monotonic()
+    answers = 0
+    while time.monotonic() < asked + 20:
+        answers += "settings" in vm.api("state")
+    took, old = time.monotonic() - asked, module.steered.old
+    count, longest = module.steered.take()
+    print(f"     runs wild: steering {count / took:.0f} a second, longest wait {longest} s, nothing new for the module in {old / (took / 0.04) * 100:.2f} %, the system answered {answers} times", flush=True)
+    check("the program runs wild: the steering goes on, as often as the module looks", count / took > 25 and longest < 0.5, (count / took, longest))
+    check("the program runs wild: the system still answers", answers > 5, answers)
+    began = time.monotonic()
+    vm.sh("systemctl stop wild")
+    check("the program runs wild: it can be ended", time.monotonic() - began < 10 and vm.out_of("systemctl is-active wild || true") == "inactive", time.monotonic() - began)
     empty = vm.out_of("find /data/agopenweb/AgOpenWeb -type f -size 0 | head")
     check("crashes during a job: no file of the program is left empty", not empty, empty)
     # Not a byte is free while the tractor works: the driver has to know, or drives on for nothing.
@@ -2684,6 +2700,8 @@ def scenario_weak(a, out, ports):
     def slow():
         weaken(vm)
         time.sleep(30)
+    plain = vm.out_of("chrt -a -p $(systemctl show -P MainPID agopenweb) | grep policy | grep -v SCHED_RR; cat /proc/sys/kernel/sched_rr_timeslice_ms")
+    check("weak machine: every thread of the program goes before all others, and they take turns", plain == "4", plain)
     state = {"metres": 0.0, "looks": []}
     work(vm, module, state, 0.2, 120, slow)
     looks = state["looks"]
