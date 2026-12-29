@@ -4019,7 +4019,7 @@ def scenario_try1(a, out, ports):
     vm.program_up()
     wait("the map", 200, vm.map_there, 0.3)
     b, p = "/usr/lib/aow/browser", "/usr/share/aow/ui/index.html"
-    vm.sh(f"cp {b} /run/b.new; cp {p} /run/p.new; sed 's#^exec setpriv --seccomp-filter=[^ ]* #exec #' {b} >/run/b.old; sed '/^<script>addEventListener/d' {p} >/run/p.old; true")
+    vm.sh(f"sed 's#--kiosk #--kiosk --enable-logging=stderr --log-level=0 #' {b} >/run/b.new; cp {p} /run/p.new; sed 's#^exec setpriv --seccomp-filter=[^ ]* #exec #' /run/b.new >/run/b.old; sed '/^<script>addEventListener/d' {p} >/run/p.old; true")
     print("TRYDIFF", vm.out_of("diff /run/b.old /run/b.new; diff /run/p.old /run/p.new; true"), flush=True)
     ways = {"old": ("old", "old"), "page": ("old", "new"), "new": ("new", "new")}
     for way in ways:        # first in peace: each has to work at all
@@ -4031,11 +4031,13 @@ def scenario_try1(a, out, ports):
         time.sleep(3)
     end = time.time() + 40 * 60
     i = 0
-    while time.time() < end and i < 45:
+    while time.time() < end and i < 30:
         way = list(ways)[i % 3]
         vm.sh(f"cat /run/b.{ways[way][0]} >{b}; cat /run/p.{ways[way][1]} >{p}")
         since = vm.out_of("cut -d' ' -f1 /proc/uptime")
-        took = vm.screen_among_addresses(45)
+        took = vm.screen_among_addresses(20)
+        lost = vm.out_of(f"journalctl -b -o short-monotonic --no-pager -u aow-kiosk | tr -d '[]' | awk -v s={since} '$1 > s' | grep -oE 'net::ERR_[A-Z_]+.*' | cut -c1-110 | sort | uniq -c | sort -rn | head -n 6; cat /run/addresses.n; true")
+        print(f"TRYLOST {i} {way} {lost!r}", flush=True)
         vm.shot(f"{i}-{way}")
         said = vm.out_of(f"journalctl -b -o short-monotonic --no-pager | tr -d '[]' | awk -v s={since} '$1 > s' | grep -E 'connected from|page: page' | cut -c1-150 | tail -n 3; true")
         print(f"TRYNET {i} {way} {took and round(took, 1)} | {said!r}", flush=True)
