@@ -357,7 +357,7 @@ def begin(run, a, out, ports, name, cards=True, weak=False):
     page = run.in_control(vm, watcher(run, seen))
     vm.sh("systemctl start aow-kiosk")          # it only looks on
     if weak:
-        run.wait("the first right to the processor", 90, lambda: "SCHED_OTHER" not in vm.out_of("chrt -a -p $(systemctl show -P MainPID agopenweb)"), 1)
+        run.wait("the first right to the processor", 90, lambda: vm.out_of("cat /sys/fs/cgroup/guidance.slice/cpu.weight") == "1000", 1)
         run.weaken(vm)
     return vm, tractor, seen, page
 
