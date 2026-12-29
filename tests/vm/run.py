@@ -3957,6 +3957,12 @@ def scenario_implement(a, out, ports):
     implement_trial.trial(sys.modules[__name__], a, out, ports)
 
 
+def scenario_implementweak(a, out, ports):
+    """The same on a cheap tablet: everything on the ISOBUS has to be answered in time there, too."""
+    import implement_trial
+    implement_trial.trial(sys.modules[__name__], a, out, ports, "implementweak", cards=False, weak=True)
+
+
 def scenario_machines(a, out, ports):
     """What real implements said of themselves on the ISOBUS, each played by the imitation."""
     import implement_trial
@@ -3969,13 +3975,19 @@ def scenario_screen(a, out, ports):
     screen_trial.trial(sys.modules[__name__], a, out, ports)
 
 
+def scenario_screenweak(a, out, ports):
+    """The same on a cheap tablet."""
+    import screen_trial
+    screen_trial.trial(sys.modules[__name__], a, out, ports, "screenweak", cards=False, weak=True)
+
+
 def scenario_pages(a, out, ports):
     """The pages of real machines on that screen."""
     import screen_trial
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 

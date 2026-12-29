@@ -12,7 +12,7 @@ import pathlib
 import time
 import urllib.request
 
-from implement_trial import HERE, Implement, begin, soon, task_controller, watcher
+from implement_trial import HERE, Implement, begin, cards_lost, plug_in, soon, task_controller, unplug, watcher
 
 HERE_IT_IS = "127.0.0.1\tISOBUS (can0)"
 AUTO, BOOM, OK, BUTTON, RATE = 5001, 5002, 5003, 6001, 9001
@@ -140,10 +140,10 @@ def pages(run, a, out, ports):
     vm.off()
 
 
-def trial(run, a, out, ports):
-    """The scenario screen."""
+def trial(run, a, out, ports, name="screen", **how):
+    """The scenario screen, and screenweak."""
     check = run.check
-    vm, tractor, seen, page = begin(run, a, out, ports, "screen")
+    vm, tractor, seen, page = begin(run, a, out, ports, name, **how)
     page.claims = False
     terminal = Terminal(vm, seen)
     clock, shown, sets, own, told = terminal.clock, terminal.shown, terminal.sets, terminal.own, terminal.told
@@ -243,7 +243,10 @@ def trial(run, a, out, ports):
     soon(run, "the key", 10, lambda: len(it.since(t, "key")) > 1)
     check("screen: the link to the bus dies: it is back by itself", own() and "Trial sprayer" in shown() and it.since(t, "key"), (told(), vm.out_of("systemctl status --no-pager aow-link@can0 | cat")))
     t = clock()
-    vm.sh("d=$(readlink -f /sys/class/net/can0/device); echo 1 >$d/remove; sleep 8; echo 1 >/sys/bus/pci/rescan", 60)
+    print("     the cards:", cards_lost(vm), flush=True)
+    unplug(vm)
+    time.sleep(8)
+    plug_in(vm)
     in_front("the adapter pulled and plugged in again: it is back by itself", t, 90)
     soon(run, "the task controller, too", 60, lambda: it.since(t, "joined"))
     check("screen: and the task controller works again, too", it.since(t, "joined"), it.log[-6:])
@@ -275,10 +278,10 @@ def trial(run, a, out, ports):
     check("screen: its button is on the screen", finger.place("#ln-vt"), (finger.value("document.title"), finger.wrong))
     vm.shot("button")
     # Both: the implement's card is one that the program could be connected to, too.
-    vm.sh("for c in can0 can1; do d=$(readlink -f /sys/class/net/$c/device); echo 1 >$d/remove; done", 60)
+    unplug(vm, both=True)
     soon(run, "the button to go", 20, lambda: not finger.place("#ln-vt"))
     check("screen: without a CAN card there is no button", not finger.place("#ln-vt"))
-    vm.sh("echo 1 >/sys/bus/pci/rescan", 60)
+    plug_in(vm)
     soon(run, "the button", 40, lambda: finger.place("#ln-vt"))
     check("screen: with the card it comes back", finger.place("#ln-vt"))
     it.start()

@@ -314,15 +314,41 @@ def soon(run, what, seconds, fn, every=1.0):
         return run.wait(what, seconds, fn, every)
 
 
-def begin(run, a, out, ports, name, cards=True):
+def unplug(vm, both=False):
+    """Takes the adapter out, and the implement's, too, if both; when that was, on the clock of the guest."""
+    if vm.cards:
+        out = "; ".join(f"d=$(readlink -f /sys/class/net/{c}/device); echo 1 >$d/remove" for c in (("can0", "can1") if both else ("can0",)))
+    else:
+        out = "ip link del can0"            # one end is never without the other
+    return float(vm.out_of(f"{out}; cut -d' ' -f1 /proc/uptime", 60))
+
+
+def plug_in(vm):
+    vm.sh("echo 1 >/sys/bus/pci/rescan" if vm.cards else "ip link add can0 type vxcan peer name can1", 60)
+
+
+def cards_lost(vm):
+    """The frames that a card had no room for, and those that Linux threw away, by themselves: {card: {what: how many}}."""
+    out = {}
+    for card in json.loads(vm.out_of("ip -s -s -j link show | cat")):
+        if card.get("ifname") in ("can0", "can1"):
+            rx, tx = card["stats64"]["rx"], card["stats64"]["tx"]
+            out[card["ifname"]] = {**{k: rx[k] for k in ("packets", "errors", "dropped", "over_errors", "fifo_errors") if k in rx}, "sent": tx["packets"], "not sent": tx["dropped"] + tx["errors"]}
+    return out
+
+
+def begin(run, a, out, ports, name, cards=True, weak=False):
     """A machine with the program on it, its tractor, and a page that has the control. Without cards the two ends of the cable are a
     pair that Linux makes itself: it loses nothing, while a card of the virtual machine has room for five frames only and
-    loses one now and then when much comes at once and its processor is late. No upload of a hundred thousand bytes gets through that."""
+    loses one now and then when much comes at once and its processor is late. No upload of a hundred thousand bytes gets through that.
+    weak: all processors of the machine together do as much as one of this computer. It stands still for hundredths of a second then,
+    its cards with it, but not whoever sends to them: only without cards is a frame that is missing the fault of a program."""
     stick = run.prepare_stick(a.image, out)
     disk = run.install(out, stick, ports, False)
     wires = (ports[0] + 20, ports[0] + 21)
     tractor = Tractor(run, run.Module(wires, "192.168.5.126"))
     vm = run.boot(out, disk, ports, name, module=wires, can=cards)
+    vm.cards = cards
     if not cards:
         vm.sh("modprobe vxcan && ip link add can0 type vxcan peer name can1")       # the system switches them on, as any card
     vm.program_up()
@@ -330,6 +356,9 @@ def begin(run, a, out, ports, name, cards=True):
     seen = Seen()
     page = run.in_control(vm, watcher(run, seen))
     vm.sh("systemctl start aow-kiosk")          # it only looks on
+    if weak:
+        run.wait("the first right to the processor", 90, lambda: "SCHED_OTHER" not in vm.out_of("chrt -a -p $(systemctl show -P MainPID agopenweb)"), 1)
+        run.weaken(vm)
     return vm, tractor, seen, page
 
 
@@ -338,10 +367,10 @@ def task_controller(vm):
     return vm.out_of("curl -s -m 5 -X POST -d '' 'http://127.0.0.1:5174/agio?what=iso.look'")
 
 
-def trial(run, a, out, ports):
-    """The scenario implement."""
+def trial(run, a, out, ports, name="implement", **how):
+    """The scenario implement, and implementweak."""
     check, wait = run.check, run.wait
-    vm, tractor, seen, page = begin(run, a, out, ports, "implement")
+    vm, tractor, seen, page = begin(run, a, out, ports, name, **how)
     # A tool of 8 sections; what is on its way to the valves is not late with the look ahead of their own time.
     page.send("config.set|tool.numSections:8", *(f"config.set|tool.sectionWidth:{i},150" for i in range(8)),
               "config.set|tool.lookAheadOn:0.5", "config.set|tool.lookAheadOff:0.4", "profile.save")
@@ -447,7 +476,10 @@ def trial(run, a, out, ports):
     check("implement: after that nobody tells the driver that it refused", not any("did not switch" in t for t in told), told)
     at(6, 0)
     marks["the adapter"] = away = at(6, 60)
-    pulled_out = float(vm.out_of("d=$(readlink -f /sys/class/net/can0/device); echo 1 >$d/remove; cut -d' ' -f1 /proc/uptime; sleep 5; echo 1 >/sys/bus/pci/rescan", 60))
+    print("     the cards:", cards_lost(vm), flush=True)
+    pulled_out = unplug(vm)
+    time.sleep(5)
+    plug_in(vm)
     soon(run, "it to join again", 90, lambda: sprayer.since(away, "joined"))
     check("implement: with the adapter plugged in again it joins", sprayer.since(away, "joined"), (sprayer.log[-8:], task_controller(vm), vm.out_of("ip -br link show type can")))
     check("implement: with the adapter plugged in again it goes on in automatic", *is_automatic())
