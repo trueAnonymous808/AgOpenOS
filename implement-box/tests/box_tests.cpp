@@ -3,6 +3,7 @@
 #include "pages.hpp"
 
 #include "agiso_implement/implement_runtime.hpp"
+#include "isobus/hardware_integration/can_hardware_interface.hpp"
 #include "isobus/isobus/can_stack_logger.hpp"
 #include "isobus/isobus/isobus_virtual_terminal_working_set_base.hpp"
 
@@ -145,6 +146,7 @@ int main()
 {
 	every_setting();
 	every_language();
+	CHECK(!isobus::CANHardwareInterface::is_running()); // none of it needed a bus
 	std::cout << (failed ? "FAILED" : "all right") << std::endl;
 	return failed ? 1 : 0;
 }
