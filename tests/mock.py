@@ -18,7 +18,7 @@ os.makedirs(f"{TMP}/data/system")
 shutil.copytree(TOP / "rootfs/usr/share/aow/ui", f"{TMP}/share/ui")
 # Never the program that may be running on this computer: the page would take its controls.
 page = pathlib.Path(f"{TMP}/share/ui/app.js")
-page.write_text(page.read_text(encoding="utf-8").replace("'http://localhost:5174/'", "'http://localhost:5180/health'"), encoding="utf-8")
+page.write_text(page.read_text(encoding="utf-8").replace("'http://localhost:5174/'", f"'http://localhost:{os.environ.get('AOW_PORT', 5180)}/health'"), encoding="utf-8")
 assert "localhost:5174/'" not in page.read_text(encoding="utf-8")
 sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
 import common  # noqa: E402
@@ -87,6 +87,8 @@ def start_job(name, args):
 
 def job_state(name):
     begun, args = JOBS[name]
+    if name == "fields-list" and args.get("backups"):
+        return {"state": "done", "result": {"backups": [{"from": "AgOpenOS/backup_2026-12-28_19-00-00", "of": ""}, {"from": "AgOpenOS/backup_2026-12-22_07-30-00", "of": "Fendt 724"}]}}
     if name == "cable" and args.get("watch"):
         past, stop = time.time() - begun, f"{TMP}/sysrun/cable-stop"
         now = {"cable": [int(past > 9), not 9 < past < 11], "modules": [["imu", 0, True], ["machine", int(past > 4), not 4 < past < 7], ["steer", 0, True]]}

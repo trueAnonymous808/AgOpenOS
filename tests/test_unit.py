@@ -1901,6 +1901,50 @@ class Helper(unittest.TestCase):
                 self.assertEqual(keep(), [])            # the copies make room for work
             self.assertFalse(os.path.exists(f"{top}/kept/.part"))
 
+    def test_copies_after_a_clock_that_ran_ahead(self):
+        top = tempfile.mkdtemp(dir=TMP)
+        field = pathlib.Path(f"{top}/AgOpenWeb/Fields/F")
+        os.makedirs(field)
+        day, real = [0], time.strftime
+        with mock.patch.object(helper, "APP_DATA", f"{top}/AgOpenWeb"), mock.patch.object(helper, "KEPT", f"{top}/kept"), \
+                mock.patch.object(helper, "ROOM", 0), mock.patch.object(helper, "FULL", 0), mock.patch("builtins.print"), \
+                mock.patch.object(helper.time, "strftime", side_effect=lambda f: real(f, time.gmtime(1.8e9 + day[0] * 86400))):
+            def keep(at):
+                day[0] = at
+                (field / "a").write_text("x" * (at + 1000 + len(os.listdir(f"{top}/kept")) if os.path.isdir(f"{top}/kept") else 1))
+                with helper.kept_locked():
+                    helper.keep_as_program()
+                return helper.kept_copies()
+            for at in range(365, 370):
+                ahead = keep(at)
+            self.assertEqual(len(ahead), 5)
+            for at in range(1, 4):
+                got = keep(at)
+                self.assertIn(real("auto_%Y-%m-%d", time.gmtime(1.8e9 + at * 86400)), got[0])        # the new one is the newest, and stays
+                self.assertEqual(keep(at), got)         # and one a day it is
+            self.assertEqual((len(got), len(set(got) - set(ahead))), (5, 3))
+
+    def test_a_deleted_field_is_kept_while_there_is_room_to_work(self):
+        top = tempfile.mkdtemp(dir=TMP)
+        for free, stays in ((1.4e9, ["deleted"]), (0.4e9, []), (9e9, ["auto", "deleted"])):
+            shutil.rmtree(f"{top}/kept", ignore_errors=True)
+            os.makedirs(f"{top}/kept/auto_2026-12-01_08-00-00/Fields/F")
+            os.makedirs(f"{top}/AgOpenWeb/Fields/F")
+            with self.subTest(free=free), mock.patch.object(helper, "APP_DATA", f"{top}/AgOpenWeb"), mock.patch.object(helper, "KEPT", f"{top}/kept"), \
+                    mock.patch.object(helper.shutil, "disk_usage", lambda _: mock.Mock(free=free)), mock.patch("builtins.print"):       # noqa: B023
+                helper.delete_as_program(["F"])
+                self.assertEqual(sorted(n.split("_")[0] for n in helper.kept_copies()), stays)
+                with helper.kept_locked():      # and at the next start, too
+                    helper.keep_as_program()
+                self.assertEqual(sorted(n.split("_")[0] for n in helper.kept_copies()), stays)
+
+    def test_repair_waits_for_the_check_of_the_data(self):
+        for code, good in ((0, True), (1, True), (2, True), (4, False), (8, False)):
+            with self.subTest(code=code), mock.patch.object(helper.subprocess, "run", return_value=mock.Mock(returncode=code, stdout="", stderr="")) as ran, \
+                    mock.patch("builtins.print"):
+                self.assertEqual(helper.data_checked("/dev/x4"), good)
+                self.assertEqual((ran.call_args.args[0], ran.call_args.kwargs.get("timeout")), (["e2fsck", "-fy", "/dev/x4"], None))
+
     def test_newest_export_first(self):
         usb = tempfile.mkdtemp(dir=TMP)
         for n in ("fields_2026-01-05_10-00-00", "backup_2026-03-01_10-00-00", "auto", "other"):
@@ -2079,6 +2123,35 @@ class Helper(unittest.TestCase):
             self.confirm(at)
             self.assertEqual(at.env(), {"aow_slot": "B"})
             self.assertTrue(os.path.exists(f"{at.top}/run/good-start"))
+
+    def test_the_system_before_runs_its_own_program(self):
+        for state in ({"current": "v5"}, {"current": "v5", "slot": "B"}):       # taken by an older version, and by this one
+            with self.subTest(state=state), self.slots("B") as at:
+                common.write_json(at.state, state)
+                pathlib.Path(f"{at.top}/run/good-start").touch()
+                helper.job_rollback({}, None)
+                self.assertEqual(helper.app_state()["current"], "v5")       # still here, should the other one not start
+                at.running = "A"
+                self.assertEqual(helper.app_state(), {})
+
+    def test_what_did_not_start_is_told(self):
+        with self.slots("A") as at, mock.patch.object(helper, "SHARE", at.top):
+            common.write_json(at.state, {"current": "v6", "previous": "v5", "trial": True, "tries": 3, "slot": "A"})
+            for fresh in (True, False):         # said by itself only once
+                helper.app_select()
+                self.assertEqual(server_fell(at), {"version": "v6", "fresh": fresh})
+        with self.slots("B", aow_failed="1") as at:         # GRUB went back
+            common.write_json(f"{at.esp}/A/version.json", {"version": "v7"})
+            for fresh in (True, False):
+                self.confirm(at)
+                self.assertEqual(server_fell(at), {"version": "v7", "fresh": fresh})
+            pathlib.Path(f"{at.top}/run/good-start").touch()
+            helper.job_rollback({}, None)       # tried again: until then nothing is known of it
+            self.assertNotIn("aow_failed", at.env())
+        with self.slots("A", aow_slot="B", aow_failed="1") as at:       # the other one was chosen by hand, and it does start
+            self.confirm(at)
+            self.assertIsNone(server_fell(at))
+            self.assertNotIn("aow_failed", at.env())
 
     def test_the_program_of_the_system_before(self):
         with self.slots("A") as at:         # the storage is full: nothing is switched over
@@ -2847,6 +2920,143 @@ class DamagedOrFull(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     helper.prepare()
                 self.assertTrue(all(m.called for m in ran.values()), bad)
+
+
+def server_fell(at):
+    with mock.patch.object(server, "RUN", f"{at.top}/run"):
+        return server.fell_back()
+
+
+@unittest.skipUnless(helper, "needs Linux")
+class Sticks(unittest.TestCase):
+    """More than one stick in the machine, and one stick in more than one machine."""
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.top, self.usb = d.name, f"{d.name}/usb"
+        os.makedirs(self.usb)
+
+        @contextlib.contextmanager
+        def stick(write):
+            yield self.usb
+
+        def as_program(what, spec):
+            with mock.patch("builtins.print") as said:
+                helper.import_all_as_program(json.loads(json.dumps(spec)))
+            return json.loads(said.call_args.args[0])
+        for name, value in {"usb_mounted": stick, "as_program": as_program, "run": mock.Mock(return_value=""), "carried_in": mock.Mock(),
+                            "carried_out": mock.Mock(return_value={}), "SYS_BLOCK": f"{d.name}/block",
+                            "usb_partitions": lambda: [{"path": "/dev/sdb1", "label": "X", "size": 1, "fstype": "vfat"}]}.items():
+            p = mock.patch.object(helper, name, value)
+            self.partitions = p.get_original()[0] if name == "usb_partitions" else None
+            p.start()
+            self.addCleanup(p.stop)
+
+    @contextlib.contextmanager
+    def machine(self, name):
+        os.makedirs(f"{self.top}/{name}/AgOpenWeb/Fields", exist_ok=True)
+        with mock.patch.object(helper, "APP_DATA", f"{self.top}/{name}/AgOpenWeb"), mock.patch.object(helper, "machine_id", lambda: name * 8), \
+                mock.patch.object(helper, "own_name", lambda: f"Tractor {name}"):
+            yield
+
+    def put(self, path, text):
+        os.makedirs(os.path.dirname(f"{self.top}/{path}"), exist_ok=True)
+        pathlib.Path(f"{self.top}/{path}").write_text(text)
+
+    def get(self, path):
+        return pathlib.Path(f"{self.top}/{path}").read_text()
+
+    @staticmethod
+    def disk(path, size, label="", tran="usb", parts=1):
+        blank = {"mountpoints": [None], "partuuid": None, "tran": None, "rm": False, "hotplug": True}
+        return {**blank, "path": path, "tran": tran, "fstype": None, "label": None, "size": size, "type": "disk", "children": [
+            {**blank, "path": f"{path}{n + 1}", "fstype": "vfat", "label": label, "size": size // (n + 1), "type": "part"} for n in range(parts)]}
+
+    def test_which_one(self):
+        big, small = self.disk("/dev/sdb", 64 << 30), self.disk("/dev/sdc", 4 << 30, parts=2)
+        installer, card = self.disk("/dev/sdd", 128 << 30, helper.STICK_LABEL), self.disk("/dev/mmcblk1p", 256 << 30, tran=None)
+        inside = self.disk("/dev/mmcblk0p", 512 << 30, tran=None)       # eMMC, with Windows on it: lsblk calls all of these hotplug
+        for name, kind in (("mmcblk1p", "SD"), ("mmcblk0p", "MMC")):
+            self.put(f"block/{name}/device/type", f"{kind}\n")
+        with mock.patch.object(helper, "usb_partitions", self.partitions), mock.patch.object(helper, "cmdline", lambda _: None):
+            for there, want in (([small], "/dev/sdc1"), ([installer, small], "/dev/sdc1"), ([installer], "/dev/sdd1"), ([inside, card, small], "/dev/sdc1"),
+                                ([inside, card], "/dev/mmcblk1p1"), ([inside], "no-usb"), ([], "no-usb"), ([big, small], "two-sticks"),
+                                ([installer, big, small, card], "two-sticks")):
+                with self.subTest(want=want, there=[d["path"] for d in there]), mock.patch.object(helper, "lsblk", lambda: there):      # noqa: B023
+                    try:
+                        got = helper.the_stick()["path"]
+                    except common.BadRequest as e:
+                        got = str(e)
+                    self.assertEqual(got, want)
+
+    def test_two_tractors_do_not_mix(self):
+        self.put("a/AgOpenWeb/Fields/Home/Coverage.bin", "worked by a")
+        self.put("a/AgOpenWeb/Fields/Home/Flags.txt", "a stone")
+        self.put("a/AgOpenWeb/Fields/Only a/f", "a")
+        self.put("a/AgOpenWeb/Vehicles/Fendt.json", '{"wheelbase": 2.5}')
+        self.put("b/AgOpenWeb/Fields/Home/Coverage.bin", "worked by b")
+        self.put("b/AgOpenWeb/Vehicles/Fendt.json", '{"wheelbase": 3.4}')
+        for name in "ab":
+            with self.machine(name):
+                helper.job_usb_keep({}, lambda *_: None)
+        auto = "usb/AgOpenOS/auto_aaaaaaaa"
+        self.assertEqual((self.get(f"{auto}/Fields/Home/Coverage.bin"), self.get(f"{auto}/Vehicles/Fendt.json")), ("worked by a", '{"wheelbase": 2.5}'))
+        self.assertEqual(os.listdir(f"{self.usb}/AgOpenOS/auto_bbbbbbbb/Fields/Home"), ["Coverage.bin"])
+        with self.machine("b"):         # its own copy is the newest one, but nobody asks for that one
+            self.assertEqual(helper.job_usb_import({"what": "fields"}, lambda *_: None), {"added": 1, "kept": 1})
+            self.assertEqual(self.get("b/AgOpenWeb/Fields/Only a/f"), "a")
+            there = helper.job_fields_list({"usb": True}, None)["stick"]
+            self.assertEqual({(os.path.basename(s["from"]), s["of"]) for s in there}, {("auto_aaaaaaaa", "Tractor a"), ("auto_bbbbbbbb", "")})
+        self.put("c/AgOpenWeb/Vehicles/x", "")
+        with self.machine("c"):         # what both of them have, as when there was one folder for all
+            self.assertEqual(helper.job_usb_import({"what": "fields"}, lambda *_: None)["added"], 2)
+
+    def test_the_folder_of_before(self):
+        self.put("usb/AgOpenOS/auto/export.json", '{"type": "fields"}')
+        self.put("usb/AgOpenOS/auto/Fields/Deleted here/f", "x")
+        self.put("a/AgOpenWeb/Fields/Home/f", "1")
+        with self.machine("a"):
+            helper.job_usb_keep({}, lambda *_: None)
+            self.assertEqual(os.listdir(f"{self.usb}/AgOpenOS"), ["auto_aaaaaaaa"])
+            self.assertEqual(sorted(os.listdir(f"{self.usb}/AgOpenOS/auto_aaaaaaaa/Fields")), ["Deleted here", "Home"])
+        self.put("usb/AgOpenOS/auto/export.json", '{"type": "fields"}')         # written by an older version in between
+        with self.machine("a"):
+            helper.job_usb_keep({}, lambda *_: None)
+            self.assertEqual(sorted(os.listdir(f"{self.usb}/AgOpenOS")), ["auto", "auto_aaaaaaaa"])
+
+    def test_a_full_backup_is_taken_whole_or_not(self):
+        self.put("a/AgOpenWeb/appsettings.json", "a's")
+        self.put("a/AgOpenWeb/Vehicles/Fendt.json", "a's")
+        self.put("a/AgOpenWeb/Fields/Home/f", "a's")
+        with self.machine("a"):
+            older = helper.job_usb_export({"what": "full"}, lambda *_: None)["folder"]
+        os.rename(f"{self.usb}/AgOpenOS/{older}", f"{self.usb}/AgOpenOS/backup_2026-12-20_18-00-00")
+        self.put("usb/AgOpenOS/backup_2027-12-01_08-00-00/export.json", '{"type": "backup"}')      # by a clock that ran ahead, of an older version
+        self.put("usb/AgOpenOS/backup_2027-12-01_08-00-00/appsettings.json", "from the future")
+        self.put("b/AgOpenWeb/appsettings.json", "own")
+        self.put("b/AgOpenWeb/Vehicles/Fendt.json", "own")
+        chosen = "AgOpenOS/backup_2026-12-20_18-00-00"
+        settings = lambda: (self.get("b/AgOpenWeb/appsettings.json"), self.get("b/AgOpenWeb/Vehicles/Fendt.json"))        # noqa: E731
+        with self.machine("b"):
+            self.assertEqual(helper.job_fields_list({"backups": True}, None),
+                             {"backups": [{"from": "AgOpenOS/backup_2027-12-01_08-00-00", "of": ""}, {"from": chosen, "of": "Tractor a"}]})
+            real, done = shutil.copyfile, []
+
+            def copyfile(one, to, **kw):        # the stick is pulled after the first of the settings
+                if "/Fields/" not in one.replace(os.sep, "/"):
+                    done.append(one)
+                    if len(done) > 1:
+                        raise OSError(5, "Input/output error")
+                return real(one, to, **kw)
+            with mock.patch.object(helper.shutil, "copyfile", copyfile), self.assertRaises(OSError):
+                helper.job_usb_import({"what": "full", "from": chosen}, lambda *_: None)
+            self.assertEqual(settings(), ("own", "own"))
+            self.assertEqual(helper.job_usb_import({"what": "full", "from": chosen}, lambda *_: None)["added"], 1)
+            self.assertEqual(settings(), ("a's", "a's"))
+            self.assertEqual([n for _, _, names in os.walk(f"{self.top}/b") for n in names if n.endswith("aow-part")] +
+                             [n for n in os.listdir(f"{self.top}/b") if n != "AgOpenWeb"], [])
+            with self.assertRaisesRegex(common.BadRequest, "nothing-to-import"):
+                helper.job_usb_import({"what": "full", "from": "AgOpenOS/backup_2020-01-01_00-00-00"}, lambda *_: None)
 
 
 @unittest.skipUnless(helper, "needs Linux")

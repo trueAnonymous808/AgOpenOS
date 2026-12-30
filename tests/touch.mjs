@@ -1,0 +1,154 @@
+/* The page under fingers: a browser without a window, touched as a screen is, in front of tests/mock.py.
+
+   node tests/touch.mjs        CHROME: the browser; MOCK: what starts the pretend server */
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const mock = (process.env.MOCK || 'python3 tests/mock.py').split(' ');
+const bad = [];
+const check = (name, ok, more) => { console.log((ok ? 'ok    ' : 'FAIL  ') + name + (ok ? '' : ': ' + JSON.stringify(more))); if (!ok) bad.push(name); };
+
+async function screen(port, args, work) {
+  const home = mkdtempSync(join(tmpdir(), 'aow-touch-'));
+  const server = spawn(mock[0], [...mock.slice(1), ...args], { env: { ...process.env, AOW_PORT: port }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const browser = spawn(process.env.CHROME || 'google-chrome', ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + home, '--no-first-run',
+    '--touch-events=enabled', '--window-size=1280,800', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const waits = new Map(), errors = []; let id = 0, session, heard = '';
+  browser.stdio[4].on('data', d => {
+    const parts = (heard += d).split('\0'); heard = parts.pop();
+    for (const m of parts.map(p => JSON.parse(p))) {
+      if (m.id) { waits.get(m.id)(m.result || m); waits.delete(m.id); }
+      else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    }
+  });
+  const send = (method, params = {}) => new Promise(r => { waits.set(++id, r); browser.stdio[3].write(JSON.stringify({ id, method, params, sessionId: session }) + '\0'); });
+  const js = async text => {
+    const r = await send('Runtime.evaluate', { expression: text, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(text + '\n' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+    return r.result.value;
+  };
+  const until = async (what, most = 8000) => { for (let end = Date.now() + most; Date.now() < end; await sleep(100)) if (await js(what)) return true; return false; };
+  const touch = (type, ...points) => send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  const middle = el => js(`(() => { const e = ${el}; if (!e.closest('#osk')) e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const tap = async el => { await touch('touchStart', { ...await middle(el), id: 1 }); await sleep(70); await touch('touchEnd'); await sleep(150); };
+  const choose = (n, value) => js(`(() => { const s = document.querySelectorAll('#pane select')[${n}]; s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change')); })()`);
+  try {
+    await new Promise((done, no) => { server.stdout.once('data', done); server.once('exit', no); });
+    const target = await send('Target.createTarget', { url: 'about:blank' });
+    session = (await send('Target.attachToTarget', { targetId: target.targetId, flatten: true })).sessionId;
+    await send('Runtime.enable'); await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    // SENT: what the page asked for. NOW: what the state says instead, such as how bright it is outside, whatever the hour is.
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.SENT = []; window.NOW = { light: 1 }; window.UPDATE = null; { const real = fetch; window.fetch = async (to, how) => {
+      const r = await real(to, how), json = more => r.json().then(j => new Response(JSON.stringify({ ...j, ...more }), { status: r.status }));
+      if (how && how.body) SENT.push([to.split('/api/')[1], JSON.parse(how.body)]);
+      return to.endsWith('/api/state') ? json(NOW) : UPDATE && to.endsWith('/api/job/update') ? json({ state: 'done', result: UPDATE }) : r; }; }` });
+    await send('Page.navigate', { url: `http://localhost:${port}/?k=mock` });
+    if (!await until(`typeof state !== 'undefined' && !!state`, 20000)) throw new Error('the page does not come up');
+    await work({ js, until, tap, touch, middle, choose, errors });
+  } catch (e) {
+    check(`${work.name} ran to its end`, false, String(e).slice(0, 600));
+  } finally {
+    server.kill(); browser.kill(); await sleep(500);
+    try { rmSync(home, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the browser still has it open */ }
+  }
+}
+
+async function installer({ js, until, tap, touch, middle }) {
+  const title = () => js(`$('install').querySelector('h1')?.textContent`), button = text => `[...document.querySelectorAll('#install button')].find(b => b.textContent.includes(${text}))`;
+  await until('!!' + button(`t('in-install')`)); await tap(button(`t('in-install')`));
+  await until('!!' + button(`'Samsung'`)); await tap(button(`'Samsung'`));
+  await until(`!!document.querySelector('.hold')`);
+  const at = await middle(`document.querySelector('.hold')`), sure = await title();
+  await touch('touchStart', { ...at, id: 1 });
+  await touch('touchStart', { ...at, id: 1 }, { ...at, x: at.x + 30, id: 2 });
+  await sleep(150); await touch('touchEnd');
+  await sleep(3500);
+  check('a short touch with two fingers does not erase the disk', await title() === sure, await title());
+  await touch('touchStart', { ...at, id: 1 }); await sleep(100);
+  await js(`document.querySelector('#install .btns .btn').click()`);        // "Back" by another hand
+  await sleep(3500); await touch('touchEnd');
+  check('nor does a page that was left', await title() !== undefined && !await js(`!!$('install').querySelector('.bar')`), await title());
+}
+
+async function system({ js, until, tap, choose, errors }) {
+  const open = async pane => { await js(`closeDialog(); pane = '${pane}'; show('system')`); await until(`!!$('pane').querySelector('input,select,button')`); await sleep(400); };
+  const text = n => `document.querySelectorAll('#pane input[type=text]')[${n}]`, key = c => `[...document.querySelectorAll('#osk button')].find(b => b.textContent === ${c})`;
+  const settings = () => js(`api('state').then(s => s.settings)`), team = () => js(`api('together', { do: 'status' })`);
+
+  await js(`save({ timezone: 'Europe/Budapest' })`); await open('region');
+  const shown = () => js(`[...document.querySelectorAll('#pane select')].slice(0, 2).map(s => s.value).join('/').replace(/^[^/]+\\//, '')`);
+  await sleep(3500);      // the page looks at the state meanwhile
+  for (const area of ['Africa', 'Europe']) {
+    await choose(0, area); await sleep(1500);
+    const saved = (await settings()).timezone;
+    check(`the city that is shown is the one that is kept (${area})`, saved.startsWith(area) && await shown() === saved, [await shown(), saved]);
+  }
+
+  await js(`save({ auto: true, brightness: 100, dim: 40 }).then(() => { NOW.light = 0; })`); await until('state.light === 0');
+  await js(`show('program'); quick()`); await sleep(300);
+  const slider = `document.querySelector('#dialog input[type=range]')`, level = () => js(`${slider}.dataset.level + '=' + ${slider}.value`);
+  check('at night the slider is the night one', await level() === 'dim=40', await level());
+  await tap(`document.querySelector('#dialog .switch')`); await sleep(1500);
+  check('without the automatic it is that of the day', await level() === 'brightness=100', await level());
+  await tap(`document.querySelector('#dialog .switch')`); await sleep(1500);
+  check('and back', await level() === 'dim=40', await level());
+  await js(`NOW.light = 1; closeDialog()`);
+
+  await open('together');
+  await js(`window.below = []; addEventListener('click', e => { if (!e.target.closest('#osk')) below.push(e.target.outerHTML.slice(0, 80)); }, true)`);
+  await tap(text(0)); for (const c of ['x', 'y']) await tap(key(`'${c}'`));
+  await js('below = []');
+  await tap(key(`t('ok')`)); await sleep(700);
+  check('the OK of the keyboard does not press what is under it', !(await js('below')).length && await js(`$('osk').hidden`), await js('below'));
+  check('and keeps what was typed', (await team()).name.endsWith('xy'), (await team()).name);
+  await tap(text(0)); await tap(key(`'z'`)); await tap(`document.querySelector('#pane p')`); await sleep(700);
+  check('a name is kept without the OK, too', (await team()).name.endsWith('xyz'), (await team()).name);
+  errors.length = 0;
+  await js(`team = null; ${text(0)}.dispatchEvent(new Event('enter'))`); await sleep(700);
+  check('a name typed while the program starts again is no error', !errors.length, errors);
+
+  await js(`closeDialog(); sendFields(['x']); document.querySelector('#dialog input').value = '1234567'`);
+  await tap(`document.querySelector('#dialog .btn.main')`); await sleep(500);
+  check('a code that is too short is told', await js(`!!document.querySelector('#dialog .note.bad')`), await js(`$('dialog').textContent`));
+}
+
+async function told({ js, until, tap }) {
+  const open = async pane => { await js(`closeDialog(); pane = '${pane}'; show('system')`); await until(`!!$('pane').querySelector('button')`); await sleep(400); };
+  const button = (where, key) => `[...document.querySelectorAll('${where} button')].find(b => b.textContent === t('${key}'))`, says = () => js(`$('dialog').textContent`);
+
+  await open('usb'); await tap(button('#pane', 'usb-in-full')); await until(`!!document.querySelector('#dialog select')`);
+  const offered = await js(`[...document.querySelectorAll('#dialog option')].map(o => o.textContent.replace(/[\u2068\u2069]/g, ''))`);
+  check('it is asked which full backup, of when and of which machine', offered.join('|') === '2026-12-28 19:00|2026-12-22 07:30 · Fendt 724', offered);
+  await js(`document.querySelector('#dialog select').selectedIndex = 1`); await tap(button('#dialog', 'usb-in-full')); await sleep(300);
+  const asked = await js(`SENT.filter(s => s[0] === 'job/usb-import').pop()?.[1]`);
+  check('and that one is brought back', asked?.what === 'full' && asked.from === 'AgOpenOS/backup_2026-12-22_07-30-00', asked);
+  await until(`!!document.querySelector('#dialog .note')`);
+
+  await js(`NOW.fell = { version: '27.1.1', fresh: true }`); await until('!!state.fell'); await sleep(200);
+  check('a version that did not start is shown on the strip', await js(`!$('st-warn').hidden`), 'hidden');
+  await js(`closeDialog()`); await tap(`$('st-warn')`);
+  check('and told', (await says()).includes('27.1.1'), await says());
+  await js(`closeDialog()`); await sleep(200);
+  check('once', await js(`$('st-warn').hidden`), 'still there');
+  await open('update');
+  check('and still on its page', await js(`[...document.querySelectorAll('#pane .note.bad')].some(n => n.textContent.includes('27.1.1'))`), await js(`$('pane').textContent`));
+
+  for (const [version, fell, good] of [['27.2.1', null, true], ['27.2.2', { version: '27.2.2', fresh: true }, false]]) {
+    await js(`NOW = { light: 1, app: true, appId: 'before' }; UPDATE = { version: '${version}' }`); await until(`state.appId === 'before'`); await open('update');
+    await tap(button('#pane', 'up-usb')); await sleep(3500);
+    check(`it waits for the program that was put on (${version})`, (await says()).includes(await js(`t('starting')`)), await says());
+    await js(`Object.assign(NOW, { appId: 'after', fell: ${JSON.stringify(fell)} })`); await until(`!!document.querySelector('#dialog .note')`);
+    check(good ? 'and says that it runs' : 'and says that it does not start', await says() === await js(`t('${good ? 'up-app-done' : 'up-fell'}', { version: '${version}' }) + t('ok')`), await says());
+  }
+  await js(`NOW = { light: 1, warn: ['full'] }; UPDATE = null`); await until(`state.warn.includes('full')`); await open('fields');
+  await until(`document.querySelectorAll('#pane button.row').length > 2`); await tap(`document.querySelector('#pane button.row')`); await tap(button('#pane', 'fi-del')); await sleep(300);
+  check('with a full storage a field that is deleted is gone, and that is said', (await says()).includes(await js(`t('fi-del-full')`)), await says());
+}
+
+await Promise.all([screen('5194', ['live'], installer), screen('5195', [], system), screen('5196', [], told)]);
+process.exit(bad.length ? 1 : 0);

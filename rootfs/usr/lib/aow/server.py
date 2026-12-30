@@ -690,6 +690,11 @@ def data_failed():
         return True
 
 
+def fell_back():
+    """The version that did not start, so that the one before it runs again: of the program, or of the whole system."""
+    return read_json(f"{RUN}/app.json", {}).get("fell") or read_json(f"{RUN}/fell.json", None)
+
+
 def api_state(_):
     with open(f"{SYSRUN}/page-alive", "w"):
         pass
@@ -699,7 +704,7 @@ def api_state(_):
             "ask": os.path.exists(ASK), "modem": has_modem(), "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": read_json(LIGHT, {}).get("f"),
             "care": bool(charge_limits()), "pin": os.path.exists(PIN),
             "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"),
-            "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "stick": {"busy": STICK.busy, **STICK.last},
+            "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "fell": fell_back(), "stick": {"busy": STICK.busy, **STICK.last},
             "reports": bool(read_json(f"{SHARE}/reports.json", {}).get("address")), "sent": read_json(f"{DATA}/system/sent.json", {}).get("sent"),
             "clockSet": os.path.exists("/run/systemd/timesync/synchronized"), "time": int(time.time())}
 

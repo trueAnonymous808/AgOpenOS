@@ -75,6 +75,13 @@ def quiet(*cmd, **kw):
         return False
 
 
+def data_checked(dev):
+    """Checks and mends the file system of the data. However long that takes: broken off in the middle it would do harm."""
+    r = subprocess.run(["e2fsck", "-fy", dev], capture_output=True, text=True)
+    print(f"e2fsck: {r.returncode}\n{r.stdout.strip()[-2000:]}\n{r.stderr.strip()[-500:]}", file=sys.stderr)
+    return r.returncode < 4
+
+
 def lsblk():
     return json.loads(run(*LSBLK))["blockdevices"]
 
@@ -799,23 +806,28 @@ def locked(name):
 
 def app_select():
     """Use the program update on /data. One that failed three starts in a row gives way to the one before it."""
+    fell = {}
     with locked("apps"):
-        chosen = select_app()
+        chosen = select_app(fell)
     with open(f"{RUN}/app-dir", "w") as f:
         f.write(chosen)
     # What the page shows and compares with the newest release.
     image = read_json(f"{SHARE}/version.json", {})
-    write_json(f"{RUN}/app.json", read_json(f"{chosen}/aow-version.json", None)
-               or {"version": image.get("version", ""), "program": image.get("program", "")})
+    write_json(f"{RUN}/app.json", {**(read_json(f"{chosen}/aow-version.json", None)
+                                      or {"version": image.get("version", ""), "program": image.get("program", "")}), **fell})
 
 
-def select_app():
+def select_app(fell):
+    """fell: for the page, which one did not start, and whether that was just now."""
     chosen, state = "/opt/agopenweb", app_state()
-    if state.get("trial") and state.get("tries", 0) >= 3:
+    fresh = state.get("trial") and state.get("tries", 0) >= 3
+    if fresh:
         state = {"failed": state.get("current"), **{k: v for k, v in (("current", state.get("previous")), ("slot", state.get("slot"))) if v}}
         keep_app_state(state)
     elif state.get("trial") and not keep_app_state({**state, "tries": state.get("tries", 0) + 1}):
         state = {"current": state.get("previous", "")}      # its starts can not be counted: it could fail for ever
+    if state.get("failed"):
+        fell["fell"] = {"version": state["failed"], "fresh": bool(fresh)}
     name = state.get("current", "")
     if APP_NAME.fullmatch(name) and os.access(f"{APPS}/{name}/AgOpenWeb.Desktop", os.X_OK):
         chosen = f"{APPS}/{name}"
@@ -883,7 +895,7 @@ def try_slot(slot, env):
     """Start this slot next, on trial. Until then this start says no more about which one it is."""
     with next_start() as chosen:
         open(chosen, "w").close()
-        grubenv_write(f"{ESP}/agopenos/grubenv", {**{k: v for k, v in env.items() if k not in ("aow_tried", "aow_starts")}, "aow_slot": slot, "aow_trial": "1"})
+        grubenv_write(f"{ESP}/agopenos/grubenv", {**{k: v for k, v in env.items() if k not in ("aow_tried", "aow_starts", "aow_failed")}, "aow_slot": slot, "aow_trial": "1"})
 
 
 def proven():
@@ -926,13 +938,26 @@ def health():
     with mounted(own_disk()[1]["AOW-ESP"], ESP), next_start() as chosen:
         env = grubenv_read(f"{ESP}/agopenos/grubenv")
         want = {k: v for k, v in env.items() if k not in ("aow_trial", "aow_tried", "aow_starts")}
+        if env.get("aow_slot", "A") != slot:        # chosen by hand out of the menu: it does start
+            want.pop("aow_failed", None)
         want["aow_slot"] = slot
+        if want.get("aow_failed"):
+            tell_fallen(slot)
         if want != env and not os.path.exists(chosen):
             grubenv_write(f"{ESP}/agopenos/grubenv", want)
     with locked("apps"):        # an update may be about to put its program there
         settle_apps()
     open(f"{RUN}/good-start", "w").close()
     print("start confirmed, slot", slot)
+
+
+def tell_fallen(slot):
+    """GRUB went back to this slot. For the page: which version did not start; by itself it says so only once."""
+    version = str(read_json(f"{ESP}/agopenos/{'B' if slot == 'A' else 'A'}/version.json", {}).get("version") or "?")
+    told = f"{DATA}/system/fell.json"
+    write_json(f"{RUN}/fell.json", {"version": version, "fresh": read_json(told, None) != version})
+    with contextlib.suppress(OSError):
+        write_json(told, version)
 
 
 def settle_apps():
@@ -1132,11 +1157,11 @@ def job_install(req, report):
         print(f"partitions on {path}: {sorted(map(str, parts))}", file=sys.stderr)
         raise BadRequest("not-agopenos" if mode == "repair" else "write-error")
 
-    dev = {n: p["path"] for n, p in parts.items()}
+    dev, good = {n: p["path"] for n, p in parts.items()}, True
     if mode == "install":
         run("mkfs.ext4", "-q", "-F", "-m", "1", "-L", "AOW-DATA", dev["AOW-DATA"])
     else:
-        quiet("e2fsck", "-fy", dev["AOW-DATA"])
+        good = data_checked(dev["AOW-DATA"])
     run("mkfs.vfat", "-F", "32", "-n", "AOW-ESP", dev["AOW-ESP"])
 
     with mounted(dev["AOW-ESP"], ESP):
@@ -1161,10 +1186,14 @@ def job_install(req, report):
             write_json("/run/aow/newdata/system/settings.json", {**load_settings(), "guide": True})
     else:
         # The stick's system brings its own program: an older program update must not cover it.
-        with contextlib.suppress(OSError, subprocess.CalledProcessError), mounted(dev["AOW-DATA"], "/run/aow/newdata"):
-            for name in ("system/pin.json", "apps/state.json"):         # the way out for a forgotten PIN, too
-                with contextlib.suppress(FileNotFoundError):
-                    os.unlink(f"/run/aow/newdata/{name}")
+        try:
+            with mounted(dev["AOW-DATA"], "/run/aow/newdata"):
+                for name in ("system/pin.json", "apps/state.json"):         # the way out for a forgotten PIN, too
+                    with contextlib.suppress(FileNotFoundError):
+                        os.unlink(f"/run/aow/newdata/{name}")
+        except (OSError, subprocess.CalledProcessError) as e:
+            print(f"the data: {e}", file=sys.stderr)
+            good = False
     # Without this entry the firmware still finds EFI/BOOT/BOOTX64.EFI.
     if os.path.isdir("/sys/firmware/efi/efivars"):
         quiet("mount", "-t", "efivarfs", "efivarfs", "/sys/firmware/efi/efivars")
@@ -1182,10 +1211,22 @@ def job_install(req, report):
         if not os.path.isdir("/sys/firmware/efi"):
             raise BadRequest("write-error") from None       # this machine could not start it
     quiet("udevadm", "settle", "--timeout=15")
-    return {}
+    return {"data": good}
 
 
 # ---------------------------------------------------------------- USB stick
+
+SYS_BLOCK = "/sys/class/block"
+
+
+def built_in(path):
+    """Memory soldered into a tablet (eMMC). lsblk calls it "hotplug", like a card one can take out."""
+    try:
+        with open(f"{SYS_BLOCK}/{os.path.basename(path)}/device/type", encoding="ascii") as f:
+            return f.read().strip() == "MMC"
+    except (OSError, ValueError):
+        return False
+
 
 def usb_partitions():
     """Mountable partitions on removable drives, never the system's own disk."""
@@ -1195,19 +1236,28 @@ def usb_partitions():
         if any(m for m in d["mountpoints"] or [] if m) or d.get("partuuid") == (cmdline("aow.root") or "-"):
             busy.add(parent_disk(d["path"], tree))
     for disk in tree:
-        if disk["path"] in busy or not (disk["tran"] == "usb" or disk["rm"] or disk["hotplug"]):
+        if disk["path"] in busy or not (disk["tran"] == "usb" or disk["rm"] or disk["hotplug"]) or built_in(disk["path"]):
             continue
-        out += [p for p in walk([disk]) if p["fstype"] in ("vfat", "exfat", "ntfs", "ext4")]
+        out += [{**p, "disk": disk["path"], "usb": disk["tran"] == "usb"} for p in walk([disk]) if p["fstype"] in ("vfat", "exfat", "ntfs", "ext4")]
     return out
+
+
+def the_stick():
+    """The partition that is meant by "the stick". With two of them nobody can tell, and a copy would go home on the other one."""
+    parts = usb_partitions()
+    if not parts:
+        raise BadRequest("no-usb")
+    # Rather a data stick than the small start partition of an installer, and a stick than a card that is always in.
+    parts = [p for p in parts if p["label"] != STICK_LABEL] or parts
+    parts = [p for p in parts if p.get("usb")] or parts
+    if len({p.get("disk") for p in parts}) > 1:
+        raise BadRequest("two-sticks")
+    return max(parts, key=lambda p: p["size"])
 
 
 @contextlib.contextmanager
 def usb_mounted(write):
-    parts = usb_partitions()
-    if not parts:
-        raise BadRequest("no-usb")
-    # Rather a data stick than the small start partition of an installer.
-    part = max(parts, key=lambda p: (p["label"] != STICK_LABEL, p["size"]))
+    part = the_stick()
     opts = "nosuid,nodev,noexec," + ("rw" if write else "ro")
     fs = {"ntfs": "ntfs3"}.get(part["fstype"], part["fstype"])
     if fs in ("vfat", "exfat"):
@@ -1385,6 +1435,10 @@ def map_files(usb):
 
 
 def job_fields_list(req, report):
+    if req.get("backups"):      # only what a full backup can be brought back from
+        with usb_mounted(False) as usb:
+            return {"backups": [{"from": os.path.relpath(e, usb).replace(os.sep, "/"), "of": whose(e)} for e in find_exports(usb)
+                                if os.path.basename(e).startswith("backup_")]}
     out = {"here": [describe(f"{APP_DATA}/Fields/{n}", n) for n in field_names(APP_DATA)],
            **{k: describe_profiles(APP_DATA, k) for k in PROFILES}}
     if req.get("kept"):
@@ -1392,7 +1446,7 @@ def job_fields_list(req, report):
                        for n in kept_copies()]
     if req.get("usb"):
         with usb_mounted(False) as usb:
-            out["stick"] = [{"from": os.path.relpath(e, usb), "fields": [describe(f"{e}/Fields/{n}", n) for n in field_names(e)],
+            out["stick"] = [{"from": os.path.relpath(e, usb), "of": whose(e), "fields": [describe(f"{e}/Fields/{n}", n) for n in field_names(e)],
                              **{k: describe_profiles(e, k) for k in PROFILES}}
                             for e in find_exports(usb)]
             out["files"] = [describe(f"{usb}/{f}", f) for f in map_files(usb)]
@@ -1413,13 +1467,15 @@ def as_program(what, spec):
 KEPT = f"{os.path.dirname(APP_DATA)}/kept"
 KEEP = {"deleted": 20, "auto": 5}
 ROOM = 1_500_000_000        # the copies must never be what fills the storage
+FULL = 500_000_000          # as in server.py: from here on the page says that the storage is nearly full. Till then a deleted field can be brought back
 
 
 def kept_copies():
-    """Newest first."""
+    """Newest first. A clock that ran ahead for a while has left dates that are still to come: those are older than today's."""
+    now = time.strftime("%Y-%m-%d_%H-%M-%S")
     names = os.listdir(KEPT) if os.path.isdir(KEPT) else []
     return sorted((n for n in names if re.fullmatch(r"(deleted|auto)_[0-9]{4}(-[0-9]{2}){2}_[0-9]{2}(-[0-9]{2}){2}", n)
-                   and not os.path.islink(f"{KEPT}/{n}")), key=lambda n: n.split("_", 1)[1], reverse=True)
+                   and not os.path.islink(f"{KEPT}/{n}")), key=lambda n: ((at := n.split("_", 1)[1]) <= now, at), reverse=True)
 
 
 @contextlib.contextmanager
@@ -1450,9 +1506,8 @@ def prune_kept():
         for n in [n for n in kept_copies() if n.startswith(kind)][most:]:
             shutil.rmtree(f"{KEPT}/{n}", ignore_errors=True)
     for n in reversed(kept_copies()):
-        if shutil.disk_usage(KEPT).free >= ROOM:
-            break
-        shutil.rmtree(f"{KEPT}/{n}", ignore_errors=True)
+        if shutil.disk_usage(KEPT).free < (ROOM if n.startswith("auto") else FULL):
+            shutil.rmtree(f"{KEPT}/{n}", ignore_errors=True)
 
 
 def delete_as_program(names):
@@ -1628,6 +1683,43 @@ def receive_as_program(spec):
 CARRIED = ("language", "timezone", "country", "volume", "poweroff", "stick", "look")
 
 
+def machine_id():
+    try:
+        with open("/etc/machine-id", encoding="ascii") as f:
+            return re.sub("[^0-9a-f]", "", f.read())
+    except (OSError, ValueError):
+        return ""
+
+
+def own_name():
+    """What this machine is called on a stick: the name it was given for working together, else what its maker calls it."""
+    with contextlib.suppress(AttributeError):
+        if name := str(read_json(f"{os.path.dirname(APP_DATA)}/together/machines.json", {}).get("name") or ""):
+            return name
+    names = []
+    for key in ("sys_vendor", "product_name"):
+        with contextlib.suppress(OSError), open(f"/sys/class/dmi/id/{key}", encoding="utf-8", errors="replace") as f:
+            names.append(f.read().strip())
+    return " ".join(n for n in names if n and "filled" not in n.lower())[:60]
+
+
+def signature():
+    return {"machine": machine_id()[:8], "name": own_name()}
+
+
+def whose(folder):
+    """The name of the machine that made an export, or nothing: this one, or it does not say."""
+    made = read_json(f"{folder}/export.json", {})
+    if not isinstance(made, dict) or not made.get("machine") or made["machine"] == machine_id()[:8]:
+        return ""
+    return str(made.get("name") or made["machine"])[:60]
+
+
+def own_auto():
+    """The folder of the copies this machine makes by itself: each its own, or two tractors would mix their fields on one stick."""
+    return f"auto_{machine_id()[:8]}".rstrip("_")
+
+
 def carried_out():
     rows = run("nmcli", "-g", "ipv4.method,ipv4.addresses,ipv4.gateway", "connection", "show", "modules", check=False).splitlines()
     method, address, gateway = (rows + ["", "", ""])[:3]
@@ -1681,7 +1773,7 @@ def job_usb_export(req, report):
                     shutil.copyfile(p, f"{folder}/{n}{e}", follow_symlinks=False)
                     count += 1
             run("sync", "-f", usb)      # export.json says that the copy is whole, so it comes last
-            write_json(f"{dst}/export.json", {"type": "backup" if full else "fields", "files": count,
+            write_json(f"{dst}/export.json", {"type": "backup" if full else "fields", "files": count, **signature(),
                                                  **({"system": carried_out()} if full else {})})
         except OSError as e:
             print(e, file=sys.stderr)
@@ -1723,15 +1815,17 @@ def job_usb_keep(req, report):
     if all(p["label"] == STICK_LABEL for p in usb_partitions()):
         raise BadRequest("no-usb")      # the installer stick is not for this
     with usb_mounted(True) as usb:
-        dst = f"{usb}/AgOpenOS/auto"
+        dst, before = f"{usb}/AgOpenOS/{own_auto()}", f"{usb}/AgOpenOS/auto"
         try:
+            if os.path.isdir(before) and not os.path.lexists(dst):      # one folder for all machines, until 26.12.29
+                os.rename(before, dst)
             os.makedirs(f"{dst}/Fields", exist_ok=True)
             new = sum(refresh_copy(f"{APP_DATA}/Fields/{n}", f"{dst}/Fields/{n}", report) for n in field_names(APP_DATA))
             for kind, (folder, _) in PROFILES.items():
                 for n in profile_names(APP_DATA, kind):
                     os.makedirs(f"{dst}/{folder}", exist_ok=True)
                     new += sum(refresh_file(p, f"{dst}/{folder}/{n}{e}") for e, p in profile_files(APP_DATA, kind, n))
-            write_json(f"{dst}/export.json", {"type": "fields"})
+            write_json(f"{dst}/export.json", {"type": "fields", **signature()})
         except OSError as e:
             print(e, file=sys.stderr)
             raise BadRequest("usb-full" if e.errno == 28 else "usb-error") from None
@@ -1746,9 +1840,9 @@ def find_exports(usb):
     base = f"{usb}/AgOpenOS"
     if os.path.isdir(base):
         def stamp(n):
-            return time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(os.path.getmtime(f"{base}/auto/export.json"))) \
-                if n == "auto" else n.split("_", 1)[1]
-        ours = [n for n in os.listdir(base) if re.fullmatch(r"(backup|fields)_[0-9_-]+|auto", n)
+            return time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(os.path.getmtime(f"{base}/{n}/export.json"))) \
+                if n.startswith("auto") else n.split("_", 1)[1]
+        ours = [n for n in os.listdir(base) if re.fullmatch(r"(backup|fields)_[0-9_-]+|auto(_[0-9a-f]{8})?", n)
                 and os.path.isfile(f"{base}/{n}/export.json")]
         out = [(stamp(n), f"{base}/{n}") for n in ours]
     if os.path.isdir(f"{usb}/AgOpenWeb"):
@@ -1784,14 +1878,24 @@ def bring_in(one, to):
 def import_as_program(src, full, names=None):
     """Runs as the program's own user. Returns how many fields are new and how many were already here."""
     os.makedirs(f"{APP_DATA}/Fields", exist_ok=True)
-    done = [bring_in(f"{src}/Fields/{n}", f"{APP_DATA}/Fields/{n}") for n in field_names(src, names)]
-    if full:
-        for rel in plain_files(src):
+    aside, settings = f"{APP_DATA}/.import-settings", []
+    shutil.rmtree(aside, ignore_errors=True)        # left over from a power cut
+    try:
+        # The settings replace what is here. So first all of them are read: a stick that fails half way must not leave a
+        # vehicle of one machine with the steering of another.
+        for rel in plain_files(src) if full else ():
             if rel.split(os.sep)[0] != "Fields" and rel != "export.json":
-                os.makedirs(os.path.dirname(f"{APP_DATA}/{rel}") or APP_DATA, exist_ok=True)
-                part = f"{APP_DATA}/{rel}.aow-part"          # a power cut leaves the old one or the new one
-                shutil.copyfile(f"{src}/{rel}", part, follow_symlinks=False)
-                os.replace(part, f"{APP_DATA}/{rel}")
+                os.makedirs(os.path.dirname(f"{aside}/{rel}"), exist_ok=True)
+                shutil.copyfile(f"{src}/{rel}", f"{aside}/{rel}", follow_symlinks=False)
+                settings.append(rel)
+        done = [bring_in(f"{src}/Fields/{n}", f"{APP_DATA}/Fields/{n}") for n in field_names(src, names)]
+        if settings:
+            os.sync()
+        for rel in settings:
+            os.makedirs(os.path.dirname(f"{APP_DATA}/{rel}"), exist_ok=True)
+            os.replace(f"{aside}/{rel}", f"{APP_DATA}/{rel}")
+    finally:
+        shutil.rmtree(aside, ignore_errors=True)
     return done.count(True), done.count(False)
 
 
@@ -1805,14 +1909,28 @@ def import_all_as_program(spec):
     print(json.dumps({"added": sum(d[0] for d in done) + files.count(True), "kept": sum(d[1] for d in done) + files.count(False)}))
 
 
+def newest(found):
+    """What is meant when nothing was chosen: the newest export. Is that a copy some machine made by itself, then those of all
+    the other machines; a field that is here already stays as it is. What this machine copied by itself comes last: it does
+    so a few seconds after the stick was plugged in, and nobody wants that back."""
+    def auto(e):
+        return os.path.basename(e).startswith("auto")
+    others = [e for e in found if os.path.basename(e) != own_auto()]
+    if not others:
+        return found[:1]
+    return [e for e in others if auto(e)] if auto(others[0]) else others[:1]
+
+
 def job_usb_import(req, report):
     full = req.get("what") == "full"
     with usb_mounted(False) as usb:
         found = [e for e in find_exports(usb) if not full or os.path.basename(e).startswith("backup_")]
+        if full and req.get("from") is not None:
+            found = [e for e in found if os.path.relpath(e, usb).replace(os.sep, "/") == req["from"]]
         if req.get("what") == "machines":
-            spec = {"parts": [{"src": e, "names": [], **dict.fromkeys(PROFILES, True)} for e in found if any(profile_names(e, k) for k in PROFILES)][:1]}
+            spec = {"parts": [{"src": e, "names": [], **dict.fromkeys(PROFILES, True)} for e in newest(found) if any(profile_names(e, k) for k in PROFILES)]}
         else:
-            spec = {"parts": [{"src": e, "full": full} for e in found if full or field_names(e)][:1]}
+            spec = {"parts": [{"src": e, "full": full} for e in (found[:1] if full else newest(found)) if full or field_names(e)]}
         if req.get("what") == "chosen":
             # Only names that are really on the stick count: a request can not point anywhere else.
             chosen = {str(p.get("from")): {k: p.get(k) or [] for k in ("names", *PROFILES)} for p in req.get("parts") or []}
@@ -2054,9 +2172,11 @@ def update_app(payload, report):
         raise
 
 
-def of_slot(state):
-    """While another system waits for its first start, a program that is chosen now belongs to the one that runs."""
-    return {"slot": cmdline("aow.slot")} if state.get("slot") or os.path.exists(f"{RUN}/next-start") else {}
+def of_slot():
+    """A program that is chosen now belongs to the system that runs. The other one brings its own: whoever goes back to it
+    wants what ran well there."""
+    slot = cmdline("aow.slot")
+    return {"slot": slot} if slot else {}
 
 
 def put_app(payload, report):
@@ -2085,7 +2205,7 @@ def put_app(payload, report):
             os.rename(f"{new}/app", f"{APPS}/{version}")
         # The way back leads to the last one that was good: one that is still on trial has not shown yet that it is.
         back = state.get("previous" if state.get("trial") or state.get("current") == version else "current")
-        write_json(f"{APPS}/state.json", {"current": version, "previous": back, "trial": True, "tries": 0, **of_slot(state)})
+        write_json(f"{APPS}/state.json", {"current": version, "previous": back, "trial": True, "tries": 0, **of_slot()})
     shutil.rmtree(new, ignore_errors=True)
     run("systemctl", "restart", "--no-block", "agopenweb.service")
     run("systemctl", "restart", "--no-block", "aow-health.service")
@@ -2100,13 +2220,16 @@ def job_rollback(req, report):
             if not state.get("current"):
                 raise BadRequest("no-previous")
             back = state.get("previous")
-            write_json(f"{APPS}/state.json", {"current": back, **of_slot(state)} if back else {})
+            write_json(f"{APPS}/state.json", {"current": back, **of_slot()} if back else {})
         run("systemctl", "restart", "--no-block", "agopenweb.service")
         return {"restart": False}
     slot = "B" if cmdline("aow.slot") == "A" else "A"
     with mounted(own_disk()[1]["AOW-ESP"], ESP):
         if not os.path.isfile(f"{ESP}/agopenos/{slot}/version.json"):
             raise BadRequest("no-previous")
+        with locked("apps"):
+            if state := app_state():
+                write_json(f"{APPS}/state.json", {**state, **of_slot()})
         try_slot(slot, grubenv_read(f"{ESP}/agopenos/grubenv"))
     return {"restart": True}
 

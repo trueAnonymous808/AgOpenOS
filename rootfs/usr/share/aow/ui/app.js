@@ -107,7 +107,7 @@ const unlock = () => asking ||= pinPad(t('pi-ask'), pin => api('unlock', { pin }
 const osk = (() => {
   const box = $('osk');
   const ROWS = { abc: ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'], sym: ['1234567890', '!@#$%^&*()', '-_=+[]{}\\|', ';:\'",.<>/?`~'], num: ['123', '456', '789', '.0'] };
-  let field = null, shift = 0, shiftAt = 0, sym = false;     // shift: 1 for one letter, 2 (tapped twice) until it is tapped again
+  let field = null, before = '', shift = 0, shiftAt = 0, sym = false;     // shift: 1 for one letter, 2 (tapped twice) until it is tapped again
   function type(c) {
     const a = field.selectionStart, b = field.selectionEnd;
     if (c === null) field.setRangeText('', a === b ? Math.max(0, a - 1) : a, b, 'end');
@@ -115,13 +115,14 @@ const osk = (() => {
     field.dispatchEvent(new Event('input', { bubbles: true }));
     if (shift === 1) { shift = 0; draw(); }
   }
-  const key = (label, act, cls) => h('button' + (cls || ''), { onpointerdown: e => { e.preventDefault(); act(); } }, label);
+  /* at: a key that takes the keyboard away waits for the click, or that one would press what lies under it. */
+  const key = (label, act, cls, at = 'pointerdown') => h('button' + (cls || ''), { onpointerdown: e => { e.preventDefault(); if (at === 'pointerdown') act(); }, onclick: () => { if (at === 'click') act(); } }, label);
   function draw() {
     const num = field.dataset.kind === 'num';
     const rows = ROWS[num ? 'num' : sym ? 'sym' : 'abc'].map(r => h('div', null, [...r].map(c => {
       const k = shift ? c.toUpperCase() : c; return key(k, () => type(k));
     })));
-    const back = key('⌫', () => type(null), '.wide'), ok = key(t('ok'), () => { const f = field; close(); f.dispatchEvent(new Event('enter')); }, '.wide.ok');
+    const back = key('⌫', () => type(null), '.wide'), ok = key(t('ok'), () => { const f = field; close(); f.dispatchEvent(new Event('enter')); }, '.wide.ok', 'click');
     if (num) rows[3].append(key('⌫', () => type(null))), rows.push(h('div', null, ok));
     else {
       if (!sym) rows[3].prepend(key(shift === 2 ? '⇪' : '⇧', () => { const twice = Date.now() - shiftAt < 400; shift = shift === 1 && twice ? 2 : shift ? 0 : 1; shiftAt = Date.now(); draw(); }, ['.wide', '.wide.on', '.wide.on.lock'][shift]));
@@ -133,9 +134,13 @@ const osk = (() => {
   function close() { box.hidden = true; if (field) { const f = field; field = null; f.blur(); } }
   document.addEventListener('focusin', e => {
     if (!e.target.matches('input[type=text],input[type=password]')) return;
-    field = e.target; shift = 0; sym = false; draw(); box.hidden = false;
+    field = e.target; before = field.value; shift = 0; sym = false; draw(); box.hidden = false;
     $('pane').style.paddingBottom = box.offsetHeight + 40 + 'px';
     field.scrollIntoView({ block: 'center' });
+  });
+  document.addEventListener('focusout', e => {
+    // The browser says "change" only for what a real keyboard has typed.
+    if (e.target === field && field.value !== before) { before = field.value; field.dispatchEvent(new Event('change')); }
   });
   document.addEventListener('focusout', () => setTimeout(() => {
     if (!document.activeElement || !document.activeElement.matches('input[type=text],input[type=password]')) { box.hidden = true; field = null; $('pane').style.paddingBottom = ''; }
@@ -163,8 +168,8 @@ function strip() {
   $('st-stick').hidden = !s.stick.busy;
   if (s.ask && !helper && !fetching) helpful();
   const warn = $('st-warn');
-  warn.hidden = !(s.dataFailed || s.live || s.warn.length || s.power);
-  warn.className = 'st' + (s.dataFailed || s.warn.length || s.power ? ' bad' : '') + (s.power ? ' count' : '');
+  warn.hidden = !(s.dataFailed || s.live || s.warn.length || s.power || fell());
+  warn.className = 'st' + (s.dataFailed || s.warn.length || s.power || fell() ? ' bad' : '') + (s.power ? ' count' : '');
   warn.textContent = s.power ? '⏻ ' + minutes(s.power.left) : '!';
   for (const d of document.querySelectorAll('.dot')) d.hidden = !s.newer;
 }
@@ -342,10 +347,15 @@ $('st-wifi').addEventListener('click', () => { pane = 'wifi'; show('system'); })
 $('st-wired').addEventListener('click', () => { pane = 'wired'; show('system'); });
 $('st-stick').addEventListener('click', () => { pane = 'usb'; show('system'); });
 $('st-remote').addEventListener('click', () => { pane = 'service'; show('system'); });
+/* A version that did not start since the machine was switched on, until somebody has read it. */
+let fellSeen = '';
+const fell = () => state.fell && state.fell.fresh && state.fell.version !== fellSeen;
 $('st-warn').addEventListener('click', () => {
   if (state.power) return powerQuestion();
   if (state.dataFailed) return message(t('warn-data'), true);
-  if (state.warn.length) return dialog(...state.warn.map(w => h('div.note.bad', null, t('warn-' + w))), h('div.btns', null, h('button.btn.main', { onclick: closeDialog }, t('ok'))));
+  const notes = [...state.warn.map(w => t('warn-' + w)), ...(fell() ? [t('up-fell', state.fell)] : [])];
+  if (fell()) { fellSeen = state.fell.version; strip(); }
+  if (notes.length) return dialog(...notes.map(n => h('div.note.bad', null, n)), h('div.btns', null, h('button.btn.main', { onclick: closeDialog }, t('ok'))));
   dialog(h('p', null, t('warn-live')), h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('close')),
     h('button.btn.main', { onclick: () => { closeDialog(); trying = false; installer(); } }, t('install-now'))));
 });
@@ -460,8 +470,9 @@ const ownQr = r => h('div', null, h('div.qrs', null,
   h('div', null, h('p', null, t('hs-open')), qrPicture(r.address), ...addresses(r.address, r.name))), h('p.hint', null, t('hs-note')));
 function sliders() {
   const range = (key, min, live) => { let wait = 0; return h('input', { type: 'range', 'data-level': key, min, max: 100, step: 5, value: state.settings[key], oninput: e => live && live(+e.target.value), onchange: e => { clearTimeout(wait); const v = +e.target.value; wait = setTimeout(() => save({ [key]: v }), 100); } }); };
-  return [field(t('brightness'), '', range(brightKey(), 5, shade)),
-    field(t('br-auto'), t('br-auto-hint'), toggle(state.settings.auto, auto => save({ auto }))), field(t('volume'), '', range('volume', 0))];
+  const bright = h('span', null, range(brightKey(), 5, shade));
+  return [field(t('brightness'), '', bright),
+    field(t('br-auto'), t('br-auto-hint'), toggle(state.settings.auto, async auto => { const ok = await save({ auto }); bright.replaceChildren(range(brightKey(), 5, shade)); return ok; })), field(t('volume'), '', range('volume', 0))];
 }
 
 /* ---- System tab */
@@ -714,10 +725,10 @@ async function regionPane(box) {
   if (!zones.includes(s.timezone)) zones.push(s.timezone);
   const [area, city] = [z => z.split('/')[0], z => z.split('/').slice(1).join('/')];
   const areas = [...new Set(zones.map(area))].sort(), cityBox = h('span');
-  const cities = a => cityBox.replaceChildren(pick(zones.filter(z => area(z) === a).map(z => [z, city(z).replace(/_/g, ' ')]), s.timezone, z => save({ timezone: z }).then(clock)));
-  cities(area(s.timezone));
+  const cities = now => cityBox.replaceChildren(pick(zones.filter(z => area(z) === area(now)).map(z => [z, city(z).replace(/_/g, ' ')]), now, z => save({ timezone: z }).then(clock)));
+  cities(s.timezone);
   box.append(field(t('language'), t('language-hint'), languageButton(async l => { if (await save({ language: l })) { await language(l); await openPane('region'); document.querySelector('#pane .lang').focus(); } })),
-    field(t('timezone'), t('time-hint'), h('span', null, pick(areas.map(a => [a, a]), area(s.timezone), a => { cities(a); const f = zones.find(z => area(z) === a); save({ timezone: f }).then(clock); }), ' ', cityBox)),
+    field(t('timezone'), t('time-hint'), h('span', null, pick(areas.map(a => [a, a]), area(s.timezone), a => { const f = zones.find(z => area(z) === a); cities(f); save({ timezone: f }).then(clock); }), ' ', cityBox)),
     field(t('country'), t('country-hint'), pick([['', '-'], ...COUNTRIES.map(c => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], lang))], s.country, c => save({ country: c }))));
   if (!state.clockSet) box.append(clockField(pick));
   if (state.ask && !state.live) await speechPart(box);
@@ -767,11 +778,14 @@ async function receiveFields() {
 }
 function sendFields(names) {
   const code = h('input', { type: 'text', maxLength: 9, autocomplete: 'off' }); code.dataset.kind = 'num';
-  const go = () => { const digits = code.value.replace(/\D/g, ''); if (digits.length === 8) busy(t('sh-looking'), async bar => t('sh-done', await job('fields-send', { names, code: digits }, (_, f) => bar(f ? t('working') : '', f)))); };
+  const go = () => { const digits = code.value.replace(/\D/g, ''); if (digits.length === 8) busy(t('sh-looking'), async bar => t('sh-done', await job('fields-send', { names, code: digits }, (_, f) => bar(f ? t('working') : '', f)))); else message(t('err-share-none'), true); };
   code.addEventListener('enter', go);
   dialog(h('h1', null, t('sh-send')), h('p', null, t('sh-send-hint')), field(t('sh-code'), '', code), h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('cancel')), h('button.btn.main', { onclick: go }, t('sh-go'))));
   code.focus();
 }
+
+/* When a copy was made: that is in its name. */
+const madeAt = name => { const [d, c] = name.split('_').slice(-2); return d + ' ' + c.slice(0, 5).replace('-', ':'); };
 
 /* The fields one by one: copy to and from a stick, delete. */
 async function fieldsPane(box) {
@@ -805,11 +819,12 @@ async function fieldsPane(box) {
       return t('usb-in-done', await job('usb-import', { what: 'chosen', files: p.filter(x => x.from === null).map(x => x.name),
         parts: parts(p.filter(x => x.from !== null)) }, (_, f) => bar('', f)));
     }))] : [button('sh-send', '', () => sendFields(picked().map(x => x.name))), button('fi-out', '.main', () => run(async bar => t('usb-out-done', await job('usb-export', { what: 'fields', ...sorts(picked()) }, (_, f) => bar('', f))))),
-      button('fi-del', '.danger', () => confirmDialog(t('fi-del'), t('fi-del-q'), t('fi-del'), true, () => run(async () => t('fi-del-done', await job('fields-delete', { names: picked().map(x => x.name) })))))];
+      button('fi-del', '.danger', () => confirmDialog(t('fi-del'), t(state.warn.includes('full') ? 'fi-del-full' : 'fi-del-q'), t('fi-del'), true, () => run(async () => t('fi-del-done', await job('fields-delete', { names: picked().map(x => x.name) })))))];
     function count() { const n = picked().length; for (const b of acts) b.disabled = !n;
       if (!other) for (const b of [acts[0], acts[2]]) b.disabled = !n || picked().some(x => x.kind !== 'names'); }     // to send and to delete: fields only
-    const when = s => { const [kind, d, c] = s.split('_'); return t('fi-kept-' + kind, { when: d + ' ' + c.slice(0, 5).replace('-', ':') }); };
-    const lists = kept ? r.kept.filter(s => s.fields.length).map(s => [h('h2', null, when(s.from)), s.fields.map(f => row(f, s.from))]) : stick ? r.stick.filter(s => s.fields.length + s.vehicles.length + s.tools.length).map(s => [h('h2', null, s.from === '.' ? t('usb-fields') : s.from === 'AgOpenOS/auto' ? t('us-auto') : own(s.from.split('/').pop())), s.fields.map(f => row(f, s.from)), machines(s, s.from)]) : [r.here.map(f => row(f, '')), machines(r, '')];
+    const when = s => t('fi-kept-' + s.split('_')[0], { when: madeAt(s) });
+    const made = s => joined([s.from === '.' ? t('usb-fields') : /^AgOpenOS.auto/.test(s.from) ? t('us-auto') : s.from.split(/[\\/]/).pop(), s.of]);
+    const lists = kept ? r.kept.filter(s => s.fields.length).map(s => [h('h2', null, when(s.from)), s.fields.map(f => row(f, s.from))]) : stick ? r.stick.filter(s => s.fields.length + s.vehicles.length + s.tools.length).map(s => [h('h2', null, made(s)), s.fields.map(f => row(f, s.from)), machines(s, s.from)]) : [r.here.map(f => row(f, '')), machines(r, '')];
     const files = stick && r.files.length ? [h('h2', null, t('fi-files')), h('p.hint', null, t('fi-files-hint')), r.files.map(f => row(f, null))] : [];
     const get = other ? '' : button('sh-get', '', async () => { await receiveFields(); if (here(box)) fill(); });
     if (!rows.length) return body.replaceChildren(h('p.hint', null, t(kept ? 'fi-kept-none' : 'fi-empty')), h('div.btns', null, get, h('button.btn', { onclick: fill }, t('wifi-scan'))));
@@ -879,7 +894,18 @@ async function worklogPane(box) {
 
 async function usbPane(box) {
   const out = what => busy('', async bar => t('usb-out-done', await job('usb-export', { what }, (_, f) => bar('', f))));
-  const back = what => busy('', async bar => t('usb-in-done', await job('usb-import', { what }, (_, f) => bar('', f))));
+  const back = (what, more) => busy('', async bar => t('usb-in-done', await job('usb-import', { what, ...more }, (_, f) => bar('', f))));
+  // Which backup, of when and of which machine: it replaces what is set here.
+  const whole = async () => {
+    working();
+    try {
+      const { backups } = await job('fields-list', { backups: true });
+      if (!backups.length) throw 'nothing-to-import';
+      const which = h('select', null, backups.map(b => h('option', { value: b.from }, joined([madeAt(b.from), b.of]))));
+      dialog(h('h1', null, t('usb-in-full')), h('p', null, t('usb-full-q')), which, h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('cancel')),
+        h('button.btn.danger', { onclick: () => { const from = which.value; closeDialog(); back('full', { from }); } }, t('usb-in-full'))));
+    } catch (e) { message(errText(e), true); }
+  };
   const last = () => { const s = state.stick; return s.busy ? t('us-busy') : s.error ? t('err-' + s.error) : s.time ? t('us-last', { when: new Date(s.time * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: state.settings.timezone }) }) : ''; };
   const told = h('small.told', null, last()), auto = field(t('us-auto'), t('us-hint'), toggle(state.settings.stick, stick => save({ stick })));
   auto.firstChild.append(told);
@@ -887,14 +913,27 @@ async function usbPane(box) {
   box.append(auto, h('p.hint', null, t('usb-intro')),
     h('h2', null, t('usb-out')), h('div.btns', null, h('button.btn.main', { onclick: () => out('fields') }, t('usb-fields')), h('button.btn', { onclick: () => out('machines') }, t('vt-title')), h('button.btn', { onclick: () => out('full') }, t('usb-full'))), h('p.hint', null, t('usb-full-hint')),
     h('h2', null, t('usb-in')), h('div.btns', null, h('button.btn.main', { onclick: () => back('fields') }, t('usb-in-fields')), h('button.btn', { onclick: () => back('machines') }, t('vt-title')),
-      h('button.btn', { onclick: () => confirmDialog(t('usb-in-full'), t('usb-full-q'), t('usb-in-full'), true, () => back('full')) }, t('usb-in-full'))), h('p.hint', null, t('usb-in-hint') + ' ' + t('vt-hint')));
+      h('button.btn', { onclick: whole }, t('usb-in-full'))), h('p.hint', null, t('usb-in-hint') + ' ' + t('vt-hint')));
+}
+
+/* A program that was put on: does it run? One that does not start gives way to the one before it. */
+async function starts(was, version) {
+  for (let n = 0; n < 180; n++) {
+    await sleep(1000);
+    if (state.app && state.appId !== was) return !(state.fell && state.fell.version === version);
+  }
+  throw 'internal';
 }
 
 async function updatePane(box) {
   const v = state.version, found = h('div');
   const install = source => async bar => {
-    const r = await job('update', { source }, (_, f) => bar(t('up-copy'), f));
-    if (!r.restart) return t('up-app-done', r);
+    const was = state.appId, r = await job('update', { source }, (_, f) => bar(t('up-copy'), f));
+    if (!r.restart) {
+      bar(t('starting'), 1);
+      if (await starts(was, r.version)) return t('up-app-done', r);
+      fellSeen = r.version; message(t('up-fell', r), true); throw 'shown';
+    }
     dialog(h('p', null, t('up-restart', r)), h('div.btns', null, h('button.btn', { onclick: closeDialog }, t('close')), h('button.btn.main', { onclick: () => power('restart') }, t('pw-restart'))));
     throw 'shown';
   };
@@ -918,6 +957,7 @@ async function updatePane(box) {
   const mb = n => Math.round(n / 1e6);
   if (state.newer) found.append(h('div.note.good', null, t('up-found', { release: state.newer })));
   box.append(field(t('up-now'), '', h('span', null, own('AgOpenOS ' + (v.version || '?')))), field(t('up-program'), '', h('span', null, (v.program || '?').split('+')[0])), h('p.hint', null, t('up-hint')),
+    state.fell ? h('div.note.bad', null, t('up-fell', state.fell)) : '',
     h('div.btns', null, h('button.btn.main', { onclick: () => busy('', async () => {
       const r = await api('update/check', {});
       found.replaceChildren(...(r.newer && Object.keys(r.found).length ? [h('h2', null, t('up-found', r)), h('div.btns', null,
@@ -1107,7 +1147,7 @@ async function togetherPane(box) {
   const first = await api('together', { do: 'status' }); team = first;
   const list = h('div'), name = h('input', { type: 'text', maxLength: 40, value: first.name, autocomplete: 'off' });
   const relay = h('input', { type: 'text', maxLength: 200, value: first.relay, autocomplete: 'off', placeholder: 'https://….workers.dev', dir: 'ltr' });
-  const keep = (el, key) => { const go = async () => { if (el.value.trim() !== team[key]) await teamTry('set', { [key]: el.value }); }; el.addEventListener('enter', go); el.addEventListener('change', go); return el; };
+  const keep = (el, key) => { const go = async () => { if (!team || el.value.trim() !== team[key]) await teamTry('set', { [key]: el.value }); }; el.addEventListener('enter', go); el.addEventListener('change', go); return el; };
   const on = toggle(first.on, v => teamTry('set', { on: v })), note = h('div.note', { hidden: true });
   box.append(h('p.hint', null, t('to-hint')), field(t('to-on'), t('to-on-hint'), on), field(t('to-name'), t('to-name-hint'), keep(name, 'name')),
     h('h2', null, t('to-machines')), note, list,
@@ -1218,7 +1258,10 @@ function installer() {
     const erase = mode === 'install';
     const btn = h('button.btn.hold.' + (erase ? 'danger' : 'main'), null, h('i'), h('span', null, t(erase ? 'in-hold' : 'in-hold-repair')));
     let timer = 0;
-    btn.addEventListener('pointerdown', e => { e.preventDefault(); btn.classList.add('go'); timer = setTimeout(() => go(mode, d), 3000); });
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); btn.classList.add('go');
+      clearTimeout(timer); timer = setTimeout(() => btn.isConnected && go(mode, d), 3000);     // one, however many fingers there are
+    });
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, () => { btn.classList.remove('go'); clearTimeout(timer); });
     page(h('h1', null, erase ? t('in-sure') : t('in-repair')), h('div.row.pick', null, h('div.name', null, name(d), h('small', null, about(d)))),
       h('div.note' + (erase ? '.bad' : ''), null, t(erase ? 'in-sure-text' : 'in-sure-repair')), h('div.btns', null, h('button.btn', { onclick: () => choose(mode) }, t('back')), btn));
@@ -1227,8 +1270,8 @@ function installer() {
     const label = h('p', null, t('in-prepare')), bar = h('i');
     page(h('h1', null, name(d)), label, h('div.bar', null, bar), h('div.note', null, t('in-wait')));
     try {
-      await job('install', { mode, disk: d.disk, size: d.size, serial: d.serial }, (step, f) => { label.textContent = t('in-' + step); bar.style.width = f * 100 + '%'; });
-      page(h('h1', null, t('in-ready')), h('div.note.good', null, t('in-ready-text')), h('div.btns', null, h('button.btn.main', { onclick: () => power('restart') }, t('in-restart'))));
+      const r = await job('install', { mode, disk: d.disk, size: d.size, serial: d.serial }, (step, f) => { label.textContent = t('in-' + step); bar.style.width = f * 100 + '%'; });
+      page(h('h1', null, t('in-ready')), h('div.note.good', null, t('in-ready-text')), r.data === false ? h('div.note.bad', null, t('fr-disk')) : '', h('div.btns', null, h('button.btn.main', { onclick: () => power('restart') }, t('in-restart'))));
     } catch (e) { failed(e); }
   }
   function failed(e) {
