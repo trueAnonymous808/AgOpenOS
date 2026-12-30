@@ -1,0 +1,21 @@
+// What the driver sets on the pages of the box: name, least, most, at first.
+// pages/make_pages.py reads the limits from here, too, so there is one place for them.
+FIELD(Kind, 0, 4, 0)          // sprayer, fertiliser spreader, seeder, slurry tanker, another implement
+FIELD(Sections, 1, 8, 4)
+FIELD(Trailed, 0, 1, 0)       // mounted, trailed
+FIELD(Drawbar, 50, 1500, 400) // cm from the hitch to the axle, for a trailed one
+FIELD(Behind, -500, 1500, 150) // cm from the hitch, or from the axle of a trailed one, back to the line where it works
+FIELD(Width1, 10, 1000, 300)  // cm, from the left
+FIELD(Width2, 10, 1000, 300)
+FIELD(Width3, 10, 1000, 300)
+FIELD(Width4, 10, 1000, 300)
+FIELD(Width5, 10, 1000, 300)
+FIELD(Width6, 10, 1000, 300)
+FIELD(Width7, 10, 1000, 300)
+FIELD(Width8, 10, 1000, 300)
+FIELD(Motor, 0, 1, 0)         // one relay opens a valve while it is on; a valve with a motor has a relay for each way
+FIELD(Travel, 5, 300, 50)     // 0.1 s that such a motor needs from one end to the other
+FIELD(MainValve, 0, 1, 0)     // one more relay, on while any section is open
+FIELD(OpensAfter, 0, 100, 5)  // 0.1 s until the material reaches the ground
+FIELD(ShutsAfter, 0, 100, 5)
+FIELD(WorkSwitch, 0, 2, 0)    // none, its contact is closed when lowered, open when lowered

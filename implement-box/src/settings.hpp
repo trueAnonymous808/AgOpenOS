@@ -1,0 +1,57 @@
+// The settings of the box, and how they are kept.
+#pragma once
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+
+namespace box
+{
+	enum class Field : std::size_t
+	{
+#define FIELD(name, least, most, first) name,
+#include "settings.def"
+#undef FIELD
+		Count
+	};
+
+	constexpr std::size_t FIELDS = static_cast<std::size_t>(Field::Count);
+	constexpr std::size_t MOST_SECTIONS = 8;
+	constexpr std::size_t RELAYS = 8; ///< On the board
+
+	struct Limits
+	{
+		const char *name;
+		std::int32_t least, most, first;
+	};
+	const Limits &limits(Field field);
+
+	class Settings
+	{
+	public:
+		Settings();
+
+		std::int32_t operator[](Field field) const { return values[static_cast<std::size_t>(field)]; }
+		std::int32_t width_cm(std::size_t section) const { return values[static_cast<std::size_t>(Field::Width1) + section]; }
+		std::size_t sections() const { return static_cast<std::size_t>((*this)[Field::Sections]); }
+
+		/// @returns false if the value is out of its limits. The old one stays then
+		bool set(Field field, std::int64_t value);
+
+		/// How many relays the valves need, and whether the board has them
+		std::size_t relays() const;
+		bool possible() const { return relays() <= RELAYS; }
+
+		bool operator==(const Settings &other) const { return values == other.values; }
+		bool operator!=(const Settings &other) const { return !(*this == other); }
+
+		/// A line for each, and a sum under them: a memory that lost a bit must not open a wrong valve.
+		std::string write() const;
+		/// @returns nothing if the text is not whole. A setting that is not in it (from a version before it) is as at first
+		static std::optional<Settings> read(const std::string &text);
+
+	private:
+		std::array<std::int32_t, FIELDS> values;
+	};
+}

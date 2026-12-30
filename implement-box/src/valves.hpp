@@ -1,0 +1,42 @@
+// Which relays are on, so that the valves become what the sections want.
+#pragma once
+#include "settings.hpp"
+
+#include <vector>
+
+namespace box
+{
+	/// @details The first relay is bit 0. With one relay for a valve, relay i opens section i while it is on. With motors, relay
+	/// 2i runs the motor of section i to open it and 2i + 1 to shut it; it runs its whole way every time, as it tells nobody
+	/// where it stands. The relay of the main valve comes after them.
+	class Valves
+	{
+	public:
+		explicit Valves(const Settings &settings);
+
+		/// @param[in] open The sections that shall be open now
+		/// @param[in] elapsed_s Since the last call
+		/// @returns the relays that are on
+		std::uint32_t update(const std::vector<bool> &open, double elapsed_s);
+
+		/// @brief Everything shut, at once: nothing that opens stays on. A motor begins to shut in the next update(), as it must
+		/// not be turned round without a pause.
+		std::uint32_t shut();
+
+		/// Whether a motor still runs. Before that the valves are not what the sections want
+		bool moving() const;
+
+	private:
+		struct Motor
+		{
+			bool open = false;
+			double pause_s = 0, left_s = 0;
+		};
+		std::uint32_t relays(const std::vector<bool> &open) const;
+
+		const std::size_t count;
+		const bool motors, mainValve;
+		const double travel_s;
+		std::vector<Motor> motor;
+	};
+}

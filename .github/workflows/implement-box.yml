@@ -1,0 +1,32 @@
+# Only for this branch: the parts of the box by themselves, and the library that it stands on.
+name: Implement box
+on:
+  push:
+    branches: [implement-box]
+permissions:
+  contents: read
+concurrency:
+  group: implement-box
+  cancel-in-progress: true
+jobs:
+  parts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: implement-box
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -o /tmp/parts tests/parts_tests.cpp src/settings.cpp src/valves.cpp && /tmp/parts
+  base:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: gunicsba/AgIsoImplementBase
+          ref: 47e87c5
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCAN_DRIVER=VirtualCAN;SocketCAN;ProemionCANLink" -Wno-dev
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure -j 8
