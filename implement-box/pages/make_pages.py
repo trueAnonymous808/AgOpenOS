@@ -50,7 +50,7 @@ class Pool(vt.Pool):
                         + vt.u16(vt.NONE) + vt.u8(just) + vt.u16(len(data)) + data + vt.u8(0), refs=[font])
 
     def pointer(self, object_id, value):
-        return self.add(object_id, vt.u8(27) + vt.u16(value) + vt.u8(0), refs=[value])
+        return self.add(object_id, vt.u8(27) + vt.u16(value), refs=[value])       # the one object here without a number of macros
 
     def button(self, object_id, w, h, code, items, bg=vt.SILVER):
         return self.add(object_id, vt.u8(6) + vt.u16(w) + vt.u16(h) + vt.u8(bg) + vt.u8(vt.BLACK) + vt.u8(code) + vt.u8(0)
