@@ -4017,6 +4017,12 @@ def scenario_machines(a, out, ports):
     implement_trial.machines(sys.modules[__name__], a, out, ports)
 
 
+def scenario_box(a, out, ports):
+    """A plain implement with the box on it that makes an ISOBUS one of it."""
+    import box_trial
+    box_trial.trial(sys.modules[__name__], a, out, ports)
+
+
 def scenario_screen(a, out, ports):
     """The implement's own screen (virtual terminal), beside the task controller."""
     import screen_trial
@@ -4035,7 +4041,7 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+PORTS = {"box": 33900, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 

@@ -1,0 +1,345 @@
+#include "box.hpp"
+
+#include "pages.hpp"
+
+#include "agiso_implement/implement_runtime.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+
+namespace box
+{
+	namespace
+	{
+		using Action = agiso::VtEvent::Action;
+		using Type = agiso::VtEvent::Type;
+
+		// ISO 11783-1, by Field::Kind: sprayers, fertilisers, planters and seeders, slurry and manure, not one of these
+		constexpr std::uint8_t DEVICE_CLASSES[] = { 6, 5, 4, 25, 0 };
+		static_assert(std::size(DEVICE_CLASSES) == std::size(pages::KINDS), "a kind without its class");
+
+		const pages::Pages &pages_in(const std::string &language)
+		{
+			return *std::find_if(std::begin(pages::PAGES), std::end(pages::PAGES) - 1, [&](const pages::Pages &p) { return language == p.language; });
+		}
+	}
+
+	Box::Box(Board &boardToUse) :
+	  board(boardToUse),
+	  stored(Settings::read(boardToUse.kept())),
+	  isSetUp(stored.has_value()),
+	  now(stored.value_or(Settings())),
+	  draft(now),
+	  valves(now),
+	  page(pages::MAIN)
+	{
+	}
+
+	agiso::Identity Box::identity() const
+	{
+		agiso::Identity id;
+		id.manufacturerCode = 1407; // the one of AgIsoStack++, for what is built by oneself. For sale one needs one's own
+		id.identityNumber = board.serial() & 0x1FFFFF;
+		id.deviceClass = DEVICE_CLASSES[now[Field::Kind]];
+		id.functionCode = static_cast<std::uint8_t>(isobus::NAME::Function::MachineControl);
+		id.partNumber = "IMPLEMENT-BOX";
+		id.serialNumber = std::to_string(board.serial());
+		id.manufacturerName = "Built by its owner";
+		id.hardwareId = "IMPLEMENT-BOX-1";
+		id.softwareVersion = "0.1.0";
+		id.productCode = "IMPLEMENT-BOX";
+		id.productBrand = "Implement box";
+		id.productModel = "Implement box";
+		return id;
+	}
+
+	agiso::Capabilities Box::capabilities() const
+	{
+		agiso::Capabilities can;
+		can.virtualTerminal = true;
+		can.taskController = true;
+		return can;
+	}
+
+	agiso::Geometry Box::geometry() const
+	{
+		agiso::Geometry g;
+		const bool trailed = 0 != now[Field::Trailed];
+		g.connector = trailed ? agiso::Connector::Drawbar : agiso::Connector::ThreePointMounted;
+		g.connectorX_mm = trailed ? now[Field::Drawbar] * 10 : 0;
+		g.boomX_mm = -now[Field::Behind] * 10;
+		for (std::size_t i = 0; i < now.sections(); i++)
+		{
+			g.sections.push_back({ now.width_cm(i) * 10, 0 });
+		}
+		g.sectionControl = true;
+		g.turnOnTime_ms = static_cast<std::uint16_t>(now[Field::OpensAfter] * 100);
+		g.turnOffTime_ms = static_cast<std::uint16_t>(now[Field::ShutsAfter] * 100);
+		g.workSwitch = 0 != now[Field::WorkSwitch];
+		return g;
+	}
+
+	bool Box::read_work_switch()
+	{
+		return board.contact() == (1 == now[Field::WorkSwitch]);
+	}
+
+	void Box::enter_safe_state(agiso::SafeReason)
+	{
+		tried.reset();
+		board.relays(valves.shut());
+	}
+
+	void Box::on_start(agiso::ImplementRuntime &runtimeToUse)
+	{
+		runtime = &runtimeToUse;
+		if (0 != now[Field::Language])
+		{
+			runtime->set_language(pages::PAGES[now[Field::Language] - 1].language);
+		}
+	}
+
+	void Box::tick(const agiso::Inputs &in)
+	{
+		std::vector<bool> open = in.sections;
+		if (!in.service)
+		{
+			tried.reset();
+		}
+		else if (tried.has_value())
+		{
+			open.assign(now.sections(), false);
+			open[tried.value()] = true;
+		}
+		board.relays(valves.update(open, in.elapsed_s));
+
+		// An old terminal shows no letters but those of ISO 8859-1. English has no others
+		const auto version = runtime->get_vt()->get_connected_vt_version();
+		if (((isobus::VirtualTerminalClient::VTVersion::Version2OrOlder == version) || (isobus::VirtualTerminalClient::VTVersion::Version3 == version)) && pages_in(runtime->get_language()).wide)
+		{
+			runtime->set_language("en");
+		}
+
+		sinceShown_s += in.elapsed_s;
+		if (in.vtConnected && (sinceShown_s >= 0.2f)) // often enough for eyes, and it spares the bus
+		{
+			sinceShown_s = 0;
+			show(in);
+		}
+	}
+
+	// --- The pages ---------------------------------------------------------------------------------
+
+	std::vector<std::string> Box::languages() const
+	{
+		std::vector<std::string> result;
+		for (const pages::Pages &p : pages::PAGES)
+		{
+			result.emplace_back(p.language);
+		}
+		return result;
+	}
+
+	agiso::ObjectPool Box::object_pool(const std::string &language) const
+	{
+		const pages::Pages &p = pages_in(language);
+		return { p.data, p.size, p.version };
+	}
+
+	void Box::on_vt_connected()
+	{
+		shown.clear();
+		page = pages::MAIN;
+	}
+
+	void Box::on_vt_event(const agiso::VtEvent &event)
+	{
+		if (Type::Number == event.type)
+		{
+			if ((event.objectId >= pages::FIELD) && (event.objectId < pages::FIELD + FIELDS))
+			{
+				const auto field = static_cast<Field>(event.objectId - pages::FIELD);
+				shown[event.objectId] = event.value; // if it can not be, show() puts the old one back
+				draft.set(field, static_cast<std::int64_t>(event.value) + limits(field).least);
+				notKept = false;
+			}
+			return;
+		}
+		const bool pressed = Action::ButtonPressedOrLatched == event.action;
+		const std::size_t test = static_cast<std::size_t>(event.key) - pages::KEY_TEST;
+		if (test < MOST_SECTIONS)
+		{
+			// One at a time, and only as long as a finger is on it
+			if (pressed && isSetUp && (test < now.sections()) && (pages::TEST == page) && runtime->begin_service(agiso::Service::WhileHeld))
+			{
+				tried = test;
+			}
+			else if (tried == test)
+			{
+				if (Action::ButtonStillHeld == event.action)
+				{
+					runtime->hold_service();
+				}
+				else if (!pressed)
+				{
+					runtime->end_service();
+				}
+			}
+		}
+		else if (pressed)
+		{
+			key(event.key);
+		}
+	}
+
+	void Box::key(std::uint8_t number)
+	{
+		const std::size_t section = static_cast<std::size_t>(number) - pages::KEY_SECTION;
+		if (section < now.sections())
+		{
+			runtime->select_section(section, !runtime->get_section_selected(section));
+			return;
+		}
+		switch (number)
+		{
+			case pages::KEY_START:
+				if (isSetUp && (pages::MAIN == page))
+				{
+					runtime->request_operation(true); // not while anything speaks against it
+				}
+				break;
+			case pages::KEY_STOP:
+				runtime->request_operation(false);
+				break;
+			case pages::KEY_SETUP:
+				page = runtime->get_operating() ? page : pages::MACHINE;
+				break;
+			case pages::KEY_NEXT:
+				page = ((page < pages::MACHINE) || (page >= pages::TEST)) ? pages::MACHINE : static_cast<std::uint16_t>(page + 1);
+				break;
+			case pages::KEY_SAVE:
+				save();
+				break;
+			case pages::KEY_BACK:
+				page = pages::MAIN;
+				draft = now;
+				notKept = false;
+				break;
+			default:
+				break;
+		}
+	}
+
+	void Box::save()
+	{
+		if (runtime->get_operating() || !draft.possible())
+		{
+			return;
+		}
+		if (isSetUp && (draft == now))
+		{
+			page = pages::MAIN;
+			return;
+		}
+		notKept = !board.keep(draft.write());
+		if (!notKept)
+		{
+			// Its name on the bus, its description and its valves follow from the settings: all of it begins anew
+			board.restart();
+		}
+	}
+
+	std::uint16_t Box::note() const
+	{
+		if (notKept)
+		{
+			return pages::TEXT_NOT_KEPT;
+		}
+		if (!draft.possible())
+		{
+			return pages::TEXT_RELAYS;
+		}
+		return (isSetUp && (draft == now)) ? pages::NOTHING : pages::TEXT_UNSAVED;
+	}
+
+	void Box::show(const agiso::Inputs &in)
+	{
+		tell_page();
+		std::uint16_t state = pages::TEXT_WORKING;
+		if (!isSetUp)
+		{
+			state = pages::TEXT_SET_UP;
+		}
+		else if (runtime->get_reason_active(agiso::SafeReason::StopAll))
+		{
+			state = pages::TEXT_STOPPED;
+		}
+		else if (runtime->get_reason_active(agiso::SafeReason::TractorLost))
+		{
+			state = pages::TEXT_NO_SPEED;
+		}
+		else if (!in.operating)
+		{
+			state = pages::TEXT_OFF;
+		}
+		else if (!in.inWorkPosition)
+		{
+			state = pages::TEXT_LIFTED;
+		}
+		tell(pages::STATE, state);
+		tell(pages::KIND, pages::KINDS[now[Field::Kind]]);
+		tell(pages::MODE, (agiso::SectionSource::TaskController == in.sectionSource) ? pages::TEXT_AUTOMATIC : pages::TEXT_BY_HAND);
+		tell(pages::SPEED, static_cast<std::uint32_t>(std::lround(in.speed_kmh.value_or(0.0f) * 10.0f)));
+		tell(pages::NOTE, note());
+		tell(pages::LOWERED, (0 == now[Field::WorkSwitch]) ? pages::NOTHING : (in.inWorkPosition ? pages::TEXT_YES : pages::TEXT_NO));
+		for (std::size_t i = 0; i < MOST_SECTIONS; i++)
+		{
+			const auto at = static_cast<std::uint16_t>(i);
+			const bool isThere = i < now.sections();
+			tell_visible(static_cast<std::uint16_t>(pages::SECTION_ROW + at), isThere);
+			tell_visible(static_cast<std::uint16_t>(pages::TEST_ROW + at), isThere);
+			tell_visible(static_cast<std::uint16_t>(pages::WIDTH_ROW + at), i < draft.sections());
+			if (isThere)
+			{
+				tell(static_cast<std::uint16_t>(pages::SECTION + at), !runtime->get_section_selected(i) ? pages::SWITCHED_OFF : (in.sections[i] ? pages::OPEN : pages::SHUT));
+			}
+		}
+		for (std::size_t i = 0; i < FIELDS; i++)
+		{
+			const auto field = static_cast<Field>(i);
+			tell(static_cast<std::uint16_t>(pages::FIELD + i), static_cast<std::uint32_t>(draft[field] - limits(field).least));
+		}
+	}
+
+	// Only what has changed, and it counts as shown only when it was sent.
+
+	void Box::tell(std::uint16_t object, std::uint32_t value)
+	{
+		const auto before = shown.find(object);
+		if (((shown.end() == before) || (before->second != value)) && runtime->get_vt()->send_change_numeric_value(object, value))
+		{
+			shown[object] = value;
+		}
+	}
+
+	void Box::tell_visible(std::uint16_t object, bool visible)
+	{
+		using Command = isobus::VirtualTerminalClient::HideShowObjectCommand;
+		const auto before = shown.find(object);
+		if (((shown.end() == before) || (before->second != (visible ? 1U : 0U))) && runtime->get_vt()->send_hide_show_object(object, visible ? Command::ShowObject : Command::HideObject))
+		{
+			shown[object] = visible ? 1U : 0U;
+		}
+	}
+
+	void Box::tell_page()
+	{
+		constexpr std::uint16_t WORKING_SET = 0;
+		const auto before = shown.find(WORKING_SET);
+		if (((shown.end() == before) || (before->second != page)) && runtime->get_vt()->send_change_active_mask(WORKING_SET, page))
+		{
+			shown[WORKING_SET] = page;
+		}
+	}
+}

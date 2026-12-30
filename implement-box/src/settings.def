@@ -19,3 +19,4 @@ FIELD(MainValve, 0, 1, 0)     // one more relay, on while any section is open
 FIELD(OpensAfter, 0, 100, 5)  // 0.1 s until the material reaches the ground
 FIELD(ShutsAfter, 0, 100, 5)
 FIELD(WorkSwitch, 0, 2, 0)    // none, its contact is closed when lowered, open when lowered
+FIELD(Language, 0, 32, 0)     // that of the terminal, or one of pages/texts.json by its place there: a new one goes to the end

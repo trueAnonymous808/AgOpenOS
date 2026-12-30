@@ -1,0 +1,190 @@
+// The box as a program under Linux, on a CAN card: for trials without a board. What its relays do stands in a file.
+//
+//   implement-box can1 [--dir /run/box] [--serial 1]
+//
+// <dir>/log       a JSON object in a line, with the seconds of CLOCK_MONOTONIC: "power on" with the sections from left to right
+//                 as [middle, width] in mm, and "relays", the first one on the left
+// <dir>/orders    a pipe: "contact 0|1", the switch for "lowered"
+// <dir>/settings  its memory
+#include "box.hpp"
+
+#include "agiso_implement/implement_runtime.hpp"
+#include "isobus/hardware_integration/can_hardware_interface.hpp"
+#include "isobus/hardware_integration/socket_can_interface.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <csignal>
+#include <cstdlib>
+#include <fcntl.h>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <sstream>
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
+
+namespace
+{
+	std::atomic_bool running{ true };
+
+	double now()
+	{
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	}
+
+	class LinuxBoard : public box::Board
+	{
+	public:
+		LinuxBoard(std::string dirToUse, std::uint32_t serialToUse) :
+		  dir(std::move(dirToUse)), number(serialToUse)
+		{
+			mkdir(dir.c_str(), 0755);
+			log.open(dir + "/log", std::ios::app);
+			mkfifo((dir + "/orders").c_str(), 0644);
+			orders = open((dir + "/orders").c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+		}
+
+		void write(const std::string &what, const std::string &more)
+		{
+			log << std::fixed << std::setprecision(3) << "{\"t\": " << now() << ", \"what\": \"" << what << "\", " << more << "}" << std::endl;
+		}
+
+		std::uint32_t serial() const override { return number; }
+
+		void relays(std::uint32_t on) override
+		{
+			if (on != last)
+			{
+				last = on;
+				std::string text;
+				for (std::size_t i = 0; i < box::RELAYS; i++)
+				{
+					text += ((on >> i) & 1U) ? '1' : '0';
+				}
+				write("relays", "\"on\": \"" + text + "\"");
+			}
+		}
+
+		bool contact() override
+		{
+			char text[256];
+			const auto n = read(orders, text, sizeof(text));
+			std::istringstream lines(std::string(text, n > 0 ? static_cast<std::size_t>(n) : 0));
+			std::string what;
+			int value = 0;
+			while (lines >> what >> value)
+			{
+				closed = ("contact" == what) ? (0 != value) : closed;
+			}
+			return closed;
+		}
+
+		std::string kept() override
+		{
+			std::ifstream file(dir + "/settings");
+			std::stringstream text;
+			text << file.rdbuf();
+			return text.str();
+		}
+
+		bool keep(const std::string &settings) override
+		{
+			const std::string path = dir + "/settings", beside = path + ".new";
+			const int file = open(beside.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+			const bool whole = (file >= 0) && (::write(file, settings.data(), settings.size()) == static_cast<ssize_t>(settings.size())) && (0 == fsync(file));
+			return (file >= 0) && (0 == close(file)) && whole && (0 == std::rename(beside.c_str(), path.c_str()));
+		}
+
+		void restart() override { again = true; }
+
+		bool again = false;
+
+	private:
+		const std::string dir;
+		const std::uint32_t number;
+		std::ofstream log;
+		int orders = -1;
+		std::uint32_t last = 0;
+		bool closed = false;
+	};
+}
+
+int main(int argc, char **argv)
+{
+	std::string card, dir = "/run/box";
+	unsigned long serial = 1;
+	for (int i = 1; i < argc; i++)
+	{
+		const std::string word = argv[i];
+		if (("--dir" == word) && (i + 1 < argc))
+		{
+			dir = argv[++i];
+		}
+		else if (("--serial" == word) && (i + 1 < argc))
+		{
+			serial = std::strtoul(argv[++i], nullptr, 10);
+		}
+		else
+		{
+			card = word;
+		}
+	}
+	if (card.empty() || ('-' == card[0]))
+	{
+		std::cerr << "implement-box <CAN card> [--dir /run/box] [--serial 1]" << std::endl;
+		return 1;
+	}
+	for (const int signal : { SIGINT, SIGTERM })
+	{
+		std::signal(signal, [](int) { running = false; });
+	}
+
+	const std::string self = std::filesystem::read_symlink("/proc/self/exe");
+	LinuxBoard board(dir, static_cast<std::uint32_t>(serial));
+	isobus::CANHardwareInterface::set_number_of_can_channels(1);
+	isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, std::make_shared<isobus::SocketCANInterface>(card));
+	if (!isobus::CANHardwareInterface::start())
+	{
+		std::cerr << "No CAN card " << card << std::endl;
+		return 1;
+	}
+	int result = 0;
+	{
+		box::Box implement(board);
+		std::string places;
+		const agiso::Geometry geometry = implement.geometry();
+		std::int32_t left = -geometry.width_mm() / 2;
+		for (const agiso::Section &section : geometry.sections)
+		{
+			places += (places.empty() ? "[" : ", [") + std::to_string(left + section.width_mm / 2) + ", " + std::to_string(section.width_mm) + "]";
+			left += section.width_mm;
+		}
+		board.write("power on", std::string("\"ready\": ") + (implement.ready() ? "true" : "false") + ", \"places\": [" + places + "]");
+		agiso::ImplementRuntime runtime(implement);
+		if (runtime.start(0))
+		{
+			while (running && !board.again)
+			{
+				runtime.update();
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			}
+		}
+		else
+		{
+			for (const auto &error : runtime.get_errors())
+			{
+				std::cerr << "Missing: " << error << std::endl;
+			}
+			result = 1;
+		}
+	}
+	isobus::CANHardwareInterface::stop();
+	if (board.again && running)
+	{
+		execv(self.c_str(), argv); // as a board that is reset
+	}
+	return result;
+}

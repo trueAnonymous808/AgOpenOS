@@ -1,0 +1,209 @@
+"""Builds the pages of the box for a terminal (ISO 11783-6), a pool for each language.
+
+    python pages/make_pages.py <template/tools of AgIsoImplementBase> <pages.hpp> [<folder for .iop files>]
+
+The texts are in pages/texts.json: {language: {key: text}}. Everything that a page shows is in the pool, so the box sends numbers
+only and needs no language itself. The keys have pictures and no words.
+"""
+import json
+import pathlib
+import re
+import sys
+import zlib
+
+sys.path.insert(0, sys.argv[1])
+import vt_pool as vt  # noqa: E402
+
+HERE = pathlib.Path(__file__).resolve().parent
+FIELDS = {name: tuple(map(int, limits)) for name, *limits in
+          re.findall(r"^FIELD\((\w+), (-?\d+), (-?\d+), (-?\d+)\)", (HERE.parent / "src/settings.def").read_text("utf-8"), re.M)}
+KINDS = ("sprayer", "spreader", "seeder", "slurry", "other")
+STATES = ("off", "working", "lifted", "stopped", "no_speed", "set_up")
+CHOICES = ("as_terminal", "no", "yes", "mounted", "trailed", "one_relay", "motor", "switch_none", "switch_closed", "switch_open")
+NOTES = ("unsaved", "relays", "not_kept")
+SECTIONS = 8
+
+# The objects that the box speaks of. Where there are eight of them, or one for each text, the first one stands here.
+MAIN, MACHINE, WIDTHS, VALVES, TEST = range(1000, 1005)
+MAIN_KEYS, SETUP_KEYS = 2000, 2001
+SOFT_KEY = 5000
+KIND, STATE, MODE, NOTE, LOWERED = range(6000, 6005)    # pointers: a number tells them which text to show
+SPEED = 6010
+SECTION, SECTION_ROW, TEST_ROW, WIDTH_ROW = 6100, 6200, 6300, 6400     # a pointer; what is hidden when there is no such section
+SECTION_BUTTON, TEST_BUTTON = 6500, 6600
+FIELD, TEXT = 7000, 8000
+SHUT, OPEN, SWITCHED_OFF = 9000, 9001, 9002
+
+
+class Pool(vt.Pool):
+    wide = False        # letters that ISO 8859-1 does not have: only a terminal of version 4 or later knows them
+
+    def text(self, w, h, text, size=vt.F12x16, just=vt.LEFT | vt.MIDDLE, colour=vt.BLACK, object_id=None):
+        try:
+            data = text.encode("iso-8859-1")
+        except UnicodeEncodeError:
+            data, self.wide = b"\xff\xfe" + text.encode("utf-16-le"), True
+        font = self.font(colour, size)
+        see_through_and_wrap = 3
+        return self.add(object_id or self.auto(),
+                        vt.u8(11) + vt.u16(w) + vt.u16(h) + vt.u8(vt.WHITE) + vt.u16(font) + vt.u8(see_through_and_wrap)
+                        + vt.u16(vt.NONE) + vt.u8(just) + vt.u16(len(data)) + data + vt.u8(0), refs=[font])
+
+    def pointer(self, object_id, value):
+        return self.add(object_id, vt.u8(27) + vt.u16(value) + vt.u8(0), refs=[value])
+
+    def button(self, object_id, w, h, code, items, bg=vt.SILVER):
+        return self.add(object_id, vt.u8(6) + vt.u16(w) + vt.u16(h) + vt.u8(bg) + vt.u8(vt.BLACK) + vt.u8(code) + vt.u8(0)
+                        + vt.u8(len(items)) + vt.u8(0) + vt.children(items), refs=[i for i, _, _ in items])
+
+    def row(self, object_id, w, h, items):
+        """A container with a number of ours, so that it can be hidden."""
+        return self.add(object_id, vt.u8(3) + vt.u16(w) + vt.u16(h) + vt.u8(0) + vt.u8(len(items)) + vt.u8(0) + vt.children(items),
+                        refs=[i for i, _, _ in items])
+
+
+def pages(language, languages, keys):
+    p, texts = Pool(), languages[language]
+
+    def text(key):
+        return TEXT + keys.index(key)
+    for key in keys:
+        if key in KINDS or key in STATES or key in ("automatic", "by_hand"):
+            p.text(460, 36, texts[key], vt.F16x24 if len(texts[key]) < 28 else vt.F12x16, object_id=text(key))
+        elif key == "name":
+            pass                # below, those of all languages
+        elif key in CHOICES:
+            p.text(200, 36, texts[key], vt.F8x12, object_id=text(key))
+        elif key in NOTES:
+            p.text(460, 34, texts[key], vt.F8x12, colour=vt.ALARM_RED, object_id=text(key))
+        elif key in ("obeys", "test"):
+            p.text(460, 34, texts[key], vt.F8x12, object_id=text(key))
+        else:
+            p.text(246, 40, texts[key], vt.F8x12, object_id=text(key))
+
+    # The keys
+    def key(number, points, colour):
+        p.key(SOFT_KEY + number, number, [(p.polygon(40, 40, points, colour, vt.BLACK, 2), 10, 10)])
+    key(1, [(4, 0), (38, 20), (4, 39)], vt.GREEN)                                       # start
+    key(2, [(4, 4), (36, 4), (36, 36), (4, 36)], vt.RED)                                # stop
+    p.key(SOFT_KEY + 3, 3, [(p.rect(36, 6, vt.GREY, vt.BLACK), 12, y) for y in (14, 28, 42)])       # the pages for setting it up
+    key(4, [(0, 14), (20, 14), (20, 2), (39, 20), (20, 38), (20, 26), (0, 26)], vt.SILVER)          # the next of them
+    key(5, [(0, 22), (8, 14), (16, 24), (32, 2), (39, 9), (17, 38)], vt.GREEN)          # save
+    key(6, [(39, 14), (19, 14), (19, 2), (0, 20), (19, 38), (19, 26), (39, 26)], vt.SILVER)         # back
+    p.soft_key_mask(MAIN_KEYS, [SOFT_KEY + n for n in (1, 2, 3)])
+    p.soft_key_mask(SETUP_KEYS, [SOFT_KEY + n for n in (4, 5, 6)])
+
+    # The page for work
+    for number, colour in ((SHUT, vt.SILVER), (OPEN, vt.LIME), (SWITCHED_OFF, vt.RED)):
+        p.rect(44, 70, colour, vt.BLACK, 2, object_id=number)
+    p.pointer(KIND, text("sprayer"))
+    p.pointer(STATE, text("off"))
+    p.pointer(MODE, text("by_hand"))
+    boom = []
+    for i in range(SECTIONS):
+        p.pointer(SECTION + i, SHUT)
+        p.button(SECTION_BUTTON + i, 54, 110, 11 + i, [(SECTION + i, 3, 4), (p.text(44, 24, str(i + 1), just=vt.CENTER | vt.MIDDLE), 3, 80)], vt.PANEL)
+        p.row(SECTION_ROW + i, 54, 110, [(SECTION_BUTTON + i, 0, 0)])
+        boom.append((SECTION_ROW + i, 10 + 58 * i, 190))
+    p.number(SPEED, 100, 36, 0, 0.1, 1)
+    p.data_mask(MAIN, MAIN_KEYS, [
+        (KIND, 10, 10), (STATE, 10, 60), (MODE, 10, 110), *boom,
+        (text("speed"), 10, 340), (SPEED, 262, 340), (p.text(80, 36, "km/h"), 372, 340), (text("obeys"), 10, 436)])
+
+    # The pages for setting it up. The terminal sends a number without its offset: 0 is the least that it may be.
+    p.pointer(NOTE, vt.NONE)
+    p.pointer(LOWERED, vt.NONE)
+    order = list(FIELDS)
+
+    def number(name, scale=1, decimals=0):
+        least, most, first = FIELDS[name]
+        return p.input_number(FIELD + order.index(name), 110, 36, first - least, 0, most - least, scale, decimals, offset=least)
+
+    def choice(name, *items):
+        least, most, first = FIELDS[name]
+        if (least, most) != (0, len(items) - 1):
+            raise ValueError(f"{name}: {items}")
+        return p.input_list(FIELD + order.index(name), 200, 36, first, [text(i) for i in items])
+
+    plain = not p.wide          # an old terminal shows these pages, if only the name of no other language stands in its way
+    names = []
+    for code, its in languages.items():
+        try:
+            its["name"].encode("iso-8859-1")
+            names.append(p.text(200, 36, its["name"], vt.F8x12))
+        except UnicodeEncodeError:
+            names.append(p.text(200, 36, code if plain else its["name"], vt.F8x12))
+    least, most, first = FIELDS["Language"]
+    if (least, most) != (0, len(names)):
+        raise ValueError(f"settings.def: {most} languages, but there are {len(names)}")
+    language_list = p.input_list(FIELD + order.index("Language"), 200, 36, first, [text("as_terminal"), *names])
+
+    def title(key):
+        return p.text(460, 34, texts[key]), 10, 4
+
+    def setup(object_id, key, rows):
+        items = [title(key)]
+        for i, (label, field, unit) in enumerate(rows):
+            y = 46 + 62 * i
+            items += [(text(label), 10, y), (field, 262, y)] + ([(p.text(60, 36, unit), 384, y)] if unit else [])
+        p.data_mask(object_id, SETUP_KEYS, [*items, (NOTE, 10, 436)])
+    setup(MACHINE, "page_machine", [
+        ("language", language_list, None),
+        ("kind", choice("Kind", *KINDS), None), ("sections", number("Sections"), None),
+        ("connection", choice("Trailed", "mounted", "trailed"), None),
+        ("drawbar", number("Drawbar"), "cm"), ("behind", number("Behind"), "cm")])
+    setup(VALVES, "page_valves", [
+        ("valve", choice("Motor", "one_relay", "motor"), None), ("travel", number("Travel", 0.1, 1), "s"),
+        ("main_valve", choice("MainValve", "no", "yes"), None),
+        ("opens_after", number("OpensAfter", 0.1, 1), "s"), ("shuts_after", number("ShutsAfter", 0.1, 1), "s"),
+        ("work_switch", choice("WorkSwitch", "switch_none", "switch_closed", "switch_open"), None)])
+    rows = [title("page_widths")]
+    for i in range(SECTIONS):
+        p.row(WIDTH_ROW + i, 226, 40, [(p.text(30, 36, str(i + 1), vt.F16x24), 0, 0), (number(f"Width{i + 1}"), 40, 0), (p.text(60, 36, "cm"), 160, 0)])
+        rows.append((WIDTH_ROW + i, 10 + 234 * (i // 4), 60 + 64 * (i % 4)))
+    p.data_mask(WIDTHS, SETUP_KEYS, [*rows, (NOTE, 10, 436)])
+    rows = [title("page_test"), (text("test"), 10, 46)]
+    for i in range(SECTIONS):
+        p.button(TEST_BUTTON + i, 106, 80, 21 + i, [(p.text(96, 70, str(i + 1), vt.F24x32, vt.CENTER | vt.MIDDLE), 5, 5)])
+        p.row(TEST_ROW + i, 106, 80, [(TEST_BUTTON + i, 0, 0)])
+        rows.append((TEST_ROW + i, 10 + 116 * (i % 4), 100 + 96 * (i // 4)))
+    p.data_mask(TEST, SETUP_KEYS, [*rows, (text("lowered"), 10, 310), (LOWERED, 262, 310), (NOTE, 10, 436)])
+
+    # What the terminal shows of the box beside others: a boom with its nozzles
+    p.working_set(MAIN, [(p.polygon(56, 40, [(0, 14), (55, 14), (55, 24), (48, 24), (48, 39), (40, 39), (40, 24), (15, 24), (15, 39), (7, 39), (7, 24), (0, 24)],
+                                    vt.GREEN, vt.BLACK, 2), 2, 8)])
+    p.objects[0] = p.objects[0][:-2] + language.encode()
+    return p.build(), p.wide
+
+
+def main():
+    languages = json.loads((HERE / "texts.json").read_text("utf-8"))
+    keys = list(languages["en"])
+    out = ["// Made by pages/make_pages.py", "#pragma once", "#include <cstddef>", "#include <cstdint>", "namespace box::pages", "{"]
+    for name in ("MAIN MACHINE WIDTHS VALVES TEST KIND STATE MODE NOTE LOWERED SPEED SECTION SECTION_ROW TEST_ROW WIDTH_ROW FIELD "
+                 "SHUT OPEN SWITCHED_OFF").split():
+        out.append(f"\tconstexpr std::uint16_t {name} = {globals()[name]};")
+    out.append(f"\tconstexpr std::uint16_t NOTHING = {vt.NONE};")
+    out.append("\tenum Key : std::uint8_t { KEY_START = 1, KEY_STOP, KEY_SETUP, KEY_NEXT, KEY_SAVE, KEY_BACK, KEY_SECTION = 11, KEY_TEST = 21 };")
+    out += [f"\tconstexpr std::uint16_t TEXT_{k.upper()} = {TEXT + i};" for i, k in enumerate(keys)]
+    out.append("\tconstexpr std::uint16_t KINDS[] = { " + ", ".join(f"TEXT_{s.upper()}" for s in KINDS) + " };")
+    table = []
+    for code, texts in languages.items():
+        if set(texts) != set(keys):
+            raise ValueError(f"{code}: {set(texts) ^ set(keys)}")
+        data, wide = pages(code, languages, keys)
+        if len(sys.argv) > 3:
+            pathlib.Path(sys.argv[3], f"{code}.iop").write_bytes(data)
+        # A terminal keeps the pages under this name. It follows what is in them, so it never shows old ones.
+        table.append(f'\t\t{{ "{code}", "{code}{zlib.crc32(data) & 0xFFFFF:05X}", DATA_{code}, sizeof(DATA_{code}), {str(wide).lower()} }},')
+        out.append(f"\talignas(4) constexpr std::uint8_t DATA_{code}[] = {{")
+        out += ["\t\t" + ",".join(map(str, data[i:i + 32])) + "," for i in range(0, len(data), 32)] + ["\t};"]
+        print(code, len(data), "bytes", "(for terminals of version 4 and later)" if wide else "")
+    out += ["\tstruct Pages", "\t{", "\t\tconst char *language, *version;", "\t\tconst std::uint8_t *data;", "\t\tstd::uint32_t size;",
+            "\t\tbool wide; ///< Has letters that a terminal before version 4 does not know", "\t};",
+            "\tconstexpr Pages PAGES[] = {", *table, "\t};", "}", ""]
+    pathlib.Path(sys.argv[2]).write_text("\n".join(out), "utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    main()

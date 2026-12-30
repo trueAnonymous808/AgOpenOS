@@ -1,4 +1,4 @@
-# Only for this branch: the parts of the box by themselves, and the library that it stands on.
+# Only for this branch: the box is built, tried by itself, and then on the bus of a virtual machine with the released system.
 name: Implement box
 on:
   push:
@@ -9,24 +9,59 @@ concurrency:
   group: implement-box
   cancel-in-progress: true
 jobs:
-  parts:
+  box:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: implement-box
     steps:
       - uses: actions/checkout@v4
       - run: g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -o /tmp/parts tests/parts_tests.cpp src/settings.cpp src/valves.cpp && /tmp/parts
-  base:
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+      - run: cmake -S . -B build -G Ninja -Wno-dev
+      - run: cmake --build build -- -k 0
+      - run: ctest --test-dir build --output-on-failure -R '^box_' --no-tests=error
+      - run: file build/implement-box && ls -l build/implement-box
+      - run: cmake --build build --target ImplementTests && ctest --test-dir build/_deps/base-build --output-on-failure -j 8      # the library that it stands on
+      - uses: actions/upload-artifact@v4
+        with: { name: implement-box, path: implement-box/build/implement-box, retention-days: 7 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: pages, path: implement-box/build/pages, retention-days: 7, if-no-files-found: ignore }
+
+  try:
+    needs: box
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: implement-box, path: out }
+      - name: The released system
+        run: gh release download v26.12.29 -R "$GITHUB_REPOSITORY" -p 'agopenos-26.12.29.img.gz' -D out
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Virtual machine tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf zbar-tools mtools dosfstools
+          sudo chmod 666 /dev/kvm
+      - uses: actions/setup-python@v5
         with:
-          repository: gunicsba/AgIsoImplementBase
-          ref: 47e87c5
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCAN_DRIVER=VirtualCAN;SocketCAN;ProemionCANLink" -Wno-dev
-      - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure -j 8
+          python-version: "3.13"
+      - name: Try it in a virtual machine
+        run: |
+          set -o pipefail; mkdir -p out/vm; fail=0
+          python3 tests/vm/run.py --scenario box --image out/agopenos-26.12.29.img.gz --out out/vm/box 2>&1 | tee out/vm/box.log || fail=1
+          cat out/vm/box/result.md >> "$GITHUB_STEP_SUMMARY" || true
+          exit $fail
+      - name: Keep the test records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vm-records-box
+          path: |
+            out/vm/*.log
+            out/vm/*/*.png
+            out/vm/*/*.log
+            out/vm/*/result.md

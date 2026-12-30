@@ -1,0 +1,40 @@
+cmake_minimum_required(VERSION 3.28)
+project(implement-box LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(CAN_DRIVER "VirtualCAN;SocketCAN" CACHE STRING "CAN drivers of AgIsoStack++")
+
+# What every implement has to do on the bus: https://github.com/gunicsba/AgIsoImplementBase (MIT), on AgIsoStack++ (MIT)
+include(FetchContent)
+FetchContent_Declare(base GIT_REPOSITORY https://github.com/gunicsba/AgIsoImplementBase.git GIT_TAG 47e87c52314e4cb018d96fc6c0decfac5e9e33ce EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(base)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+set(PAGES ${CMAKE_CURRENT_BINARY_DIR}/pages)
+file(MAKE_DIRECTORY ${PAGES})
+add_custom_command(
+  OUTPUT ${PAGES}/pages.hpp
+  COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/pages/make_pages.py ${base_SOURCE_DIR}/template/tools ${PAGES}/pages.hpp ${PAGES}
+  DEPENDS pages/make_pages.py pages/texts.json src/settings.def)
+
+add_library(box STATIC src/box.cpp src/settings.cpp src/valves.cpp ${PAGES}/pages.hpp)
+target_include_directories(box PUBLIC src ${PAGES})
+target_link_libraries(box PUBLIC AgIsoImplementBase)
+target_compile_options(box PRIVATE -Wall -Wextra -fno-rtti) # as a board builds it
+
+# One file that runs on any Linux
+add_executable(implement-box src/main_linux.cpp)
+target_link_libraries(implement-box PRIVATE box)
+target_link_options(implement-box PRIVATE -static -s)
+
+enable_testing()
+add_executable(parts_tests tests/parts_tests.cpp)
+target_link_libraries(parts_tests PRIVATE box)
+add_test(NAME box_parts COMMAND parts_tests)
+add_executable(box_tests tests/box_tests.cpp)
+target_link_libraries(box_tests PRIVATE box)
+add_test(NAME box_whole COMMAND box_tests)
