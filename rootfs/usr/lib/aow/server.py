@@ -691,8 +691,10 @@ def data_failed():
 
 
 def fell_back():
-    """The version that did not start, so that the one before it runs again: of the program, or of the whole system."""
-    return read_json(f"{RUN}/app.json", {}).get("fell") or read_json(f"{RUN}/fell.json", None)
+    """The version that did not start, so that the one before it runs again: of the program, or of the whole system. What
+    happened just now goes before what was told long ago."""
+    both = [f for f in (read_json(f"{RUN}/app.json", {}).get("fell"), read_json(f"{RUN}/fell.json", None)) if f]
+    return next((f for f in both if f.get("fresh")), both[0] if both else None)
 
 
 def api_state(_):

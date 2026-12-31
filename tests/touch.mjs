@@ -129,7 +129,7 @@ async function told({ js, until, tap }) {
   check('and that one is brought back', asked?.what === 'full' && asked.from === 'AgOpenOS/backup_2026-12-22_07-30-00', asked);
   await until(`!!document.querySelector('#dialog .note')`);
 
-  await js(`NOW.fell = { version: '27.1.1', fresh: true }`); await until('!!state.fell'); await sleep(200);
+  await js(`NOW.fell = { version: '27.1.1', fresh: true, of: 'system' }`); await until('!!state.fell'); await sleep(200);
   check('a version that did not start is shown on the strip', await js(`!$('st-warn').hidden`), 'hidden');
   await js(`closeDialog()`); await tap(`$('st-warn')`);
   check('and told', (await says()).includes('27.1.1'), await says());
@@ -138,7 +138,8 @@ async function told({ js, until, tap }) {
   await open('update');
   check('and still on its page', await js(`[...document.querySelectorAll('#pane .note.bad')].some(n => n.textContent.includes('27.1.1'))`), await js(`$('pane').textContent`));
 
-  for (const [version, fell, good] of [['27.2.1', null, true], ['27.2.2', { version: '27.2.2', fresh: true }, false]]) {
+  for (const [version, fell, good] of [['27.2.1', null, true], ['27.2.2', { version: '27.2.2', fresh: true, of: 'app' }, false],
+      ['27.2.3', { version: '27.2.3', fresh: true, of: 'system' }, true]]) {
     await js(`NOW = { light: 1, app: true, appId: 'before' }; UPDATE = { version: '${version}' }`); await until(`state.appId === 'before'`); await open('update');
     await tap(button('#pane', 'up-usb')); await sleep(3500);
     check(`it waits for the program that was put on (${version})`, (await says()).includes(await js(`t('starting')`)), await says());

@@ -76,7 +76,8 @@ def quiet(*cmd, **kw):
 
 
 def data_checked(dev):
-    """Checks and mends the file system of the data. However long that takes: broken off in the middle it would do harm."""
+    """Checks and mends the file system of the data. It has the time it takes, up to the 45 minutes of a job (aow-do@.service):
+    broken off in the middle it would do harm."""
     r = subprocess.run(["e2fsck", "-fy", dev], capture_output=True, text=True)
     print(f"e2fsck: {r.returncode}\n{r.stdout.strip()[-2000:]}\n{r.stderr.strip()[-500:]}", file=sys.stderr)
     return r.returncode < 4
@@ -108,7 +109,7 @@ def prepare():
     """Each part for itself: storage that is full or lets nobody write must not cost the cable, the firewall
     or the page."""
     settings, bad = load_settings(), []
-    for part, *args in ((new_token,), (data_folders,), (seed_program, settings["language"]), (seed_network,),
+    for part, *args in ((new_token,), (data_folders,), (finish_restore,), (seed_program, settings["language"]), (seed_network,),
                         (own_wifi_at_start,), (apply_settings, settings, True), (seed_clock,)):
         try:
             part(*args)
@@ -834,7 +835,7 @@ def select_app(fell):
     elif state.get("trial") and not keep_app_state({**state, "tries": state.get("tries", 0) + 1}):
         state = {"current": state.get("previous", "")}      # its starts can not be counted: it could fail for ever
     if state.get("failed"):
-        fell["fell"] = {"version": state["failed"], "fresh": bool(fresh)}
+        fell["fell"] = {"version": state["failed"], "fresh": bool(fresh), "of": "app"}
     name = state.get("current", "")
     if APP_NAME.fullmatch(name) and os.access(f"{APPS}/{name}/AgOpenWeb.Desktop", os.X_OK):
         chosen = f"{APPS}/{name}"
@@ -900,6 +901,8 @@ def next_start():
 
 def try_slot(slot, env):
     """Start this slot next, on trial. Until then this start says no more about which one it is."""
+    with contextlib.suppress(OSError):          # when it fails again, that is news again
+        os.unlink(f"{DATA}/system/fell.json")
     with next_start() as chosen:
         open(chosen, "w").close()
         grubenv_write(f"{ESP}/agopenos/grubenv", {**{k: v for k, v in env.items() if k not in ("aow_tried", "aow_starts", "aow_failed")}, "aow_slot": slot, "aow_trial": "1"})
@@ -962,7 +965,7 @@ def tell_fallen(slot):
     """GRUB went back to this slot. For the page: which version did not start; by itself it says so only once."""
     version = str(read_json(f"{ESP}/agopenos/{'B' if slot == 'A' else 'A'}/version.json", {}).get("version") or "?")
     told = f"{DATA}/system/fell.json"
-    write_json(f"{RUN}/fell.json", {"version": version, "fresh": read_json(told, None) != version})
+    write_json(f"{RUN}/fell.json", {"version": version, "fresh": read_json(told, None) != version, "of": "system"})
     with contextlib.suppress(OSError):
         write_json(told, version)
 
@@ -1817,6 +1820,12 @@ def refresh_copy(src, dst, report=None):
     return new
 
 
+def all_here(export):
+    """Whether everything in an export has the name of something that is here, too."""
+    return set(field_names(export)) <= set(field_names(APP_DATA)) and \
+        all(set(profile_names(export, k)) <= set(profile_names(APP_DATA, k)) for k in PROFILES)
+
+
 def job_usb_keep(req, report):
     """The page's service asks for it when a stick is plugged in, and then every hour."""
     if all(p["label"] == STICK_LABEL for p in usb_partitions()):
@@ -1824,7 +1833,8 @@ def job_usb_keep(req, report):
     with usb_mounted(True) as usb:
         dst, before = f"{usb}/AgOpenOS/{own_auto()}", f"{usb}/AgOpenOS/auto"
         try:
-            if os.path.isdir(before) and not os.path.lexists(dst):      # one folder for all machines, until 26.12.29
+            # One folder for all machines, until 26.12.29. With something in it that is not here it can be another one's: it stays.
+            if os.path.isdir(before) and not os.path.lexists(dst) and all_here(before):
                 os.rename(before, dst)
             os.makedirs(f"{dst}/Fields", exist_ok=True)
             new = sum(refresh_copy(f"{APP_DATA}/Fields/{n}", f"{dst}/Fields/{n}", report) for n in field_names(APP_DATA))
@@ -1882,25 +1892,48 @@ def bring_in(one, to):
     return True
 
 
+def restoring():
+    """Where the settings of a full backup wait until all of them are here. Beside the program's data: no copy takes it along."""
+    return f"{os.path.dirname(APP_DATA)}/restore"
+
+
+def settings_in():
+    """Puts the settings of a full backup in place of those that are here. Once begun it is done to the end, if need be at the next
+    start: a vehicle of one machine with the steering of another would drive wrong."""
+    aside = restoring()
+    for rel in list(plain_files(aside)):
+        os.makedirs(os.path.dirname(f"{APP_DATA}/{rel}"), exist_ok=True)
+        os.replace(f"{aside}/{rel}", f"{APP_DATA}/{rel}")
+    os.sync()
+    shutil.rmtree(aside)
+
+
+def finish_restore():
+    """At the start, before the program: the power went while settings were being brought back."""
+    if os.path.isdir(restoring()):
+        as_program("settings-as-program", {})
+    shutil.rmtree(f"{restoring()}.part", ignore_errors=True)        # not all of them were here yet
+
+
 def import_as_program(src, full, names=None):
     """Runs as the program's own user. Returns how many fields are new and how many were already here."""
     os.makedirs(f"{APP_DATA}/Fields", exist_ok=True)
-    aside, settings = f"{APP_DATA}/.import-settings", []
-    shutil.rmtree(aside, ignore_errors=True)        # left over from a power cut
+    aside, settings = f"{restoring()}.part", 0
+    if full:
+        for old in (aside, restoring()):
+            shutil.rmtree(old, ignore_errors=True)
     try:
-        # The settings replace what is here. So first all of them are read: a stick that fails half way must not leave a
-        # vehicle of one machine with the steering of another.
+        # The settings replace what is here. So first all of them are read: a stick can fail half way.
         for rel in plain_files(src) if full else ():
             if rel.split(os.sep)[0] != "Fields" and rel != "export.json":
                 os.makedirs(os.path.dirname(f"{aside}/{rel}"), exist_ok=True)
                 shutil.copyfile(f"{src}/{rel}", f"{aside}/{rel}", follow_symlinks=False)
-                settings.append(rel)
+                settings += 1
         done = [bring_in(f"{src}/Fields/{n}", f"{APP_DATA}/Fields/{n}") for n in field_names(src, names)]
         if settings:
             os.sync()
-        for rel in settings:
-            os.makedirs(os.path.dirname(f"{APP_DATA}/{rel}"), exist_ok=True)
-            os.replace(f"{aside}/{rel}", f"{APP_DATA}/{rel}")
+            os.rename(aside, restoring())
+            settings_in()
     finally:
         shutil.rmtree(aside, ignore_errors=True)
     return done.count(True), done.count(False)
@@ -2235,8 +2268,8 @@ def job_rollback(req, report):
         if not os.path.isfile(f"{ESP}/agopenos/{slot}/version.json"):
             raise BadRequest("no-previous")
         with locked("apps"):
-            if state := app_state():
-                write_json(f"{APPS}/state.json", {**state, **of_slot()})
+            if (state := app_state()) and {**state, **of_slot()} != state:
+                keep_app_state({**state, **of_slot()})          # a storage nobody can write to must not be in the way of the way back
         try_slot(slot, grubenv_read(f"{ESP}/agopenos/grubenv"))
     return {"restart": True}
 
@@ -2412,6 +2445,9 @@ def main():
         job(sys.argv[2])
     elif what == "import-as-program":
         import_all_as_program(json.load(sys.stdin))
+    elif what == "settings-as-program":
+        settings_in()
+        print("{}")
     elif what == "send-as-program":
         send_as_program(json.load(sys.stdin))
     elif what == "receive-as-program":

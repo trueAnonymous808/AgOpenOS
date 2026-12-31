@@ -920,7 +920,7 @@ async function usbPane(box) {
 async function starts(was, version) {
   for (let n = 0; n < 180; n++) {
     await sleep(1000);
-    if (state.app && state.appId !== was) return !(state.fell && state.fell.version === version);
+    if (state.app && state.appId !== was) return !(state.fell && state.fell.of === 'app' && state.fell.version === version);
   }
   throw 'internal';
 }

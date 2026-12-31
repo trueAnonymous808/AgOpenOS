@@ -502,6 +502,60 @@ class Watch(unittest.TestCase):
         with self.air({"yard": False, "phone": False}, ["yard", "phone"]) as a:
             self.assertEqual([n for _, n in a.go(200)], ["yard", "phone", "yard", "phone", "yard"])
 
+    def test_a_second_card_that_is_joined_changes_nothing(self):
+        """Such as the one that makes the machine's own WiFi."""
+        with self.air({"yard": False, "phone": False}, ["yard", "phone"]) as a:
+            os.makedirs(f"{watch.NET}/wlan1/wireless")
+            pathlib.Path(f"{watch.NET}/wlan1/operstate").write_text("up\n")
+            with mock.patch.object(watch, "own", lambda card: "10.42.0.1" if card == "wlan1" else ""):
+                self.assertEqual([n for _, n in a.go(200)], ["yard", "phone", "yard", "phone", "yard"])
+
+    def test_a_phone_that_was_slow_is_asked_again(self):
+        """An LTE stick that starts together with the machine: it was taken for an adapter to the modules."""
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(watch, NET=f"{d}/net", DATA=d), mock.patch.object(watch.time, "monotonic", lambda: now):
+            def card(name, driver, link=1, packets=0):
+                top = pathlib.Path(f"{d}/net/{name}")
+                os.makedirs(top / "device" / driver, exist_ok=True)
+                os.makedirs(top / "statistics", exist_ok=True)
+                (top / "carrier").write_text(f"{link}\n")
+                (top / "statistics/rx_packets").write_text(f"{packets}\n")
+            drivers = lambda p: next((os.path.join(p, n) for n in os.listdir(p)), p) if os.path.isdir(p) else p        # noqa: E731
+            os.makedirs(f"{d}/nm")
+            pathlib.Path(f"{d}/nm/modules.nmconnection").write_text("[ipv4]\naddress1=192.168.5.10/24\n")
+            has, done, now = {"enx1": "192.168.5.10"}, [], 0
+
+            def out(*cmd):
+                done.append((now, {watch.MODULES: "modules", watch.INTERNET: "internet"}[cmd[cmd.index("uuid") + 1]], cmd[-1]))
+                return ""
+
+            def go(until, speaks=0):
+                nonlocal now
+                done.clear()
+                while now < until:
+                    if speaks:
+                        card("enx1", "cdc_ether", packets=int(now * speaks))
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        watch.look_after_usb(usb, {})
+                    now += 5
+                return done
+            with mock.patch.object(watch, "out", out), mock.patch.object(watch, "own", lambda c: has.get(c, "")), \
+                    mock.patch.object(watch, "driver", lambda c: os.path.basename(drivers(f"{d}/net/{c}/device"))):
+                usb = watch.Usb()
+                card("enx1", "cdc_ether")
+                self.assertEqual(go(900), [(t, "internet", "enx1") for t in (30, 90, 210, 510, 810)])       # nobody speaks there
+                usb, now = watch.Usb(), 0
+                self.assertEqual(go(900, speaks=1), [])         # a module does, once a second
+                has["enx1"] = "192.168.8.100"       # the stick has given an address
+                self.assertEqual(go(1500), [])
+                # The card for the cable has its plug only now, and the modules' profile sits on the stick.
+                has["enx1"], usb = "192.168.5.10", watch.Usb()
+                card("eth0", "e1000e", link=0)
+                self.assertEqual(go(1520), [])
+                card("eth0", "e1000e")
+                self.assertEqual(go(1535)[:2], [(1530, "modules", "eth0"), (1530, "internet", "enx1")])
+                has.update(eth0="192.168.5.10", enx1="")
+                self.assertEqual(go(1900), [])
+
     def test_a_router_without_addresses_is_left_for_another_one(self):
         def after(known, heard, own="", most=130):
             with self.air(known, heard, "connecting (getting IP configuration)") as a:
@@ -2255,17 +2309,41 @@ class Helper(unittest.TestCase):
                 at.running = "A"
                 self.assertEqual(helper.app_state(), {})
 
+    def test_the_way_back_needs_no_storage(self):
+        """The kernel lets nobody write to the data any more: then the system before is wanted most."""
+        def write(path, data, *a):
+            if path == at.state:
+                raise OSError(30, "Read-only file system")
+            return common.write_json(path, data, *a)
+        for state in ({"current": "v5"}, {"current": "v5", "slot": "A"}):
+            with self.subTest(state=state), self.slots("A") as at:
+                common.write_json(at.state, state)
+                with mock.patch.object(helper, "write_json", write), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(helper.job_rollback({}, None), {"restart": True})
+                self.assertEqual(at.env(), {"aow_slot": "B", "aow_trial": "1"})
+
     def test_what_did_not_start_is_told(self):
         with self.slots("A") as at, mock.patch.object(helper, "SHARE", at.top):
             common.write_json(at.state, {"current": "v6", "previous": "v5", "trial": True, "tries": 3, "slot": "A"})
             for fresh in (True, False):         # said by itself only once
                 helper.app_select()
-                self.assertEqual(server_fell(at), {"version": "v6", "fresh": fresh})
+                self.assertEqual(server_fell(at), {"version": "v6", "fresh": fresh, "of": "app"})
+            helper.grubenv_write(f"{at.esp}/grubenv", {"aow_slot": "A", "aow_failed": "1"})     # weeks later a system does not start either
+            common.write_json(f"{at.esp}/B/version.json", {"version": "v8"})
+            with mock.patch.object(helper, "DATA", at.top):
+                os.makedirs(f"{at.top}/system")
+                self.confirm(at)
+                self.assertEqual(server_fell(at), {"version": "v8", "fresh": True, "of": "system"})
+                helper.update_system(self.system_update("v8"), lambda *_: None)     # the same one once more, and it fails again
+                helper.grubenv_write(f"{at.esp}/grubenv", {"aow_slot": "A", "aow_failed": "1"})
+                os.unlink(f"{at.top}/run/next-start")
+                self.confirm(at)
+                self.assertEqual(server_fell(at), {"version": "v8", "fresh": True, "of": "system"})
         with self.slots("B", aow_failed="1") as at:         # GRUB went back
             common.write_json(f"{at.esp}/A/version.json", {"version": "v7"})
             for fresh in (True, False):
                 self.confirm(at)
-                self.assertEqual(server_fell(at), {"version": "v7", "fresh": fresh})
+                self.assertEqual(server_fell(at), {"version": "v7", "fresh": fresh, "of": "system"})
             pathlib.Path(f"{at.top}/run/good-start").touch()
             helper.job_rollback({}, None)       # tried again: until then nothing is known of it
             self.assertNotIn("aow_failed", at.env())
@@ -3053,7 +3131,7 @@ class DamagedOrFull(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(f"{self.dir}/nm")), ["home.nmconnection", "own-wifi.nmconnection"])
 
     def test_one_part_that_fails_keeps_none_of_the_others(self):
-        parts = ("new_token", "data_folders", "seed_program", "seed_network", "own_wifi_at_start", "apply_settings", "seed_clock")
+        parts = ("new_token", "data_folders", "finish_restore", "seed_program", "seed_network", "own_wifi_at_start", "apply_settings", "seed_clock")
         for bad in parts:
             with contextlib.ExitStack() as stack:
                 ran = {n: stack.enter_context(mock.patch.object(helper, n)) for n in parts}
@@ -3082,6 +3160,8 @@ class Sticks(unittest.TestCase):
             yield self.usb
 
         def as_program(what, spec):
+            if what == "settings-as-program":
+                return helper.settings_in()
             with mock.patch("builtins.print") as said:
                 helper.import_all_as_program(json.loads(json.dumps(spec)))
             return json.loads(said.call_args.args[0])
@@ -3112,6 +3192,44 @@ class Sticks(unittest.TestCase):
         blank = {"mountpoints": [None], "partuuid": None, "tran": None, "rm": False, "hotplug": True}
         return {**blank, "path": path, "tran": tran, "fstype": None, "label": None, "size": size, "type": "disk", "children": [
             {**blank, "path": f"{path}{n + 1}", "fstype": "vfat", "label": label, "size": size // (n + 1), "type": "part"} for n in range(parts)]}
+
+    def test_a_restore_that_was_cut_off(self):
+        """The power goes at every single step of it: the settings are all of one machine, and after the next start nothing is left over."""
+        names = [f"Vehicles/{n}.json" for n in ("Case", "Claas", "Fendt")] + ["appsettings.json"]
+        for n in names:
+            self.put(f"a/AgOpenWeb/{n}", "a's")
+        with self.machine("a"):
+            helper.job_usb_export({"what": "full"}, lambda *_: None)
+
+        class Cut(BaseException):
+            """As if the power went: nothing that comes after it is done."""
+        seen, real = set(), {n: getattr(os, n) for n in ("replace", "rename")}
+        for at in range(12):
+            shutil.rmtree(f"{self.top}/b", ignore_errors=True)
+            for n in names:
+                self.put(f"b/AgOpenWeb/{n}", "own")
+            steps = []
+
+            def step(what):
+                def do(*args):
+                    if len(steps) >= at:        # noqa: B023
+                        raise Cut
+                    steps.append(what)      # noqa: B023
+                    return real[what](*args)
+                return do
+            with self.machine("b"):
+                with mock.patch.multiple(helper.os, **{n: step(n) for n in real}), mock.patch.object(helper.shutil, "rmtree"):
+                    try:
+                        helper.job_usb_import({"what": "full"}, lambda *_: None)
+                    except Cut:
+                        pass
+                helper.finish_restore()     # the next start
+                got = {self.get(f"b/AgOpenWeb/{n}") for n in names}
+                self.assertEqual(len(got), 1, (at, steps))
+                seen |= got
+                self.assertEqual(os.listdir(f"{self.top}/b"), ["AgOpenWeb"], (at, steps))
+                self.assertEqual(sorted(os.listdir(f"{self.top}/b/AgOpenWeb")), ["Fields", "Vehicles", "appsettings.json"], (at, steps))
+        self.assertEqual(seen, {"own", "a's"})
 
     def test_which_one(self):
         big, small = self.disk("/dev/sdb", 64 << 30), self.disk("/dev/sdc", 4 << 30, parts=2)
@@ -3153,13 +3271,23 @@ class Sticks(unittest.TestCase):
             self.assertEqual(helper.job_usb_import({"what": "fields"}, lambda *_: None)["added"], 2)
 
     def test_the_folder_of_before(self):
-        self.put("usb/AgOpenOS/auto/export.json", '{"type": "fields"}')
-        self.put("usb/AgOpenOS/auto/Fields/Deleted here/f", "x")
         self.put("a/AgOpenWeb/Fields/Home/f", "1")
+        self.put("a/AgOpenWeb/Vehicles/Fendt.json", "{}")
+        for other in ("Fields/Only there/f", "Vehicles/Claas.json"):        # another tractor's, perhaps: it is left as it is
+            self.put("usb/AgOpenOS/auto/export.json", '{"type": "fields"}')
+            self.put("usb/AgOpenOS/auto/Fields/Home/f", "theirs")
+            self.put(f"usb/AgOpenOS/auto/{other}", "{}")
+            with self.machine("a"):
+                helper.job_usb_keep({}, lambda *_: None)
+            self.assertEqual(sorted(os.listdir(f"{self.usb}/AgOpenOS")), ["auto", "auto_aaaaaaaa"])
+            self.assertEqual(self.get("usb/AgOpenOS/auto/Fields/Home/f"), "theirs")
+            shutil.rmtree(f"{self.usb}/AgOpenOS")
+        self.put("usb/AgOpenOS/auto/export.json", '{"type": "fields"}')
+        self.put("usb/AgOpenOS/auto/Fields/Home/f", "1")
+        self.put("usb/AgOpenOS/auto/Vehicles/Fendt.json", "{}")
         with self.machine("a"):
             helper.job_usb_keep({}, lambda *_: None)
             self.assertEqual(os.listdir(f"{self.usb}/AgOpenOS"), ["auto_aaaaaaaa"])
-            self.assertEqual(sorted(os.listdir(f"{self.usb}/AgOpenOS/auto_aaaaaaaa/Fields")), ["Deleted here", "Home"])
         self.put("usb/AgOpenOS/auto/export.json", '{"type": "fields"}')         # written by an older version in between
         with self.machine("a"):
             helper.job_usb_keep({}, lambda *_: None)

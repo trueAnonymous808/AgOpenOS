@@ -5,6 +5,7 @@
   The power:   when the machine's power is gone for some minutes, it shuts down properly (a setting).
   The WiFi:    a network we know is joined again, also when NetworkManager has given up on it.
   The address: a router that gives none is not waited for (address.py).
+  The cable:   a phone or LTE stick that was slow is not taken for the modules' cable for ever.
   The trace:   how the machine itself is, every 10 s, to find a fault later (records.py saves it).
 """
 import glob
@@ -84,7 +85,7 @@ class Wifi:
         self.new = set()    # the cards that had no network yet since they are here
         self.silent = {}    # card: since when it is in a network without having an address
         self.asked = {}     # card: how often it was found without one
-        self.tried = {}     # network: how often it was tried since the card had one
+        self.tried = {}     # card: {network: how often it was tried since the card had one}
         self.cards = set()
         self.joining = {}   # what was being joined at the last look
         self.tell = {}      # card: when the country has to be told again; 0 once it was
@@ -106,7 +107,7 @@ class Wifi:
                 self.new.discard(card)
                 if own(card):
                     self.silent.pop(card, None)
-                    self.tried.clear()
+                    self.tried.pop(card, None)
                 elif now - self.silent.setdefault(card, now) >= self.SILENT:
                     self.silent[card] = now
                     due.append((card, True))
@@ -192,8 +193,9 @@ def look_after_wifi(wifi, _):
                                              "--rescan", "no" if busy and not silent else "yes").splitlines() if ssid in known]
         if not heard:
             continue
-        uuid = min(heard, key=lambda u: wifi.tried.get(u, -1))      # each has its turn, and of two the stronger one goes first
-        times = wifi.tried[uuid] = wifi.tried.get(uuid, 0 if busy and not silent else -1) + 1
+        tried = wifi.tried.setdefault(card, {})
+        uuid = min(heard, key=lambda u: tried.get(u, -1))       # each has its turn, and of two the stronger one goes first
+        times = tried[uuid] = tried.get(uuid, 0 if busy and not silent else -1) + 1
         # Every other time as plain WPA2: server.py, wifi_connect. At once where NetworkManager keeps trying it as it is.
         if times and out("nmcli", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", uuid).strip() == "wpa-psk":
             out("nmcli", "connection", "modify", "uuid", uuid, "802-11-wireless-security.pmf", str(times % 2))
@@ -203,6 +205,55 @@ def look_after_wifi(wifi, _):
             print("this WiFi gives no address, and another one we know is here: joining that one" if silent
                   else "a WiFi we know is here, but was not joined: trying it again", flush=True)
             out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", card)
+
+
+MODULES, INTERNET = "6b8e6a52-7f0a-4b7e-9a55-0a6f3f1c0001", "6b8e6a52-7f0a-4b7e-9a55-0a6f3f1c0002"      # helper.py: WIRED, USBNET
+LIKE_A_PHONE = ("rndis_host", "cdc_ether", "cdc_ncm", "cdc_eem", "cdc_subset", "ipheth")
+
+
+class Usb:
+    """A phone, an LTE stick and some adapters for a cable look the same on USB. What gives no address within 15 s is taken for
+    such an adapter and serves the modules (helper.py, USBNET). An LTE stick that starts together with the machine can need
+    longer. So where nobody speaks, the internet is tried again after a while; modules say something at least once a second."""
+    WAITS, SPEAKS = (30, 60, 120, 300), 0.3         # seconds; packets in a second
+
+    def __init__(self):
+        self.at = {}        # (card, a card for a cable that waits for the modules' address): (since when, packets by then, tries)
+
+    def step(self, now, card, free, packets):
+        """True: there are no modules on this card."""
+        since, before, tries = self.at.setdefault((card, free), (now, packets, 0))
+        if now - since < (10 if free else self.WAITS[min(tries, len(self.WAITS) - 1)]):
+            return False
+        silent = packets - before < (now - since) * self.SPEAKS
+        self.at[card, free] = now, packets, tries + silent
+        return silent
+
+
+def driver(card):
+    return os.path.basename(os.path.realpath(f"{NET}/{card}/device/driver"))
+
+
+def look_after_usb(usb, _):
+    cards = {c: driver(c) in LIKE_A_PHONE for c in os.listdir(NET) if os.path.exists(f"{NET}/{c}/device") and not os.path.exists(f"{NET}/{c}/wireless")}
+    alike = [c for c in cards if cards[c]]
+    if not alike:
+        usb.at.clear()
+        return
+    with open(f"{DATA}/nm/modules.nmconnection", encoding="utf-8") as f:
+        modules = [ln.partition("=")[2].partition("/")[0] for ln in f if ln.startswith("address1=")]
+    for card in alike:
+        has = own(card)
+        if has not in modules:
+            if has:             # it is internet
+                usb.at = {k: v for k, v in usb.at.items() if k[0] != card}
+            continue
+        free = next((c for c in sorted(cards) if not cards[c] and first(f"{NET}/{c}/carrier") == "1" and not own(c)), None)
+        if usb.step(time.monotonic(), card, free, int(first(f"{NET}/{card}/statistics/rx_packets") or 0)):
+            print(f"nobody speaks on {card}: " + (f"the modules' address goes to {free}" if free else "asking for internet there again"), flush=True)
+            for uuid, to in ((MODULES, free), (INTERNET, card)):
+                if to:
+                    out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", to)
 
 
 def look_after_address(address, _):
@@ -397,7 +448,7 @@ def main():
         remove(path)
     address, state = Address(notes=False), {"hung": 0, "last": 0, "shown": False}
     turns = [Turn(look_after_wifi, Wifi(), 0), Turn(look_after_address, Ears(), 0, True), Turn(look_after_address, address, 0, True),
-             Turn(look_after_log, [], 4), Turn(look_after_screen, Screen()), Turn(look_after_power, Power()), Turn(look_after_own_wifi, f"{RUN}/own-wifi-waits"),
+             Turn(look_after_log, [], 4), Turn(look_after_usb, Usb()), Turn(look_after_screen, Screen()), Turn(look_after_power, Power()), Turn(look_after_own_wifi, f"{RUN}/own-wifi-waits"),
              Turn(lambda t, _: t.step(time.monotonic(), machine_now), Trace())]
     begun = time.monotonic()
     in_no_hurry(True)

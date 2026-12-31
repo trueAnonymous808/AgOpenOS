@@ -37,8 +37,8 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **lost**: the screen freezes or loses its link to the program during the work; the driver is told that the sections went off.
 - **wifi**: routers that offer WPA2 and WPA3 of which only one works, that give no address, a wrong password, and a card that comes late.
 - **air**: WiFi that is there from the first moment, card and router, as on every real machine: a known router that refuses WPA3 is
-  joined soon and goes before the machine's own WiFi, one that gives no address is left for another known one; and modules on a USB
-  adapter that looks like a phone.
+  joined soon and goes before the machine's own WiFi, one that gives no address is left for another known one; modules on a USB
+  adapter that looks like a phone, and an LTE stick that is slow to give an address.
 - **older**: the newest release is updated to this version; the fields, the settings and the vehicle stay as they were.
 - **ask**: the "?" opens by touch beside the map and answers; what the page tells it when AutoSteer is refused or another
   screen has control; nothing of it runs before the first question, and nothing else needs it.

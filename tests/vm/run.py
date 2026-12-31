@@ -3489,23 +3489,19 @@ def scenario_wifi(a, out, ports):
 
 
 AIR = r"""
-# Three made-up cards: ours, and a router on each of the other two. Runs before the networks do.
-mkdir -p /run/NetworkManager/conf.d
-printf '[keyfile]\nunmanaged-devices=interface-name:wlan1;interface-name:wlan2\n' >/run/NetworkManager/conf.d/trial.conf
-! systemctl is-active -q NetworkManager || nmcli general reload conf
+# Three made-up cards: ours, and a router on each of the other two. Those stand in a network of their own, where nothing of ours
+# sees them. Runs before the networks do.
 modprobe mac80211_hwsim radios=3
 for i in $(seq 100); do [ -e /sys/class/net/wlan2 ] && break; sleep 0.1; done
+ip netns add yard
 for n in 1 2; do
+	iw phy $(cat /sys/class/net/wlan$n/phy80211/name) set netns name yard
 	[ -e /data/trial/ap$n.conf ] || continue
-	wpa_supplicant -B -P /run/ap$n.pid -i wlan$n -D nl80211 -c /data/trial/ap$n.conf -f /run/ap$n.log
-	ip addr replace 10.7$n.0.1/24 dev wlan$n
-	[ ! -e /data/trial/ap$n.dhcp ] || dnsmasq --conf-file=/dev/null --port=0 --interface=wlan$n --bind-interfaces \
+	ip netns exec yard wpa_supplicant -B -P /run/ap$n.pid -i wlan$n -D nl80211 -c /data/trial/ap$n.conf -f /run/ap$n.log
+	ip -n yard addr replace 10.7$n.0.1/24 dev wlan$n
+	[ ! -e /data/trial/ap$n.dhcp ] || ip netns exec yard dnsmasq --conf-file=/dev/null --port=0 --interface=wlan$n --bind-interfaces \
 		--dhcp-range=10.7$n.0.50,10.7$n.0.90,1h --dhcp-leasefile=/run/ap$n.leases --pid-file=/run/ap$n-dhcp.pid
 done
-(for i in $(seq 120); do
-	nft list chain inet aow input 2>/dev/null | grep -q wlan2 || for n in 1 2; do nft insert rule inet aow input iifname wlan$n accept 2>/dev/null; done
-	sleep 0.5
-done) &
 (until ip -4 -o addr show wlan0 2>/dev/null | grep -q ' 10[.]7[12]'; do sleep 0.3; done; cut -d ' ' -f 1 /proc/uptime >/run/joined) &
 exit 0
 """
@@ -3530,7 +3526,7 @@ def scenario_air(a, out, ports):
         vm.off()
         vm = boot(out, disk, ports, name, units=units)
         check(f"{name}: the routers are there before the networks", vm.out_of("systemctl is-active trial-air.service || true") == "active"
-              and vm.out_of("ls -d /sys/class/net/wlan2 2>/dev/null || true"), vm.out_of("systemctl status trial-air.service --no-pager 2>&1 | cat"))
+              and "10.71.0.1" in vm.out_of("ip -n yard -4 -o addr show 2>&1 | cat"), vm.out_of("systemctl status trial-air.service --no-pager 2>&1 | cat"))
         return vm
     disk = install(out, prepare_stick(a.image, out), ports, False)
     vm = boot(out, disk, ports, "air")
@@ -3538,19 +3534,34 @@ def scenario_air(a, out, ports):
 
     # Modules on an adapter for a cable that says it is what a phone would be.
     wired = vm.out_of("nmcli -t -f DEVICE,CONNECTION device | sed -n 's/:modules$//p'")
-    vm.sh(f"nmcli device disconnect {wired}")
+    alike = "for d in /sys/class/net/*; do case $(readlink -f $d/device/driver) in *cdc_*|*rndis*) ip -4 -o addr show ${d##*/};; esac; done"
+
+    def comes(what, seconds, address, on):
+        begun = time.time()
+        with contextlib.suppress(TimeoutError):
+            wait(what, seconds, lambda: address in vm.out_of(on))
+        print(f"     {what}: after {time.time() - begun:.0f} s", flush=True)
+        check(what, address in vm.out_of(on), vm.out_of("nmcli device; journalctl -b --no-pager -o short-monotonic -u NetworkManager -u aow-watch | grep -v 'dhcp-options\\|policy' | tail -n 40"))
+    vm.qmp("set_link", name="net0", up=False)
+    wait("the cable to be gone", 30, lambda: "192.168.5.10" not in vm.out_of(f"ip -4 -o addr show {wired}"))
     vm.qmp("netdev_add", type="hubport", id="alone", hubid=7)
     vm.qmp("device_add", driver="usb-net", bus="xhci.0", netdev="alone", id="alone")
-    there = "for d in /sys/class/net/*; do case $(readlink -f $d/device/driver) in *cdc_*|*rndis*) ip -4 -o addr show ${d##*/};; esac; done"
-    begun = time.time()
-    with contextlib.suppress(TimeoutError):
-        wait("the address for the modules", 60, lambda: "192.168.5.10/24" in vm.out_of(there))
-    print(f"     after {time.time() - begun:.0f} s", flush=True)
-    check("adapter that looks like a phone: serves the modules", "192.168.5.10/24" in vm.out_of(there), vm.out_of("nmcli device; journalctl -b --no-pager -u NetworkManager | tail -n 30"))
+    comes("adapter that looks like a phone: serves the modules", 60, "192.168.5.10/24", alike)
     r = vm.job("cable")
     check("adapter that looks like a phone: the check of the cable knows it", r.get("result", {}).get("state") not in (None, "no-card"), r)
+    # The same from an LTE stick that is slow to start: it has taken the address the modules' own cable needs, which comes only now.
+    vm.qmp("set_link", name="net0", up=True)
+    comes("stick that was slow: the modules' cable gets its address", 60, "192.168.5.10/24", f"ip -4 -o addr show {wired}")
+    # And without that cable it gives internet as soon as it can.
+    vm.qmp("set_link", name="net0", up=False)
+    comes("adapter that looks like a phone: serves the modules again", 90, "192.168.5.10/24", alike)
+    vm.qmp("netdev_add", type="user", id="late", net="10.9.0.0/24", host="10.9.0.2")
+    vm.qmp("netdev_add", type="hubport", id="late-port", hubid=7, netdev="late")
+    comes("stick that was slow: gives internet after all", 150, " 10.9.0.", alike)
+    vm.qmp("set_link", name="net0", up=True)
+    comes("stick that was slow: and the modules' cable goes on", 40, "192.168.5.10/24", f"ip -4 -o addr show {wired}")
     vm.qmp("device_del", id="alone")
-    vm.sh(f"sleep 2; nmcli --wait 20 device connect {wired}", 40)
+    time.sleep(3)
 
     vm.sh(f"mkdir -p /data/trial; echo {base64.b64encode(AIR.encode()).decode()} | base64 -d >/data/trial/air.sh")
     router(vm, 1, "Yard", "key_mgmt=WPA-PSK SAE\n ieee80211w=1")
