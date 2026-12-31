@@ -4065,16 +4065,16 @@ def scenario_deeds(a, out, ports):
         print(f"     {deed}{f' {cm} cm' if cm else ''}: {time.monotonic() - began:.1f} s {json.dumps(came, ensure_ascii=False)}", flush=True)
         return came if isinstance(came, dict) else {"broken": came}
 
-    def does(deed, name, before, after, cm=None, **more):
+    def does(deed, what, before, after, cm=None, **more):
         """It was so, it is done, and now it is so; asked again nothing is sent, because it is so already."""
-        was = told(name)
+        was = told(what)
         came = do(deed, cm)
-        now = told(name)
+        now = told(what)
         check(f"deed {deed}: done, and the program has it so", came.get("done") is True and came.get("was") is False and (was, now) == (before, after)
               and all(came.get(k) == v for k, v in more.items()), (was, came, now))
         if isinstance(after, bool):
             again = do(deed)
-            check(f"deed {deed}: asked again, it is so already and nothing changes", again.get("done") is True and again.get("was") is True and told(name) == after, (again, told(name)))
+            check(f"deed {deed}: asked again, it is so already and nothing changes", again.get("done") is True and again.get("was") is True and told(what) == after, (again, told(what)))
     how = wait("how everything is, in our page", 30, lambda: page.look("now()"), 1)
     check("deeds: our page knows how everything is in the program", how.get("mine") is True and how.get("steer") is False and how.get("able") is False and isinstance(how.get("step"), int), how)
     came = do("steer-on")
@@ -4377,7 +4377,7 @@ def scenario_speak(a, out, ports):
     time.sleep(10)
     MARK, MIC = "#st-ask", "#aoa-panel .aoa-mic"
 
-    def answered(name, play, before=lambda: None):
+    def answered(name, play, before=lambda: None, meanwhile=lambda: None):
         """What the loudspeaker says after this was played."""
         vm.sh("systemctl stop loud 2>/dev/null; rm -f /run/loud/x.wav")
         session("pw-record -P stream.capture.sink=true --target @DEFAULT_AUDIO_SINK@ --rate 22050 --channels 1 /run/loud/x.wav", "loud")
@@ -4388,6 +4388,7 @@ def scenario_speak(a, out, ports):
         for i in range(6):
             time.sleep(4)
             vm.shot(f"{name}-{i}")
+            meanwhile()
         vm.sh("systemctl stop loud")
         r = hear("/run/loud/x.wav")
         print(f"     {name}: about {r['begins'] - asked:.1f} s after the question the loudspeaker said:", json.dumps(r, ensure_ascii=False), flush=True)
@@ -4409,13 +4410,20 @@ def scenario_speak(a, out, ports):
     time.sleep(1)
 
     def told_by_touch():
-        """An order: up to what the program has after it, and the word that it is done."""
+        """An order: up to what the program has after it, and the word that it is done. Heard badly it is asked back: then a Yes by finger."""
+        YES, asked = "#aoa-panel .aoa-shall .aoa-main:not(.aoa-no)", []
+
+        def yes():
+            if not asked and page.spot(YES):
+                asked.append(page.look("document.querySelector('#aoa-panel .aoa-shall b').innerText"))
+                page.touch(YES)
         day = "config.display.isDayMode"
         if page.program(day):
             page.program("transport.send('display.toggleTheme')")
             wait("the night", 10, lambda: page.program(day) is False, 0.3)
-        r = answered("order", "/run/order.wav", by_touch)
-        check("speak: a spoken order is done in the program, and told aloud", page.program(day) is True and len(r["heard"] or "") > 5, (page.program(day), r))
+        r = answered("order", "/run/order.wav", by_touch, yes)
+        print("     it was asked back:", asked, flush=True)
+        check("speak: a spoken order is done in the program, and told aloud", page.program(day) is True and len(r["heard"] or "") > 5 and all("nappali" in a for a in asked), (page.program(day), r, asked))
     part(told_by_touch)
     page.touch(MARK)
     time.sleep(1)
