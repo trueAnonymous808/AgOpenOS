@@ -4192,9 +4192,9 @@ def scenario_deeds(a, out, ports):
         said = wait("what came of it", 15, lambda: page.look("document.querySelector('#aoa-panel .aoa-did')?.innerText"), 0.3)
         print(f"     {words}: {said!r}", flush=True)
         return said
-    said = order("kormány be")
+    said = order("kormany be")          # her keys have no accents, and she does without
     check("typed: it is done at once, and told", told("steer") is True and said, said)
-    said = order("kormány ki")
+    said = order("kormany ki")
     check("typed: and off again", told("steer") is False and said, said)
 
     # Another screen has the control: nothing is done from here, and it says why.
@@ -4367,6 +4367,7 @@ def scenario_speak(a, out, ports):
     say(question)
     say("Hé, Agronika! Miért nem kormányoz?", "/run/called.wav")
     say("Válts át nappali nézetre!", "/run/order.wav")
+    say("Igen!", "/run/yes.wav")
     # No real microphone gives nothing at all between two words, and what listens for the name was taught with real ones: a still room, five minutes long.
     vm.sh("python3 -c 'import array, random, wave; w = wave.open(\"/run/room.wav\", \"wb\"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); "
           "s = array.array(\"h\", (random.randint(-60, 60) for _ in range(160000))); w.writeframes(s.tobytes() * 30)'", 60)
@@ -4377,16 +4378,19 @@ def scenario_speak(a, out, ports):
     time.sleep(10)
     MARK, MIC = "#st-ask", "#aoa-panel .aoa-mic"
 
-    def answered(name, play, before=lambda: None, meanwhile=lambda: None):
-        """What the loudspeaker says after this was played."""
+    def record():
         vm.sh("systemctl stop loud 2>/dev/null; rm -f /run/loud/x.wav")
         session("pw-record -P stream.capture.sink=true --target @DEFAULT_AUDIO_SINK@ --rate 22050 --channels 1 /run/loud/x.wav", "loud")
+
+    def answered(name, play, before=lambda: None, meanwhile=lambda: None, looks=6):
+        """What the loudspeaker says after this was played."""
+        record()
         begun = time.monotonic()
         before()
         session(f"pw-play --target mouth {play}")
         asked = time.monotonic() - begun
-        for i in range(6):
-            time.sleep(4)
+        for i in range(looks):
+            time.sleep(24 / looks)
             vm.shot(f"{name}-{i}")
             meanwhile()
         vm.sh("systemctl stop loud")
@@ -4410,20 +4414,25 @@ def scenario_speak(a, out, ports):
     time.sleep(1)
 
     def told_by_touch():
-        """An order: up to what the program has after it, and the word that it is done. Heard badly it is asked back: then a Yes by finger."""
-        YES, asked = "#aoa-panel .aoa-shall .aoa-main:not(.aoa-no)", []
+        """An order: up to what the program has after it, and the word that it is done. Heard badly it is asked back, aloud: then "Yes", when she listens again."""
+        asked, did = [], []
 
         def yes():
-            if not asked and page.spot(YES):
-                asked.append(page.look("document.querySelector('#aoa-panel .aoa-shall b').innerText"))
-                page.touch(YES)
+            seen = page.look("(q => [q('.aoa-shall b')?.innerText, q('.aoa-did b')?.innerText, !!q('.aoa-mic.on')])(s => document.querySelector('#aoa-panel ' + s))")
+            if not asked and seen[0] and seen[2]:
+                asked.append(seen[0])
+                record()        # what comes after the question is what counts
+                session("pw-play --target mouth /run/yes.wav")
+            if seen[1] and not did:
+                did.append(seen[1])
         day = "config.display.isDayMode"
         if page.program(day):
             page.program("transport.send('display.toggleTheme')")
             wait("the night", 10, lambda: page.program(day) is False, 0.3)
-        r = answered("order", "/run/order.wav", by_touch, yes)
-        print("     it was asked back:", asked, flush=True)
-        check("speak: a spoken order is done in the program, and told aloud", page.program(day) is True and len(r["heard"] or "") > 5 and all("nappali" in a for a in asked), (page.program(day), r, asked))
+        r = answered("order", "/run/order.wav", by_touch, yes, 16)
+        print("     asked back:", asked, "done:", did, flush=True)
+        check("speak: a spoken order is done in the program, and told aloud", page.program(day) is True and did == ["Nappali nézetre váltottam."] and "nappali" in (r["heard"] or "").lower()
+              and all("nappali" in a for a in asked), (page.program(day), r, asked, did))
     part(told_by_touch)
     page.touch(MARK)
     time.sleep(1)
