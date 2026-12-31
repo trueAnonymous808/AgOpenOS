@@ -334,11 +334,11 @@ namespace box
 
 	void Box::show(const agiso::Inputs &in)
 	{
+		constexpr std::uint16_t PAGE_COUNT = pages::TEST - pages::MAIN + 1;
 		tell_page();
-		fill(page, in); // first what the driver looks at, and then the other pages, so that they are ready when they are opened
-		for (const std::uint16_t other : { pages::MAIN, pages::MACHINE, pages::WIDTHS, pages::VALVES, pages::TEST })
+		for (std::uint16_t i = 0; i < PAGE_COUNT; i++) // first what the driver looks at, and then the pages that come after it, so that they are ready
 		{
-			fill(other, in);
+			fill(static_cast<std::uint16_t>(pages::MAIN + (page - pages::MAIN + i) % PAGE_COUNT), in);
 		}
 	}
 
