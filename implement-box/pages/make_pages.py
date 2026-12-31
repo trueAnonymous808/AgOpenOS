@@ -9,6 +9,7 @@ import json
 import pathlib
 import re
 import sys
+import unicodedata
 import zlib
 
 sys.path.insert(0, sys.argv[1])
@@ -33,6 +34,26 @@ SECTION, SECTION_ROW, TEST_ROW, WIDTH_ROW = 6100, 6200, 6300, 6400     # a point
 SECTION_BUTTON, TEST_BUTTON = 6500, 6600
 FIELD, TEXT = 7000, 8000
 SHUT, OPEN, SWITCHED_OFF = 9000, 9001, 9002
+
+
+SIZES = ((vt.F16x24, 16, 24), (vt.F12x16, 12, 16), (vt.F8x12, 8, 12))
+
+
+def largest(text, w, h, most=vt.F16x24):
+    """The largest letters with which a text fits into its place, broken between its words as a terminal does it."""
+    def broad(word):        # in letters; those of Chinese and Japanese are about as broad as high
+        return sum(1.5 if unicodedata.east_asian_width(c) in "WF" else 1 for c in word)
+    for size, across, down in SIZES:
+        line, lines, room = 0, 1, w // across
+        for word in map(broad, text.split(" ")):
+            if line and line + 1 + word > room:
+                line, lines = 0, lines + 1
+            line += word + (1 if line else 0)
+            if line > room:
+                break
+        if size <= most and line <= room and lines * down <= h:
+            return size
+    raise ValueError(f"does not fit into {w} x {h}: {text}")
 
 
 class Pool(vt.Pool):
@@ -69,17 +90,17 @@ def pages(language, languages, keys):
         return TEXT + keys.index(key)
     for key in keys:
         if key in KINDS or key in STATES or key in ("automatic", "by_hand"):
-            p.text(460, 36, texts[key], vt.F16x24 if len(texts[key]) < 28 else vt.F12x16, object_id=text(key))
+            p.text(460, 36, texts[key], largest(texts[key], 460, 36), object_id=text(key))
         elif key == "name":
             pass                # below, those of all languages
         elif key in CHOICES:
-            p.text(200, 36, texts[key], vt.F8x12, object_id=text(key))
+            p.text(200, 36, texts[key], largest(texts[key], 200, 36, vt.F12x16), object_id=text(key))
         elif key in NOTES:
-            p.text(460, 34, texts[key], vt.F8x12, colour=vt.ALARM_RED, object_id=text(key))
+            p.text(460, 34, texts[key], largest(texts[key], 460, 34, vt.F12x16), colour=vt.ALARM_RED, object_id=text(key))
         elif key in ("obeys", "test"):
-            p.text(460, 34, texts[key], vt.F8x12, object_id=text(key))
+            p.text(460, 34, texts[key], largest(texts[key], 460, 34, vt.F12x16), object_id=text(key))
         else:
-            p.text(246, 40, texts[key], vt.F8x12, object_id=text(key))
+            p.text(246, 40, texts[key], largest(texts[key], 246, 40, vt.F12x16), object_id=text(key))
 
     # The keys
     def key(number, points, colour):
@@ -123,33 +144,37 @@ def pages(language, languages, keys):
         least, most, first = FIELDS[name]
         if (least, most) != (0, len(items) - 1):
             raise ValueError(f"{name}: {items}")
-        return p.input_list(FIELD + order.index(name), 200, 36, first, [text(i) for i in items])
+        return p.input_list(FIELD + order.index(name), 200, 36, first, [i if isinstance(i, int) else text(i) for i in items])
 
     plain = not p.wide          # an old terminal shows these pages, if only the name of no other language stands in its way
     names = []
     for code, its in languages.items():
         try:
             its["name"].encode("iso-8859-1")
-            names.append(p.text(200, 36, its["name"], vt.F8x12))
+            names.append(p.text(200, 36, its["name"], vt.F12x16))
         except UnicodeEncodeError:
-            names.append(p.text(200, 36, code if plain else its["name"], vt.F8x12))
+            names.append(p.text(200, 36, code if plain else its["name"], vt.F12x16))
     least, most, first = FIELDS["Language"]
     if (least, most) != (0, len(names)):
         raise ValueError(f"settings.def: {most} languages, but there are {len(names)}")
     language_list = p.input_list(FIELD + order.index("Language"), 200, 36, first, [text("as_terminal"), *names])
 
+    kinds = [p.text(200, 36, texts[key], largest(texts[key], 200, 36, vt.F12x16)) for key in KINDS]       # the others are for the page for work
+    touch = p.rect(210, 40, vt.WHITE, vt.BLACK)         # a list has no ground of its own: with one it looks like the fields for numbers
+
     def title(key):
-        return p.text(460, 34, texts[key]), 10, 4
+        return p.text(460, 34, texts[key], largest(texts[key], 460, 34, vt.F16x24)), 10, 4
 
     def setup(object_id, key, rows):
+        """rows: the label, the field, its unit; None for a list."""
         items = [title(key)]
         for i, (label, field, unit) in enumerate(rows):
             y = 46 + 62 * i
-            items += [(text(label), 10, y), (field, 262, y)] + ([(p.text(60, 36, unit), 384, y)] if unit else [])
+            items += [(text(label), 10, y), *([(touch, 257, y - 2)] if unit is None else []), (field, 262, y), *([(p.text(60, 36, unit), 384, y)] if unit else [])]
         p.data_mask(object_id, SETUP_KEYS, [*items, (NOTE, 10, 436)])
     setup(MACHINE, "page_machine", [
         ("language", language_list, None),
-        ("kind", choice("Kind", *KINDS), None), ("sections", number("Sections"), None),
+        ("kind", choice("Kind", *kinds), None), ("sections", number("Sections"), ""),
         ("connection", choice("Trailed", "mounted", "trailed"), None),
         ("drawbar", number("Drawbar"), "cm"), ("behind", number("Behind"), "cm")])
     setup(VALVES, "page_valves", [

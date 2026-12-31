@@ -3,6 +3,7 @@ name: Implement box
 on:
   push:
     branches: [implement-box]
+    paths-ignore: [implement-box/firmware/**, implement-box/*.md, .github/workflows/implement-box-firmware.yml]
 permissions:
   contents: read
 concurrency:
