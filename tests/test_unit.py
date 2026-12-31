@@ -556,6 +556,23 @@ class Watch(unittest.TestCase):
                 has.update(eth0="192.168.5.10", enx1="")
                 self.assertEqual(go(1900), [])
 
+    def test_what_the_network_service_begins_itself_is_no_try_of_ours(self):
+        """Else the next one of ours would be a plain one, without a reason: that began the joining anew in the middle."""
+        with self.air({"yard": False, "phone": False}, ["phone", "yard"]) as a:
+            real, looks = watch.out, []
+
+            def out(*cmd):
+                if "DEVICE,STATE" in cmd:
+                    looks.append(cmd)
+                    if len(looks) == 2:         # the search has made it begin
+                        return "wlan0:connecting (configuring)\n"
+                if "modify" in cmd:
+                    looks.append("changed")
+                return "wpa-psk\n" if cmd[2:3] == ("802-11-wireless-security.key-mgmt",) else real(*cmd)
+            with mock.patch.object(watch, "out", out):
+                self.assertEqual(a.go(60), [(55, "phone")])
+            self.assertNotIn("changed", looks)
+
     def test_a_router_without_addresses_is_left_for_another_one(self):
         def after(known, heard, own="", most=130):
             with self.air(known, heard, "connecting (getting IP configuration)") as a:
@@ -685,6 +702,28 @@ class Watch(unittest.TestCase):
     def test_started_on_battery(self):
         p = watch.Power()
         self.assertFalse(any(p.step(t, False, 2, False) is not None for t in range(0, 1000, 5)))
+
+    def test_the_plug_is_pulled_before_the_first_look(self):
+        """The power is looked after some seconds after the watch began. What was there then has to be known from its beginning."""
+        def counts(power):
+            now = [0.0]
+
+            def sleep(seconds):
+                now[0] += seconds
+                if now[0] > watch.LATER + 20:
+                    raise KeyboardInterrupt
+            with tempfile.TemporaryDirectory() as d, mock.patch.multiple(watch, NET=d, DATA=d, POWER=f"{d}/power", HUNG=f"{d}/hung", STAY=f"{d}/stay", CPUS=d,
+                                                                         in_no_hurry=lambda _: None, look_after_screen=lambda *_: None,
+                                                                         out=lambda *_: "", load_settings=lambda: {"poweroff": 2},
+                                                                         external_power=lambda: power(now[0])), \
+                    mock.patch.object(watch.time, "monotonic", lambda: now[0]), mock.patch.object(watch.time, "sleep", sleep), \
+                    mock.patch.object(watch.Trace, "step"), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(KeyboardInterrupt):
+                    watch.main()
+                return os.path.exists(f"{d}/power")
+        self.assertTrue(counts(lambda now: (True, now < 5)))
+        self.assertFalse(counts(lambda _: (True, False)))           # started on its battery
+        self.assertFalse(counts(lambda now: (now > 5, now <= 5)))   # the battery was not there yet, and so nothing said "on battery"
 
     def test_what_the_machine_says(self):
         def machine(**kinds):
@@ -1459,7 +1498,7 @@ class Api(unittest.TestCase):
 
     def test_plain_wpa2_really_is(self):
         """NetworkManager offers WPA3 also for a network with pmf=1. And a router that refuses WPA3 is not waited for."""
-        nets, done, chosen, state = {}, [], [], ["scanning"]
+        nets, done, chosen, state, code = {}, [], [], ["scanning"], {"AuthStatusCode": 0, "AssocStatusCode": 0}
         top = "/fi/w1/wpa_supplicant1"
 
         def out(*cmd):
@@ -1468,6 +1507,8 @@ class Api(unittest.TestCase):
                 return ""
             if cmd[-1] == "State":
                 return json.dumps({"type": "s", "data": state[0]})
+            if cmd[-1] in code:
+                return json.dumps({"type": "i", "data": code[cmd[-1]]})
             if cmd[1] == "set-property":
                 done.append((cmd[3], *cmd[-3:]))
                 nets[cmd[3]]["key_mgmt"] = cmd[-1]
@@ -1501,6 +1542,25 @@ class Api(unittest.TestCase):
             self.assertEqual((done[1:], chosen[1:]), ([("/b", "key_mgmt", "s", "WPA-PSK WPA-PSK-SHA256 FT-PSK")], ["/b"]))
             watch.without_wpa3(tries)
             self.assertEqual(len(done), 2)
+            # The router has said no, and it is being searched for again: that is known at the first look.
+            for which in code:
+                nets["/b"]["key_mgmt"], state[0], code[which] = both, "associating", 1
+                self.assertEqual(watch.without_wpa3({}), {"/b": 1})     # it is just being asked again
+                state[0] = "scanning"
+                watch.without_wpa3({})
+                self.assertEqual((len(done), done[-1][0]), (3, "/b"))
+                code[which] = 0
+                del done[-1]
+            # What a router said before is still there while the next one is searched for: that one is asked with WPA3 again.
+            code["AuthStatusCode"], nets["/b"]["key_mgmt"] = 1, both
+            tries = watch.without_wpa3({})
+            self.assertEqual(done.pop()[0], "/b")
+            nets["/d"] = {"key_mgmt": both, "ieee80211w": "1"}
+            for _ in range(3):
+                tries = watch.without_wpa3(tries)
+                self.assertEqual(len(done), 2)
+            watch.without_wpa3(tries)
+            self.assertEqual(done.pop()[0], "/d")
         self.assertNotIn("topsecret1", said.getvalue())
 
     def test_a_router_that_wants_the_older_wifi(self):

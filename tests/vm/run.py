@@ -1339,7 +1339,7 @@ def scenario_update(a, out, ports):
           vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=B" and "aow_failed=1" in vm.out_of(env), vm.out_of(env))
     vm.confirmed()
     told = vm.api("state")["fell"]
-    check("update: and the page says so", told == {"version": "test-3", "fresh": True}, told)
+    check("update: and the page says so", told == {"of": "system", "version": "test-3", "fresh": True}, told)
 
     # The program alone: one that works, then one that does not start
     app = f"{out}/app.tar.gz"
@@ -1375,7 +1375,7 @@ def scenario_update(a, out, ports):
     now = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
     check("program update: to the one that ran before", now == before and "/data/apps/" in now, (before, now))
     told = vm.api("state")["fell"]
-    check("program update: and the page says so", told == {"version": "app-3", "fresh": True}, told)
+    check("program update: and the page says so", told == {"of": "app", "version": "app-3", "fresh": True}, told)
     vm.unplug("brk")
     vm.off()
 
@@ -3499,6 +3499,7 @@ for n in 1 2; do
 	[ -e /data/trial/ap$n.conf ] || continue
 	ip netns exec yard wpa_supplicant -B -P /run/ap$n.pid -i wlan$n -D nl80211 -c /data/trial/ap$n.conf -f /run/ap$n.log
 	ip -n yard addr replace 10.7$n.0.1/24 dev wlan$n
+	for i in $(seq 50); do grep -q AP-ENABLED /run/ap$n.log && touch /run/ap$n.on && break; sleep 0.1; done
 	[ ! -e /data/trial/ap$n.dhcp ] || ip netns exec yard dnsmasq --conf-file=/dev/null --port=0 --interface=wlan$n --bind-interfaces \
 		--dhcp-range=10.7$n.0.50,10.7$n.0.90,1h --dhcp-leasefile=/run/ap$n.leases --pid-file=/run/ap$n-dhcp.pid
 done
@@ -3515,7 +3516,8 @@ def scenario_air(a, out, ports):
     log = "for n in 1 2; do tail -n 12 /run/ap$n.log; done 2>&1; journalctl -b --no-pager -o short-monotonic -u NetworkManager -u wpa_supplicant -u aow-watch | tail -n 60"
 
     def router(vm, n, name, more, dhcp=True):
-        conf = f'network={{\n ssid="{name}"\n mode=2\n frequency=2437\n proto=RSN\n pairwise=CCMP\n psk="secretpass1"\n {more}\n}}\n'
+        # ap_scan=2: on the air at once. Else it searches all the channels first, and is not there yet when ours are looked for.
+        conf = f'ap_scan=2\nnetwork={{\n ssid="{name}"\n mode=2\n frequency=2437\n proto=RSN\n pairwise=CCMP\n psk="secretpass1"\n {more}\n}}\n'
         vm.sh(f"mkdir -p /data/trial; echo {base64.b64encode(conf.encode()).decode()} | base64 -d >/data/trial/ap{n}.conf; {'touch' if dhcp else 'rm -f'} /data/trial/ap{n}.dhcp")
 
     def network(vm):
@@ -3526,7 +3528,8 @@ def scenario_air(a, out, ports):
         vm.off()
         vm = boot(out, disk, ports, name, units=units)
         check(f"{name}: the routers are there before the networks", vm.out_of("systemctl is-active trial-air.service || true") == "active"
-              and "10.71.0.1" in vm.out_of("ip -n yard -4 -o addr show 2>&1 | cat"), vm.out_of("systemctl status trial-air.service --no-pager 2>&1 | cat"))
+              and "10.71.0.1" in vm.out_of("ip -n yard -4 -o addr show 2>&1 | cat") and "on" in vm.out_of("ls /run | grep ap1.on || true"),
+              vm.out_of("systemctl status trial-air.service --no-pager 2>&1 | cat; cat /run/ap1.log"))
         return vm
     disk = install(out, prepare_stick(a.image, out), ports, False)
     vm = boot(out, disk, ports, "air")

@@ -58,8 +58,8 @@ class Screen:
 class Power:
     """Counts down after the power went. A machine that was started on its battery is left alone."""
 
-    def __init__(self):
-        self.had = False
+    def __init__(self, had=False):
+        self.had = had
         self.lost = None
 
     def step(self, now, on, minutes, stay):
@@ -127,8 +127,10 @@ def without_wpa3(tries):
     """Many routers offer WPA2 and WPA3 together, and some of those refuse everybody who tries WPA3. NetworkManager always
     offers both, tries the same again and again, and waits longer each time. So WPA3 is taken out where the joining is done:
     at once for a network with "pmf=1" (server.py, wifi_connect), else when it is not in by the next look. While it is still
-    searching (5 s and more on a card with many channels) or asking, it was not refused: that may take two looks more. This
-    is for the one try only; the next one begins with WPA3 again. Gives what is being tried now, for the next look."""
+    searching (5 s and more on a card with many channels) or asking, it was not refused: that may take two looks more. But a
+    router that said no is known at once: its answer stays until the next one. It can also be the answer of another router,
+    asked before, so after it was believed once the next network has its looks again. This is for the one try only; the next
+    one begins with WPA3 again. Gives what is being tried now, for the next look."""
     wpa = "fi.w1.wpa_supplicant1"
 
     def get(path, kind, name):
@@ -136,7 +138,7 @@ def without_wpa3(tries):
             return json.loads(out("busctl", "--json=short", "get-property", wpa, path, wpa + kind, name))["data"]
         except (ValueError, KeyError):      # gone meanwhile
             return []
-    seen = {}
+    seen, believed = {}, tries.get("said no")
     for card in get("/fi/w1/wpa_supplicant1", "", "Interfaces"):
         for net in get(card, ".Interface", "Networks"):
             now = {k: v["data"] for k, v in dict(get(net, ".Network", "Properties")).items() if k in ("key_mgmt", "ieee80211w", "mode")}
@@ -146,15 +148,17 @@ def without_wpa3(tries):
             state = get(card, ".Interface", "State")
             if state in ("associated", "4way_handshake", "group_handshake", "completed"):
                 continue
-            plain, looks = now.get("ieee80211w") == "0", tries.get(net, 0)
-            if not plain and looks < (3 if state in ("scanning", "authenticating", "associating") else 1):
+            plain, looks, asking = now.get("ieee80211w") == "0", tries.get(net, 0), state in ("authenticating", "associating")
+            no = not plain and not asking and not believed and any(get(card, ".Interface", k) for k in ("AuthStatusCode", "AssocStatusCode"))
+            if not plain and not no and looks < (3 if asking or state == "scanning" else 1):
                 seen[net] = looks + 1
                 continue
+            believed = no or plain and believed
             print("this WiFi is joined as plain WPA2" if plain else "this WiFi does not let us in: trying it without WPA3", flush=True)
             out("busctl", "set-property", wpa, net, wpa + ".Network", "Properties", "a{sv}", "1", "key_mgmt", "s",
                 "WPA-PSK" if plain else " ".join(o for o in offers if "SAE" not in o))
             out("busctl", "call", wpa, card, wpa + ".Interface", "SelectNetwork", "o", net)     # now, not after the wait for a refused one
-    return seen
+    return seen | ({"said no": True} if believed else {})
 
 
 def look_after_wifi(wifi, _):
@@ -193,6 +197,8 @@ def look_after_wifi(wifi, _):
                                              "--rescan", "no" if busy and not silent else "yes").splitlines() if ssid in known]
         if not heard:
             continue
+        if not busy and f"{card}:connecting" in out("nmcli", "-t", "-f", "DEVICE,STATE", "device"):
+            continue        # the search has made NetworkManager begin by itself: that is not broken off
         tried = wifi.tried.setdefault(card, {})
         uuid = min(heard, key=lambda u: tried.get(u, -1))       # each has its turn, and of two the stronger one goes first
         times = tried[uuid] = tried.get(uuid, 0 if busy and not silent else -1) + 1
@@ -200,8 +206,7 @@ def look_after_wifi(wifi, _):
         if times and out("nmcli", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", uuid).strip() == "wpa-psk":
             out("nmcli", "connection", "modify", "uuid", uuid, "802-11-wireless-security.pmf", str(times % 2))
         # NetworkManager is trying by itself, again and again: its next try is with this. It is left alone, but not for ever.
-        # The search above can have made it begin: then it is not broken off either.
-        if silent or (wifi.asked[card] % 4 == 0 if busy else f"{card}:connecting" not in out("nmcli", "-t", "-f", "DEVICE,STATE", "device")):
+        if silent or not busy or wifi.asked[card] % 4 == 0:
             print("this WiFi gives no address, and another one we know is here: joining that one" if silent
                   else "a WiFi we know is here, but was not joined: trying it again", flush=True)
             out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", card)
@@ -447,9 +452,10 @@ def main():
     for path in (POWER, HUNG):
         remove(path)
     address, state = Address(notes=False), {"hung": 0, "last": 0, "shown": False}
+    power = Power(external_power() == (True, True))     # as it is now: the plug can be out by the first look
     turns = [Turn(look_after_wifi, Wifi(), 0), Turn(look_after_address, Ears(), 0, True), Turn(look_after_address, address, 0, True),
-             Turn(look_after_log, [], 4), Turn(look_after_usb, Usb()), Turn(look_after_screen, Screen()), Turn(look_after_power, Power()), Turn(look_after_own_wifi, f"{RUN}/own-wifi-waits"),
-             Turn(lambda t, _: t.step(time.monotonic(), machine_now), Trace())]
+             Turn(look_after_log, [], 4), Turn(look_after_usb, Usb()), Turn(look_after_screen, Screen()), Turn(look_after_power, power),
+             Turn(look_after_own_wifi, f"{RUN}/own-wifi-waits"), Turn(lambda t, _: t.step(time.monotonic(), machine_now), Trace())]
     begun = time.monotonic()
     in_no_hurry(True)
     while True:
