@@ -4191,6 +4191,7 @@ def scenario_deeds(a, out, ports):
     check("tile: and off again", told("steer") is False)
     had = told("off")
     page.touch(TILE, n=4)
+    time.sleep(0.5)     # two touches on one spot within 0.4 s count as one, and nobody reads the new buttons sooner
     page.touch("#aoa-panel .aoa-sides button", n=1)
     did = wait("what was done", 15, lambda: page.look("document.querySelector('#aoa-panel .aoa-did')?.innerText"), 0.3)
     check("tile: the line goes to the right by one step, and it says so", told("off") - had == step * 10 and str(step) in did, (had, told("off"), did))
