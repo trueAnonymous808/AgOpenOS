@@ -40,18 +40,23 @@ SIZES = ((vt.F16x24, 16, 24), (vt.F12x16, 12, 16), (vt.F8x12, 8, 12))
 
 
 def largest(text, w, h, most=vt.F16x24):
-    """The largest letters with which a text fits into its place, broken between its words as a terminal does it."""
+    """The largest letters with which a text fits into its place, broken between its words as a terminal does it: some of them want room
+    for the space at the end of a line, too."""
     def broad(word):        # in letters; those of Chinese and Japanese are about as broad as high
         return sum(1.5 if unicodedata.east_asian_width(c) in "WF" else 1 for c in word)
-    for size, across, down in SIZES:
-        line, lines, room = 0, 1, w // across
-        for word in map(broad, text.split(" ")):
-            if line and line + 1 + word > room:
+    words = [broad(word) for word in text.split(" ")]
+
+    def fits(room, rows, space):
+        line, lines = 0, 1
+        for i, word in enumerate(words):
+            if line and line + 1 + word + (space if i < len(words) - 1 else 0) > room:
                 line, lines = 0, lines + 1
             line += word + (1 if line else 0)
             if line > room:
-                break
-        if size <= most and line <= room and lines * down <= h:
+                return False
+        return lines <= rows
+    for size, across, down in SIZES:
+        if size <= most and all(fits(w // across, h // down, space) for space in (0, 1)):
             return size
     raise ValueError(f"does not fit into {w} x {h}: {text}")
 
@@ -112,7 +117,7 @@ def pages(language, languages, keys):
         elif key in ("obeys", "test"):
             p.text(460, 34, texts[key], largest(texts[key], 460, 34, vt.F12x16), object_id=text(key))
         else:
-            p.text(246, 40, texts[key], largest(texts[key], 246, 40, vt.F12x16), object_id=text(key))
+            p.text(252, 40, texts[key], largest(texts[key], 252, 40, vt.F12x16), object_id=text(key))
 
     # The keys
     def key(number, points, colour):
@@ -141,7 +146,7 @@ def pages(language, languages, keys):
     p.number(SPEED, 100, 36, 0, 0.1, 1)
     p.data_mask(MAIN, MAIN_KEYS, [
         (KIND, 10, 10), (STATE, 10, 60), (MODE, 10, 110), *boom,
-        (text("speed"), 10, 340), (SPEED, 262, 340), (p.text(80, 36, "km/h"), 372, 340), (text("obeys"), 10, 436)])
+        (text("speed"), 10, 340), (SPEED, 268, 340), (p.text(80, 36, "km/h"), 378, 340), (text("obeys"), 10, 436)])
 
     # The pages for setting it up. The terminal sends a number without its offset: 0 is the least that it may be.
     p.pointer(NOTE, vt.NONE)
@@ -182,7 +187,7 @@ def pages(language, languages, keys):
         items = [title(key)]
         for i, (label, field, unit) in enumerate(rows):
             y = 46 + 62 * i
-            items += [(text(label), 10, y), *([(touch, 257, y - 2)] if unit is None else []), (field, 262, y), *([(p.text(60, 36, unit), 384, y)] if unit else [])]
+            items += [(text(label), 10, y), *([(touch, 263, y - 2)] if unit is None else []), (field, 268, y), *([(p.text(60, 36, unit), 390, y)] if unit else [])]
         p.data_mask(object_id, SETUP_KEYS, [*items, (NOTE, 10, 436)])
     setup(MACHINE, "page_machine", [
         ("language", language_list, None),
@@ -204,7 +209,7 @@ def pages(language, languages, keys):
         p.button(TEST_BUTTON + i, 106, 80, 21 + i, [(p.text(96, 70, str(i + 1), vt.F24x32, vt.CENTER | vt.MIDDLE), 1, 1)])
         p.row(TEST_ROW + i, 106, 80, [(TEST_BUTTON + i, 0, 0)])
         rows.append((TEST_ROW + i, 10 + 116 * (i % 4), 100 + 96 * (i // 4)))
-    p.data_mask(TEST, SETUP_KEYS, [*rows, (text("lowered"), 10, 310), (LOWERED, 262, 310), (NOTE, 10, 436)])
+    p.data_mask(TEST, SETUP_KEYS, [*rows, (text("lowered"), 10, 310), (LOWERED, 268, 310), (NOTE, 10, 436)])
 
     # What the terminal shows of the box beside others: a boom with its nozzles
     p.working_set(MAIN, [(p.polygon(56, 40, [(0, 14), (55, 14), (55, 24), (48, 24), (48, 39), (40, 39), (40, 24), (15, 24), (15, 39), (7, 39), (7, 24), (0, 24)],
