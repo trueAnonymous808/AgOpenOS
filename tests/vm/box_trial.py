@@ -160,6 +160,11 @@ def begun(run, a, out, ports, name):
         """Whether the driver reads this on the page."""
         return bool(soon(run, text, seconds, lambda: own() and text in shown(), 0.3))
 
+    def lines(number):
+        """Whether the page for the widths has that many lines. They come one after the other, and all within 2 s."""
+        soon(run, "all lines", 2, lambda: shown().count("cm") == number, 0.1)
+        return shown().count("cm") == number
+
     def answers(number, text):
         """How many seconds after a finger on a key the driver reads what it shall bring."""
         t = time.monotonic()
@@ -224,7 +229,7 @@ def trial(run, a, out, ports, name="box"):
     check("box: the page for the implement", reads(EN["page_machine"]), shown())
     put(Sections=6)
     key(NEXT)
-    check("box: the page for the widths has a line for each section", reads(EN["page_widths"]) and shown().count("cm") == 6, shown())
+    check("box: the page for the widths has a line for each section", reads(EN["page_widths"]) and lines(6), shown())
     put(**{f"Width{i}": 200 for i in range(1, 7)})
     key(NEXT)
     check("box: the page for the valves", reads(EN["page_valves"]), shown())
@@ -397,7 +402,7 @@ def several(run, a, out, ports, name):
     reads(EN["page_machine"])
     put(Sections=n)
     key(NEXT)
-    check(f"box: the page for the widths has a line for each of {n} sections", reads(EN["page_widths"]) and shown().count("cm") == n, shown())
+    check(f"box: the page for the widths has a line for each of {n} sections", reads(EN["page_widths"]) and lines(n), shown())
     put(**{f"Width{i + 1}": 1200 // n for i in range(n)})
     key(NEXT)
     reads(EN["page_valves"])
@@ -504,6 +509,8 @@ def several(run, a, out, ports, name):
     check("box: a short circuit at the main valve on another board: it says so", reads(WRONG["short"]), (shown(), last.log[-3:]))
     check("box: and all its valves shut", shuts_all(t), went(t))
     last.order(f"fine {its}")
+    key(STOP)
+    check("box: stopped: only then its other pages open", reads(EN["off"]), shown())
 
     finger = pictures(run, vm, page)
     check("box: with a finger, too", finger.place(".vt-card"), finger.wrong)
