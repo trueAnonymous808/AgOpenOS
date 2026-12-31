@@ -4,12 +4,19 @@ One program that makes an ISOBUS implement of a plain one: a sprayer, a spreader
 of up to 16 sections and has its own pages on the terminal in the cab, where all of it is set up. It works with AgOpenWeb and with any
 other terminal and task controller of the standard.
 
+There are two ways to one, with the same program. It finds out by itself what it runs on:
+
+- **with a bought board** with 8 relays: [BUILD.en.md](BUILD.en.md), [BUILD.hu.md](BUILD.hu.md)
+- **with a board of our own** with 16 outputs, which also notices torn wires and short circuits: [board/](board/README.md)
+
 **It is an experiment.** It has been tried in a virtual machine only: not on a board, not on a factory terminal, not on an implement.
 
 ## Three sizes of it
 
 It is the same board and the same program every time. A larger box has more of them, side by side in one case or far apart, all on the
 same ISOBUS cable. A small one becomes a larger one later: the first board finds the others by itself, and nothing else has to be set.
+
+With the bought board (one of our own counts for two of these, or for one if it has 8 outputs):
 
 | | Boards | Relays | Valves with one relay | Valves with a motor (two relays) |
 |---|---|---|---|---|
@@ -39,8 +46,10 @@ does not answer, or two have the same bridges, the box shuts everything and says
 - `pages/` its pages, in 33 languages
 - `src/main_linux.cpp` it on Linux, with files in place of relays: for the trials
 - `src/helper.cpp` what the second, third and fourth board of a box do
-- `firmware/` it on the board Waveshare ESP32-S3-ETH-8DI-8RO-**C** (the one with a CAN bus), built with ESP-IDF 5.4. `board.cpp` drives the board;
-  `imitated.cpp` takes its place in the trials, where the same firmware runs in an imitation of the processor
+- `src/switches.cpp` the outputs of our own board: which transistor, and what its current says
+- `drawings/` the wires to the bought board
+- `firmware/` it on a board, built with ESP-IDF 5.4. `bought.cpp` drives the Waveshare ESP32-S3-ETH-8DI-8RO-**C** (the one with a CAN bus), `own.cpp`
+  our own; `imitated.cpp` takes their place in the trials, where the same firmware runs in an imitation of the processor
 
 It shuts all valves by itself when the terminal, the bus or the relays do not answer, when somebody presses STOP or the button that
 stops all implements, when the implement is lifted (if it has a switch for that), and whenever it begins. It never opens one before

@@ -1,0 +1,2 @@
+(fp_lib_table (version 7)
+  (lib (name "box") (type "KiCad") (uri "${KIPRJMOD}/box.pretty") (options "") (descr "Footprints that KiCad does not have")))

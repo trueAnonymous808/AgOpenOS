@@ -31,6 +31,7 @@ FIELDS = {name: (7000 + i, int(least)) for i, (name, least) in enumerate(
     re.findall(r"^FIELD\((\w+), (-?\d+)", (HERE.parents[1] / "implement-box/src/settings.def").read_text("utf-8"), re.M))}
 TEXTS = json.loads((HERE.parents[1] / "implement-box/pages/texts.json").read_text("utf-8"))
 EN = TEXTS["en"]
+WRONG = {key: "! " + EN[key] for key in ("no_current", "short", "stays_on")}      # so that it is seen on a terminal without colours, too
 OPENS, SHUTS = 0.5, 0.4         # seconds from a relay to the ground
 # How many sections, and what a board begins with and how many outputs it has
 SIZES = {"boxes": (15, {1: 8, 2: 8, 3: 8, 4: 8}), "boxesfield": (16, {1: 8, 2: 8, 3: 8}), "chips": (7, {1: 8, 2: 8}),
@@ -278,27 +279,27 @@ def trial(run, a, out, ports, name="box"):
     def after(order, relays, text):
         it.order(order)
         return bool(soon(run, order, 5, lambda: it.relays() == relays, 0.1)) and reads(text), (it.relays(), shown())
-    check("box: a wire is pulled out: it says so, and that section is off", *after("loose 3", "11011110", EN["no_current"]))
+    check("box: a wire is pulled out: it says so, and that section is off", *after("loose 3", "11011110", WRONG["no_current"]))
     it.order("fine 3")
     time.sleep(1)
-    check("box: the wire is in again: it stays off, and why can still be read", it.relays() == "11011110" and EN["no_current"] in shown(), (it.relays(), shown()))
+    check("box: the wire is in again: it stays off, and why can still be read", it.relays() == "11011110" and WRONG["no_current"] in shown(), (it.relays(), shown()))
     key(SECTION_BUTTON + 2, "b")
     soon(run, "all to be open", 5, lambda: it.relays() == "11111110", 0.1)
     time.sleep(1)
-    check("box: the driver tries it again, and it works", it.relays() == "11111110" and EN["no_current"] not in shown(), (it.relays(), shown()))
-    check("box: a short circuit", *after("short 5", "11110110", EN["short"]))
+    check("box: the driver tries it again, and it works", it.relays() == "11111110" and WRONG["no_current"] not in shown(), (it.relays(), shown()))
+    check("box: a short circuit", *after("short 5", "11110110", WRONG["short"]))
     t = clock()
     key(SECTION_BUTTON + 4, "b")
     time.sleep(1)
-    check("box: tried again while the wire is as it was, it goes off again", it.relays() == "11110110" and EN["short"] in shown(), (it.changes(t), shown()))
+    check("box: tried again while the wire is as it was, it goes off again", it.relays() == "11110110" and WRONG["short"] in shown(), (it.changes(t), shown()))
     it.order("fine 5")
     key(SECTION_BUTTON + 4, "b")
     soon(run, "all to be open", 5, lambda: it.relays() == "11111110", 0.1)
     key(STOP)
     check("box: stopped", reads(EN["off"]) and it.relays() == NONE, (it.relays(), shown()))
-    check("box: a valve that has 12 V though it is off", *after("stuck 1", NONE, EN["stays_on"]))
+    check("box: a valve that has 12 V though it is off", *after("stuck 1", NONE, WRONG["stays_on"]))
     it.order("fine 1")
-    check("box: and no more", soon(run, "that to be over", 5, lambda: EN["stays_on"] not in shown(), 0.2), shown())
+    check("box: and no more", soon(run, "that to be over", 5, lambda: WRONG["stays_on"] not in shown(), 0.2), shown())
 
     # --- its power is cut
     it.stop("KILL")
@@ -500,7 +501,7 @@ def several(run, a, out, ports, name):
     check("box: and all open", *opens())
     t, its = clock(), 2 * n - (many - last.outputs) + 1
     last.order(f"short {its}")
-    check("box: a short circuit at the main valve on another board: it says so", reads(EN["short"]), (shown(), last.log[-3:]))
+    check("box: a short circuit at the main valve on another board: it says so", reads(WRONG["short"]), (shown(), last.log[-3:]))
     check("box: and all its valves shut", shuts_all(t), went(t))
     last.order(f"fine {its}")
 

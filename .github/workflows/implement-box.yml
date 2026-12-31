@@ -3,7 +3,7 @@ name: Implement box
 on:
   push:
     branches: [implement-box]
-    paths-ignore: [implement-box/firmware/**, implement-box/board/*.kicad_*, implement-box/board/fabrication/**, implement-box/*.md, .github/workflows/implement-box-firmware.yml]
+    paths-ignore: [implement-box/firmware/**, implement-box/board/*.kicad_*, implement-box/board/fabrication/**, implement-box/*.md, implement-box/board/*.md, implement-box/board/*.png, implement-box/drawings/**, .github/workflows/implement-box-firmware.yml]
 permissions:
   contents: read
 concurrency:
