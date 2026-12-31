@@ -15,7 +15,9 @@ namespace box
 	public:
 		virtual ~Board() = default;
 		virtual std::uint32_t serial() const = 0; ///< Another one on every board
-		virtual void relays(std::uint32_t on) = 0; ///< Bit 0 is the first. At once, it must not wait
+		/// Bit 0 is the first. At once, it must not wait
+		/// @returns whether they have done it. If not, nobody knows how the valves stand
+		virtual bool relays(std::uint32_t on) = 0;
 		virtual bool contact() = 0; ///< The switch for "lowered": whether its contact is closed
 		virtual std::string kept() = 0; ///< The settings, empty if there are none
 		virtual bool keep(const std::string &settings) = 0;
@@ -64,6 +66,7 @@ namespace box
 		std::optional<std::size_t> tried; ///< The section whose number is held on the page for trying them
 		std::uint16_t page;
 		bool notKept = false;
+		bool relaysObey = true;
 		float sinceShown_s = 0;
 		std::map<std::uint16_t, std::uint32_t> shown; ///< What the terminal has got, by object
 	};

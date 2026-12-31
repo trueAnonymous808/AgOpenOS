@@ -19,7 +19,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 FIELDS = {name: tuple(map(int, limits)) for name, *limits in
           re.findall(r"^FIELD\((\w+), (-?\d+), (-?\d+), (-?\d+)\)", (HERE.parent / "src/settings.def").read_text("utf-8"), re.M)}
 KINDS = ("sprayer", "spreader", "seeder", "slurry", "other")
-STATES = ("off", "working", "lifted", "stopped", "no_speed", "set_up")
+STATES = ("off", "working", "lifted", "stopped", "no_speed", "set_up", "no_relays")
 CHOICES = ("as_terminal", "no", "yes", "mounted", "trailed", "one_relay", "motor", "switch_none", "switch_closed", "switch_open")
 NOTES = ("unsaved", "relays", "not_kept")
 SECTIONS = 8

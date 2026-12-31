@@ -2,7 +2,7 @@
 "en": {
 "name": "English", "language": "Language", "as_terminal": "As the terminal",
 "sprayer": "Sprayer", "spreader": "Fertiliser spreader", "seeder": "Seeder", "slurry": "Slurry tanker", "other": "Implement",
-"off": "Switched off", "working": "Working", "lifted": "Lifted", "stopped": "Stopped by the stop button", "no_speed": "No speed from the tractor", "set_up": "Set it up first",
+"off": "Switched off", "working": "Working", "lifted": "Lifted", "stopped": "Stopped by the stop button", "no_speed": "No speed from the tractor", "set_up": "Set it up first", "no_relays": "The relays do not answer",
 "automatic": "Sections by the map", "by_hand": "Sections by hand",
 "speed": "Speed", "obeys": "Obeys the button that stops all implements",
 "page_machine": "1. The implement", "page_widths": "2. Width of the sections", "page_valves": "3. The valves", "page_test": "4. Try the valves",
@@ -17,7 +17,7 @@
 "hu": {
 "name": "Magyar", "language": "Nyelv", "as_terminal": "Mint a terminálé",
 "sprayer": "Permetező", "spreader": "Műtrágyaszóró", "seeder": "Vetőgép", "slurry": "Hígtrágyaszóró", "other": "Munkagép",
-"off": "Kikapcsolva", "working": "Dolgozik", "lifted": "Felemelve", "stopped": "A leállító gomb megállította", "no_speed": "Nincs sebesség a traktortól", "set_up": "Előbb be kell állítani",
+"off": "Kikapcsolva", "working": "Dolgozik", "lifted": "Felemelve", "stopped": "A leállító gomb megállította", "no_speed": "Nincs sebesség a traktortól", "set_up": "Előbb be kell állítani", "no_relays": "Nem válaszolnak a relék",
 "automatic": "Szakaszok a térkép szerint", "by_hand": "Szakaszok kézzel",
 "speed": "Sebesség", "obeys": "Megállítja az a gomb is, amely minden munkagépet leállít",
 "page_machine": "1. A munkagép", "page_widths": "2. A szakaszok szélessége", "page_valves": "3. A szelepek", "page_test": "4. A szelepek próbája",
@@ -32,7 +32,7 @@
 "de": {
 "name": "Deutsch", "language": "Sprache", "as_terminal": "Wie am Terminal",
 "sprayer": "Feldspritze", "spreader": "Düngerstreuer", "seeder": "Sämaschine", "slurry": "Güllefass", "other": "Anbaugerät",
-"off": "Ausgeschaltet", "working": "Arbeitet", "lifted": "Ausgehoben", "stopped": "Durch Stopptaste angehalten", "no_speed": "Keine Geschwindigkeit vom Traktor", "set_up": "Zuerst einrichten",
+"off": "Ausgeschaltet", "working": "Arbeitet", "lifted": "Ausgehoben", "stopped": "Durch Stopptaste angehalten", "no_speed": "Keine Geschwindigkeit vom Traktor", "set_up": "Zuerst einrichten", "no_relays": "Die Relais antworten nicht",
 "automatic": "Teilbreiten nach Karte", "by_hand": "Teilbreiten von Hand",
 "speed": "Geschwindigkeit", "obeys": "Folgt der Stopptaste für alle Geräte",
 "page_machine": "1. Das Gerät", "page_widths": "2. Breite der Teilbreiten", "page_valves": "3. Die Ventile", "page_test": "4. Ventile testen",
@@ -47,7 +47,7 @@
 "fr": {
 "name": "Français", "language": "Langue", "as_terminal": "Comme le terminal",
 "sprayer": "Pulvérisateur", "spreader": "Épandeur d'engrais", "seeder": "Semoir", "slurry": "Tonne à lisier", "other": "Outil",
-"off": "Éteint", "working": "Au travail", "lifted": "Relevé", "stopped": "Arrêté par le bouton d'arrêt", "no_speed": "Pas de vitesse du tracteur", "set_up": "À régler d'abord",
+"off": "Éteint", "working": "Au travail", "lifted": "Relevé", "stopped": "Arrêté par le bouton d'arrêt", "no_speed": "Pas de vitesse du tracteur", "set_up": "À régler d'abord", "no_relays": "Les relais ne répondent pas",
 "automatic": "Tronçons selon la carte", "by_hand": "Tronçons à la main",
 "speed": "Vitesse", "obeys": "Obéit au bouton d'arrêt de tous les outils",
 "page_machine": "1. L'outil", "page_widths": "2. Largeur des tronçons", "page_valves": "3. Les vannes", "page_test": "4. Essai des vannes",
@@ -62,7 +62,7 @@
 "es": {
 "name": "Español", "language": "Idioma", "as_terminal": "Como el terminal",
 "sprayer": "Pulverizador", "spreader": "Abonadora", "seeder": "Sembradora", "slurry": "Cuba de purín", "other": "Apero",
-"off": "Apagado", "working": "Trabajando", "lifted": "Levantado", "stopped": "Parado por el botón de parada", "no_speed": "Sin velocidad del tractor", "set_up": "Primero hay que ajustarlo",
+"off": "Apagado", "working": "Trabajando", "lifted": "Levantado", "stopped": "Parado por el botón de parada", "no_speed": "Sin velocidad del tractor", "set_up": "Primero hay que ajustarlo", "no_relays": "Los relés no responden",
 "automatic": "Secciones según el mapa", "by_hand": "Secciones a mano",
 "speed": "Velocidad", "obeys": "Obedece al botón que para todos los aperos",
 "page_machine": "1. El apero", "page_widths": "2. Ancho de las secciones", "page_valves": "3. Las válvulas", "page_test": "4. Probar las válvulas",
@@ -77,7 +77,7 @@
 "it": {
 "name": "Italiano", "language": "Lingua", "as_terminal": "Come il terminale",
 "sprayer": "Irroratrice", "spreader": "Spandiconcime", "seeder": "Seminatrice", "slurry": "Carro spandiliquame", "other": "Attrezzo",
-"off": "Spento", "working": "Al lavoro", "lifted": "Sollevato", "stopped": "Fermato dal pulsante di arresto", "no_speed": "Nessuna velocità dal trattore", "set_up": "Prima va impostato",
+"off": "Spento", "working": "Al lavoro", "lifted": "Sollevato", "stopped": "Fermato dal pulsante di arresto", "no_speed": "Nessuna velocità dal trattore", "set_up": "Prima va impostato", "no_relays": "I relè non rispondono",
 "automatic": "Sezioni secondo la mappa", "by_hand": "Sezioni a mano",
 "speed": "Velocità", "obeys": "Obbedisce al pulsante che ferma tutti gli attrezzi",
 "page_machine": "1. L'attrezzo", "page_widths": "2. Larghezza delle sezioni", "page_valves": "3. Le valvole", "page_test": "4. Prova delle valvole",
@@ -92,7 +92,7 @@
 "nl": {
 "name": "Nederlands", "language": "Taal", "as_terminal": "Zoals de terminal",
 "sprayer": "Veldspuit", "spreader": "Kunstmeststrooier", "seeder": "Zaaimachine", "slurry": "Mesttank", "other": "Werktuig",
-"off": "Uitgeschakeld", "working": "Aan het werk", "lifted": "Geheven", "stopped": "Gestopt door de stopknop", "no_speed": "Geen snelheid van de tractor", "set_up": "Eerst instellen",
+"off": "Uitgeschakeld", "working": "Aan het werk", "lifted": "Geheven", "stopped": "Gestopt door de stopknop", "no_speed": "Geen snelheid van de tractor", "set_up": "Eerst instellen", "no_relays": "De relais reageren niet",
 "automatic": "Secties volgens de kaart", "by_hand": "Secties met de hand",
 "speed": "Snelheid", "obeys": "Luistert naar de knop die alle werktuigen stopt",
 "page_machine": "1. Het werktuig", "page_widths": "2. Breedte van de secties", "page_valves": "3. De kleppen", "page_test": "4. Kleppen testen",
@@ -107,7 +107,7 @@
 "pl": {
 "name": "Polski", "language": "Język", "as_terminal": "Jak w terminalu",
 "sprayer": "Opryskiwacz", "spreader": "Rozsiewacz nawozów", "seeder": "Siewnik", "slurry": "Wóz asenizacyjny", "other": "Maszyna",
-"off": "Wyłączona", "working": "Pracuje", "lifted": "Podniesiona", "stopped": "Zatrzymana przyciskiem stop", "no_speed": "Brak prędkości z ciągnika", "set_up": "Najpierw ustaw",
+"off": "Wyłączona", "working": "Pracuje", "lifted": "Podniesiona", "stopped": "Zatrzymana przyciskiem stop", "no_speed": "Brak prędkości z ciągnika", "set_up": "Najpierw ustaw", "no_relays": "Przekaźniki nie odpowiadają",
 "automatic": "Sekcje według mapy", "by_hand": "Sekcje ręcznie",
 "speed": "Prędkość", "obeys": "Reaguje na przycisk zatrzymujący wszystkie maszyny",
 "page_machine": "1. Maszyna", "page_widths": "2. Szerokość sekcji", "page_valves": "3. Zawory", "page_test": "4. Próba zaworów",
@@ -122,7 +122,7 @@
 "cs": {
 "name": "Čeština", "language": "Jazyk", "as_terminal": "Jako na terminálu",
 "sprayer": "Postřikovač", "spreader": "Rozmetadlo hnojiv", "seeder": "Secí stroj", "slurry": "Cisterna na kejdu", "other": "Nářadí",
-"off": "Vypnuto", "working": "Pracuje", "lifted": "Zvednuto", "stopped": "Zastaveno tlačítkem stop", "no_speed": "Žádná rychlost z traktoru", "set_up": "Nejdřív nastavte",
+"off": "Vypnuto", "working": "Pracuje", "lifted": "Zvednuto", "stopped": "Zastaveno tlačítkem stop", "no_speed": "Žádná rychlost z traktoru", "set_up": "Nejdřív nastavte", "no_relays": "Relé neodpovídají",
 "automatic": "Sekce podle mapy", "by_hand": "Sekce ručně",
 "speed": "Rychlost", "obeys": "Poslouchá tlačítko pro zastavení všech strojů",
 "page_machine": "1. Stroj", "page_widths": "2. Šířka sekcí", "page_valves": "3. Ventily", "page_test": "4. Zkouška ventilů",
@@ -137,7 +137,7 @@
 "sk": {
 "name": "Slovenčina", "language": "Jazyk", "as_terminal": "Ako na termináli",
 "sprayer": "Postrekovač", "spreader": "Rozmetadlo hnojív", "seeder": "Sejačka", "slurry": "Cisterna na hnojovicu", "other": "Náradie",
-"off": "Vypnuté", "working": "Pracuje", "lifted": "Zdvihnuté", "stopped": "Zastavené tlačidlom stop", "no_speed": "Žiadna rýchlosť z traktora", "set_up": "Najprv nastavte",
+"off": "Vypnuté", "working": "Pracuje", "lifted": "Zdvihnuté", "stopped": "Zastavené tlačidlom stop", "no_speed": "Žiadna rýchlosť z traktora", "set_up": "Najprv nastavte", "no_relays": "Relé neodpovedajú",
 "automatic": "Sekcie podľa mapy", "by_hand": "Sekcie ručne",
 "speed": "Rýchlosť", "obeys": "Poslúcha tlačidlo na zastavenie všetkých strojov",
 "page_machine": "1. Stroj", "page_widths": "2. Šírka sekcií", "page_valves": "3. Ventily", "page_test": "4. Skúška ventilov",
@@ -152,7 +152,7 @@
 "sl": {
 "name": "Slovenščina", "language": "Jezik", "as_terminal": "Kot na terminalu",
 "sprayer": "Škropilnica", "spreader": "Trosilnik gnojil", "seeder": "Sejalnica", "slurry": "Cisterna za gnojevko", "other": "Priključek",
-"off": "Izklopljeno", "working": "Dela", "lifted": "Dvignjeno", "stopped": "Ustavljeno s tipko za ustavitev", "no_speed": "Ni hitrosti s traktorja", "set_up": "Najprej nastavite",
+"off": "Izklopljeno", "working": "Dela", "lifted": "Dvignjeno", "stopped": "Ustavljeno s tipko za ustavitev", "no_speed": "Ni hitrosti s traktorja", "set_up": "Najprej nastavite", "no_relays": "Releji se ne odzivajo",
 "automatic": "Sekcije po karti", "by_hand": "Sekcije ročno",
 "speed": "Hitrost", "obeys": "Uboga tipko, ki ustavi vse priključke",
 "page_machine": "1. Priključek", "page_widths": "2. Širina sekcij", "page_valves": "3. Ventili", "page_test": "4. Preizkus ventilov",
@@ -167,7 +167,7 @@
 "hr": {
 "name": "Hrvatski", "language": "Jezik", "as_terminal": "Kao na terminalu",
 "sprayer": "Prskalica", "spreader": "Rasipač gnojiva", "seeder": "Sijačica", "slurry": "Cisterna za gnojovku", "other": "Priključak",
-"off": "Isključeno", "working": "Radi", "lifted": "Podignuto", "stopped": "Zaustavljeno tipkom za zaustavljanje", "no_speed": "Nema brzine s traktora", "set_up": "Najprije podesite",
+"off": "Isključeno", "working": "Radi", "lifted": "Podignuto", "stopped": "Zaustavljeno tipkom za zaustavljanje", "no_speed": "Nema brzine s traktora", "set_up": "Najprije podesite", "no_relays": "Releji ne odgovaraju",
 "automatic": "Sekcije po karti", "by_hand": "Sekcije ručno",
 "speed": "Brzina", "obeys": "Sluša tipku koja zaustavlja sve priključke",
 "page_machine": "1. Priključak", "page_widths": "2. Širina sekcija", "page_valves": "3. Ventili", "page_test": "4. Proba ventila",
@@ -182,7 +182,7 @@
 "sr": {
 "name": "Srpski", "language": "Jezik", "as_terminal": "Kao na terminalu",
 "sprayer": "Prskalica", "spreader": "Rasipač đubriva", "seeder": "Sejalica", "slurry": "Cisterna za osoku", "other": "Priključak",
-"off": "Isključeno", "working": "Radi", "lifted": "Podignuto", "stopped": "Zaustavljeno tasterom za stop", "no_speed": "Nema brzine sa traktora", "set_up": "Prvo podesite",
+"off": "Isključeno", "working": "Radi", "lifted": "Podignuto", "stopped": "Zaustavljeno tasterom za stop", "no_speed": "Nema brzine sa traktora", "set_up": "Prvo podesite", "no_relays": "Releji ne odgovaraju",
 "automatic": "Sekcije po karti", "by_hand": "Sekcije ručno",
 "speed": "Brzina", "obeys": "Sluša taster koji zaustavlja sve priključke",
 "page_machine": "1. Priključak", "page_widths": "2. Širina sekcija", "page_valves": "3. Ventili", "page_test": "4. Proba ventila",
@@ -197,7 +197,7 @@
 "ro": {
 "name": "Română", "language": "Limbă", "as_terminal": "Ca la terminal",
 "sprayer": "Mașină de stropit", "spreader": "Mașină de fertilizat", "seeder": "Semănătoare", "slurry": "Cisternă de dejecții", "other": "Utilaj",
-"off": "Oprit", "working": "Lucrează", "lifted": "Ridicat", "stopped": "Oprit de butonul de oprire", "no_speed": "Fără viteză de la tractor", "set_up": "Mai întâi configurați",
+"off": "Oprit", "working": "Lucrează", "lifted": "Ridicat", "stopped": "Oprit de butonul de oprire", "no_speed": "Fără viteză de la tractor", "set_up": "Mai întâi configurați", "no_relays": "Releele nu răspund",
 "automatic": "Secțiuni după hartă", "by_hand": "Secțiuni manual",
 "speed": "Viteză", "obeys": "Ascultă de butonul care oprește toate utilajele",
 "page_machine": "1. Utilajul", "page_widths": "2. Lățimea secțiunilor", "page_valves": "3. Supapele", "page_test": "4. Proba supapelor",
@@ -212,7 +212,7 @@
 "bg": {
 "name": "Български", "language": "Език", "as_terminal": "Както на терминала",
 "sprayer": "Пръскачка", "spreader": "Торачка", "seeder": "Сеялка", "slurry": "Цистерна за тор", "other": "Машина",
-"off": "Изключено", "working": "Работи", "lifted": "Вдигнато", "stopped": "Спряно от бутона за спиране", "no_speed": "Няма скорост от трактора", "set_up": "Първо настройте",
+"off": "Изключено", "working": "Работи", "lifted": "Вдигнато", "stopped": "Спряно от бутона за спиране", "no_speed": "Няма скорост от трактора", "set_up": "Първо настройте", "no_relays": "Релетата не отговарят",
 "automatic": "Секции по картата", "by_hand": "Секции на ръка",
 "speed": "Скорост", "obeys": "Слуша бутона, който спира всички машини",
 "page_machine": "1. Машината", "page_widths": "2. Ширина на секциите", "page_valves": "3. Клапаните", "page_test": "4. Проба на клапаните",
@@ -227,7 +227,7 @@
 "ru": {
 "name": "Русский", "language": "Язык", "as_terminal": "Как на терминале",
 "sprayer": "Опрыскиватель", "spreader": "Разбрасыватель удобрений", "seeder": "Сеялка", "slurry": "Цистерна для навоза", "other": "Орудие",
-"off": "Выключено", "working": "Работает", "lifted": "Поднято", "stopped": "Остановлено кнопкой стоп", "no_speed": "Нет скорости от трактора", "set_up": "Сначала настройте",
+"off": "Выключено", "working": "Работает", "lifted": "Поднято", "stopped": "Остановлено кнопкой стоп", "no_speed": "Нет скорости от трактора", "set_up": "Сначала настройте", "no_relays": "Реле не отвечают",
 "automatic": "Секции по карте", "by_hand": "Секции вручную",
 "speed": "Скорость", "obeys": "Слушается кнопки остановки всех орудий",
 "page_machine": "1. Орудие", "page_widths": "2. Ширина секций", "page_valves": "3. Клапаны", "page_test": "4. Проверка клапанов",
@@ -242,7 +242,7 @@
 "uk": {
 "name": "Українська", "language": "Мова", "as_terminal": "Як на терміналі",
 "sprayer": "Обприскувач", "spreader": "Розкидач добрив", "seeder": "Сівалка", "slurry": "Цистерна для гною", "other": "Знаряддя",
-"off": "Вимкнено", "working": "Працює", "lifted": "Піднято", "stopped": "Зупинено кнопкою стоп", "no_speed": "Немає швидкості від трактора", "set_up": "Спершу налаштуйте",
+"off": "Вимкнено", "working": "Працює", "lifted": "Піднято", "stopped": "Зупинено кнопкою стоп", "no_speed": "Немає швидкості від трактора", "set_up": "Спершу налаштуйте", "no_relays": "Реле не відповідають",
 "automatic": "Секції за картою", "by_hand": "Секції вручну",
 "speed": "Швидкість", "obeys": "Слухається кнопки зупинки всіх знарядь",
 "page_machine": "1. Знаряддя", "page_widths": "2. Ширина секцій", "page_valves": "3. Клапани", "page_test": "4. Перевірка клапанів",
@@ -257,7 +257,7 @@
 "da": {
 "name": "Dansk", "language": "Sprog", "as_terminal": "Som på terminalen",
 "sprayer": "Marksprøjte", "spreader": "Gødningsspreder", "seeder": "Såmaskine", "slurry": "Gyllevogn", "other": "Redskab",
-"off": "Slukket", "working": "Arbejder", "lifted": "Løftet", "stopped": "Stoppet af stopknappen", "no_speed": "Ingen hastighed fra traktoren", "set_up": "Skal indstilles først",
+"off": "Slukket", "working": "Arbejder", "lifted": "Løftet", "stopped": "Stoppet af stopknappen", "no_speed": "Ingen hastighed fra traktoren", "set_up": "Skal indstilles først", "no_relays": "Relæerne svarer ikke",
 "automatic": "Sektioner efter kortet", "by_hand": "Sektioner i hånden",
 "speed": "Hastighed", "obeys": "Adlyder knappen, der stopper alle redskaber",
 "page_machine": "1. Redskabet", "page_widths": "2. Sektionernes bredde", "page_valves": "3. Ventilerne", "page_test": "4. Prøv ventilerne",
@@ -272,7 +272,7 @@
 "sv": {
 "name": "Svenska", "language": "Språk", "as_terminal": "Som terminalen",
 "sprayer": "Lantbruksspruta", "spreader": "Gödningsspridare", "seeder": "Såmaskin", "slurry": "Flytgödseltunna", "other": "Redskap",
-"off": "Avstängd", "working": "Arbetar", "lifted": "Lyft", "stopped": "Stoppad med stoppknappen", "no_speed": "Ingen hastighet från traktorn", "set_up": "Ställ in först",
+"off": "Avstängd", "working": "Arbetar", "lifted": "Lyft", "stopped": "Stoppad med stoppknappen", "no_speed": "Ingen hastighet från traktorn", "set_up": "Ställ in först", "no_relays": "Reläerna svarar inte",
 "automatic": "Sektioner efter kartan", "by_hand": "Sektioner för hand",
 "speed": "Hastighet", "obeys": "Lyder knappen som stoppar alla redskap",
 "page_machine": "1. Redskapet", "page_widths": "2. Sektionernas bredd", "page_valves": "3. Ventilerna", "page_test": "4. Prova ventilerna",
@@ -287,7 +287,7 @@
 "no": {
 "name": "Norsk", "language": "Språk", "as_terminal": "Som terminalen",
 "sprayer": "Åkersprøyte", "spreader": "Gjødselspreder", "seeder": "Såmaskin", "slurry": "Gjødselvogn", "other": "Redskap",
-"off": "Slått av", "working": "Arbeider", "lifted": "Løftet", "stopped": "Stoppet av stoppknappen", "no_speed": "Ingen hastighet fra traktoren", "set_up": "Må stilles inn først",
+"off": "Slått av", "working": "Arbeider", "lifted": "Løftet", "stopped": "Stoppet av stoppknappen", "no_speed": "Ingen hastighet fra traktoren", "set_up": "Må stilles inn først", "no_relays": "Releene svarer ikke",
 "automatic": "Seksjoner etter kartet", "by_hand": "Seksjoner for hånd",
 "speed": "Hastighet", "obeys": "Lyder knappen som stopper alle redskaper",
 "page_machine": "1. Redskapet", "page_widths": "2. Bredden på seksjonene", "page_valves": "3. Ventilene", "page_test": "4. Prøv ventilene",
@@ -302,7 +302,7 @@
 "fi": {
 "name": "Suomi", "language": "Kieli", "as_terminal": "Kuten päätteessä",
 "sprayer": "Kasvinsuojeluruisku", "spreader": "Lannoitteenlevitin", "seeder": "Kylvökone", "slurry": "Lietevaunu", "other": "Työkone",
-"off": "Pois päältä", "working": "Työskentelee", "lifted": "Nostettu", "stopped": "Pysäytetty pysäytysnapilla", "no_speed": "Ei nopeutta traktorilta", "set_up": "Tee ensin asetukset",
+"off": "Pois päältä", "working": "Työskentelee", "lifted": "Nostettu", "stopped": "Pysäytetty pysäytysnapilla", "no_speed": "Ei nopeutta traktorilta", "set_up": "Tee ensin asetukset", "no_relays": "Releet eivät vastaa",
 "automatic": "Lohkot kartan mukaan", "by_hand": "Lohkot käsin",
 "speed": "Nopeus", "obeys": "Tottelee nappia, joka pysäyttää kaikki työkoneet",
 "page_machine": "1. Työkone", "page_widths": "2. Lohkojen leveys", "page_valves": "3. Venttiilit", "page_test": "4. Kokeile venttiilit",
@@ -317,7 +317,7 @@
 "et": {
 "name": "Eesti", "language": "Keel", "as_terminal": "Nagu terminalis",
 "sprayer": "Taimekaitseprits", "spreader": "Väetisekülvik", "seeder": "Külvik", "slurry": "Vedelsõnnikulaotur", "other": "Haakeriist",
-"off": "Välja lülitatud", "working": "Töötab", "lifted": "Üles tõstetud", "stopped": "Peatatud stopp-nupuga", "no_speed": "Traktorilt kiirust ei tule", "set_up": "Kõigepealt seadista",
+"off": "Välja lülitatud", "working": "Töötab", "lifted": "Üles tõstetud", "stopped": "Peatatud stopp-nupuga", "no_speed": "Traktorilt kiirust ei tule", "set_up": "Kõigepealt seadista", "no_relays": "Releed ei vasta",
 "automatic": "Sektsioonid kaardi järgi", "by_hand": "Sektsioonid käsitsi",
 "speed": "Kiirus", "obeys": "Kuuletub nupule, mis peatab kõik haakeriistad",
 "page_machine": "1. Haakeriist", "page_widths": "2. Sektsioonide laius", "page_valves": "3. Klapid", "page_test": "4. Klappide proov",
@@ -332,7 +332,7 @@
 "lv": {
 "name": "Latviešu", "language": "Valoda", "as_terminal": "Kā terminālī",
 "sprayer": "Smidzinātājs", "spreader": "Minerālmēslu kliedētājs", "seeder": "Sējmašīna", "slurry": "Vircas muca", "other": "Agregāts",
-"off": "Izslēgts", "working": "Strādā", "lifted": "Pacelts", "stopped": "Apturēts ar apturēšanas pogu", "no_speed": "Nav ātruma no traktora", "set_up": "Vispirms iestatiet",
+"off": "Izslēgts", "working": "Strādā", "lifted": "Pacelts", "stopped": "Apturēts ar apturēšanas pogu", "no_speed": "Nav ātruma no traktora", "set_up": "Vispirms iestatiet", "no_relays": "Releji neatbild",
 "automatic": "Sekcijas pēc kartes", "by_hand": "Sekcijas ar roku",
 "speed": "Ātrums", "obeys": "Klausa pogu, kas aptur visus agregātus",
 "page_machine": "1. Agregāts", "page_widths": "2. Sekciju platums", "page_valves": "3. Vārsti", "page_test": "4. Vārstu pārbaude",
@@ -347,7 +347,7 @@
 "lt": {
 "name": "Lietuvių", "language": "Kalba", "as_terminal": "Kaip terminale",
 "sprayer": "Purkštuvas", "spreader": "Trąšų barstytuvas", "seeder": "Sėjamoji", "slurry": "Srutų cisterna", "other": "Padargas",
-"off": "Išjungta", "working": "Dirba", "lifted": "Pakelta", "stopped": "Sustabdyta stabdymo mygtuku", "no_speed": "Nėra greičio iš traktoriaus", "set_up": "Pirma nustatykite",
+"off": "Išjungta", "working": "Dirba", "lifted": "Pakelta", "stopped": "Sustabdyta stabdymo mygtuku", "no_speed": "Nėra greičio iš traktoriaus", "set_up": "Pirma nustatykite", "no_relays": "Relės neatsako",
 "automatic": "Sekcijos pagal žemėlapį", "by_hand": "Sekcijos rankomis",
 "speed": "Greitis", "obeys": "Paklūsta mygtukui, stabdančiam visus padargus",
 "page_machine": "1. Padargas", "page_widths": "2. Sekcijų plotis", "page_valves": "3. Vožtuvai", "page_test": "4. Vožtuvų bandymas",
@@ -362,7 +362,7 @@
 "pt": {
 "name": "Português", "language": "Idioma", "as_terminal": "Como no terminal",
 "sprayer": "Pulverizador", "spreader": "Distribuidor de adubo", "seeder": "Semeador", "slurry": "Cisterna de chorume", "other": "Implemento",
-"off": "Desligado", "working": "Em trabalho", "lifted": "Levantado", "stopped": "Parado pelo botão de parar", "no_speed": "Sem velocidade do trator", "set_up": "Configure primeiro",
+"off": "Desligado", "working": "Em trabalho", "lifted": "Levantado", "stopped": "Parado pelo botão de parar", "no_speed": "Sem velocidade do trator", "set_up": "Configure primeiro", "no_relays": "Os relés não respondem",
 "automatic": "Seções pelo mapa", "by_hand": "Seções manuais",
 "speed": "Velocidade", "obeys": "Obedece ao botão que para todos os implementos",
 "page_machine": "1. O implemento", "page_widths": "2. Largura das seções", "page_valves": "3. As válvulas", "page_test": "4. Testar as válvulas",
@@ -377,7 +377,7 @@
 "tr": {
 "name": "Türkçe", "language": "Dil", "as_terminal": "Terminaldeki gibi",
 "sprayer": "İlaçlama makinesi", "spreader": "Gübre serpme makinesi", "seeder": "Ekim makinesi", "slurry": "Sıvı gübre tankeri", "other": "Ekipman",
-"off": "Kapalı", "working": "Çalışıyor", "lifted": "Kaldırılmış", "stopped": "Durdurma düğmesiyle durdu", "no_speed": "Traktörden hız gelmiyor", "set_up": "Önce ayarlayın",
+"off": "Kapalı", "working": "Çalışıyor", "lifted": "Kaldırılmış", "stopped": "Durdurma düğmesiyle durdu", "no_speed": "Traktörden hız gelmiyor", "set_up": "Önce ayarlayın", "no_relays": "Röleler yanıt vermiyor",
 "automatic": "Haritaya göre bölümler", "by_hand": "Elle bölümler",
 "speed": "Hız", "obeys": "Tüm ekipmanları durduran düğmeye uyar",
 "page_machine": "1. Ekipman", "page_widths": "2. Bölümlerin genişliği", "page_valves": "3. Vanalar", "page_test": "4. Vanaları deneme",
@@ -392,7 +392,7 @@
 "vi": {
 "name": "Tiếng Việt", "language": "Ngôn ngữ", "as_terminal": "Theo màn hình máy kéo",
 "sprayer": "Máy phun thuốc", "spreader": "Máy rải phân", "seeder": "Máy gieo hạt", "slurry": "Xe bồn phân lỏng", "other": "Nông cụ",
-"off": "Đã tắt", "working": "Đang làm việc", "lifted": "Đã nâng lên", "stopped": "Đã dừng bằng nút dừng", "no_speed": "Không có tốc độ từ máy kéo", "set_up": "Cần cài đặt trước",
+"off": "Đã tắt", "working": "Đang làm việc", "lifted": "Đã nâng lên", "stopped": "Đã dừng bằng nút dừng", "no_speed": "Không có tốc độ từ máy kéo", "set_up": "Cần cài đặt trước", "no_relays": "Rơ le không phản hồi",
 "automatic": "Đoạn theo bản đồ", "by_hand": "Đoạn điều khiển tay",
 "speed": "Tốc độ", "obeys": "Tuân theo nút dừng mọi nông cụ",
 "page_machine": "1. Nông cụ", "page_widths": "2. Bề rộng các đoạn", "page_valves": "3. Các van", "page_test": "4. Thử các van",
@@ -407,7 +407,7 @@
 "zh": {
 "name": "简体中文", "language": "语言", "as_terminal": "与终端一致",
 "sprayer": "喷雾机", "spreader": "撒肥机", "seeder": "播种机", "slurry": "液肥罐车", "other": "农具",
-"off": "已关闭", "working": "正在作业", "lifted": "已提升", "stopped": "已被停止按钮停止", "no_speed": "拖拉机没有传来速度", "set_up": "请先设置",
+"off": "已关闭", "working": "正在作业", "lifted": "已提升", "stopped": "已被停止按钮停止", "no_speed": "拖拉机没有传来速度", "set_up": "请先设置", "no_relays": "继电器无响应",
 "automatic": "按地图控制分段", "by_hand": "手动控制分段",
 "speed": "速度", "obeys": "受“停止所有农具”按钮控制",
 "page_machine": "1. 农具", "page_widths": "2. 各分段宽度", "page_valves": "3. 阀门", "page_test": "4. 测试阀门",
@@ -422,7 +422,7 @@
 "ja": {
 "name": "日本語", "language": "言語", "as_terminal": "ターミナルと同じ",
 "sprayer": "防除機", "spreader": "肥料散布機", "seeder": "播種機", "slurry": "スラリータンカー", "other": "作業機",
-"off": "電源オフ", "working": "作業中", "lifted": "上昇中", "stopped": "停止ボタンで停止中", "no_speed": "トラクターから車速がきません", "set_up": "先に設定してください",
+"off": "電源オフ", "working": "作業中", "lifted": "上昇中", "stopped": "停止ボタンで停止中", "no_speed": "トラクターから車速がきません", "set_up": "先に設定してください", "no_relays": "リレーが応答しません",
 "automatic": "マップで区間を切替", "by_hand": "手動で区間を切替",
 "speed": "速度", "obeys": "全作業機停止ボタンに従う",
 "page_machine": "1. 作業機", "page_widths": "2. 区間の幅", "page_valves": "3. バルブ", "page_test": "4. バルブの試運転",
@@ -437,7 +437,7 @@
 "gu": {
 "name": "ગુજરાતી", "language": "ભાષા", "as_terminal": "ટર્મિનલ મુજબ",
 "sprayer": "દવા છંટકાવ યંત્ર", "spreader": "ખાતર છાંટવાનું યંત્ર", "seeder": "વાવણિયો", "slurry": "પ્રવાહી ખાતર ટેન્કર", "other": "ઓજાર",
-"off": "બંધ કરેલું", "working": "કામ કરે છે", "lifted": "ઊંચું કરેલું", "stopped": "સ્ટોપ બટનથી અટકાવેલું", "no_speed": "ટ્રેક્ટરમાંથી ઝડપ મળતી નથી", "set_up": "પહેલાં ગોઠવણી કરો",
+"off": "બંધ કરેલું", "working": "કામ કરે છે", "lifted": "ઊંચું કરેલું", "stopped": "સ્ટોપ બટનથી અટકાવેલું", "no_speed": "ટ્રેક્ટરમાંથી ઝડપ મળતી નથી", "set_up": "પહેલાં ગોઠવણી કરો", "no_relays": "રિલે જવાબ આપતા નથી",
 "automatic": "નકશા મુજબ વિભાગો", "by_hand": "હાથથી વિભાગો",
 "speed": "ઝડપ", "obeys": "બધાં ઓજાર રોકતું બટન માને છે",
 "page_machine": "1. ઓજાર", "page_widths": "2. વિભાગોની પહોળાઈ", "page_valves": "3. વાલ્વ", "page_test": "4. વાલ્વ ચકાસો",
@@ -452,7 +452,7 @@
 "ta": {
 "name": "தமிழ்", "language": "மொழி", "as_terminal": "டெர்மினல் மொழியே",
 "sprayer": "மருந்து தெளிப்பான்", "spreader": "உரம் தூவும் கருவி", "seeder": "விதைப்புக் கருவி", "slurry": "திரவ உரத் தொட்டி", "other": "கருவி",
-"off": "அணைக்கப்பட்டுள்ளது", "working": "வேலை செய்கிறது", "lifted": "தூக்கப்பட்டுள்ளது", "stopped": "நிறுத்து பொத்தானால் நிறுத்தப்பட்டது", "no_speed": "டிராக்டரிலிருந்து வேகம் வரவில்லை", "set_up": "முதலில் அமைக்கவும்",
+"off": "அணைக்கப்பட்டுள்ளது", "working": "வேலை செய்கிறது", "lifted": "தூக்கப்பட்டுள்ளது", "stopped": "நிறுத்து பொத்தானால் நிறுத்தப்பட்டது", "no_speed": "டிராக்டரிலிருந்து வேகம் வரவில்லை", "set_up": "முதலில் அமைக்கவும்", "no_relays": "ரிலேக்கள் பதிலளிக்கவில்லை",
 "automatic": "வரைபடப்படி பகுதிகள்", "by_hand": "கையால் பகுதிகள்",
 "speed": "வேகம்", "obeys": "எல்லாக் கருவிகளையும் நிறுத்தும் பொத்தானுக்குக் கட்டுப்படும்",
 "page_machine": "1. கருவி", "page_widths": "2. பகுதிகளின் அகலம்", "page_valves": "3. வால்வுகள்", "page_test": "4. வால்வுகளைச் சோதிக்கவும்",
@@ -467,7 +467,7 @@
 "ur": {
 "name": "اردو", "language": "زبان", "as_terminal": "ٹرمینل جیسی",
 "sprayer": "اسپرے مشین", "spreader": "کھاد بکھیرنے والی مشین", "seeder": "بیج ڈرل", "slurry": "مائع کھاد ٹینکر", "other": "زرعی آلہ",
-"off": "بند ہے", "working": "کام کر رہا ہے", "lifted": "اوپر اٹھا ہوا", "stopped": "اسٹاپ بٹن سے روکا گیا", "no_speed": "ٹریکٹر سے رفتار نہیں مل رہی", "set_up": "پہلے سیٹ کریں",
+"off": "بند ہے", "working": "کام کر رہا ہے", "lifted": "اوپر اٹھا ہوا", "stopped": "اسٹاپ بٹن سے روکا گیا", "no_speed": "ٹریکٹر سے رفتار نہیں مل رہی", "set_up": "پہلے سیٹ کریں", "no_relays": "ریلے جواب نہیں دے رہے",
 "automatic": "نقشے کے مطابق حصے", "by_hand": "ہاتھ سے حصے",
 "speed": "رفتار", "obeys": "تمام آلات روکنے والا بٹن مانتا ہے",
 "page_machine": "1. زرعی آلہ", "page_widths": "2. حصوں کی چوڑائی", "page_valves": "3. والو", "page_test": "4. والو آزمائیں",

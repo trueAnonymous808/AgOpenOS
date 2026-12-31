@@ -88,7 +88,7 @@ namespace box
 	void Box::enter_safe_state(agiso::SafeReason)
 	{
 		tried.reset();
-		board.relays(valves.shut());
+		relaysObey = board.relays(valves.shut());
 	}
 
 	void Box::on_start(agiso::ImplementRuntime &runtimeToUse)
@@ -112,7 +112,11 @@ namespace box
 			open.assign(now.sections(), false);
 			open[tried.value()] = true;
 		}
-		board.relays(valves.update(open, in.elapsed_s));
+		relaysObey = board.relays(valves.update(open, in.elapsed_s));
+		if (!relaysObey)
+		{
+			runtime->request_operation(false); // it goes on asking them to shut, and works again only when somebody starts it
+		}
 
 		// An old terminal shows no letters but those of ISO 8859-1. English has no others
 		const auto version = runtime->get_vt()->get_connected_vt_version();
@@ -171,7 +175,7 @@ namespace box
 		if (test < MOST_SECTIONS)
 		{
 			// One at a time, and only as long as a finger is on it
-			if (pressed && isSetUp && (test < now.sections()) && (pages::TEST == page) && runtime->begin_service(agiso::Service::WhileHeld))
+			if (pressed && isSetUp && relaysObey && (test < now.sections()) && (pages::TEST == page) && runtime->begin_service(agiso::Service::WhileHeld))
 			{
 				tried = test;
 			}
@@ -204,7 +208,7 @@ namespace box
 		switch (number)
 		{
 			case pages::KEY_START:
-				if (isSetUp && (pages::MAIN == page))
+				if (isSetUp && relaysObey && (pages::MAIN == page))
 				{
 					runtime->request_operation(true); // not while anything speaks against it
 				}
@@ -267,7 +271,11 @@ namespace box
 	{
 		tell_page();
 		std::uint16_t state = pages::TEXT_WORKING;
-		if (!isSetUp)
+		if (!relaysObey)
+		{
+			state = pages::TEXT_NO_RELAYS;
+		}
+		else if (!isSetUp)
 		{
 			state = pages::TEXT_SET_UP;
 		}

@@ -1,4 +1,4 @@
-"""The scenario box of run.py: a plain implement with the box of implement-box/ on it, from the day it is new to work in the field.
+"""The scenarios box and boxfield of run.py: a plain implement with the box of implement-box/ on it, new and set up, and at work.
 
 The box is its real program, on the other end of the cable of the CAN adapter; its relays and its switch stand in files. All that
 a driver sets, he sets on the terminal of the guidance program. What the valves would have sprayed is worked out from the relays.
@@ -66,12 +66,11 @@ class Box(Implement):
         return out
 
 
-def trial(run, a, out, ports):
-    check = run.check
-    vm, tractor, seen, page = begin(run, a, out, ports, "box", cards=False)
+def begun(run, a, out, ports, name):
+    vm, tractor, seen, page = begin(run, a, out, ports, name, cards=False)
     page.claims = False
     terminal = Terminal(vm, seen)
-    clock, shown, own = terminal.clock, terminal.shown, terminal.own
+    shown, own = terminal.shown, terminal.own
     it = Box(vm)
     where = pathlib.Path(a.image).resolve().parent
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(where)))
@@ -103,12 +102,30 @@ def trial(run, a, out, ports):
         time.sleep(1)
         return new
 
-    # --- new: nothing is set
     page.send("config.set|tool.numSections:6", *(f"config.set|tool.sectionWidth:{i},200" for i in range(6)),
               "config.set|tool.lookAheadOn:0.5", "config.set|tool.lookAheadOff:0.4", "profile.save")
     soon(run, "the card to be offered", 20, lambda: terminal("link").get("gateways"))
     page.send(f"vt.gateway|{HERE_IT_IS}")
     time.sleep(2)
+
+    def ended():
+        it.stop()
+        server.shutdown()
+        with contextlib.suppress(Exception):
+            pathlib.Path(f"{out}/task-controller.log").write_text(task_controller(vm))
+        pathlib.Path(f"{out}/ticks.log").write_text("\n".join(map(str, seen.ticks)))
+        pathlib.Path(f"{out}/box.log").write_text("\n".join(map(json.dumps, it.log)))
+        tractor.gone = True
+        vm.journal(6000)
+        vm.off()
+    return vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended
+
+
+def trial(run, a, out, ports):
+    vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended = begun(run, a, out, ports, "box")
+    check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
+
+    # --- new: nothing is set
     it.start()
     check("box: a new one shows its page by itself, and says that it has to be set up", reads(EN["set_up"], 60),
           (terminal.told(), shown(), vm.out_of("cat /run/box/out"), it.log[-3:]))
@@ -158,6 +175,98 @@ def trial(run, a, out, ports):
     check("box: while its number is held, its valve and the main valve are open", [on for _, on in it.changes(t)] == ["00100010", NONE], it.changes(t))
     key(BACK)
     check("box: back on its page", reads(EN["off"]), shown())
+
+    it.order("broken 1")
+    check("box: relays that do not answer: it says so", reads(EN["no_relays"]), shown())
+    key(START)
+    time.sleep(1)
+    it.order("broken 0")
+    check("box: and does not start: they answer again, and it is off", reads(EN["off"]), shown())
+
+    # --- its power is cut
+    it.stop("KILL")
+    soon(run, "it to be gone", 20, lambda: not own())
+    t = clock()
+    it.start()
+    check("box: without power for a while, it has kept what was set", reads(EN["off"], 60) and it.powered()["t"] > t and it.powered()["ready"] and it.powered()["places"] == now["places"], it.log[-3:])
+    time.sleep(3)
+    check("box: and opens nothing", not [on for _, on in it.changes(t) if on != NONE], it.changes(t))
+
+    # --- valves with motors, and another language: the names of them all stand on its page
+    t = clock()
+    key(SETUP)
+    reads(EN["page_machine"])
+    put(Sections=4, Language=1 + list(TEXTS).index("hu"))
+    key(NEXT)
+    key(NEXT)
+    reads(EN["page_valves"])
+    put(MainValve=0, Motor=1, Travel=10)
+    saved(t)
+    hu = TEXTS["hu"]
+    check("box: its pages are in the language that was chosen", reads(hu["off"], 30) and hu["sprayer"] in shown(), shown())
+    time.sleep(1)
+    check("box: motors: where they stood nobody knows, so they shut once, all the way", [on for _, on in it.changes(t)][-2:] == ["01010101", NONE], it.changes(t))
+    key(SETUP)
+    key(NEXT)
+    key(NEXT)
+    key(NEXT)
+    reads(hu["page_test"])
+    t = clock()
+    key(TEST_BUTTON + 1, "b", 2)
+    time.sleep(2)
+    went = it.changes(t)
+    check("box: a motor runs one way, stops, and runs back", [on for _, on in went] == ["00100000", NONE, "00010000", NONE], went)
+    ran = [round(b[0] - a_[0], 2) for a_, b in zip(went, went[1:])]
+    check("box: and as long as was set", len(ran) == 3 and abs(ran[0] - 1) < 0.1 and abs(ran[2] - 1) < 0.1, ran)
+    key(BACK)
+    odd = vm.out_of("cat /run/box/out | grep -i -v '^$' | tail -20 | cat")
+    print("     the box's own words:", odd[-1500:], flush=True)
+
+    # --- what it looks like
+    page.close()
+    finger = Finger(vm)
+    vm.sh("systemctl restart aow-kiosk", 60)         # it runs already, but without the way in for the finger
+    soon(run, "the page", 90, lambda: finger.place("#ln-vt"), 3)
+    time.sleep(5)
+    if not finger.place(".vt-card"):
+        finger.touch("#ln-vt")
+        time.sleep(3)
+
+    def soft(n):
+        finger.touch(f"[...document.querySelectorAll('.vt-keys canvas')][{n}]")
+        time.sleep(1.5)
+    vm.shot("main")
+    soft(2)
+    for name in ("machine", "widths", "valves", "test"):
+        vm.shot(name)
+        soft(0)
+    soft(2)
+    check("box: with a finger, too", finger.place(".vt-card"), finger.wrong)
+    check("box: every message of the program could be read", not seen.wrong, seen.wrong[:3])
+    ended()
+
+
+def field(run, a, out, ports):
+    vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended = begun(run, a, out, ports, "boxfield")
+    check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
+
+    # --- set up as in trial()
+    it.start()
+    check("box: a new one shows its page", reads(EN["set_up"], 60), (terminal.told(), shown(), vm.out_of("cat /run/box/out"), it.log[-3:]))
+    t = clock()
+    key(SETUP)
+    reads(EN["page_machine"])
+    put(Sections=6)
+    key(NEXT)
+    reads(EN["page_widths"])
+    put(**{f"Width{i}": 200 for i in range(1, 7)})
+    key(NEXT)
+    reads(EN["page_valves"])
+    put(MainValve=1, OpensAfter=5, ShutsAfter=4, WorkSwitch=1)
+    saved(t)
+    it.order("contact 1")
+    check("box: it is set up, and switched off", reads(EN["off"], 30) and it.powered()["ready"], (shown(), it.log[-3:]))
+    soon(run, "its sections", 40, lambda: seen.now.sections == 6)
 
     # --- the field: four passes of 300 m. The second lies over the first with sections 1 to 3 and 0.3 m of the fourth.
     page.send("field.new|Box")
@@ -266,73 +375,5 @@ def trial(run, a, out, ports):
     check("box: over worked ground its valves stay shut", set(twice) == {"111000"}, twice[:10])
     main = {("1" in on[:6], on[6]) for _, on in it.changes(first)}
     check("box: the main valve is open with any other, and only then", main <= {(True, "1"), (False, "0")}, main)
-
-    # --- its power is cut
-    it.stop("KILL")
-    soon(run, "it to be gone", 20, lambda: not own())
-    t = clock()
-    it.start()
-    check("box: without power for a while, it has kept what was set", reads(EN["off"], 60) and it.powered()["t"] > t and it.powered()["ready"] and it.powered()["places"] == places, it.log[-3:])
-    time.sleep(3)
-    check("box: and opens nothing", not [on for _, on in it.changes(t) if on != NONE], it.changes(t))
-
-    # --- valves with motors, and another language: the names of them all stand on its page
-    t = clock()
-    key(SETUP)
-    reads(EN["page_machine"])
-    put(Sections=4, Language=1 + list(TEXTS).index("hu"))
-    key(NEXT)
-    key(NEXT)
-    reads(EN["page_valves"])
-    put(MainValve=0, Motor=1, Travel=10)
-    saved(t)
-    hu = TEXTS["hu"]
-    check("box: its pages are in the language that was chosen", reads(hu["off"], 30) and hu["sprayer"] in shown(), shown())
-    time.sleep(1)
-    check("box: motors: where they stood nobody knows, so they shut once, all the way", [on for _, on in it.changes(t)][-2:] == ["01010101", NONE], it.changes(t))
-    key(SETUP)
-    key(NEXT)
-    key(NEXT)
-    key(NEXT)
-    reads(hu["page_test"])
-    t = clock()
-    key(TEST_BUTTON + 1, "b", 2)
-    time.sleep(2)
-    went = it.changes(t)
-    check("box: a motor runs one way, stops, and runs back", [on for _, on in went] == ["00100000", NONE, "00010000", NONE], went)
-    ran = [round(b[0] - a_[0], 2) for a_, b in zip(went, went[1:])]
-    check("box: and as long as was set", len(ran) == 3 and abs(ran[0] - 1) < 0.1 and abs(ran[2] - 1) < 0.1, ran)
-    key(BACK)
-    odd = vm.out_of("cat /run/box/out | grep -i -v '^$' | tail -20 | cat")
-    print("     the box's own words:", odd[-1500:], flush=True)
-
-    # --- what it looks like
-    page.close()
-    finger = Finger(vm)
-    vm.sh("systemctl restart aow-kiosk", 60)         # it runs already, but without the way in for the finger
-    soon(run, "the page", 90, lambda: finger.place("#ln-vt"), 3)
-    time.sleep(5)
-    if not finger.place(".vt-card"):
-        finger.touch("#ln-vt")
-        time.sleep(3)
-
-    def soft(n):
-        finger.touch(f"[...document.querySelectorAll('.vt-keys canvas')][{n}]")
-        time.sleep(1.5)
-    vm.shot("main")
-    soft(2)
-    for name in ("machine", "widths", "valves", "test"):
-        vm.shot(name)
-        soft(0)
-    soft(2)
-    check("box: with a finger, too", finger.place(".vt-card"), finger.wrong)
     check("box: every message of the program could be read", not seen.wrong, seen.wrong[:3])
-    it.stop()
-    server.shutdown()
-    with contextlib.suppress(Exception):
-        pathlib.Path(f"{out}/task-controller.log").write_text(task_controller(vm))
-    pathlib.Path(f"{out}/ticks.log").write_text("\n".join(map(str, seen.ticks)))
-    pathlib.Path(f"{out}/box.log").write_text("\n".join(map(json.dumps, it.log)))
-    tractor.gone = True
-    vm.journal(6000)
-    vm.off()
+    ended()

@@ -1,0 +1,26 @@
+set(BOX ${CMAKE_CURRENT_LIST_DIR}/../..)
+idf_component_register(
+  SRCS app_main.cpp ${BOX}/src/box.cpp ${BOX}/src/settings.cpp ${BOX}/src/valves.cpp
+  INCLUDE_DIRS . ${BOX}/src
+  PRIV_REQUIRES driver esp_driver_gpio esp_driver_i2c esp_hw_support esp_timer nvs_flash pthread)
+
+# The same two libraries as in ../../CMakeLists.txt. Of the base only the sources: its own CMake is for a computer
+set(CAN_DRIVER "TWAI" CACHE STRING "CAN drivers of AgIsoStack++" FORCE)
+include(FetchContent)
+FetchContent_Declare(base GIT_REPOSITORY https://github.com/gunicsba/AgIsoImplementBase.git GIT_TAG 47e87c52314e4cb018d96fc6c0decfac5e9e33ce SOURCE_SUBDIR no-cmake-here)
+FetchContent_Declare(AgIsoStack GIT_REPOSITORY https://github.com/Open-Agriculture/AgIsoStack-plus-plus.git GIT_TAG 7518c62923f8c50c0eab045ce35b8e454d04ac15)
+FetchContent_MakeAvailable(base AgIsoStack)
+target_sources(${COMPONENT_LIB} PRIVATE ${base_SOURCE_DIR}/src/implement_runtime.cpp ${base_SOURCE_DIR}/src/device_description.cpp)
+target_include_directories(${COMPONENT_LIB} PRIVATE ${base_SOURCE_DIR}/include)
+target_link_libraries(${COMPONENT_LIB} PRIVATE Isobus HardwareIntegration Utility)
+
+idf_build_get_property(python PYTHON)
+set(PAGES ${CMAKE_CURRENT_BINARY_DIR}/pages)
+file(MAKE_DIRECTORY ${PAGES})
+add_custom_command(
+  OUTPUT ${PAGES}/pages.hpp
+  COMMAND ${python} -B ${BOX}/pages/make_pages.py ${base_SOURCE_DIR}/template/tools ${PAGES}/pages.hpp
+  DEPENDS ${BOX}/pages/make_pages.py ${BOX}/pages/texts.json ${BOX}/src/settings.def)
+add_custom_target(pages DEPENDS ${PAGES}/pages.hpp)
+add_dependencies(${COMPONENT_LIB} pages)
+target_include_directories(${COMPONENT_LIB} PRIVATE ${PAGES})

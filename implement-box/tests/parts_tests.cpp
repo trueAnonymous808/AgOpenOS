@@ -1,5 +1,6 @@
 // The settings and the valves, without a bus. No library: g++ -std=c++17 -Isrc tests/parts_tests.cpp src/settings.cpp src/valves.cpp
 #include "settings.hpp"
+#include "steady.hpp"
 #include "valves.hpp"
 
 #include <iostream>
@@ -143,9 +144,29 @@ static void anything()
 	}
 }
 
+static void a_contact()
+{
+	Steady contact(50);
+	std::uint32_t now = 0xFFFFFFFF - 200; // its clock begins again meanwhile
+	const auto stays = [&](bool closed, int ms) {
+		bool state = false;
+		for (int i = 0; i < ms; i += 10, now += 10)
+		{
+			state = contact.update(closed, now);
+		}
+		return state;
+	};
+	CHECK(!stays(false, 100));
+	CHECK(!stays(true, 40) && !stays(false, 10) && !stays(true, 40)); // it bounces
+	CHECK(stays(true, 30));
+	CHECK(stays(false, 40) && stays(true, 10) && stays(false, 50) && !stays(false, 10));
+	CHECK(!stays(false, 300) && stays(true, 60));
+}
+
 int main()
 {
 	settings();
+	a_contact();
 	one_wire();
 	motors();
 	anything();

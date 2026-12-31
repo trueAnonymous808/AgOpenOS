@@ -1,0 +1,40 @@
+# Only for this branch: the same box for its board.
+name: Implement box, the firmware
+on:
+  push:
+    branches: [implement-box]
+    paths: [implement-box/src/**, implement-box/pages/**, implement-box/firmware/**, .github/workflows/implement-box-firmware.yml]
+permissions:
+  contents: read
+concurrency:
+  group: implement-box-firmware
+  cancel-in-progress: true
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: espressif/idf:v5.4.2
+    defaults:
+      run:
+        shell: bash
+        working-directory: implement-box/firmware
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config --global --add safe.directory '*'
+          . "$IDF_PATH/export.sh" >/dev/null
+          idf.py set-target esp32s3 && idf.py build && idf.py size && idf.py merge-bin -o whole.bin
+      - name: Does it begin at all, in an imitation of the processor
+        run: |
+          apt-get update -qq && apt-get install -y -qq libgcrypt20 libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0 >/dev/null
+          python3 "$IDF_PATH/tools/idf_tools.py" install qemu-xtensa >/dev/null
+          . "$IDF_PATH/export.sh" >/dev/null
+          timeout 60 idf.py qemu </dev/null 2>&1 | tee build/qemu.log | cut -c1-250 | head -300 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: |
+            implement-box/firmware/build/whole.bin
+            implement-box/firmware/build/implement-box.elf
+            implement-box/firmware/build/qemu.log
+          retention-days: 7

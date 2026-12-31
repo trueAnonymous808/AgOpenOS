@@ -4,7 +4,7 @@
 //
 // <dir>/log       a JSON object in a line, with the seconds of CLOCK_MONOTONIC: "power on" with the sections from left to right
 //                 as [middle, width] in mm, and "relays", the first one on the left
-// <dir>/orders    a pipe: "contact 0|1", the switch for "lowered"
+// <dir>/orders    a pipe: "contact 0|1", the switch for "lowered"; "broken 0|1", its relays do not answer
 // <dir>/settings  its memory
 #include "box.hpp"
 
@@ -102,9 +102,9 @@ namespace
 
 		std::uint32_t serial() const override { return number; }
 
-		void relays(std::uint32_t on) override
+		bool relays(std::uint32_t on) override
 		{
-			if (on != last)
+			if (!broken && (on != last))
 			{
 				last = on;
 				std::string text;
@@ -114,6 +114,7 @@ namespace
 				}
 				write("relays", "\"on\": \"" + text + "\"");
 			}
+			return !broken;
 		}
 
 		bool contact() override
@@ -126,6 +127,7 @@ namespace
 			while (lines >> what >> value)
 			{
 				closed = ("contact" == what) ? (0 != value) : closed;
+				broken = ("broken" == what) ? (0 != value) : broken;
 			}
 			return closed;
 		}
@@ -157,6 +159,7 @@ namespace
 		int orders = -1;
 		std::uint32_t last = 0;
 		bool closed = false;
+		bool broken = false;
 	};
 }
 

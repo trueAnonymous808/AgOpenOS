@@ -27,7 +27,11 @@ class Paper : public box::Board
 {
 public:
 	std::uint32_t serial() const override { return 0xFFFFFFFF; }
-	void relays(std::uint32_t value) override { on = value; }
+	bool relays(std::uint32_t value) override
+	{
+		on = value;
+		return true;
+	}
 	bool contact() override { return closed; }
 	std::string kept() override { return memory; }
 	bool keep(const std::string &settings) override

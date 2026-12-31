@@ -35,6 +35,9 @@ jobs:
     needs: box
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { scenario: [box, boxfield] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -53,14 +56,14 @@ jobs:
       - name: Try it in a virtual machine
         run: |
           set -o pipefail; mkdir -p out/vm; fail=0
-          python3 tests/vm/run.py --scenario box --image out/agopenos-26.12.29.img.gz --out out/vm/box 2>&1 | tee out/vm/box.log || fail=1
-          cat out/vm/box/result.md >> "$GITHUB_STEP_SUMMARY" || true
+          python3 tests/vm/run.py --scenario ${{ matrix.scenario }} --image out/agopenos-26.12.29.img.gz --out out/vm/${{ matrix.scenario }} 2>&1 | tee out/vm/${{ matrix.scenario }}.log || fail=1
+          cat out/vm/${{ matrix.scenario }}/result.md >> "$GITHUB_STEP_SUMMARY" || true
           exit $fail
       - name: Keep the test records
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: vm-records-box
+          name: vm-records-${{ matrix.scenario }}
           path: |
             out/vm/*.log
             out/vm/*/*.png
