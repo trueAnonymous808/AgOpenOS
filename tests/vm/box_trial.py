@@ -359,7 +359,10 @@ def field(run, a, out, ports, name="boxfield"):
     gone = next((t - cut for t, on in it.changes(cut) if on == NONE), 99)
     check("box: pulled off the bus it shuts by itself", gone < 4 and it.relays() == NONE, (gone, it.changes(cut)[:4]))
     soon(run, "the driver to be told", 15, lambda: any("lost" in x for x in seen.since(pulled)))
-    check("box: and the driver is told", any("lost" in x for x in seen.since(pulled)), seen.since(pulled))
+    lost = next((t for t, x in seen.told if t >= pulled and "lost" in x), math.inf)
+    # 6 s after its last word, says ISO 11783-10. Until then the program can not know that it is shut.
+    check("box: and the driver is told, 6 s after its last word", lost - cut < 7, (lost - cut, seen.since(pulled)))
+    blind = [x for x in seen.ticks if cut + gone + SHUTS <= x.t < lost]
     back = clock()
     vm.sh("ip link set can1 up")
     marks["shut until it is started"] = at(4, 0)
@@ -413,9 +416,8 @@ def field(run, a, out, ports, name="boxfield"):
         less = square(inner([s & w & ~g for g, w, s in zip(ground, went, truth)]))
         both = square([s & w for s, w in zip(truth, went)])
         print(f"     {name}: sprayed {both:.0f} m², painted and not sprayed {more:.1f}, sprayed and not painted {less:.1f}", flush=True)
-        # Until the program gives up what is off the bus, 6 s after its last word, it takes it for as it was: 12 m wide, 10 km/h.
-        most = 25 if name not in ("the cable", "the terminal alone is gone") else 130
-        check(f"box: {name}: painted is what was sprayed", more + less < most, f"sprayed {both:.0f} m2, painted and not sprayed {more:.1f}, sprayed and not painted {less:.1f}")
+        most = 25 + (square(sprayed(blind, [(0.0, "1" * 6)], places, *piece)) if name == "the cable" else 0)
+        check(f"box: {name}: painted is what was sprayed", more + less < most, f"sprayed {both:.0f} m2, painted and not sprayed {more:.1f}, sprayed and not painted {less:.1f}, at most {most:.0f}")
     second = marks["beside worked ground"]
     before = [v for t, v in valves if t < second + 20][-1]
     twice = [before, *(v for t, v in valves if second + 20 <= t < second + 90)]
