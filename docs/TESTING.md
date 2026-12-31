@@ -44,7 +44,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **ask**: Agronika's panel opens by touch beside the map and answers; what the page tells it when AutoSteer is refused or another
   screen has control; nothing of it runs before the first question, and nothing else needs it.
 - **deeds**: what the driver tells Agronika to do, in the program itself with its simulator: each of the twenty deeds and what the program has after it, asked for twice, without a line, too late, from
-  a screen without control; the tiles by finger, and two orders in typed words.
+  a screen without control, right after another order, and while the program says nothing for a moment; the tiles by finger, and two orders in typed words.
 - **speak**: the helper's voice and what it hears with are fetched over the page; it understands a question said by its own voice; by touch and by its name, through a
   made-up microphone, up to the answer that the loudspeaker gives, and an order up to what the program has after it; that her page in System closes and opens the microphone for her name; and how evenly the steering commands come while it speaks and hears, also on a weak machine.
 - **implement**: an imitation sprayer of eight sections on the ISOBUS and a field of six passes: it joins the task controller, its sections

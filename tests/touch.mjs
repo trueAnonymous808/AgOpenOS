@@ -225,12 +225,17 @@ async function orders({ js, until, page }) {
   check('with the length and the time it is wanted until', JSON.stringify((await page('asked')).at(-1)) === '["headland-on",{"cm":5,"until":123}]', await page('asked'));
   await page(`tick = { op: { autoSteer: true }, tools: {} }`);
   check('a change is known at once', await until('how.steer === true', 1000), await js('how'));
-  const off = await js(`Promise.all([act('flag', { cm: null, until: Date.now() + 1500 }), act('steer-off', { cm: null, until: Date.now() + 1501 })])`);
-  check('"steering off" never waits for another order', off[1].done === true && off[0].why === 'failed' && (await page('asked')).at(-1)[0] === 'steer-off', off);
-  const two = await js(`Promise.all([act('flag', { cm: null, until: Date.now() + 1500 }), act('night', { cm: null, until: Date.now() + 1500 })])`);
-  check('a program that does not answer is no "done", and two orders at once are not mixed up', two[0].why === 'link' && !two[0].done && two[1].why === 'failed' && (await page('asked')).at(-1)[0] === 'flag', two);
+  const off = await js(`(async () => { window.flag = act('flag', { cm: null, until: Date.now() + 1500 }); const began = performance.now(); return [await act('steer-off', { cm: null, until: Date.now() + 1500 }), performance.now() - began]; })()`);
+  check('"steering off" never waits for another order', off[0].done === true && off[1] < 1500 && (await page('asked')).at(-1)[0] === 'steer-off', off);
+  const all = await js(`(async () => { const until = Date.now() + 1500; return Promise.all([flag, act('night', { cm: null, until }), act('steer-on', { cm: null, until })]); })()`);
+  check('a program that does not answer is no "done"', all[0].why === 'link' && !all[0].done, all);
+  check('whether an order may go beside another one the program says, and each gets its own answer', all[1].done === false && all[1].said === 'de: No headland defined' && all[2].done === true
+    && JSON.stringify((await page('asked')).slice(-2).map(a => a[0])) === '["night","steer-on"]', [all, await page('asked')]);
+  const before = (await page('asked')).length;
   await page(`connState = 'lost'`);
-  check('without its link the program is not asked', await until('!now()', 3000) && (await act('steer-on')).why === 'link' && (await page('asked')).at(-1)[0] === 'flag', await page('asked'));
+  check('while the program hears nothing for a moment its page is asked all the same: it knows how long to wait', await until('!now()', 3000) && (await act('steer-off')).done === true && (await page('asked')).length === before + 1, await page('asked'));
+  const gone = await js(`(howAt = performance.now() - 6000, act('steer-on', { cm: null, until: Date.now() + 1500 }))`);
+  check('a page that tells nothing any more is not asked', gone.why === 'link' && (await page('asked')).length === before + 1, [gone, await page('asked')]);
 }
 
 const only = process.argv[2], parts = [['5194', ['live'], installer], ['5195', [], system], ['5196', [], told], ['5197', [], orders]];

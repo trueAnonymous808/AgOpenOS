@@ -219,15 +219,15 @@ const apply = all => new Promise((yes, no) => {
 });
 /* The driver told the helper to do something in the program. The program's page does it and says what came of it, a turn at the headland
    after four seconds at most. how: how everything is there now; an older program does not tell it, and can not be told anything. */
-let how = null, howAt = 0, acting = null;       // acting: the order under way; its .until says which one it is
+let how = null, howAt = -Infinity;
+const acting = new Map();       // the orders under way, by their .until: the answer brings it back. Whether one may go beside another the program's page decides
 const now = () => (performance.now() - howAt < 5000 ? how : null);
 const act = (id, { cm, until }) => new Promise(yes => {
-  if (!frame || !now()) return yes({ done: false, why: 'link' });
-  if (acting && id !== 'steer-off') return yes({ done: false, why: 'failed' });
-  acting?.({ done: false, why: 'failed' }, acting.until);       // switching off never waits for another order
-  const late = setTimeout(() => acting && acting({ done: false, why: 'link' }, until), 7000);
-  acting = (came, of) => { if (of !== until) return; acting = null; clearTimeout(late); yes(came); };
-  acting.until = until;
+  // Without data from the program for a moment "how" is empty, but its page is there and waits as long as the order may.
+  if (!frame || performance.now() - howAt > 5000) return yes({ done: false, why: 'link' });
+  while (acting.has(until)) until++;
+  const ends = came => { acting.delete(until); clearTimeout(late); yes(came); }, late = setTimeout(() => ends({ done: false, why: 'link' }), 7000);
+  acting.set(until, ends);
   frame.contentWindow.postMessage({ act: id, cm, until }, new URL(PROGRAM).origin);
 });
 const minutes = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -307,7 +307,7 @@ addEventListener('message', async e => {
   if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); tellCovered(); driven(e.data.drive); if (!e.data.still) awake(); }
   if (e.data && typeof e.data.set === 'boolean') { if (setting) setting(e.data.set, e.data.until); return; }
   if (e.data && 'how' in e.data) { how = e.data.how; howAt = performance.now(); return; }
-  if (e.data && e.data.came && typeof e.data.came === 'object') { if (acting) acting(e.data.came, e.data.until); return; }
+  if (e.data && e.data.came && typeof e.data.came === 'object') { acting.get(e.data.until)?.(e.data.came); return; }
   if (e.data && e.data.touched) return awake();
   const l = e.data && e.data.language, loaded = !programLang;
   if (typeof l !== 'string' || !l) return;

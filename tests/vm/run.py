@@ -4180,6 +4180,18 @@ def scenario_deeds(a, out, ports):
     # By finger: the tiles say how it is, and a touch does it.
     if not told("name"):
         send("track.cycle")
+
+    # An order right after another one, through our page: Agronika still watches whether the steering stays on, but need not be waited for.
+    came = page.look("(async () => { const more = () => ({ cm: null, until: Date.now() + 1500 }), on = act('steer-on', more()); for (let n = 0; n < 100 && !now()?.steer; n++) await sleep(20);"
+                     " return [await act('night', more()), await on]; })()")
+    check("deeds: an order right after another one is done, too", [r.get("done") for r in came] == [True, True] and (told("steer"), told("day")) == (True, False), came)
+    do("steer-off")
+    do("day")
+    # The program says nothing for 1.3 s, as on a machine that is out of breath: after 0.8 s its page calls the link quiet, but it is not gone.
+    vm.sh("(sleep 3; systemctl kill --kill-whom=main -s STOP agopenweb; sleep 1.3; systemctl kill --kill-whom=main -s CONT agopenweb) > /dev/null 2>&1 &")
+    came = page.look("(async () => { for (let n = 0; n < 500 && now(); n++) await sleep(20); const quiet = !now(), r = await act('night', { cm: null, until: Date.now() + 1500 }); return { quiet, ...r }; })()")
+    check("deeds: an order in a short silence of the program waits for it and is done", came.get("quiet") is True and came.get("done") is True and told("day") is False, came)
+    do("day")
     page.touch("#st-ask")
     TILE = "#aoa-panel .aoa-tile"
     wait("the tiles", 20, lambda: page.look(f"document.querySelectorAll('{TILE}').length") == 9, 0.5)
