@@ -51,7 +51,7 @@ adapter. Two things are missing:
   that board. A small module with a CAN transceiver for 3.3 V would have to be joined to them. Some other boards have the second bus led out.
 - **Mind an old drawing of the plug.** One that shows CanH2 on contact 18 and CanL2 on 19 belongs to the AiO 2.5. On the
   [4.5](https://github.com/AgOpenGPS-Official/Boards/tree/HEAD/TeensyModules/AIO%20Standard%20v4/PCB%20Build/AIO%20v4.5%20Std) 18 is the
-  power for the Cytron motor driver and 19 is joined to nothing. A CAN wire on 18 would get 12 V there.
+  power for the Cytron motor driver and 19 is joined to nothing. A CAN wire on 18 could get 12 V there.
 
 Until then the CAN adapter does the same, and the socket and its wires stay as they are when the AiO takes over.
 
