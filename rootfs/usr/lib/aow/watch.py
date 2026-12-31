@@ -85,7 +85,7 @@ class Wifi:
         self.new = set()    # the cards that had no network yet since they are here
         self.silent = {}    # card: since when it is in a network without having an address
         self.asked = {}     # card: how often it was found without one
-        self.tried = {}     # card: {network: how often it was tried since the card had one}
+        self.tried = {}     # card: {whether it was by our order: {network: how often it was tried since the card had one}}
         self.cards = set()
         self.joining = {}   # what was being joined at the last look
         self.tell = {}      # card: when the country has to be told again; 0 once it was
@@ -161,6 +161,10 @@ def without_wpa3(tries):
     return seen | ({"said no": True} if believed else {})
 
 
+def card_states():
+    return dict(ln.split(":", 1) for ln in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines() if ":" in ln)
+
+
 def look_after_wifi(wifi, _):
     now = time.monotonic()
     told = wifi.new_card()      # the country can be told only when a driver is there, and that can be long after the start
@@ -178,9 +182,9 @@ def look_after_wifi(wifi, _):
     else:
         wifi.joining = {}
     for card, silent in wifi.step(now):
-        states = dict(ln.split(":", 1) for ln in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines() if ":" in ln)
-        busy = states.get(card, "").startswith("connecting")
-        if states.get(card) != "disconnected" and not busy:     # switched off
+        state = card_states().get(card, "")
+        busy = state.startswith("connecting")
+        if state != "disconnected" and not busy:        # switched off
             continue
         if busy and not silent and not wifi.asked[card]:        # the first look after the start: it is just at it
             continue
@@ -197,16 +201,19 @@ def look_after_wifi(wifi, _):
                                              "--rescan", "no" if busy and not silent else "yes").splitlines() if ssid in known]
         if not heard:
             continue
-        if not busy and f"{card}:connecting" in out("nmcli", "-t", "-f", "DEVICE,STATE", "device"):
-            continue        # the search has made NetworkManager begin by itself: that is not broken off
-        tried = wifi.tried.setdefault(card, {})
-        uuid = min(heard, key=lambda u: tried.get(u, -1))       # each has its turn, and of two the stronger one goes first
-        times = tried[uuid] = tried.get(uuid, 0 if busy and not silent else -1) + 1
-        # Every other time as plain WPA2: server.py, wifi_connect. At once where NetworkManager keeps trying it as it is.
-        if times and out("nmcli", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", uuid).strip() == "wpa-psk":
-            out("nmcli", "connection", "modify", "uuid", uuid, "802-11-wireless-security.pmf", str(times % 2))
+        # The search takes up to 20 s, and makes NetworkManager begin by itself. What came of that meanwhile is not broken off.
+        if silent and own(card) or not busy and card_states().get(card) != "disconnected":
+            continue
         # NetworkManager is trying by itself, again and again: its next try is with this. It is left alone, but not for ever.
-        if silent or not busy or wifi.asked[card] % 4 == 0:
+        order = silent or not busy or wifi.asked[card] % 4 == 0
+        turns = wifi.tried.setdefault(card, {})
+        tried = turns.setdefault(order, {})
+        uuid = min(heard, key=lambda u: tried.get(u, -1))       # each has its turn, and of two the stronger one goes first
+        times = tried[uuid] = tried.get(uuid, -1 if order else 0) + 1
+        # Every other time as plain WPA2: server.py, wifi_connect. At once where NetworkManager keeps trying it as it is.
+        if (times or False in turns) and out("nmcli", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", uuid).strip() == "wpa-psk":
+            out("nmcli", "connection", "modify", "uuid", uuid, "802-11-wireless-security.pmf", str(times % 2))
+        if order:
             print("this WiFi gives no address, and another one we know is here: joining that one" if silent
                   else "a WiFi we know is here, but was not joined: trying it again", flush=True)
             out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", card)
@@ -223,7 +230,7 @@ class Usb:
     WAITS, SPEAKS = (30, 60, 120, 300), 0.3         # seconds; packets in a second
 
     def __init__(self):
-        self.at = {}        # (card, a card for a cable that waits for the modules' address): (since when, packets by then, tries)
+        self.at = {}        # ((card, its number), a card for a cable that waits for the modules' address): (since when, packets by then, tries)
 
     def step(self, now, card, free, packets):
         """True: there are no modules on this card."""
@@ -241,20 +248,21 @@ def driver(card):
 
 def look_after_usb(usb, _):
     cards = {c: driver(c) in LIKE_A_PHONE for c in os.listdir(NET) if os.path.exists(f"{NET}/{c}/device") and not os.path.exists(f"{NET}/{c}/wireless")}
-    alike = [c for c in cards if cards[c]]
+    # Pulled and plugged in again it has the same name, a new number, and counts its packets from the beginning.
+    alike = [(c, first(f"{NET}/{c}/ifindex")) for c in cards if cards[c]]
+    usb.at = {k: v for k, v in usb.at.items() if k[0] in alike}
     if not alike:
-        usb.at.clear()
         return
     with open(f"{DATA}/nm/modules.nmconnection", encoding="utf-8") as f:
         modules = [ln.partition("=")[2].partition("/")[0] for ln in f if ln.startswith("address1=")]
-    for card in alike:
-        has = own(card)
+    for one in alike:
+        card, has = one[0], own(one[0])
         if has not in modules:
             if has:             # it is internet
-                usb.at = {k: v for k, v in usb.at.items() if k[0] != card}
+                usb.at = {k: v for k, v in usb.at.items() if k[0] != one}
             continue
         free = next((c for c in sorted(cards) if not cards[c] and first(f"{NET}/{c}/carrier") == "1" and not own(c)), None)
-        if usb.step(time.monotonic(), card, free, int(first(f"{NET}/{card}/statistics/rx_packets") or 0)):
+        if usb.step(time.monotonic(), one, free, int(first(f"{NET}/{card}/statistics/rx_packets") or 0)):
             print(f"nobody speaks on {card}: " + (f"the modules' address goes to {free}" if free else "asking for internet there again"), flush=True)
             for uuid, to in ((MODULES, free), (INTERNET, card)):
                 if to:

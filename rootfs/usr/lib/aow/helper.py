@@ -1821,9 +1821,9 @@ def refresh_copy(src, dst, report=None):
 
 
 def all_here(export):
-    """Whether everything in an export has the name of something that is here, too."""
-    return set(field_names(export)) <= set(field_names(APP_DATA)) and \
-        all(set(profile_names(export, k)) <= set(profile_names(APP_DATA, k)) for k in PROFILES)
+    """Whether each file of an export is here, too. By the names of fields and vehicles alone another machine's steering would be left
+    beside our vehicle of the same name."""
+    return all(rel == "export.json" or os.path.isfile(f"{APP_DATA}/{rel}") for rel in plain_files(export))
 
 
 def job_usb_keep(req, report):
@@ -1920,8 +1920,9 @@ def import_as_program(src, full, names=None):
     os.makedirs(f"{APP_DATA}/Fields", exist_ok=True)
     aside, settings = f"{restoring()}.part", 0
     if full:
-        for old in (aside, restoring()):
-            shutil.rmtree(old, ignore_errors=True)
+        shutil.rmtree(aside, ignore_errors=True)
+        if os.path.isdir(restoring()):      # an earlier one was broken off half way: this one can be, too, before it changes anything
+            settings_in()
     try:
         # The settings replace what is here. So first all of them are read: a stick can fail half way.
         for rel in plain_files(src) if full else ():
@@ -1931,6 +1932,8 @@ def import_as_program(src, full, names=None):
                 settings += 1
         done = [bring_in(f"{src}/Fields/{n}", f"{APP_DATA}/Fields/{n}") for n in field_names(src, names)]
         if settings:
+            for rel in list(plain_files(aside)):        # a full storage has to show before anything is changed
+                os.makedirs(os.path.dirname(f"{APP_DATA}/{rel}"), exist_ok=True)
             os.sync()
             os.rename(aside, restoring())
             settings_in()

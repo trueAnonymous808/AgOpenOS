@@ -502,6 +502,23 @@ class Watch(unittest.TestCase):
         with self.air({"yard": False, "phone": False}, ["yard", "phone"]) as a:
             self.assertEqual([n for _, n in a.go(200)], ["yard", "phone", "yard", "phone", "yard"])
 
+    def test_each_known_one_is_ordered_also_while_the_network_service_tries(self):
+        with self.air({"yard": False, "phone": False}, ["yard", "phone"], "connecting (configuring)") as a:
+            self.assertEqual([n for _, n in a.go(800)], ["yard", "phone", "yard", "phone"])
+
+    def test_what_came_during_the_search_is_not_broken_off(self):
+        """The search takes up to 20 s. An address can come meanwhile, or the whole connection."""
+        for state, link in (("connecting (getting IP configuration)", "up"), ("disconnected", "down")):
+            with self.air({"yard": link == "up", "phone": False}, ["yard", "phone"], state) as a:
+                real = watch.out
+
+                def out(*cmd):
+                    if "--rescan" in cmd:
+                        a.own, a.state = "192.168.0.22", "connected"       # noqa: B023
+                    return real(*cmd)       # noqa: B023
+                with mock.patch.object(watch, "out", out):
+                    self.assertEqual(a.go(100, link), [], state)
+
     def test_a_second_card_that_is_joined_changes_nothing(self):
         """Such as the one that makes the machine's own WiFi."""
         with self.air({"yard": False, "phone": False}, ["yard", "phone"]) as a:
@@ -513,12 +530,13 @@ class Watch(unittest.TestCase):
     def test_a_phone_that_was_slow_is_asked_again(self):
         """An LTE stick that starts together with the machine: it was taken for an adapter to the modules."""
         with tempfile.TemporaryDirectory() as d, mock.patch.multiple(watch, NET=f"{d}/net", DATA=d), mock.patch.object(watch.time, "monotonic", lambda: now):
-            def card(name, driver, link=1, packets=0):
+            def card(name, driver, link=1, packets=0, index=1):
                 top = pathlib.Path(f"{d}/net/{name}")
                 os.makedirs(top / "device" / driver, exist_ok=True)
                 os.makedirs(top / "statistics", exist_ok=True)
                 (top / "carrier").write_text(f"{link}\n")
                 (top / "statistics/rx_packets").write_text(f"{packets}\n")
+                (top / "ifindex").write_text(f"{index}\n")
             drivers = lambda p: next((os.path.join(p, n) for n in os.listdir(p)), p) if os.path.isdir(p) else p        # noqa: E731
             os.makedirs(f"{d}/nm")
             pathlib.Path(f"{d}/nm/modules.nmconnection").write_text("[ipv4]\naddress1=192.168.5.10/24\n")
@@ -545,6 +563,11 @@ class Watch(unittest.TestCase):
                 self.assertEqual(go(900), [(t, "internet", "enx1") for t in (30, 90, 210, 510, 810)])       # nobody speaks there
                 usb, now = watch.Usb(), 0
                 self.assertEqual(go(900, speaks=1), [])         # a module does, once a second
+                usb, now = watch.Usb(), 0
+                card("enx1", "cdc_ether", packets=10000, index=3)
+                go(5)
+                self.assertEqual(go(200, speaks=1), [])         # it was out for a moment: Linux counts from the beginning again
+                now = 900
                 has["enx1"] = "192.168.8.100"       # the stick has given an address
                 self.assertEqual(go(1500), [])
                 # The card for the cable has its plug only now, and the modules' profile sits on the stick.
@@ -3291,6 +3314,44 @@ class Sticks(unittest.TestCase):
                 self.assertEqual(sorted(os.listdir(f"{self.top}/b/AgOpenWeb")), ["Fields", "Vehicles", "appsettings.json"], (at, steps))
         self.assertEqual(seen, {"own", "a's"})
 
+    def test_no_room_for_a_restore_changes_nothing(self):
+        """The storage is full just when a folder is made for what is brought back: else a part of it would be here, and the rest would
+        come at the next start, over what was set meanwhile."""
+        self.put("a/AgOpenWeb/appsettings.json", "a's")
+        self.put("a/AgOpenWeb/Tools/Plough.json", "a's")
+        with self.machine("a"):
+            helper.job_usb_export({"what": "full"}, lambda *_: None)
+        self.put("b/AgOpenWeb/appsettings.json", "own")
+        real = os.makedirs
+
+        def makedirs(path, *args, **kw):
+            if path.replace(os.sep, "/") == f"{self.top}/b/AgOpenWeb/Tools".replace(os.sep, "/"):
+                raise OSError(28, "No space left on device")
+            return real(path, *args, **kw)
+        with self.machine("b"):
+            with mock.patch.object(helper.os, "makedirs", makedirs), self.assertRaises((OSError, common.BadRequest)):
+                helper.job_usb_import({"what": "full"}, lambda *_: None)
+            self.assertEqual(self.get("b/AgOpenWeb/appsettings.json"), "own")
+            self.assertFalse(os.path.exists(helper.restoring()))
+
+    def test_a_second_restore_does_not_lose_the_rest_of_the_first(self):
+        """The first one was broken off half way. The stick of the second is pulled: then all the settings are those of the first."""
+        self.put("a/AgOpenWeb/appsettings.json", "second")
+        self.put("a/AgOpenWeb/Vehicles/Fendt.json", "second")
+        with self.machine("a"):
+            helper.job_usb_export({"what": "full"}, lambda *_: None)
+        self.put("b/AgOpenWeb/appsettings.json", "first")
+        self.put("b/AgOpenWeb/Vehicles/Fendt.json", "own")
+        self.put("b/restore/Vehicles/Fendt.json", "first")
+        with self.machine("b"):
+            with mock.patch.object(helper.shutil, "copyfile", side_effect=OSError(5, "Input/output error")), \
+                    self.assertRaises((OSError, common.BadRequest)):
+                helper.job_usb_import({"what": "full"}, lambda *_: None)
+            helper.finish_restore()
+            self.assertEqual({self.get(f"b/AgOpenWeb/{n}") for n in ("appsettings.json", "Vehicles/Fendt.json")}, {"first"})
+            helper.job_usb_import({"what": "full"}, lambda *_: None)
+            self.assertEqual({self.get(f"b/AgOpenWeb/{n}") for n in ("appsettings.json", "Vehicles/Fendt.json")}, {"second"})
+
     def test_which_one(self):
         big, small = self.disk("/dev/sdb", 64 << 30), self.disk("/dev/sdc", 4 << 30, parts=2)
         installer, card = self.disk("/dev/sdd", 128 << 30, helper.STICK_LABEL), self.disk("/dev/mmcblk1p", 256 << 30, tran=None)
@@ -3333,7 +3394,7 @@ class Sticks(unittest.TestCase):
     def test_the_folder_of_before(self):
         self.put("a/AgOpenWeb/Fields/Home/f", "1")
         self.put("a/AgOpenWeb/Vehicles/Fendt.json", "{}")
-        for other in ("Fields/Only there/f", "Vehicles/Claas.json"):        # another tractor's, perhaps: it is left as it is
+        for other in ("Fields/Only there/f", "Vehicles/Claas.json", "Vehicles/Fendt.AutoSteer.json", "Fields/Home/Flags.txt"):     # another tractor's, perhaps: it is left as it is
             self.put("usb/AgOpenOS/auto/export.json", '{"type": "fields"}')
             self.put("usb/AgOpenOS/auto/Fields/Home/f", "theirs")
             self.put(f"usb/AgOpenOS/auto/{other}", "{}")
