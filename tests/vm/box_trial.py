@@ -391,6 +391,10 @@ def several(run, a, out, ports, name):
     def went(since, part=slice(None)):
         return [x for _, x in settled([(t, x[part]) for t, x in it.changes(since)])]
 
+    def opened(since):
+        """Whatever opened a valve, on any board and if only for a moment."""
+        return [(t, x) for t, x in it.changes(since) if any(a == b == "1" for a, b in zip(x, all_open))]
+
     def shuts_all(since):
         """All motors ran their whole way to shut, and stopped."""
         return bool(soon(run, "all to be shut", 20, lambda: went(since)[-2:] == [all_shut, it.none], 0.5))
@@ -457,8 +461,7 @@ def several(run, a, out, ports, name):
     vm.sh("ip link set can1 up")
     check("box: plugged in again it is off", reads(EN["off"], 60), (shown(), terminal.told()))
     check("box: and all shut once more, after the cable", shuts_all(t), went(t))
-    wrong = [(when, x) for when, x in it.changes(t) if "1" in x[:2 * n:2] + x[2 * n]]
-    check("box: no board opened anything, not for a moment", not wrong, wrong)
+    check("box: no board opened anything, not for a moment", not opened(t), opened(t))
     check("box: by hand again", *by_hand())
     check("box: it opens again when it is started", *opens())
 
@@ -499,7 +502,7 @@ def several(run, a, out, ports, name):
     key(START)
     time.sleep(1)
     last.order("broken 0")
-    check("box: and does not start: they answer again, and it is off", reads(EN["off"]) and not [x for x in went(t) if x not in (all_shut, it.none)], (shown(), went(t)))
+    check("box: and does not start: they answer again, and it is off", reads(EN["off"]) and not opened(t), (shown(), opened(t)))
 
     # --- the wire of the main valve, which hangs on that board: nothing gets through any more
     check("box: by hand once more", *by_hand())
