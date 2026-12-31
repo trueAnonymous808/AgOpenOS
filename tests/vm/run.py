@@ -969,12 +969,13 @@ def wifi(vm):
         name = wait("the name", 20, lambda: vm.api("phone")["name"])
         check("wifi: and its name", name == "http://agopenos.local:5174" and vm.api("phone")["ssid"] == "Test: farm" and
               vm.out_of("curl -s -m 10 -o /dev/null -w '%{http_code}' -H 'Host: agopenos.local:5174' http://127.0.0.1:5174/") == "200", name)
-        # What a phone does: it asks everybody on the network for this name.
-        ask = ("import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(5); "
+        # What a phone does: it asks everybody on the network for this name, and again after a second (RFC 6762, 5.2): the one that has
+        # just begun to answer for it first asks for a moment whether another machine has it.
+        ask = ("import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(1); "
                "s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton('192.168.5.10')); "
                "s.sendto(bytes([0, 7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 8]) + b'agopenos' + bytes([5]) + b'local' + bytes([0, 0, 1, 0, 1]), ('224.0.0.251', 5353)); "
                "print(socket.inet_ntoa(s.recv(999)[-4:]))")
-        got = vm.out_of(f'python3 -c "{ask}" 2>&1 | tail -n1')
+        got = vm.out_of(f'for i in 1 2 3 4 5; do python3 -c "{ask}" 2>&1 | tail -n1 | tee /run/named; grep -q ^192 /run/named && break; done').split("\n")[-1]
         check("wifi: the name is answered", got == "192.168.5.10", got)
         vm.job("settings", {"share": False})
         check("wifi: and no more when others are kept out", wait("silence", 15, lambda: vm.api("phone")["name"] == "")

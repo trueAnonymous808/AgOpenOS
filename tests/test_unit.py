@@ -1495,7 +1495,7 @@ class Browser(unittest.TestCase):
                 script = text.replace("/sys/class/drm", f"{top}/drm").replace("/run/aow/display.env", f"{top}/display.env")
                 script = script[:script.index("until token=")] + "wait_for_test\n"
                 for tool, does in (("wlr-randr", f'if [ $# = 0 ]; then printf "X-1 screen\\n    1920x1080 px, 60 Hz (preferred, current)\\n  Scale: %s\\n" "$(cat {top}/scale 2>/dev/null || echo 1)";'
-                                                 f' else echo "$*" >>{top}/log; [ "$3" != --scale ] || echo "$4" >{top}/scale; fi'), ("sleep", "exec /bin/sleep 0.1"),
+                                                 f' else echo "$*" >>{top}/log; [ "$3" != --scale ] || echo "$4" >{top}/scale; fi'), ("sleep", f"echo >{top}/looks; exec /bin/sleep 0.1"),
                                    ("wait_for_test", "while [ ! -e " + top + "/end ]; do /bin/sleep 0.1; done; kill $PPID 2>/dev/null")):
                     pathlib.Path(f"{top}/bin/{tool}").write_text(f"#!/bin/sh\n{does}\n", newline="\n")
                     os.chmod(f"{top}/bin/{tool}", 0o755)
@@ -1510,10 +1510,13 @@ class Browser(unittest.TestCase):
                     return log.read_text().count("--scale 1.25")
                 try:
                     self.assertEqual(said(1), 1)
-                    time.sleep(1)
+                    end = time.monotonic() + (20 if sets == 2 else 1)
+                    while time.monotonic() < end and not os.path.exists(f"{top}/looks"):      # it has seen how it was set
+                        time.sleep(0.05)
+                    time.sleep(0.5)
                     self.assertEqual(said(1), 1)            # nothing has changed
                     os.unlink(f"{top}/scale")               # as the compositor makes it anew, too fast for a look at the plug
-                    self.assertEqual(said(2, 2), sets, name)
+                    self.assertEqual(said(2, 20 if sets == 2 else 2), sets, name)
                     self.assertEqual(log.read_text().count("--transform 90"), sets)
                 finally:
                     pathlib.Path(f"{top}/end").touch()
