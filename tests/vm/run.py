@@ -3749,6 +3749,80 @@ def scenario_older(a, out, ports):
     vm.off()
 
 
+# In the machine: works out an expression in the page of the kiosk's own Chromium, in ours ("5180") or in the program's inside it ("5174").
+INSIDE = r"""
+import base64, json, os, socket, sys, urllib.request
+where, code = sys.argv[1], base64.b64decode(sys.argv[2]).decode()
+page = next(p for p in json.load(urllib.request.urlopen("http://127.0.0.1:9222/json/list", timeout=10)) if p["type"] == "page")
+s = socket.create_connection(("127.0.0.1", 9222), 30)
+s.sendall(("GET /" + page["webSocketDebuggerUrl"].split("/", 3)[3] + " HTTP/1.1\r\nHost: 127.0.0.1:9222\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+           "Sec-WebSocket-Key: " + base64.b64encode(os.urandom(16)).decode() + "\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+f = s.makefile("rb")
+while f.readline().strip():
+    pass
+def ask(n, method, **params):
+    data = json.dumps({"id": n, "method": method, "params": params}).encode()
+    s.sendall((bytes([0x81, 0x80 | len(data)]) if len(data) < 126 else b"\x81\xfe" + len(data).to_bytes(2, "big")) + bytes(4) + data)
+    seen = []
+    while True:
+        whole = b""
+        while True:
+            a, b = f.read(2)
+            whole += f.read(int.from_bytes(f.read({126: 2, 127: 8}[b]), "big") if b > 125 else b)
+            if a & 0x80:
+                break
+        m = json.loads(whole)
+        if m.get("id") == n:
+            return m, seen
+        seen.append(m)
+_, seen = ask(1, "Runtime.enable")
+rooms = [m["params"]["context"] for m in seen if m.get("method") == "Runtime.executionContextCreated"]
+room = next((c["id"] for c in rooms if c["origin"].endswith(":" + where) and c["auxData"].get("isDefault")), None)
+m = ask(2, "Runtime.evaluate", contextId=room, expression=code, awaitPromise=True, returnByValue=True)[0] if room else {"no": [c["origin"] for c in rooms]}
+print("@@=>" + json.dumps(m.get("result", {}).get("result", {}).get("value") if "exceptionDetails" not in m.get("result", {"exceptionDetails": 1}) else {"broken": m}))
+"""
+
+
+class Inside:
+    """What stands in the page on the machine's own screen. Only the trial opens this way in: the image keeps it shut."""
+
+    def __init__(self, vm):
+        self.vm = vm
+        vm.sh(f"echo {base64.b64encode(INSIDE.encode()).decode()} | base64 -d >/run/inside.py")
+        vm.sh("""sed -i 's/"DeveloperToolsAvailability": 2/"DeveloperToolsAvailability": 1/' /etc/chromium/policies/managed/aow.json"""
+              " && sed -i 's|/usr/bin/chromium --ozone|/usr/bin/chromium --remote-debugging-port=9222 --ozone|' /usr/lib/aow/browser"
+              " && grep -q remote-debugging /usr/lib/aow/browser && systemctl restart aow-kiosk", 60)
+        wait("the page", 90, vm.map_there)
+        wait("the way into the page", 60, lambda: self.program("typeof transport") == "object", 1)
+
+    def look(self, code, where="5180", timeout=30):
+        said = self.vm.out_of(f"python3 -B /run/inside.py {where} {base64.b64encode(code.encode()).decode()} 2>&1 | tail -n 3; true", timeout)
+        return json.loads(said[said.rindex("@@=>") + 4:]) if "@@=>" in said else {"broken": said}
+
+    def program(self, code, timeout=30):
+        return self.look(code, "5174", timeout)
+
+    def spot(self, css, says="", n=0):
+        """The middle of the n-th part that is seen of what css finds and that has this text in it; it is brought into sight first."""
+        at = self.look(f"""(() => {{ const e = [...document.querySelectorAll({json.dumps(css)})].filter(e => e.getClientRects().length && e.textContent.includes({json.dumps(says)}))[{n}];
+            if (!e) return null; e.scrollIntoView({{ block: 'nearest' }}); const r = e.getBoundingClientRect(), z = innerWidth / 1280; return [(r.x + r.width / 2) / z, (r.y + r.height / 2) / z]; }})()""")
+        return at if isinstance(at, list) else None
+
+    def touch(self, css, says="", n=0, seconds=15):
+        """Waits until it is there and stands still, then a finger on it."""
+        last = []
+
+        def still():
+            last.append(self.spot(css, says, n))
+            return len(last) > 1 and last[-1] and last[-1] == last[-2] and last[-1]
+        try:
+            at = wait(f"{css} {says}", seconds, still, 0.1)
+        except TimeoutError:
+            self.vm.shot("not-there")
+            raise RuntimeError(f"not in the page: {css} {says!r}: " + str(self.look("document.querySelector('#aoa-panel')?.innerText.slice(0, 600)"))) from None
+        self.vm.touch(*at)
+
+
 def scenario_ask(a, out, ports):
     """The "?" (AgOpenAI), in an image that was built with it: by touch over the map, what the page tells it, and that nothing else needs it."""
     disk = install(out, prepare_stick(a.image, out), ports, False)
@@ -3784,21 +3858,25 @@ def scenario_ask(a, out, ports):
     # By touch, over the map that goes on being drawn.
     vm.job("settings", {"language": "hu"})
     wait("the page", 90, vm.map_drawn)
+    page = Inside(vm)
     time.sleep(5)
-    mark = (29, 628)        # no battery here: the third from below
+    MARK, QUESTION = "#st-ask", "#aoa-panel h2 + button.aoa-q"      # the first question of the list
 
     def panel():
-        w, h, pixel = vm.pixels()
-        return all(abs(p - q) < 6 for x, y in ((80, 60), (400, 60)) for p, q in zip(pixel(x, y), (22, 27, 36)))
-    vm.touch(*mark)
-    time.sleep(2)
+        return page.look("!document.querySelector('#aoa-panel').hidden") is True
+
+    def open_():
+        page.touch(MARK)
+        wait("the panel", 15, lambda: page.spot(QUESTION), 0.3)
+    open_()
+    time.sleep(1)
     vm.shot("ask-open")
     check("ask: the panel opens by touch", panel())
-    vm.touch(270, 228)
-    time.sleep(2)
+    page.touch(QUESTION)
+    answer = wait("the answer", 15, lambda: page.look("document.querySelector('#aoa-panel .aoa-a')?.innerText"), 0.5)
     vm.shot("ask-answer")
-    check("ask: and stays with the answer", panel())
-    vm.touch(*mark)
+    check("ask: and stays with the answer", panel() and len(answer) > 40, answer)
+    page.touch(MARK)
     time.sleep(1)
     check("ask: the same button closes it", not panel())
 
@@ -3817,9 +3895,9 @@ rm -f /run/aow-ask/ask.sock; systemd-run -q --unit=ear python3 /run/ear.py""")
 
     def why():
         vm.sh("rm -f /run/ear")
-        vm.touch(*mark)
+        page.touch(MARK)
         time.sleep(2)
-        vm.touch(*mark)
+        page.touch(MARK)
         time.sleep(1)
         return vm.out_of("cd /usr/lib/aow && python3 -B -c 'import json; from aoa import rules; s = json.load(open(\"/run/ear\"))[\"state\"]; print(rules.steering(rules.clean(s)), json.dumps(s))'")
     time.sleep(4)
@@ -3857,17 +3935,18 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
     module.silent = False
     # It reads all the helper knows before it listens, and what is asked before that is refused. The real one's door is kept by systemd.
     wait("the one that listens", 30, lambda: vm.out_of("ss -xlH src /run/aow-ask/ask.sock"), 0.5)
-    vm.touch(*mark)
+    open_()
     wait("the list of questions", 30, lambda: asked("open"), 0.5)
-    time.sleep(2)
-    vm.touch(242, 113)          # the field; then the panel's own keys
-    time.sleep(1.5)
-    for at in ((640, 634), (1162, 572), (292, 634)):
-        vm.touch(*at)
-        time.sleep(0.4)
+    if page.spot("#aoa-panel .aoa-keyed"):      # with a microphone the field comes at a touch
+        page.touch("#aoa-panel .aoa-keyed")
+    else:
+        page.touch("#aoa-panel .aoa-ask input")
+    for key in "gps":                           # on the panel's own keys
+        n = page.look(f"[...document.querySelectorAll('#aoa-keys button')].filter(b => b.getClientRects().length).findIndex(b => b.textContent === '{key}')")
+        page.touch("#aoa-keys button", n=n)
     vm.shot("ask-typed")
     begun = time.monotonic()
-    vm.touch(1182, 758)
+    page.touch("#aoa-keys .ok")
     typed = wait("the typed question", 20, lambda: asked("find"), 0.2)
     print(f"     asked after {time.monotonic() - begun:.1f} s: {json.dumps(typed)[:300]}", flush=True)
     check("ask: what is typed is understood on the machine itself", typed[0]["text"] == "gps" and (typed[0].get("sure") or [[""]])[0][0] == "no-gps", typed)
@@ -3878,26 +3957,28 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
         return (module.last.get(252) or bytes(9))[5]
 
     def set_it():
-        vm.touch(270, 227)      # the first question of the list
-        time.sleep(2.5)
+        page.touch(QUESTION)
+        SET = "#aoa-panel .aoa-a .aoa-main:not(.aoa-no)"
+        wait("the button that sets it", 15, lambda: page.spot(SET), 0.3)
         vm.shot("ask-set")
         module.last.pop(252, None)
-        vm.touch(149, 402)
+        page.touch(SET)
         return wait("the new setting at the module", 10, lambda: gain() == 31, 0.2)
-    vm.touch(*mark)
+    page.touch(MARK)
     time.sleep(1)
     module.last.pop(252, None)
-    vm.touch(*mark)
-    time.sleep(3)
+    open_()
+    time.sleep(2)
     check("ask: nothing is set by asking", not module.last.get(252), module.last.get(252))
     check("ask: a touch of the button sets it, up to the steer module", set_it(), module.last.get(252))
     time.sleep(1)
     vm.shot("ask-was-set")
-    vm.touch(189, 295)
+    UNDO = "#aoa-panel .aoa-main.aoa-no:not(.aoa-say)"
+    page.touch(UNDO)
     check("ask: and another one puts the old value back", wait("the old setting at the module", 10, lambda: gain() == 50, 0.2), module.last.get(252))
     time.sleep(2)
     check("ask: and it can be set again", set_it(), module.last.get(252))
-    vm.touch(*mark)
+    page.touch(MARK)
 
     # The implement's offset, when the joints of the passes were measured with a tape: it goes to the implement's own file.
     # Beside it the program keeps the one before as .bak.
@@ -3911,21 +3992,20 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
             return False
     time.sleep(1)
     vm.sh("touch /run/tape")
-    vm.touch(*mark)
-    time.sleep(3)
-    vm.touch(270, 227)
-    time.sleep(2.5)
+    open_()
+    page.touch(QUESTION)
+    wait("the button that sets it", 15, lambda: page.spot("#aoa-panel .aoa-a .aoa-main:not(.aoa-no)"), 0.3)
     vm.shot("ask-tape")
     check("ask: the implement's offset is not changed by asking", not any("0.04" in line for line in offsets()), offsets())
-    vm.touch(149, 402)
+    page.touch("#aoa-panel .aoa-a .aoa-main:not(.aoa-no)")
     check("ask: a touch of the button sets the implement's offset, and it is kept", offset(0.04), offsets())
     # The way back stands there only when the page has heard from the program that it was set.
     time.sleep(2)
     vm.shot("ask-tape-set")
-    vm.touch(189, 270)
+    page.touch(UNDO)
     check("ask: the page knows that the offset was set, and puts the old one back", offset(0), offsets())
     vm.sh("rm /run/tape")
-    vm.touch(*mark)
+    page.touch(MARK)
     module.last.clear()
     vm.sh("systemctl stop ear2; rm -f /run/aow-ask/ask.sock; systemd-run -q --unit=ear python3 /run/ear.py")
     # The program knows a screen that had control and lets it in again, until its own next start. So the other one comes first then.
@@ -3933,17 +4013,17 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
     vm.program_up()
     check("ask: what was set is still there after a new start of the program", wait("the setting after the start", 30, lambda: gain() == 31, 0.5), module.last.get(252))
     module.silent = True
-    page = Page(vm.ports[0], claims=True)
+    other = Page(vm.ports[0], claims=True)
     time.sleep(3)
     vm.sh("systemctl start aow-kiosk", 60)
     wait("the page", 90, vm.map_drawn)
     time.sleep(8)
-    page.send("autosteer.toggle")       # refused: there is no line
+    other.send("autosteer.toggle")      # refused: there is no line
     time.sleep(3)
     got = why()
     check("ask: why does it not steer: another screen has control", got.startswith("not-operator "), got)
     check("ask: the page tells why the program refused it", '"said": "AutoSteer not available - no active track"' in got, got)
-    page.close()
+    other.close()
     vm.sh("systemctl stop ear; rm -f /run/aow-ask/ask.sock; systemctl start aow-ask.socket")
 
     # The names of the buttons are those of the program that runs: a new start of it is one of the helper, too.
@@ -3956,6 +4036,186 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
     check("ask: it starts again with the program", again == first and now not in ("0", before), (before, now))
     failed = vm.out_of("systemctl --failed --no-legend --plain")
     check("ask: no failed service", not failed, failed)
+    vm.off()
+
+
+def scenario_deeds(a, out, ports):
+    """What the driver tells Agronika to do, in the program itself with its simulator: each of the twenty deeds, then by a touch and in typed words."""
+    disk = install(out, prepare_stick(a.image, out), ports, False)
+    vm = boot(out, disk, ports, "deeds")
+    vm.program_up()
+    vm.confirmed()
+    vm.job("settings", {"language": "hu"})
+    wait("the page", 90, vm.map_drawn)
+    page = Inside(vm)
+    time.sleep(5)
+
+    def send(*commands, pause=1.5):
+        for c in commands:
+            page.program(f"transport.send({json.dumps(c)})")
+        time.sleep(pause)
+
+    def told(name):
+        """As the program itself has it, not as Agronika says."""
+        return page.program({"steer": "tick.op.autoSteer", "auto": "tick.op.sectionAuto", "hand": "tick.op.sectionManual", "turns": "tick.op.youturn", "turning": "tick.op.executing", "contour": "tick.op.contour",
+                             "headland": "tick.tools.headlandOn", "day": "config.display.isDayMode", "name": "tick.activeTrackName", "off": "Math.round(tick.op.nudgeOffset * 1000)", "flags": "scene?.flags?.length ?? 0",
+                             "speed": "tick.pose.speed", "step": "config.autosteer.nudgeDistance"}[name])
+
+    def do(deed, cm=None):
+        began = time.monotonic()
+        came = page.look(f"act({json.dumps(deed)}, {{ cm: {json.dumps(cm)}, until: Date.now() + 1500 }})")
+        print(f"     {deed}{f' {cm} cm' if cm else ''}: {time.monotonic() - began:.1f} s {json.dumps(came, ensure_ascii=False)}", flush=True)
+        return came if isinstance(came, dict) else {"broken": came}
+
+    def does(deed, name, before, after, cm=None, **more):
+        """It was so, it is done, and now it is so; asked again nothing is sent, because it is so already."""
+        was = told(name)
+        came = do(deed, cm)
+        now = told(name)
+        check(f"deed {deed}: done, and the program has it so", came.get("done") is True and came.get("was") is False and (was, now) == (before, after)
+              and all(came.get(k) == v for k, v in more.items()), (was, came, now))
+        if isinstance(after, bool):
+            again = do(deed)
+            check(f"deed {deed}: asked again, it is so already and nothing changes", again.get("done") is True and again.get("was") is True and told(name) == after, (again, told(name)))
+    how = wait("how everything is, in our page", 30, lambda: page.look("now()"), 1)
+    check("deeds: our page knows how everything is in the program", how.get("mine") is True and how.get("steer") is False and how.get("able") is False and isinstance(how.get("step"), int), how)
+    came = do("steer-on")
+    words = "Az automata kormányzás nem kapcsolható be – nincs kiválasztott vonal"
+    check("deeds: without a line the steering stays off, and the program's reason comes in the driver's language",
+          came.get("done") is False and came.get("why") == "failed" and came.get("said") == words and told("steer") is False, came)
+    came = do("headland-on")
+    check("deeds: without a headland it is said, too", came.get("done") is False and came.get("said") and told("headland") is False, came)
+    check("deeds: what is not on the list is not done", do("field-delete") == {"done": False, "why": "failed"})
+    late = page.look("act('night', { cm: null, until: Date.now() - 1 })")
+    check("deeds: what comes too late is not done any more", late == {"done": False, "why": "late"}, late)
+
+    # A field of 400 x 600 m with a headland, and two lines; the tractor stands at its lower edge and looks up.
+    send("sim.stop", "sim.reset", "field.new|Agronika", pause=4)
+    send("field.startJob|Agronika\tseeding\t\tseeding", pause=4)
+    send("boundary.fromMapPoints|-200,-60;200,-60;200,540;-200,540", "headland.wholeBoundary|20", "track.aPlus|90")
+    first = told("name")
+    send("track.aPlus|0")
+    second = told("name")
+    check("deeds: the field is there, with two lines", first and second and first != second, (first, second))
+    send(*["sim.speedUp"] * 14, pause=3)
+    vm.shot("field")
+    print("     the program's own:", {n: told(n) for n in ("steer", "auto", "hand", "turns", "contour", "headland", "day", "off", "flags", "step", "speed")}, flush=True)
+
+    does("line-next", "name", second, first, name=first)
+    does("line-before", "name", first, second, name=second)
+    does("steer-on", "steer", False, True)
+    log = vm.out_of("journalctl -b --no-pager -o cat -u agopenweb | grep -c '\\[AutoSteer\\] On' || true")
+    check("deed steer-on: the program's own log has it once", log == "1", log)
+    step = told("step")
+    does("line-right", "off", 0, step * 10, cm=step)
+    does("line-left", "off", step * 10, step * 10 - round(step * 2.5), cm=step / 4)
+    check("deeds: our page tells how far the line is shifted", wait("the news", 5, lambda: abs(page.look("now()")["off"] - step * 0.75) <= 1, 0.3))
+    came = do("line-here")
+    check("deed line-here: done", came.get("done") is True, came)
+    if told("auto"):
+        send("section.master")
+    if told("hand"):
+        send("section.manual")
+    does("sections-on", "auto", False, True)
+    does("sections-off", "auto", True, False)
+    send("section.manual")
+    came = do("sections-off")
+    check("deed sections-off: also when they are switched by hand", came.get("done") is True and (told("hand"), told("auto")) == (False, False), came)
+    if told("turns"):
+        send("youturn.toggle")
+    does("turns-on", "turns", False, True)
+    does("turns-off", "turns", True, False)
+    for side in "left", "right":
+        came = do(f"turn-{side}")
+        check(f"deed turn-{side}: the tractor turns", came.get("done") is True and told("turning") is True, came)
+        busy = do(f"turn-{side}")
+        check(f"deed turn-{side}: not again while it turns", busy.get("done") is False, busy)
+        vm.shot(f"turn-{side}")
+        wait("the end of the turn", 90, lambda: told("turning") is False, 1)
+        time.sleep(8)
+        check(f"deed turn-{side}: and it steers on after it", told("steer") is True)
+    came = do("line-next")
+    check("deed line-next: that the steering went off with it is told", came.get("done") is True and came.get("stopped") is True and told("steer") is False, came)
+    do("line-before")
+    does("steer-on", "steer", False, True)
+    does("steer-off", "steer", True, False)
+    if told("contour"):
+        send("contour.toggle")
+    does("contour-on", "contour", False, True)
+    does("contour-off", "contour", True, False)
+    if told("headland"):
+        send("headland.toggle")
+    does("headland-on", "headland", False, True)
+    does("headland-off", "headland", True, False)
+    does("flag", "flags", 0, 1)
+    does("flag", "flags", 1, 2)
+    if not told("day"):
+        send("display.toggleTheme")
+    does("night", "day", True, False)
+    does("day", "day", False, True)
+
+    # By finger: the tiles say how it is, and a touch does it.
+    if not told("name"):
+        send("track.cycle")
+    page.touch("#st-ask")
+    TILE = "#aoa-panel .aoa-tile"
+    wait("the tiles", 20, lambda: page.look(f"document.querySelectorAll('{TILE}').length") == 9, 0.5)
+    time.sleep(1.5)
+    vm.shot("tiles")
+    tile = lambda n: page.look(f"(b => [b.innerText.replace(/\\s+/g, ' ').trim(), b.classList.contains('on')])(document.querySelectorAll('{TILE}')[{n}])")      # noqa: E731
+    before = tile(0)
+    page.touch(TILE, n=0)
+    wait("the steering", 10, lambda: told("steer") is True, 0.3)
+    time.sleep(1.2)
+    check("tile: a touch switches the steering on, and the tile says so", before[1] is False and tile(0)[1] is True and before[0] != tile(0)[0], (before, tile(0)))
+    vm.shot("tile-on")
+    page.touch(TILE, n=0)
+    with contextlib.suppress(TimeoutError):
+        wait("the steering off", 10, lambda: told("steer") is False, 0.3)
+    check("tile: and off again", told("steer") is False)
+    had = told("off")
+    page.touch(TILE, n=4)
+    page.touch("#aoa-panel .aoa-sides button", n=1)
+    did = wait("what was done", 15, lambda: page.look("document.querySelector('#aoa-panel .aoa-did')?.innerText"), 0.3)
+    check("tile: the line goes to the right by one step, and it says so", told("off") - had == step * 10 and str(step) in did, (had, told("off"), did))
+    vm.shot("line-right")
+
+    def order(words):
+        page.touch("#st-ask")
+        time.sleep(1)
+        page.touch("#st-ask")
+        wait("the tiles", 20, lambda: page.spot(TILE), 0.5)
+        page.touch("#aoa-panel .aoa-keyed" if page.spot("#aoa-panel .aoa-keyed") else "#aoa-panel .aoa-ask input")
+        for key in words:
+            page.touch("#aoa-keys button", n=page.look(f"[...document.querySelectorAll('#aoa-keys button')].filter(b => b.getClientRects().length).findIndex(b => b.textContent === {json.dumps(key)})"))
+        vm.shot("typed")
+        page.touch("#aoa-keys .ok")
+        said = wait("what came of it", 15, lambda: page.look("document.querySelector('#aoa-panel .aoa-did')?.innerText"), 0.3)
+        print(f"     {words}: {said!r}", flush=True)
+        return said
+    said = order("kormány be")
+    check("typed: it is done at once, and told", told("steer") is True and said, said)
+    said = order("kormány ki")
+    check("typed: and off again", told("steer") is False and said, said)
+
+    # Another screen has the control: nothing is done from here, and it says why.
+    vm.sh("systemctl stop aow-kiosk; systemctl restart agopenweb", 120)
+    vm.program_up()
+    other = Page(vm.ports[0], claims=True)
+    time.sleep(3)
+    vm.sh("systemctl start aow-kiosk", 60)
+    wait("the page", 90, vm.map_there)
+    wait("how everything is, in our page", 60, lambda: isinstance(page.look("now()"), dict) and "mine" in page.look("now()"), 1)
+    time.sleep(3)
+    came = do("night")
+    check("deeds: another screen has the control: nothing is done, and that is the reason", came == {"done": False, "why": "control"} and told("day") is True, came)
+    page.touch("#st-ask")
+    wait("the tiles", 20, lambda: page.look(f"document.querySelectorAll('{TILE}').length") == 9, 0.5)
+    check("deeds: and the tiles can not be touched then", page.look(f"[...document.querySelectorAll('{TILE}')].every(b => b.disabled)") is True)
+    vm.shot("other-screen")
+    other.close()
+    failed = vm.out_of("systemctl --failed --no-legend --plain")
+    check("deeds: no failed service", not failed, failed)
     vm.off()
 
 

@@ -54,6 +54,12 @@ It also sets the brightness by the light when that is switched on (`light.py`): 
 the height of the sun in the time zone's city, worked out on the machine. The day has one level and the night another;
 in between it is mixed. What it found is in `/run/aow/light.json`, for the page, which darkens a monitor without a backlight.
 
+## What Agronika does in the program
+
+`deeds.js` of AgOpenAI stands in the program's own page beside our language script and is the only part that sends a command: one of twenty deeds, by what the program's own button sends. Our page can only name a deed
+(`act`) and hears back what came of it; "done" is what the program's state says afterwards, not that it was sent. An order carries the time until which it is wanted, so nothing is done late. How everything is (`now`) comes
+with each change and every two seconds; when it is older than five, the tiles go. The build stops when the program has lost one of the commands or names that this needs.
+
 ## Work log
 
 `together/Recorder.cs` is compiled into the program and looks at it once a second. `AgOpenWeb/WorkLog/<day>.json` has one row

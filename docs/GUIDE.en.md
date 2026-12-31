@@ -155,10 +155,14 @@ The make of the machine and the kind of tool are read from the names you gave th
 example "Fendt 724" or "Sprayer 24 m". Other ones can be chosen in the program:
 in the settings of the vehicle under its type, and in the settings of the tool. Each vehicle and tool keeps its own, and the machines you work with see them too.
 
-## Ask: the "?" button
+## Agronika: ask her, or tell her what to do
 
-Agronika, the helper behind the **?** in the strip, answers on the machine itself, without internet. Nothing you ask leaves the machine.
+Agronika sits behind the button with the rows of a field in the strip. She answers and works on the machine itself, without internet. Nothing you ask leaves the machine.
 
+- **Tell her what to do:** "Switch the steering on", "Five centimetres to the right", "Turn left", "Put a flag here". Type it, say it, or touch its tile in her panel; the tiles show how everything is just now. She can switch the steering, the
+  sections, the automatic turns, contour following and the headland on and off, turn the tractor round, shift the line, choose the next one, put it under the tractor, place a flag, and change between day and night.
+  She does it only when you ask for it, and only on the screen that has control. The program's own rules hold, as if you had pressed its button: without a line the steering stays off, and she says why. **Undo** stands below where there is a way back.
+  **She is no emergency stop:** to stop, use the steering wheel, the pedals or the steering switch.
 - **Type your question in your own words**, or choose one from the list. **Show me** marks the button on the screen that the answer is about. When it is not sure what you mean, it asks which one; when it does not know, it says so.
 - **"Why does it not steer?"** It looks at what the machine knows at this moment and names what is missing.
 - **"Why does the tractor weave?"** It judges from how the tractor drove in the last five minutes with AutoSteer on. Drive along a line first, then ask. Only a few numbers worked out from that are used, no positions.
@@ -171,7 +175,7 @@ Agronika, the helper behind the **?** in the strip, answers on the machine itsel
 - **Asking by voice:** in Hungarian, English, German, Polish and Ukrainian so far (356 MB). Touch **Touch and speak** and ask; it notices when you have finished. It needs a microphone and a processor with AVX2: Intel's Core processors have it from 2013 on, many cheap ones (Atom, Celeron, Pentium) do not. The page tells whether this machine can do it; typing works on every machine.
 - **By its name:** touch **Call me by my name: Agronika** and agree. Then say "Hey Agronika, why does it not steer?" at any time; with the "Hey" it hears its name best. For this the microphone stays open. What is said stays on the machine and is not kept. The same button switches it off.
 
-Its steering advice was tried in a simulator only, not on a tractor yet.
+Her steering advice and what she does in the program were tried in a simulator only, not on a tractor yet.
 
 ## Work log
 

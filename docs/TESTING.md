@@ -41,8 +41,10 @@ summary page. The records (`vm-records`) hold screenshots and logs.
   joined soon and goes before the machine's own WiFi, one that gives no address is left for another known one; modules on a USB
   adapter that looks like a phone, and an LTE stick that is slow to give an address.
 - **older**: the newest release is updated to this version; the fields, the settings and the vehicle stay as they were.
-- **ask**: the "?" opens by touch beside the map and answers; what the page tells it when AutoSteer is refused or another
+- **ask**: Agronika's panel opens by touch beside the map and answers; what the page tells it when AutoSteer is refused or another
   screen has control; nothing of it runs before the first question, and nothing else needs it.
+- **deeds**: what the driver tells Agronika to do, in the program itself with its simulator: each of the twenty deeds and what the program has after it, asked for twice, without a line, too late, from
+  a screen without control; the tiles by finger, and two orders in typed words.
 - **speak**: the helper's voice and what it hears with are fetched over the page; it understands a question said by its own voice; by touch and by its name, through a
   made-up microphone, up to the answer that the loudspeaker gives; and how evenly the steering commands come while it speaks and hears, also on a weak machine.
 - **implement**: an imitation sprayer of eight sections on the ISOBUS and a field of six passes: it joins the task controller, its sections
@@ -68,7 +70,8 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 
 No virtual machine can show these. They need a real machine:
 
-- the answers of the "?" as native speakers read them, in every language but English and Hungarian
+- Agronika's answers and the ways to tell her something, as native speakers say them, in every language but English and Hungarian
+- what Agronika does in the program on a tractor that really drives
 - remote help through the internet, and reading the picture from a real graphics chip
 - any real tablet or mini PC: its WiFi chip, touch screen, sound, brightness, battery, power button
 - tablets with 32-bit firmware (`BOOTIA32.EFI`)

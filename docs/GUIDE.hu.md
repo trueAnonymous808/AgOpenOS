@@ -155,10 +155,14 @@ Mást a programban választhatsz: a jármű
 beállításainál a típus alatt, illetve a munkagép beállításainál. Minden jármű és munkagép
 megjegyzi a sajátját, és a veled dolgozó gépek is így látják.
 
-## Kérdezz: a „?” gomb
+## Agronika: kérdezd, vagy mondd meg neki, mit tegyen
 
-A szélső sáv **?** gombja mögött Agronika, a segítő válaszol, internet nélkül is. Amit kérdezel, nem hagyja el a gépet.
+Agronika a szélső sávban a szántóföld soraiból rajzolt gomb mögött van. Magán a gépen dolgozik, internet nélkül is. Amit kérdezel, nem hagyja el a gépet.
 
+- **Mondd meg neki, mit tegyen:** „Kapcsold be a kormányzást”, „Öt centivel jobbra”, „Fordulj balra”, „Tegyél ide egy zászlót”. Beírhatod, elmondhatod, vagy a panelján megérintheted a csempéjét; a csempék mutatják, mi hogyan áll éppen. Be- és kikapcsolja a kormányzást, a
+  szakaszokat, az automatikus fordulást, a kontúrkövetést és a fordulósávot, megfordul a traktorral, eltolja a nyomvonalat, a következőre vált, vagy a traktor alá teszi, zászlót tesz le, és vált a nappali és az éjszakai nézet között.
+  Csak akkor teszi, ha kéred, és csak azon a képernyőn, amelyiknél az irányítás van. A program szabályai ugyanúgy érvényesek, mintha a gombját nyomtad volna meg: vonal nélkül a kormányzás kikapcsolva marad, és megmondja, miért. Ahol van visszaút, ott a **Csináld vissza** gomb alatta áll.
+  **Nem vészleállító:** megálláshoz a kormánykereket, a pedálokat vagy a kormányzás kapcsolóját használd.
 - **Írd be a kérdésed a saját szavaiddal**, vagy válassz a listából. A **Mutasd** megjelöli a képernyőn azt a gombot, amelyikről a válasz szól. Ha nem biztos benne, mire gondolsz, visszakérdez, ha pedig nem tudja a választ, megmondja.
 - **„Miért nem kormányoz?”** Megnézi, mit tud a gép abban a pillanatban, és megmondja, mi hiányzik.
 - **„Miért kígyózik a traktor?”** Abból ítéli meg, hogyan ment a traktor az utolsó öt percben bekapcsolt robotkormánnyal. Előbb menj egy darabon a vonalon, utána kérdezd. Ehhez csak néhány kiszámolt adatot használ, helyzetet nem.
@@ -171,7 +175,7 @@ A szélső sáv **?** gombja mögött Agronika, a segítő válaszol, internet n
 - **Kérdezés szóban:** egyelőre magyarul, angolul, németül, lengyelül és ukránul megy (356 MB). Nyomd meg az **Érintsd meg és beszélj** gombot, és kérdezz; észreveszi, ha befejezted. Mikrofon kell hozzá, és olyan processzor, amelyik tudja az AVX2-t: az Intel Core processzorok 2013 óta tudják, sok olcsóbb (Atom, Celeron, Pentium) nem. Az oldal megmondja, hogy ez a gép alkalmas-e rá; írásban minden gépen lehet kérdezni.
 - **A nevén szólítva:** nyomd meg a **Szólíts a nevemen: Agronika** gombot, és fogadd el. Ezután bármikor mondhatod: „Hé, Agronika, miért nem kormányoz?” A „Hé” elöl segít, úgy hallja meg a legbiztosabban a nevét. Ilyenkor a mikrofon nyitva marad. Amit mondtok, a gépen marad, és nem őrzi meg. Ugyanaz a gomb kapcsolja ki.
 
-A kormányzási tanácsait eddig csak szimulátorban próbáltuk, traktoron még nem.
+A kormányzási tanácsait és azt, amit a programban megtesz, eddig csak szimulátorban próbáltuk, traktoron még nem.
 
 ## Munkanapló
 
