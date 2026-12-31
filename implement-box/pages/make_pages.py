@@ -22,18 +22,19 @@ KINDS = ("sprayer", "spreader", "seeder", "slurry", "other")
 STATES = ("off", "working", "lifted", "stopped", "no_speed", "set_up", "no_relays")
 CHOICES = ("as_terminal", "no", "yes", "mounted", "trailed", "one_relay", "motor", "switch_none", "switch_closed", "switch_open")
 NOTES = ("unsaved", "relays", "not_kept")
+FAULTS = ("no_current", "short", "stays_on")       # what is wrong with the valves that have the sign !
 SECTIONS = FIELDS["Sections"][1]
 
 # The objects that the box speaks of. Where there is one for each section, or for each text, the first one stands here.
 MAIN, MACHINE, WIDTHS, VALVES, TEST = range(1000, 1005)
 MAIN_KEYS, SETUP_KEYS = 2000, 2001
 SOFT_KEY = 5000
-KIND, STATE, MODE, NOTE, LOWERED = range(6000, 6005)    # pointers: a number tells them which text to show
+KIND, STATE, MODE, NOTE, LOWERED, FAULT = range(6000, 6006)    # pointers: a number tells them which text to show
 SPEED = 6010
 SECTION, SECTION_ROW, TEST_ROW, WIDTH_ROW = 6100, 6200, 6300, 6400     # a pointer; what is hidden when there is no such section
 SECTION_BUTTON, TEST_BUTTON = 6500, 6600
 FIELD, TEXT = 7000, 8000
-SHUT, OPEN, SWITCHED_OFF = 9000, 9001, 9002
+SHUT, OPEN, SWITCHED_OFF, FAULTY = range(9000, 9004)
 KEY_SECTION, KEY_TEST = 11, 41      # the numbers that their buttons send
 
 
@@ -95,9 +96,9 @@ class Pool(vt.Pool):
         return self.add(object_id, vt.u8(6) + vt.u16(w) + vt.u16(h) + vt.u8(bg) + vt.u8(vt.BLACK) + vt.u8(code) + vt.u8(0)
                         + vt.u8(len(items)) + vt.u8(0) + vt.children(items), refs=[i for i, _, _ in items])
 
-    def row(self, object_id, w, h, items):
+    def row(self, object_id, w, h, items, hidden=True):
         """A container with a number of ours. It is hidden until the box shows it: nobody sees a section that is not there."""
-        return self.add(object_id, vt.u8(3) + vt.u16(w) + vt.u16(h) + vt.u8(1) + vt.u8(len(items)) + vt.u8(0) + vt.children(items),
+        return self.add(object_id, vt.u8(3) + vt.u16(w) + vt.u16(h) + vt.u8(1 if hidden else 0) + vt.u8(len(items)) + vt.u8(0) + vt.children(items),
                         refs=[i for i, _, _ in items])
 
 
@@ -115,6 +116,9 @@ def pages(language, languages, keys):
             p.text(200, 36, texts[key], largest(texts[key], 200, 36, vt.F12x16), object_id=text(key))
         elif key in NOTES:
             p.text(460, 34, texts[key], largest(texts[key], 460, 34, vt.F12x16), colour=vt.ALARM_RED, object_id=text(key))
+        elif key in FAULTS:
+            words = "! " + texts[key]
+            p.text(460, 48, words, largest(words, 460, 48, vt.F12x16), colour=vt.ALARM_RED, object_id=text(key))
         elif key in ("obeys", "test"):
             p.text(460, 34, texts[key], largest(texts[key], 460, 34, vt.F12x16), object_id=text(key))
         else:
@@ -135,9 +139,11 @@ def pages(language, languages, keys):
     # The page for work
     for number, colour in ((SHUT, vt.SILVER), (OPEN, vt.LIME), (SWITCHED_OFF, vt.RED)):
         p.rect(44, 32, colour, vt.BLACK, 2, object_id=number)
+    p.row(FAULTY, 44, 32, [(p.rect(44, 32, vt.YELLOW, vt.BLACK, 2), 0, 0), (p.text(40, 28, "!", vt.F16x24, vt.CENTER | vt.MIDDLE), 2, 2)], hidden=False)
     p.pointer(KIND, text("sprayer"))
     p.pointer(STATE, text("off"))
     p.pointer(MODE, text("by_hand"))
+    p.pointer(FAULT, vt.NONE)
     boom = []
     for i in range(SECTIONS):
         p.pointer(SECTION + i, SHUT)
@@ -147,7 +153,7 @@ def pages(language, languages, keys):
     p.number(SPEED, 100, 36, 0, 0.1, 1)
     p.data_mask(MAIN, MAIN_KEYS, [
         (KIND, 10, 10), (STATE, 10, 60), (MODE, 10, 110), *boom,
-        (text("speed"), 10, 340), (SPEED, 268, 340), (p.text(80, 36, "km/h"), 378, 340), (text("obeys"), 10, 436)])
+        (text("speed"), 10, 340), (SPEED, 268, 340), (p.text(80, 36, "km/h"), 378, 340), (FAULT, 10, 382), (text("obeys"), 10, 436)])
 
     # The pages for setting it up. The terminal sends a number without its offset: 0 is the least that it may be.
     p.pointer(NOTE, vt.NONE)
@@ -224,7 +230,7 @@ def main():
     keys = list(languages["en"])
     out = ["// Made by pages/make_pages.py", "#pragma once", "#include <cstddef>", "#include <cstdint>", "namespace box::pages", "{"]
     for name in ("MAIN MACHINE WIDTHS VALVES TEST KIND STATE MODE NOTE LOWERED SPEED SECTION SECTION_ROW TEST_ROW WIDTH_ROW FIELD "
-                 "SHUT OPEN SWITCHED_OFF").split():
+                 "SHUT OPEN SWITCHED_OFF FAULTY FAULT").split():
         out.append(f"\tconstexpr std::uint16_t {name} = {globals()[name]};")
     out.append(f"\tconstexpr std::uint16_t NOTHING = {vt.NONE};")
     out.append("\tenum Key : std::uint8_t { KEY_START = 1, KEY_STOP, KEY_SETUP, KEY_NEXT, KEY_SAVE, KEY_BACK, " + f"KEY_SECTION = {KEY_SECTION}, KEY_TEST = {KEY_TEST} }};")

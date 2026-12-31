@@ -2,6 +2,7 @@
 #pragma once
 #include "settings.hpp"
 
+#include <utility>
 #include <vector>
 
 namespace box
@@ -27,6 +28,11 @@ namespace box
 		/// a valve there are none, as it shuts when its relay goes off.
 		std::uint32_t alone() const;
 		std::uint32_t alone_ms() const { return motors ? static_cast<std::uint32_t>(travel_s * 1000) : 0; }
+
+		/// The sections that a relay has to do with, the first one and the one after the last: the main valve has to do with all
+		std::pair<std::size_t, std::size_t> sections(std::size_t relay) const;
+		/// Whether it is right that nothing flows while a relay is on: a motor stops by itself at the end of its way
+		bool rests(std::size_t relay) const { return relay < motor.size() * 2; }
 
 		/// Whether a motor still runs. Before that the valves are not what the sections want
 		bool moving() const;

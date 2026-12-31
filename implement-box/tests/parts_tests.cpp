@@ -1,14 +1,19 @@
 // The settings, the valves and the boards of a box, without a bus. No library:
-//   g++ -std=c++17 -Isrc tests/parts_tests.cpp src/panels.cpp src/settings.cpp src/valves.cpp
+//   g++ -std=c++17 -Isrc tests/parts_tests.cpp src/panels.cpp src/settings.cpp src/switches.cpp src/valves.cpp
+#include "chain.hpp"
 #include "panels.hpp"
 #include "settings.hpp"
 #include "steady.hpp"
+#include "switches.hpp"
 #include "valves.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <random>
 
 using namespace box;
+
+static const std::array<Fault, RELAYS_OF_ONE> FINE{};
 
 static int failed = 0;
 #define CHECK(what) \
@@ -185,11 +190,17 @@ static void a_contact()
 struct Cable
 {
 	static constexpr std::uint8_t HEAD = 0x80;
+	explicit Cable(std::size_t own = 1) :
+	  head(own)
+	{
+	}
 	Panels head;
 	std::vector<Panel> others{ Panel(1), Panel(2), Panel(3) };
 	std::uint32_t now = 0xFFFFFFFF - 3000; ///< The clock begins again meanwhile
 	std::uint32_t on = 0, alone = 0, alone_ms = 0;
 	bool plugged[3] = { true, true, true }, answers[3] = { true, true, true };
+	std::array<Fault, RELAYS_OF_ONE> faults[3]{};
+	std::vector<Noticed> noticed;
 	unsigned lost_percent = 0;
 	bool keeps = false; ///< What the head says while a board is pulled off waits in a queue, and comes when it is there again
 	std::vector<Frame> waiting[3];
@@ -230,10 +241,13 @@ struct Cable
 			{
 				const std::uint32_t its = others[p].relays(now);
 				are |= its << (8 * (p + 1));
-				const auto answer = others[p].answer(answers[p], now);
+				const auto answer = others[p].answer(answers[p], faults[p], now);
 				if (answer.has_value() && plugged[p] && arrives())
 				{
-					head.heard(answer.value(), static_cast<std::uint8_t>(0x90 + p), HEAD, now);
+					if (const auto it = head.heard(answer.value(), static_cast<std::uint8_t>(0x90 + p), HEAD, now))
+					{
+						noticed.push_back(it.value());
+					}
 				}
 			}
 		}
@@ -331,7 +345,7 @@ static void wrong_boards()
 	const Frame order = { 0xB1, 0xFF, 0, 0, 1, 1, 'I', 'B' };
 	const auto after = [&order](std::size_t place, std::uint8_t value) {
 		Panel p(1);
-		CHECK(order[5] == p.answer(true, 990).value()[5]);
+		CHECK(order[5] == p.answer(true, FINE, 990).value()[5]);
 		Frame f = order;
 		f[place] = value;
 		p.heard(f, 0x80, 1000);
@@ -343,14 +357,14 @@ static void wrong_boards()
 
 	// Two boxes on one cable: it obeys the one that it heard first, until that is gone
 	Panel p(1);
-	p.answer(true, 990);
+	p.answer(true, FINE, 990);
 	p.heard(order, 0x80, 1000);
 	Frame none = order;
 	none[1] = 0;
 	p.heard(none, 0x81, 1100);
 	CHECK(0xFF == p.relays(1110));
-	const Frame says = p.answer(true, 1110).value();
-	CHECK((0xA1 == says[0]) && (0xFF == says[1]) && (0x80 == says[2]) && (1 == says[4]));
+	const Frame says = p.answer(true, FINE, 1110).value();
+	CHECK((0xA1 == says[0]) && (0xFF == says[1]) && (0x80 == says[2]) && (3 == says[4])); // the relays answer, and it speaks of the second one;
 	Panels second;
 	second.heard(says, 0x90, 0x81, 1110);
 	second.orders(0xFF00, 0, 0, 1110);
@@ -418,6 +432,225 @@ static void a_bad_cable()
 	CHECK(0 == refused);
 }
 
+/// What a board says of its wires reaches the box, for every relay, with whether it was on
+static void their_wires()
+{
+	Cable c;
+	c.run(600);
+	c.on = 1U << 20;
+	c.run(200);
+	c.noticed.clear();
+	c.faults[1][4] = Fault::NoCurrent; // relay 20
+	c.faults[2][7] = Fault::StaysOn; // relay 31
+	c.run(1700); // all eight in turn, ten times a second
+	const auto says = [&c](std::size_t relay, bool on, Fault fault) {
+		return std::any_of(c.noticed.begin(), c.noticed.end(), [&](const Noticed &n) { return (relay == n.relay) && (on == n.on) && (fault == n.fault); });
+	};
+	CHECK(says(20, true, Fault::NoCurrent) && says(31, false, Fault::StaysOn) && says(19, false, Fault::None));
+	CHECK(!says(20, true, Fault::None) && !says(28, false, Fault::StaysOn) && !says(12, false, Fault::NoCurrent));
+
+	Faults f;
+	CHECK(!f.notice(3, true, Fault::None) && f.notice(3, true, Fault::NoCurrent) && (Fault::NoCurrent == f.of(3)));
+	CHECK(!f.notice(3, false, Fault::None) && (Fault::NoCurrent == f.of(3))); // it is off because of that: why must be read
+	CHECK(!f.notice(3, true, Fault::None) && (Fault::None == f.of(3))); // tried again, and it works
+	CHECK(!f.notice(5, false, Fault::StaysOn) && (Fault::StaysOn == f.of(5)) && !f.notice(5, false, Fault::None) && (Fault::None == f.of(5)));
+	CHECK(!f.notice(RELAYS, true, Fault::Short) && (Fault::None == f.of(RELAYS)));
+
+	Valves plain(with({ { Field::Sections, 3 }, { Field::MainValve, 1 } })), motor(with({ { Field::Sections, 3 }, { Field::Motor, 1 }, { Field::MainValve, 1 } }));
+	using Range = std::pair<std::size_t, std::size_t>;
+	CHECK((Range{ 1, 2 } == plain.sections(1)) && (Range{ 0, 3 } == plain.sections(3)) && (Range{ 1, 2 } == motor.sections(3)) && (Range{ 0, 3 } == motor.sections(6)));
+	CHECK(!plain.rests(1) && motor.rests(5) && !motor.rests(6)); // the main valve has no motor
+	const Range nobody = plain.sections(4);
+	CHECK(nobody.first >= nobody.second);
+}
+
+/// The first board has 16 outputs: the third group is the first on another board
+static void two_groups()
+{
+	Cable c(2);
+	c.plugged[0] = false; // nobody has that number
+	CHECK((16 == c.head.relays(c.now)) && c.head.obey(16, c.now) && !c.head.obey(17, c.now));
+	c.run(600);
+	CHECK((32 == c.head.relays(c.now)) && c.head.obey(32, c.now));
+	c.on = 0x5AC30000;
+	c.faults[0].fill(Fault::Short);
+	CHECK(0x5AC30000 == (c.run(300) & 0xFFFF0000));
+	CHECK(std::none_of(c.noticed.begin(), c.noticed.end(), [](const Noticed &n) { return n.relay < 16; }));
+
+	Panels head(2); // a board that has the number of the second group all the same is not listened to
+	const Frame a = { 0xA1, 0, 0x80, 0, 1, 7, 'I', 'B' };
+	CHECK(!head.heard(a, 0x90, 0x80, 990).has_value() && head.orders(0xFFFF, 0, 0, 995).empty() && (16 == head.relays(995)));
+	CHECK((32 == Panels(4).relays(5)) && Panels(4).obey(32, 5) && Panels(4).orders(~0U, 0, 0, 5).empty());
+}
+
+/// The electronics of our own board (../board): five registers, and behind them for every output a switch to 12 V and one to ground
+struct Registers
+{
+	std::uint64_t inside = 0, shown = 0;
+	bool in = false, was = false, latched = false;
+	int broken = -1; ///< This one of them is dead: nothing comes through
+	void data(bool high) { in = high; }
+	void clock(bool high)
+	{
+		if (high && !was)
+		{
+			inside = ((inside << 1) | (in ? 1U : 0U)) & 0xFFFFFFFFFFULL;
+			if (broken >= 0)
+			{
+				inside &= ~(std::uint64_t{ 0xFF } << (8 * broken));
+			}
+		}
+		was = high;
+	}
+	void latch(bool high)
+	{
+		shown = (high && !latched) ? inside : shown;
+		latched = high;
+	}
+	bool back() const { return 0 != ((inside >> 39) & 1U); }
+};
+
+static void a_chain()
+{
+	Registers r;
+	Chain<Registers> chain(r);
+	std::mt19937_64 random(3);
+	for (int i = 0; i < 200; i++)
+	{
+		const std::uint64_t word = random() & 0xFFFFFFFFFFULL;
+		CHECK(chain.show(word, 40) && (word == r.shown));
+	}
+	const std::uint64_t before = r.shown;
+	for (int dead = 0; dead < 5; dead++)
+	{
+		r.broken = dead;
+		CHECK(!chain.show(0xFFFFFFFFFFULL, 40) && (before == r.shown)); // it stays as it was
+	}
+	r.broken = -1;
+	CHECK(chain.show(0, 40) && (0 == r.shown));
+}
+
+/// The board with valves on it, and what can happen to their wires
+struct Yard
+{
+	explicit Yard(std::size_t outputs) :
+	  switches(outputs), many(outputs)
+	{
+	}
+	Switches switches;
+	const std::size_t many;
+	Fault wires[16] = {};
+	std::uint32_t now = 0xFFFFFFFF - 1000;
+	std::uint64_t word = 0;
+
+	bool high(std::size_t i) const { return 0 != ((word >> Switches::WIRES.high[i]) & 1U); }
+	bool low(std::size_t i) const { return 0 != ((word >> Switches::WIRES.low[i]) & 1U); }
+
+	void run(std::uint16_t on, int ms)
+	{
+		for (int t = 0; t < ms; t += 10, now += 10)
+		{
+			const bool second = switches.second();
+			const std::uint64_t before = word;
+			word = switches.registers(on, now);
+			std::size_t asked = 16;
+			for (std::size_t s = 0; s < 8; s++)
+			{
+				if ((word >> Switches::WIRES.ask[s]) & 1U)
+				{
+					CHECK(16 == asked); // only one at a time speaks on the common wire
+					asked = 2 * s + (second ? 1 : 0);
+				}
+			}
+			CHECK(asked < many);
+			for (std::size_t i = 0; i < 16; i++)
+			{
+				CHECK(!(high(i) && low(i))); // that would be a short circuit through both switches
+				CHECK(!(high(i) && ((before >> Switches::WIRES.low[i]) & 1U)) && !(low(i) && ((before >> Switches::WIRES.high[i]) & 1U))); // nor from one to the other
+				CHECK((i < many) || (!high(i) && !low(i)));
+			}
+			std::uint32_t mA = 0;
+			if (high(asked))
+			{
+				mA = (Fault::NoCurrent == wires[asked]) ? 2 : ((Fault::Short == wires[asked]) ? 8000 : 700);
+			}
+			else if (Fault::StaysOn == wires[asked])
+			{
+				mA = 3500;
+			}
+			switches.measured(mA, now + 2);
+		}
+	}
+};
+
+static void transistors()
+{
+	// Every one of the 40 outputs of the registers has one thing to do
+	std::vector<int> used(Switches::BITS);
+	for (std::size_t i = 0; i < 16; i++)
+	{
+		used[Switches::WIRES.high[i]]++;
+		used[Switches::WIRES.low[i]]++;
+		used[Switches::WIRES.ask[i / 2]] += (0 == i % 2) ? 1 : 0;
+	}
+	CHECK(std::all_of(used.begin(), used.end(), [](int n) { return 1 == n; }));
+
+	Yard y(16);
+	y.run(0b0000000000100001, 30); // 1 and 6
+	CHECK(y.high(0) && !y.low(0) && y.low(1) && !y.high(1) && y.high(5) && y.low(4) && !y.high(2) && !y.low(2)); // a motor from 1 to 2 runs
+	y.run(0b0000000000000010, 30);
+	CHECK(y.high(1) && y.low(0) && !y.high(5) && !y.low(4)); // and now the other way
+	y.run(0b0000000000000011, 30);
+	CHECK(y.high(1) && y.high(0) && !y.low(0) && !y.low(1)); // two plain valves
+	y.run(0, 10);
+	for (std::size_t i = 0; i < 16; i++)
+	{
+		CHECK(!y.high(i) && !y.low(i)); // off at once
+	}
+	std::mt19937 random(5);
+	for (int i = 0; i < 3000; i++)
+	{
+		y.run(static_cast<std::uint16_t>(random()), 10 * (1 + random() % 3)); // whatever comes: the checks are in run()
+	}
+
+	for (const std::size_t many : { std::size_t{ 8 }, std::size_t{ 16 } })
+	{
+		Yard f(many);
+		const std::uint16_t all = static_cast<std::uint16_t>((1U << many) - 1U);
+		f.run(all, 2000);
+		for (std::size_t i = 0; i < many; i++)
+		{
+			CHECK(Fault::None == f.switches.fault(i));
+		}
+		f.wires[2] = Fault::NoCurrent;
+		f.wires[many - 1] = Fault::Short;
+		f.run(all, 1000);
+		CHECK((Fault::NoCurrent == f.switches.fault(2)) && (Fault::Short == f.switches.fault(many - 1)) && (Fault::None == f.switches.fault(3)));
+		f.run(static_cast<std::uint16_t>(all & ~4U), 20);
+		CHECK(Fault::None == f.switches.fault(2)); // switched off: what was measured is over
+		f.wires[2] = Fault::StaysOn;
+		f.run(static_cast<std::uint16_t>(all & ~4U), 1000);
+		CHECK(Fault::StaysOn == f.switches.fault(2));
+		f.wires[2] = Fault::None;
+		f.wires[many - 1] = Fault::None;
+		f.run(all, 1000);
+		CHECK((Fault::None == f.switches.fault(2)) && (Fault::None == f.switches.fault(many - 1)) && (Fault::None == f.switches.fault(16)));
+	}
+
+	// The current of a coil comes slowly, and one odd number is no fault
+	Switches slow(8);
+	std::uint32_t t = 5000;
+	for (int i = 0; i < 400; i++, t += 10)
+	{
+		slow.registers(0xFF, t);
+		slow.measured((t < 5190) ? 0 : ((0 == i % 24) ? 0 : 900), t);
+		for (std::size_t o = 0; o < 8; o++)
+		{
+			CHECK(Fault::None == slow.fault(o));
+		}
+	}
+}
+
 int main()
 {
 	settings();
@@ -430,6 +663,10 @@ int main()
 	alone_with_motors();
 	wrong_boards();
 	a_bad_cable();
+	their_wires();
+	two_groups();
+	a_chain();
+	transistors();
 	std::cout << (failed ? "FAILED" : "all right") << std::endl;
 	return failed ? 1 : 0;
 }

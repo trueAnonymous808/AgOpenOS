@@ -12,7 +12,10 @@
 "main_valve": "Main valve", "no": "No", "yes": "Yes", "opens_after": "Opens after", "shuts_after": "Shuts after",
 "work_switch": "Switch for lowered", "switch_none": "None", "switch_closed": "Closed when lowered", "switch_open": "Open when lowered",
 "unsaved": "Not saved yet: touch the tick", "relays": "Not enough relays: fewer sections, or one more relay board", "not_kept": "It could not be saved",
-"test": "Standing still: hold a number, and its valve is open", "lowered": "Lowered now"
+"test": "Standing still: hold a number, and its valve is open", "lowered": "Lowered now",
+"no_current": "No current: a wire is broken or pulled out. To try again, touch its number",
+"short": "Short circuit: switched off. To try again, touch its number",
+"stays_on": "It has current although it is shut: look at its wire"
 },
 "hu": {
 "name": "Magyar", "language": "Nyelv", "as_terminal": "Mint a terminálé",
@@ -27,7 +30,10 @@
 "main_valve": "Van főszelep", "no": "Nem", "yes": "Igen", "opens_after": "Ennyi idő múlva nyit", "shuts_after": "Ennyi idő múlva zár",
 "work_switch": "Leengedés-kapcsoló", "switch_none": "Nincs", "switch_closed": "Leengedve zár", "switch_open": "Leengedve bont",
 "unsaved": "Még nincs elmentve: érintsd meg a pipát", "relays": "Kevés a relé: legyen kevesebb szakasz, vagy még egy panel", "not_kept": "Nem sikerült elmenteni",
-"test": "Álló helyzetben: tarts nyomva egy számot, és a szelepe nyitva van", "lowered": "Most le van engedve"
+"test": "Álló helyzetben: tarts nyomva egy számot, és a szelepe nyitva van", "lowered": "Most le van engedve",
+"no_current": "Nem folyik áram: elszakadt vagy kihúzódott a vezeték. Újra: érintsd meg a számát",
+"short": "Rövidzárlat: kikapcsolva. Újra: érintsd meg a számát",
+"stays_on": "Zárva is áramot kap: nézd meg a vezetékét"
 },
 "de": {
 "name": "Deutsch", "language": "Sprache", "as_terminal": "Wie am Terminal",
@@ -42,7 +48,10 @@
 "main_valve": "Hauptventil", "no": "Nein", "yes": "Ja", "opens_after": "Öffnet nach", "shuts_after": "Schließt nach",
 "work_switch": "Schalter für abgesenkt", "switch_none": "Keiner", "switch_closed": "Abgesenkt geschlossen", "switch_open": "Abgesenkt offen",
 "unsaved": "Noch nicht gespeichert: Haken berühren", "relays": "Zu wenige Relais: weniger Teilbreiten oder ein weiteres Relaismodul", "not_kept": "Speichern nicht möglich",
-"test": "Im Stand: Zahl gedrückt halten, dann ist ihr Ventil offen", "lowered": "Jetzt abgesenkt"
+"test": "Im Stand: Zahl gedrückt halten, dann ist ihr Ventil offen", "lowered": "Jetzt abgesenkt",
+"no_current": "Kein Strom: ein Kabel ist gebrochen oder lose. Neuer Versuch: Zahl berühren",
+"short": "Kurzschluss: abgeschaltet. Neuer Versuch: Zahl berühren",
+"stays_on": "Hat Strom, obwohl es zu ist: Kabel prüfen"
 },
 "fr": {
 "name": "Français", "language": "Langue", "as_terminal": "Comme le terminal",
@@ -57,7 +66,10 @@
 "main_valve": "Vanne principale", "no": "Non", "yes": "Oui", "opens_after": "S'ouvre après", "shuts_after": "Se ferme après",
 "work_switch": "Capteur position basse", "switch_none": "Aucun", "switch_closed": "Fermé en position basse", "switch_open": "Ouvert en position basse",
 "unsaved": "Pas encore enregistré : touchez la coche", "relays": "Pas assez de relais : moins de tronçons, ou un module de plus", "not_kept": "Enregistrement impossible",
-"test": "À l'arrêt : maintenez un chiffre et sa vanne est ouverte", "lowered": "Abaissé maintenant"
+"test": "À l'arrêt : maintenez un chiffre et sa vanne est ouverte", "lowered": "Abaissé maintenant",
+"no_current": "Pas de courant : fil coupé ou débranché. Pour réessayer, touchez son chiffre",
+"short": "Court-circuit : coupé. Pour réessayer, touchez son chiffre",
+"stays_on": "Sous tension bien que fermée : vérifiez son fil"
 },
 "es": {
 "name": "Español", "language": "Idioma", "as_terminal": "Como el terminal",
@@ -72,7 +84,10 @@
 "main_valve": "Válvula principal", "no": "No", "yes": "Sí", "opens_after": "Abre después de", "shuts_after": "Cierra después de",
 "work_switch": "Interruptor de bajado", "switch_none": "Ninguno", "switch_closed": "Cerrado al bajar", "switch_open": "Abierto al bajar",
 "unsaved": "Sin guardar: toque la marca de verificación", "relays": "Faltan relés: menos secciones, u otro módulo", "not_kept": "No se pudo guardar",
-"test": "Parado: mantenga pulsado un número y su válvula se abre", "lowered": "Bajado ahora"
+"test": "Parado: mantenga pulsado un número y su válvula se abre", "lowered": "Bajado ahora",
+"no_current": "Sin corriente: cable roto o suelto. Para reintentar, toque su número",
+"short": "Cortocircuito: desconectada. Para reintentar, toque su número",
+"stays_on": "Tiene corriente aunque está cerrada: revise su cable"
 },
 "it": {
 "name": "Italiano", "language": "Lingua", "as_terminal": "Come il terminale",
@@ -87,7 +102,10 @@
 "main_valve": "Valvola principale", "no": "No", "yes": "Sì", "opens_after": "Si apre dopo", "shuts_after": "Si chiude dopo",
 "work_switch": "Interruttore di abbassato", "switch_none": "Nessuno", "switch_closed": "Chiuso da abbassato", "switch_open": "Aperto da abbassato",
 "unsaved": "Non ancora salvato: tocca la spunta", "relays": "Mancano relè: meno sezioni, o un altro modulo", "not_kept": "Impossibile salvare",
-"test": "Da fermo: tieni premuto un numero e la sua valvola è aperta", "lowered": "Abbassato adesso"
+"test": "Da fermo: tieni premuto un numero e la sua valvola è aperta", "lowered": "Abbassato adesso",
+"no_current": "Nessuna corrente: filo rotto o staccato. Per riprovare, tocca il suo numero",
+"short": "Cortocircuito: spenta. Per riprovare, tocca il suo numero",
+"stays_on": "Riceve corrente anche se è chiusa: controlla il filo"
 },
 "nl": {
 "name": "Nederlands", "language": "Taal", "as_terminal": "Zoals de terminal",
@@ -102,7 +120,10 @@
 "main_valve": "Hoofdklep", "no": "Nee", "yes": "Ja", "opens_after": "Opent na", "shuts_after": "Sluit na",
 "work_switch": "Schakelaar voor gezakt", "switch_none": "Geen", "switch_closed": "Gezakt: gesloten", "switch_open": "Gezakt: open",
 "unsaved": "Nog niet opgeslagen: tik op het vinkje", "relays": "Te weinig relais: minder secties, of een extra module", "not_kept": "Opslaan is niet gelukt",
-"test": "Bij stilstand: houd een cijfer vast en die klep is open", "lowered": "Nu gezakt"
+"test": "Bij stilstand: houd een cijfer vast en die klep is open", "lowered": "Nu gezakt",
+"no_current": "Geen stroom: een draad is gebroken of los. Opnieuw: tik op het cijfer",
+"short": "Kortsluiting: uitgeschakeld. Opnieuw: tik op het cijfer",
+"stays_on": "Krijgt stroom terwijl hij dicht is: controleer de draad"
 },
 "pl": {
 "name": "Polski", "language": "Język", "as_terminal": "Jak w terminalu",
@@ -117,7 +138,10 @@
 "main_valve": "Zawór główny", "no": "Nie", "yes": "Tak", "opens_after": "Otwiera po", "shuts_after": "Zamyka po",
 "work_switch": "Czujnik opuszczenia", "switch_none": "Brak", "switch_closed": "Zwarty po opuszczeniu", "switch_open": "Rozwarty po opuszczeniu",
 "unsaved": "Jeszcze niezapisane: dotknij ptaszka", "relays": "Za mało przekaźników: mniej sekcji lub jeszcze jeden moduł", "not_kept": "Nie udało się zapisać",
-"test": "Na postoju: przytrzymaj numer, a jego zawór jest otwarty", "lowered": "Teraz opuszczona"
+"test": "Na postoju: przytrzymaj numer, a jego zawór jest otwarty", "lowered": "Teraz opuszczona",
+"no_current": "Brak prądu: przewód przerwany lub odłączony. Ponów: dotknij numeru",
+"short": "Zwarcie: wyłączono. Ponów: dotknij numeru",
+"stays_on": "Dostaje prąd, choć jest zamknięty: sprawdź przewód"
 },
 "cs": {
 "name": "Čeština", "language": "Jazyk", "as_terminal": "Jako na terminálu",
@@ -132,7 +156,10 @@
 "main_valve": "Hlavní ventil", "no": "Ne", "yes": "Ano", "opens_after": "Otevře po", "shuts_after": "Zavře po",
 "work_switch": "Spínač spuštění", "switch_none": "Žádný", "switch_closed": "Spuštěno: sepnuto", "switch_open": "Spuštěno: rozepnuto",
 "unsaved": "Zatím neuloženo: dotkněte se fajfky", "relays": "Málo relé: méně sekcí, nebo další modul", "not_kept": "Uložení se nezdařilo",
-"test": "Za stání: držte číslo a jeho ventil je otevřený", "lowered": "Teď spuštěno"
+"test": "Za stání: držte číslo a jeho ventil je otevřený", "lowered": "Teď spuštěno",
+"no_current": "Neteče proud: vodič je přerušený nebo odpojený. Znovu: dotkněte se čísla",
+"short": "Zkrat: vypnuto. Znovu: dotkněte se čísla",
+"stays_on": "Má proud, i když je zavřený: zkontrolujte vodič"
 },
 "sk": {
 "name": "Slovenčina", "language": "Jazyk", "as_terminal": "Ako na termináli",
@@ -147,7 +174,10 @@
 "main_valve": "Hlavný ventil", "no": "Nie", "yes": "Áno", "opens_after": "Otvorí po", "shuts_after": "Zatvorí po",
 "work_switch": "Spínač spustenia", "switch_none": "Žiadny", "switch_closed": "Spustené: zopnutý", "switch_open": "Spustené: rozopnutý",
 "unsaved": "Ešte neuložené: ťuknite na fajku", "relays": "Málo relé: menej sekcií, alebo ďalší modul", "not_kept": "Nepodarilo sa uložiť",
-"test": "Pri státí: podržte číslo a jeho ventil je otvorený", "lowered": "Teraz spustené"
+"test": "Pri státí: podržte číslo a jeho ventil je otvorený", "lowered": "Teraz spustené",
+"no_current": "Netečie prúd: vodič je prerušený alebo odpojený. Znova: ťuknite na číslo",
+"short": "Skrat: vypnuté. Znova: ťuknite na číslo",
+"stays_on": "Má prúd, aj keď je zatvorený: skontrolujte vodič"
 },
 "sl": {
 "name": "Slovenščina", "language": "Jezik", "as_terminal": "Kot na terminalu",
@@ -162,7 +192,10 @@
 "main_valve": "Glavni ventil", "no": "Ne", "yes": "Da", "opens_after": "Odpre po", "shuts_after": "Zapre po",
 "work_switch": "Stikalo za spuščeno", "switch_none": "Brez", "switch_closed": "Spuščeno: sklenjeno", "switch_open": "Spuščeno: razklenjeno",
 "unsaved": "Še ni shranjeno: dotaknite se kljukice", "relays": "Premalo relejev: manj sekcij ali še en modul", "not_kept": "Shranjevanje ni uspelo",
-"test": "Med mirovanjem: držite številko in njen ventil je odprt", "lowered": "Zdaj spuščeno"
+"test": "Med mirovanjem: držite številko in njen ventil je odprt", "lowered": "Zdaj spuščeno",
+"no_current": "Ni toka: žica je pretrgana ali izvlečena. Znova: dotaknite se številke",
+"short": "Kratek stik: izklopljeno. Znova: dotaknite se številke",
+"stays_on": "Dobiva tok, čeprav je zaprt: preglejte žico"
 },
 "hr": {
 "name": "Hrvatski", "language": "Jezik", "as_terminal": "Kao na terminalu",
@@ -177,7 +210,10 @@
 "main_valve": "Glavni ventil", "no": "Ne", "yes": "Da", "opens_after": "Otvara nakon", "shuts_after": "Zatvara nakon",
 "work_switch": "Sklopka za spušteno", "switch_none": "Nema", "switch_closed": "Spušteno: zatvorena", "switch_open": "Spušteno: otvorena",
 "unsaved": "Još nije spremljeno: dodirnite kvačicu", "relays": "Premalo releja: manje sekcija ili još jedan modul", "not_kept": "Spremanje nije uspjelo",
-"test": "U mirovanju: držite broj i njegov ventil je otvoren", "lowered": "Sada spušteno"
+"test": "U mirovanju: držite broj i njegov ventil je otvoren", "lowered": "Sada spušteno",
+"no_current": "Nema struje: žica je prekinuta ili izvučena. Ponovno: dodirnite broj",
+"short": "Kratki spoj: isključeno. Ponovno: dodirnite broj",
+"stays_on": "Dobiva struju iako je zatvoren: pregledajte žicu"
 },
 "sr": {
 "name": "Srpski", "language": "Jezik", "as_terminal": "Kao na terminalu",
@@ -192,7 +228,10 @@
 "main_valve": "Glavni ventil", "no": "Ne", "yes": "Da", "opens_after": "Otvara posle", "shuts_after": "Zatvara posle",
 "work_switch": "Prekidač za spušteno", "switch_none": "Nema", "switch_closed": "Spušteno: zatvoren", "switch_open": "Spušteno: otvoren",
 "unsaved": "Još nije sačuvano: dodirnite kvačicu", "relays": "Premalo releja: manje sekcija ili još jedan modul", "not_kept": "Čuvanje nije uspelo",
-"test": "U mestu: držite broj i njegov ventil je otvoren", "lowered": "Sada spušteno"
+"test": "U mestu: držite broj i njegov ventil je otvoren", "lowered": "Sada spušteno",
+"no_current": "Nema struje: žica je prekinuta ili izvučena. Ponovo: dodirnite broj",
+"short": "Kratak spoj: isključeno. Ponovo: dodirnite broj",
+"stays_on": "Dobija struju iako je zatvoren: pregledajte žicu"
 },
 "ro": {
 "name": "Română", "language": "Limbă", "as_terminal": "Ca la terminal",
@@ -207,7 +246,10 @@
 "main_valve": "Supapă principală", "no": "Nu", "yes": "Da", "opens_after": "Deschide după", "shuts_after": "Închide după",
 "work_switch": "Întrerupător de coborât", "switch_none": "Niciunul", "switch_closed": "Închis când e coborât", "switch_open": "Deschis când e coborât",
 "unsaved": "Încă nesalvat: atingeți bifa", "relays": "Prea puține relee: mai puține secțiuni sau încă un modul", "not_kept": "Nu s-a putut salva",
-"test": "Pe loc: țineți apăsat un număr și supapa lui e deschisă", "lowered": "Coborât acum"
+"test": "Pe loc: țineți apăsat un număr și supapa lui e deschisă", "lowered": "Coborât acum",
+"no_current": "Fără curent: fir rupt sau scos. Pentru reîncercare, atingeți numărul",
+"short": "Scurtcircuit: oprită. Pentru reîncercare, atingeți numărul",
+"stays_on": "Primește curent deși e închisă: verificați firul"
 },
 "bg": {
 "name": "Български", "language": "Език", "as_terminal": "Както на терминала",
@@ -222,7 +264,10 @@
 "main_valve": "Главен клапан", "no": "Не", "yes": "Да", "opens_after": "Отваря след", "shuts_after": "Затваря след",
 "work_switch": "Датчик за спуснато", "switch_none": "Няма", "switch_closed": "Затворен при спуснато", "switch_open": "Отворен при спуснато",
 "unsaved": "Още не е запазено: докоснете отметката", "relays": "Малко релета: по-малко секции или още един модул", "not_kept": "Не можа да се запази",
-"test": "На място: задръжте число и неговият клапан е отворен", "lowered": "Сега е спуснато"
+"test": "На място: задръжте число и неговият клапан е отворен", "lowered": "Сега е спуснато",
+"no_current": "Няма ток: проводникът е скъсан или изваден. Отново: докоснете числото",
+"short": "Късо съединение: изключено. Отново: докоснете числото",
+"stays_on": "Получава ток, макар че е затворен: проверете проводника"
 },
 "ru": {
 "name": "Русский", "language": "Язык", "as_terminal": "Как на терминале",
@@ -237,7 +282,10 @@
 "main_valve": "Главный клапан", "no": "Нет", "yes": "Да", "opens_after": "Открывает через", "shuts_after": "Закрывает через",
 "work_switch": "Датчик опускания", "switch_none": "Нет", "switch_closed": "Замкнут при опускании", "switch_open": "Разомкнут при опускании",
 "unsaved": "Ещё не сохранено: коснитесь галочки", "relays": "Не хватает реле: меньше секций или ещё один модуль", "not_kept": "Не удалось сохранить",
-"test": "Стоя на месте: держите цифру, и её клапан открыт", "lowered": "Сейчас опущено"
+"test": "Стоя на месте: держите цифру, и её клапан открыт", "lowered": "Сейчас опущено",
+"no_current": "Нет тока: провод оборван или отсоединён. Ещё раз: коснитесь цифры",
+"short": "Короткое замыкание: выключено. Ещё раз: коснитесь цифры",
+"stays_on": "Получает ток, хотя закрыт: проверьте провод"
 },
 "uk": {
 "name": "Українська", "language": "Мова", "as_terminal": "Як на терміналі",
@@ -252,7 +300,10 @@
 "main_valve": "Головний клапан", "no": "Ні", "yes": "Так", "opens_after": "Відкриває через", "shuts_after": "Закриває через",
 "work_switch": "Датчик опускання", "switch_none": "Немає", "switch_closed": "Замкнений в опущеному", "switch_open": "Розімкнений в опущеному",
 "unsaved": "Ще не збережено: торкніться галочки", "relays": "Бракує реле: менше секцій або ще один модуль", "not_kept": "Не вдалося зберегти",
-"test": "Стоячи на місці: тримайте цифру, і її клапан відкритий", "lowered": "Зараз опущено"
+"test": "Стоячи на місці: тримайте цифру, і її клапан відкритий", "lowered": "Зараз опущено",
+"no_current": "Немає струму: дріт обірваний або від'єднаний. Ще раз: торкніться цифри",
+"short": "Коротке замикання: вимкнено. Ще раз: торкніться цифри",
+"stays_on": "Отримує струм, хоча закритий: перевірте дріт"
 },
 "da": {
 "name": "Dansk", "language": "Sprog", "as_terminal": "Som på terminalen",
@@ -267,7 +318,10 @@
 "main_valve": "Hovedventil", "no": "Nej", "yes": "Ja", "opens_after": "Åbner efter", "shuts_after": "Lukker efter",
 "work_switch": "Kontakt for sænket", "switch_none": "Ingen", "switch_closed": "Sluttet når sænket", "switch_open": "Åben når sænket",
 "unsaved": "Ikke gemt endnu: tryk på fluebenet", "relays": "For få relæer: færre sektioner eller et modul mere", "not_kept": "Det kunne ikke gemmes",
-"test": "Holder stille: hold et tal nede, så er dets ventil åben", "lowered": "Sænket nu"
+"test": "Holder stille: hold et tal nede, så er dets ventil åben", "lowered": "Sænket nu",
+"no_current": "Ingen strøm: en ledning er knækket eller løs. Prøv igen: tryk på tallet",
+"short": "Kortslutning: slået fra. Prøv igen: tryk på tallet",
+"stays_on": "Får strøm, selv om den er lukket: se på ledningen"
 },
 "sv": {
 "name": "Svenska", "language": "Språk", "as_terminal": "Som terminalen",
@@ -282,7 +336,10 @@
 "main_valve": "Huvudventil", "no": "Nej", "yes": "Ja", "opens_after": "Öppnar efter", "shuts_after": "Stänger efter",
 "work_switch": "Brytare för nedsänkt", "switch_none": "Ingen", "switch_closed": "Sluten när nedsänkt", "switch_open": "Öppen när nedsänkt",
 "unsaved": "Inte sparat än: tryck på bocken", "relays": "För få reläer: färre sektioner eller en modul till", "not_kept": "Det gick inte att spara",
-"test": "Stillastående: håll in en siffra så är dess ventil öppen", "lowered": "Nedsänkt nu"
+"test": "Stillastående: håll in en siffra så är dess ventil öppen", "lowered": "Nedsänkt nu",
+"no_current": "Ingen ström: en ledning är av eller lös. Försök igen: tryck på siffran",
+"short": "Kortslutning: avstängd. Försök igen: tryck på siffran",
+"stays_on": "Får ström fast den är stängd: titta på ledningen"
 },
 "no": {
 "name": "Norsk", "language": "Språk", "as_terminal": "Som terminalen",
@@ -297,7 +354,10 @@
 "main_valve": "Hovedventil", "no": "Nei", "yes": "Ja", "opens_after": "Åpner etter", "shuts_after": "Lukker etter",
 "work_switch": "Bryter for senket", "switch_none": "Ingen", "switch_closed": "Sluttet når senket", "switch_open": "Åpen når senket",
 "unsaved": "Ikke lagret ennå: trykk på haken", "relays": "For få releer: færre seksjoner eller en modul til", "not_kept": "Kunne ikke lagre",
-"test": "Står stille: hold inne et tall, så er ventilen åpen", "lowered": "Senket nå"
+"test": "Står stille: hold inne et tall, så er ventilen åpen", "lowered": "Senket nå",
+"no_current": "Ingen strøm: en ledning er brutt eller løs. Prøv igjen: trykk på tallet",
+"short": "Kortslutning: slått av. Prøv igjen: trykk på tallet",
+"stays_on": "Får strøm selv om den er stengt: se på ledningen"
 },
 "fi": {
 "name": "Suomi", "language": "Kieli", "as_terminal": "Kuten päätteessä",
@@ -312,7 +372,10 @@
 "main_valve": "Pääventtiili", "no": "Ei", "yes": "Kyllä", "opens_after": "Avautuu viiveellä", "shuts_after": "Sulkeutuu viiveellä",
 "work_switch": "Alaslaskun kytkin", "switch_none": "Ei ole", "switch_closed": "Alhaalla kiinni", "switch_open": "Alhaalla auki",
 "unsaved": "Ei vielä tallennettu: kosketa väkästä", "relays": "Liian vähän releitä: vähemmän lohkoja tai yksi moduuli lisää", "not_kept": "Tallennus ei onnistunut",
-"test": "Paikallaan: pidä numeroa painettuna, sen venttiili on auki", "lowered": "Nyt laskettuna"
+"test": "Paikallaan: pidä numeroa painettuna, sen venttiili on auki", "lowered": "Nyt laskettuna",
+"no_current": "Ei virtaa: johto on poikki tai irti. Yritä uudelleen: kosketa numeroa",
+"short": "Oikosulku: kytketty pois. Yritä uudelleen: kosketa numeroa",
+"stays_on": "Saa virtaa, vaikka on kiinni: tarkista johto"
 },
 "et": {
 "name": "Eesti", "language": "Keel", "as_terminal": "Nagu terminalis",
@@ -327,7 +390,10 @@
 "main_valve": "Peaklapp", "no": "Ei", "yes": "Jah", "opens_after": "Avaneb pärast", "shuts_after": "Sulgub pärast",
 "work_switch": "Allalaskmise lüliti", "switch_none": "Puudub", "switch_closed": "All olles suletud", "switch_open": "All olles avatud",
 "unsaved": "Pole veel salvestatud: puuduta linnukest", "relays": "Releesid on vähe: vähem sektsioone või veel üks moodul", "not_kept": "Salvestamine ei õnnestunud",
-"test": "Paigal seistes: hoia numbrit all ja selle klapp on avatud", "lowered": "Praegu alla lastud"
+"test": "Paigal seistes: hoia numbrit all ja selle klapp on avatud", "lowered": "Praegu alla lastud",
+"no_current": "Voolu pole: juhe on katki või lahti. Uuesti: puuduta numbrit",
+"short": "Lühis: välja lülitatud. Uuesti: puuduta numbrit",
+"stays_on": "Saab voolu, kuigi on kinni: vaata juhe üle"
 },
 "lv": {
 "name": "Latviešu", "language": "Valoda", "as_terminal": "Kā terminālī",
@@ -342,7 +408,10 @@
 "main_valve": "Galvenais vārsts", "no": "Nē", "yes": "Jā", "opens_after": "Atveras pēc", "shuts_after": "Aizveras pēc",
 "work_switch": "Nolaišanas slēdzis", "switch_none": "Nav", "switch_closed": "Nolaists: saslēgts", "switch_open": "Nolaists: atslēgts",
 "unsaved": "Vēl nav saglabāts: pieskarieties ķeksim", "relays": "Par maz releju: mazāk sekciju vai vēl viens modulis", "not_kept": "Neizdevās saglabāt",
-"test": "Stāvot uz vietas: turiet ciparu, un tā vārsts ir atvērts", "lowered": "Tagad nolaists"
+"test": "Stāvot uz vietas: turiet ciparu, un tā vārsts ir atvērts", "lowered": "Tagad nolaists",
+"no_current": "Nav strāvas: vads pārrauts vai atvienots. Vēlreiz: pieskarieties ciparam",
+"short": "Īssavienojums: izslēgts. Vēlreiz: pieskarieties ciparam",
+"stays_on": "Saņem strāvu, lai gan ir aizvērts: pārbaudiet vadu"
 },
 "lt": {
 "name": "Lietuvių", "language": "Kalba", "as_terminal": "Kaip terminale",
@@ -357,7 +426,10 @@
 "main_valve": "Pagrindinis vožtuvas", "no": "Ne", "yes": "Taip", "opens_after": "Atsidaro po", "shuts_after": "Užsidaro po",
 "work_switch": "Nuleidimo jungiklis", "switch_none": "Nėra", "switch_closed": "Nuleidus sujungtas", "switch_open": "Nuleidus išjungtas",
 "unsaved": "Dar neįrašyta: palieskite varnelę", "relays": "Per mažai relių: mažiau sekcijų arba dar vienas modulis", "not_kept": "Įrašyti nepavyko",
-"test": "Stovint: laikykite skaičių, ir jo vožtuvas atidarytas", "lowered": "Dabar nuleista"
+"test": "Stovint: laikykite skaičių, ir jo vožtuvas atidarytas", "lowered": "Dabar nuleista",
+"no_current": "Nėra srovės: laidas nutrūkęs arba atjungtas. Dar kartą: palieskite skaičių",
+"short": "Trumpasis jungimas: išjungta. Dar kartą: palieskite skaičių",
+"stays_on": "Gauna srovę, nors uždarytas: patikrinkite laidą"
 },
 "pt": {
 "name": "Português", "language": "Idioma", "as_terminal": "Como no terminal",
@@ -372,7 +444,10 @@
 "main_valve": "Válvula principal", "no": "Não", "yes": "Sim", "opens_after": "Abre após", "shuts_after": "Fecha após",
 "work_switch": "Interruptor de baixado", "switch_none": "Nenhum", "switch_closed": "Fechado quando baixado", "switch_open": "Aberto quando baixado",
 "unsaved": "Ainda não gravado: toque no visto", "relays": "Faltam relés: menos seções ou mais um módulo", "not_kept": "Não foi possível gravar",
-"test": "Parado: segure um número e a válvula dele fica aberta", "lowered": "Baixado agora"
+"test": "Parado: segure um número e a válvula dele fica aberta", "lowered": "Baixado agora",
+"no_current": "Sem corrente: fio partido ou solto. Para tentar de novo, toque no número",
+"short": "Curto-circuito: desligada. Para tentar de novo, toque no número",
+"stays_on": "Recebe corrente apesar de fechada: verifique o fio"
 },
 "tr": {
 "name": "Türkçe", "language": "Dil", "as_terminal": "Terminaldeki gibi",
@@ -387,7 +462,10 @@
 "main_valve": "Ana vana", "no": "Hayır", "yes": "Evet", "opens_after": "Açma gecikmesi", "shuts_after": "Kapama gecikmesi",
 "work_switch": "İndirme anahtarı", "switch_none": "Yok", "switch_closed": "İnikken devre kapalı", "switch_open": "İnikken devre açık",
 "unsaved": "Henüz kaydedilmedi: onay işaretine dokunun", "relays": "Röle yetmiyor: daha az bölüm veya bir modül daha", "not_kept": "Kaydedilemedi",
-"test": "Dururken: bir sayıyı basılı tutun, o vana açık kalır", "lowered": "Şu an inik"
+"test": "Dururken: bir sayıyı basılı tutun, o vana açık kalır", "lowered": "Şu an inik",
+"no_current": "Akım yok: kablo kopuk veya çıkmış. Yeniden denemek için sayısına dokunun",
+"short": "Kısa devre: kapatıldı. Yeniden denemek için sayısına dokunun",
+"stays_on": "Kapalı olduğu halde akım alıyor: kablosuna bakın"
 },
 "vi": {
 "name": "Tiếng Việt", "language": "Ngôn ngữ", "as_terminal": "Theo màn hình máy kéo",
@@ -402,7 +480,10 @@
 "main_valve": "Van chính", "no": "Không", "yes": "Có", "opens_after": "Mở sau", "shuts_after": "Đóng sau",
 "work_switch": "Công tắc hạ xuống", "switch_none": "Không có", "switch_closed": "Đóng mạch khi hạ", "switch_open": "Hở mạch khi hạ",
 "unsaved": "Chưa lưu: chạm vào dấu tích", "relays": "Thiếu rơ le: giảm số đoạn, hoặc thêm một mô-đun", "not_kept": "Không lưu được",
-"test": "Khi đứng yên: giữ một số thì van của số đó mở", "lowered": "Hiện đang hạ"
+"test": "Khi đứng yên: giữ một số thì van của số đó mở", "lowered": "Hiện đang hạ",
+"no_current": "Không có dòng điện: dây bị đứt hoặc tuột. Thử lại: chạm vào số",
+"short": "Ngắn mạch: đã tắt. Thử lại: chạm vào số",
+"stays_on": "Vẫn có điện dù đã đóng: hãy kiểm tra dây"
 },
 "zh": {
 "name": "简体中文", "language": "语言", "as_terminal": "与终端一致",
@@ -417,7 +498,10 @@
 "main_valve": "主阀", "no": "否", "yes": "是", "opens_after": "打开延迟", "shuts_after": "关闭延迟",
 "work_switch": "下降检测开关", "switch_none": "无", "switch_closed": "下降时闭合", "switch_open": "下降时断开",
 "unsaved": "尚未保存：请点击对勾", "relays": "继电器不够：请减少分段，或再加一个模块", "not_kept": "无法保存",
-"test": "停车时：按住数字，对应阀门打开", "lowered": "现在已下降"
+"test": "停车时：按住数字，对应阀门打开", "lowered": "现在已下降",
+"no_current": "没有电流：电线断开或脱落。重试请点击其数字",
+"short": "短路：已关闭。重试请点击其数字",
+"stays_on": "已关闭但仍有电：请检查电线"
 },
 "ja": {
 "name": "日本語", "language": "言語", "as_terminal": "ターミナルと同じ",
@@ -432,7 +516,10 @@
 "main_valve": "メインバルブ", "no": "いいえ", "yes": "はい", "opens_after": "開くまでの時間", "shuts_after": "閉じるまでの時間",
 "work_switch": "下降検知スイッチ", "switch_none": "なし", "switch_closed": "下降時に閉", "switch_open": "下降時に開",
 "unsaved": "未保存です：チェックマークを押してください", "relays": "リレー不足：区間を減らすかモジュールを追加", "not_kept": "保存できませんでした",
-"test": "停車中：番号を押し続けると、そのバルブが開きます", "lowered": "現在下降中"
+"test": "停車中：番号を押し続けると、そのバルブが開きます", "lowered": "現在下降中",
+"no_current": "電流が流れません：断線または配線外れです。再試行は番号を押してください",
+"short": "ショート：切りました。再試行は番号を押してください",
+"stays_on": "閉じているのに通電しています：配線を確認してください"
 },
 "gu": {
 "name": "ગુજરાતી", "language": "ભાષા", "as_terminal": "ટર્મિનલ મુજબ",
@@ -447,7 +534,10 @@
 "main_valve": "મુખ્ય વાલ્વ", "no": "ના", "yes": "હા", "opens_after": "આટલા સમય પછી ખૂલે", "shuts_after": "આટલા સમય પછી બંધ થાય",
 "work_switch": "નીચે ઉતાર્યાની સ્વિચ", "switch_none": "નથી", "switch_closed": "નીચે હોય ત્યારે બંધ", "switch_open": "નીચે હોય ત્યારે ખુલ્લી",
 "unsaved": "હજી સાચવ્યું નથી: ટિક પર અડો", "relays": "રિલે ઓછા છે: ઓછા વિભાગ રાખો, અથવા એક મોડ્યુલ ઉમેરો", "not_kept": "સાચવી શકાયું નહીં",
-"test": "ઊભા હો ત્યારે: નંબર દબાવી રાખો, તેનો વાલ્વ ખુલ્લો રહેશે", "lowered": "હમણાં નીચે છે"
+"test": "ઊભા હો ત્યારે: નંબર દબાવી રાખો, તેનો વાલ્વ ખુલ્લો રહેશે", "lowered": "હમણાં નીચે છે",
+"no_current": "પ્રવાહ નથી: વાયર તૂટેલો કે નીકળેલો છે. ફરી પ્રયાસ: તેના નંબર પર અડો",
+"short": "શોર્ટ સર્કિટ: બંધ કર્યું. ફરી પ્રયાસ: તેના નંબર પર અડો",
+"stays_on": "બંધ હોવા છતાં પ્રવાહ મળે છે: તેનો વાયર તપાસો"
 },
 "ta": {
 "name": "தமிழ்", "language": "மொழி", "as_terminal": "டெர்மினல் மொழியே",
@@ -462,7 +552,10 @@
 "main_valve": "முதன்மை வால்வு", "no": "இல்லை", "yes": "ஆம்", "opens_after": "இதன் பின் திறக்கும்", "shuts_after": "இதன் பின் மூடும்",
 "work_switch": "இறக்கியதைக் காட்டும் சுவிட்ச்", "switch_none": "இல்லை", "switch_closed": "இறக்கினால் இணையும்", "switch_open": "இறக்கினால் துண்டிக்கும்",
 "unsaved": "இன்னும் சேமிக்கவில்லை: டிக் குறியைத் தொடவும்", "relays": "ரிலே போதவில்லை: பகுதிகளைக் குறைக்கவும், அல்லது ஒரு தொகுதி சேர்க்கவும்", "not_kept": "சேமிக்க முடியவில்லை",
-"test": "நிற்கும்போது: எண்ணை அழுத்திப் பிடித்தால் அதன் வால்வு திறந்திருக்கும்", "lowered": "இப்போது இறக்கப்பட்டுள்ளது"
+"test": "நிற்கும்போது: எண்ணை அழுத்திப் பிடித்தால் அதன் வால்வு திறந்திருக்கும்", "lowered": "இப்போது இறக்கப்பட்டுள்ளது",
+"no_current": "மின்னோட்டம் இல்லை: கம்பி அறுந்தது அல்லது கழன்றது. மீண்டும் முயல எண்ணைத் தொடவும்",
+"short": "குறுக்குச் சுற்று: அணைக்கப்பட்டது. மீண்டும் முயல எண்ணைத் தொடவும்",
+"stays_on": "மூடியும் மின்சாரம் வருகிறது: கம்பியைச் சரிபார்க்கவும்"
 },
 "ur": {
 "name": "اردو", "language": "زبان", "as_terminal": "ٹرمینل جیسی",
@@ -477,7 +570,10 @@
 "main_valve": "مین والو", "no": "نہیں", "yes": "ہاں", "opens_after": "اتنی دیر بعد کھلے", "shuts_after": "اتنی دیر بعد بند ہو",
 "work_switch": "نیچے ہونے کا سوئچ", "switch_none": "کوئی نہیں", "switch_closed": "نیچے ہو تو سرکٹ بند", "switch_open": "نیچے ہو تو سرکٹ کھلا",
 "unsaved": "ابھی محفوظ نہیں: ٹک کا نشان دبائیں", "relays": "ریلے کم ہیں: حصے کم کریں، یا ایک ماڈیول اور لگائیں", "not_kept": "محفوظ نہیں ہو سکا",
-"test": "کھڑی حالت میں: نمبر دبائے رکھیں، اس کا والو کھلا رہے گا", "lowered": "ابھی نیچے ہے"
+"test": "کھڑی حالت میں: نمبر دبائے رکھیں، اس کا والو کھلا رہے گا", "lowered": "ابھی نیچے ہے",
+"no_current": "کرنٹ نہیں: تار ٹوٹا یا نکلا ہوا ہے۔ دوبارہ: اس کا نمبر دبائیں",
+"short": "شارٹ سرکٹ: بند کر دیا۔ دوبارہ: اس کا نمبر دبائیں",
+"stays_on": "بند ہونے پر بھی کرنٹ آ رہا ہے: اس کا تار دیکھیں"
 },
 "ko": {
 "name": "한국어", "language": "언어", "as_terminal": "터미널과 동일",
@@ -492,6 +588,9 @@
 "main_valve": "메인 밸브", "no": "아니요", "yes": "예", "opens_after": "열리는 시간", "shuts_after": "닫히는 시간",
 "work_switch": "하강 감지 스위치", "switch_none": "없음", "switch_closed": "하강 시 닫힘", "switch_open": "하강 시 열림",
 "unsaved": "아직 저장 안 됨: 체크 표시를 누르세요", "relays": "릴레이 부족: 섹션을 줄이거나 모듈을 하나 더 다세요", "not_kept": "저장할 수 없었습니다",
-"test": "정지 상태에서 번호를 누르고 있으면 그 밸브가 열립니다", "lowered": "지금 내려와 있음"
+"test": "정지 상태에서 번호를 누르고 있으면 그 밸브가 열립니다", "lowered": "지금 내려와 있음",
+"no_current": "전류 없음: 전선이 끊어졌거나 빠졌습니다. 다시 하려면 번호를 누르세요",
+"short": "단락: 꺼짐. 다시 하려면 번호를 누르세요",
+"stays_on": "닫혀 있는데 전류가 흐릅니다: 전선을 확인하세요"
 }
 }

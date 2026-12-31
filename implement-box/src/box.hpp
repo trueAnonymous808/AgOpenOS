@@ -38,6 +38,9 @@ namespace box
 		/// @returns whether they have done it
 		bool relays(std::uint32_t on);
 		std::size_t relays_there() const;
+		void notice(std::size_t relay, bool on, Fault fault);
+		/// The worst that is wrong with the valve of a section, or with the main valve
+		Fault fault(std::size_t section) const;
 		void key(std::uint8_t number);
 		void save();
 		void show(const agiso::Inputs &in);
@@ -58,6 +61,7 @@ namespace box
 		Valves valves;
 		Ear ear{ ANSWER };
 		Panels others; ///< The boards after this one
+		Faults faults;
 		agiso::ImplementRuntime *runtime = nullptr;
 		std::optional<std::size_t> tried; ///< The section whose number is held on the page for trying them
 		std::optional<std::size_t> touched; ///< The one that a finger has just come down on

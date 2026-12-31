@@ -8,9 +8,12 @@
 namespace box
 {
 	Helper::Helper(Board &boardToUse, std::uint8_t number) :
-	  board(boardToUse),
-	  panel(static_cast<std::uint8_t>(number - 1))
+	  board(boardToUse)
 	{
+		for (std::size_t i = number - 1U; (i <= OTHERS) && (panels.size() * RELAYS_OF_ONE < board.outputs()); i++)
+		{
+			panels.emplace_back(static_cast<std::uint8_t>(i));
+		}
 		isobus::NAME name(0);
 		name.set_arbitrary_address_capable(true);
 		name.set_industry_group(static_cast<std::uint8_t>(isobus::NAME::IndustryGroup::AgriculturalAndForestryEquipment));
@@ -48,12 +51,28 @@ namespace box
 		const std::uint32_t now_ms = isobus::SystemTiming::get_timestamp_ms(); // after that, so nothing was heard later than now
 		for (const Ear::Heard &order : heard)
 		{
-			panel.heard(order.frame, order.from, now_ms);
+			for (Panel &panel : panels)
+			{
+				panel.heard(order.frame, order.from, now_ms);
+			}
 		}
-		const bool obey = board.relays(panel.relays(now_ms));
-		if (const auto answer = panel.answer(obey, now_ms))
+		std::uint32_t on = 0;
+		for (std::size_t i = 0; i < panels.size(); i++)
 		{
-			say(ANSWER, answer.value(), self);
+			on |= static_cast<std::uint32_t>(panels[i].relays(now_ms)) << (RELAYS_OF_ONE * i);
+		}
+		const bool obey = board.relays(static_cast<std::uint16_t>(on));
+		for (std::size_t i = 0; i < panels.size(); i++)
+		{
+			std::array<Fault, RELAYS_OF_ONE> faults{};
+			for (std::size_t r = 0; r < faults.size(); r++)
+			{
+				faults[r] = board.fault(RELAYS_OF_ONE * i + r);
+			}
+			if (const auto answer = panels[i].answer(obey, faults, now_ms))
+			{
+				say(ANSWER, answer.value(), self);
+			}
 		}
 		diagnostics->update();
 	}

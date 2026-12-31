@@ -1,7 +1,8 @@
 // Instead of the board, for the trials in an imitation of the processor, which has no CAN bus and no relays: its second serial port
 // carries all of it to tests/vm/box_link.py. A record is 0xA5, a letter, a number of 4 bytes, how much there is, 8 bytes, and their sum.
-//   From here:   c a frame, r the relays, n which board of a box it is, p it begins (whether it is set up, how many sections), s a section (its middle, its width, in mm)
-//   To here:     c a frame, n the number of the board, o the switch for "lowered", x its relays do not answer, b whether the cable is plugged in
+//   From here:   c a frame, r the relays (bit 0 is the first), n which board of a box it is, p it begins (whether it is set up, how many sections), s a section (its middle, its width, in mm)
+//   To here:     c a frame, n the number of the board (and 256 if it has 16 outputs), f what is wrong with the wire of an output (and 256 times what: 1 no current,
+//                2 short, 3 stays on, 0 nothing any more), o the switch for "lowered", x its relays do not answer, b whether the cable is plugged in
 #include "board.hpp"
 
 #include "driver/uart.h"
@@ -9,6 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include <array>
 #include <atomic>
 #include <cstring>
 
@@ -17,7 +19,9 @@ namespace
 	constexpr uart_port_t LINK = UART_NUM_1;
 	constexpr std::size_t RECORD = 16;
 	std::atomic_bool closed{ false }, broken{ false }, plugged{ true };
-	std::uint8_t last = 0;
+	std::array<std::atomic<box::Fault>, 16> faults{};
+	std::size_t many = 8;
+	std::uint16_t last = 0;
 
 	std::uint8_t sum(const std::uint8_t *record)
 	{
@@ -70,6 +74,9 @@ namespace
 					return 'c';
 				case 'n':
 					return 'n';
+				case 'f':
+					faults[number % faults.size()] = static_cast<box::Fault>((number >> 8) & 3U);
+					break;
 				case 'o':
 					closed = (0 != number);
 					break;
@@ -118,7 +125,7 @@ namespace
 
 namespace board
 {
-	bool begin()
+	void begin()
 	{
 		uart_config_t config = {};
 		config.baud_rate = 921600;
@@ -130,10 +137,19 @@ namespace board
 		ESP_ERROR_CHECK(uart_driver_install(LINK, 16384, 4096, 0, nullptr, 0));
 		ESP_ERROR_CHECK(uart_param_config(LINK, &config));
 		ESP_ERROR_CHECK(uart_set_rx_full_threshold(LINK, 1));
-		return true;
 	}
 
-	bool relays(std::uint8_t on)
+	std::size_t outputs()
+	{
+		return many;
+	}
+
+	box::Fault fault(std::size_t output)
+	{
+		return faults[output % faults.size()];
+	}
+
+	bool relays(std::uint16_t on)
 	{
 		if (!broken && (on != last))
 		{
@@ -153,6 +169,7 @@ namespace board
 			std::uint32_t it = 1;
 			if ('n' == reader.next(frame, it))
 			{
+				many = (0 != (it & 256U)) ? 16 : 8;
 				return static_cast<std::uint8_t>(it);
 			}
 			if (now_ms() - asked_ms > 1000)

@@ -5,7 +5,9 @@ boxes and boxesfield: a box of several boards, for more sections than one has re
 The box is its real program, on the other end of the cable of the CAN adapter; its relays and its switch stand in files. All that
 a driver sets, he sets on the terminal of the guidance program. What the valves would have sprayed is worked out from the relays.
 
-chip, chipfield and chips: the same with the firmware for the board, in an imitation of its processor on this side of the cable.
+large: the same with boards of 16 outputs, our own ones.
+
+chip, chipfield, chips and largechips: with the firmware for the board, in an imitation of its processor on this side of the cable.
 """
 import contextlib
 import functools
@@ -30,8 +32,9 @@ FIELDS = {name: (7000 + i, int(least)) for i, (name, least) in enumerate(
 TEXTS = json.loads((HERE.parents[1] / "implement-box/pages/texts.json").read_text("utf-8"))
 EN = TEXTS["en"]
 OPENS, SHUTS = 0.5, 0.4         # seconds from a relay to the ground
-NONE = "0" * 8
-SIZES = {"boxes": (4, 15), "boxesfield": (3, 16), "chips": (2, 7)}      # how many boards, how many sections
+# How many sections, and what a board begins with and how many outputs it has
+SIZES = {"boxes": (15, {1: 8, 2: 8, 3: 8, 4: 8}), "boxesfield": (16, {1: 8, 2: 8, 3: 8}), "chips": (7, {1: 8, 2: 8}),
+         "large": (15, {1: 16, 3: 16}), "largechips": (15, {1: 16, 3: 16})}
 
 
 def settled(changes, within=0.1):
@@ -46,13 +49,13 @@ def settled(changes, within=0.1):
 class Box(Implement):
     """The first board, and those after it. Their relays stand in one row, from the first one on."""
 
-    def __init__(self, vm, number=1, others=()):
-        self.number, self.others = number, list(others)
+    def __init__(self, vm, number=1, outputs=8, others=()):
+        self.number, self.outputs, self.others = number, outputs, list(others)
         super().__init__(vm, "", "/run/box" + (str(number) if number > 1 else ""))
-        self.none = NONE * (1 + len(self.others))
+        self.none = "0" * sum(it.outputs for it in (self, *self.others))
 
     def start(self):
-        self.vm.sh(f"mkdir -p {self.place}; (setsid /run/box/implement-box can1 --dir {self.place} --serial {4710 + self.number} --board {self.number} >>{self.place}/out 2>&1 &)")
+        self.vm.sh(f"mkdir -p {self.place}; (setsid /run/box/implement-box can1 --dir {self.place} --serial {4710 + self.number} --board {self.number} --outputs {self.outputs} >>{self.place}/out 2>&1 &)")
 
     def stop(self, how="TERM"):
         self.vm.sh(f"pkill -{how} -f '^/run/box/implement-box can1 --dir {self.place} ' || true")
@@ -61,11 +64,11 @@ class Box(Implement):
         return self.last("power on")
 
     def relays(self):
-        return "".join((it.last("relays", "power on") or {}).get("on", NONE) for it in (self, *self.others))
+        return "".join((it.last("relays", "power on") or {}).get("on", "0" * it.outputs) for it in (self, *self.others))
 
     def changes(self, since):
-        events = sorted((x["t"], i, x.get("on", NONE)) for i, it in enumerate((self, *self.others)) for x in it.read() if x["what"] in ("relays", "power on"))
-        state, out = [NONE] * (1 + len(self.others)), []
+        events = sorted((x["t"], i, x.get("on", "0" * it.outputs)) for i, it in enumerate((self, *self.others)) for x in it.read() if x["what"] in ("relays", "power on"))
+        state, out = ["0" * it.outputs for it in (self, *self.others)], []
         for t, i, on in events:
             state[i] = on
             out.append((t, "".join(state)))
@@ -94,8 +97,8 @@ class Box(Implement):
 class Chip(Box):
     """The firmware beside the image: whole.bin, what the chip holds in its flash. box_link.py in the guest is its cable."""
 
-    def __init__(self, vm, image, out, port, number=1, others=()):
-        super().__init__(vm, number, others)
+    def __init__(self, vm, image, out, port, number=1, outputs=8, others=()):
+        super().__init__(vm, number, outputs, others)
         self.flash, self.port, self.said, self.it = pathlib.Path(out) / f"flash{number}.bin", port + number - 1, pathlib.Path(out) / f"chip{number}.log", None
         data = (image.parent / "whole.bin").read_bytes()
         self.flash.write_bytes(data.ljust(16 << 20, b"\xff"))
@@ -109,7 +112,7 @@ class Chip(Box):
                  "-drive", f"file={self.flash},if=mtd,format=raw", "-chardev", f"file,id=said,path={self.said},append=on", "-serial", "chardev:said", "-serial", f"tcp:127.0.0.1:{self.port},server=on,wait=on"],
                 stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
         time.sleep(1)               # it listens, and begins when the cable is there
-        self.vm.sh(f"mkdir -p {self.place}; (setsid python3 /run/box_link.py 192.168.5.2 {self.port} can1 {self.place} {self.number} >>{self.place}/out 2>&1 &)")
+        self.vm.sh(f"mkdir -p {self.place}; (setsid python3 /run/box_link.py 192.168.5.2 {self.port} can1 {self.place} {self.number} {self.outputs} >>{self.place}/out 2>&1 &)")
 
     def stop(self, how="KILL"):
         if self.it:
@@ -138,9 +141,9 @@ def begun(run, a, out, ports, name):
     terminal = Terminal(vm, seen)
     shown, own = terminal.shown, terminal.own
     where = pathlib.Path(a.image).resolve().parent
-    boards, n = SIZES.get(name, (1, 6))
-    board = functools.partial(Chip, vm, pathlib.Path(a.image).resolve(), out, ports[0] + 30) if name.startswith("chip") else functools.partial(Box, vm)
-    it = board(others=[board(number=i) for i in range(2, boards + 1)])
+    n, boards = SIZES.get(name, (6, {1: 8}))
+    board = functools.partial(Chip, vm, pathlib.Path(a.image).resolve(), out, ports[0] + 30) if "chip" in name else functools.partial(Box, vm)
+    it = board(outputs=boards[1], others=[board(number=i, outputs=many) for i, many in boards.items() if i > 1])
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(where)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     vm.sh("mkdir -p /run/box && mount -t tmpfs tmpfs /run/box")
@@ -202,7 +205,7 @@ def begun(run, a, out, ports, name):
 
 def trial(run, a, out, ports, name="box"):
     vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended = begun(run, a, out, ports, name)
-    check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
+    check, clock, shown, own, NONE = run.check, terminal.clock, terminal.shown, terminal.own, it.none
 
     # --- new: nothing is set
     it.start()
@@ -263,6 +266,39 @@ def trial(run, a, out, ports, name="box"):
     time.sleep(1)
     it.order("broken 0")
     check("box: and does not start: they answer again, and it is off", reads(EN["off"]), shown())
+
+    # --- its wires, on a board that notices what is wrong with them
+    if soon(run, "the map to have it", 20, lambda: seen.now.automatic == 1):
+        page.send("isobus.sectionControl")
+    reads(EN["by_hand"], 20)
+    key(START)
+    soon(run, "all to be open", 5, lambda: it.relays() == "11111110", 0.1)
+    check("box: started by hand, all its valves are open", it.relays() == "11111110", (it.relays(), shown()))
+
+    def after(order, relays, text):
+        it.order(order)
+        return bool(soon(run, order, 5, lambda: it.relays() == relays, 0.1)) and reads(text), (it.relays(), shown())
+    check("box: a wire is pulled out: it says so, and that section is off", *after("loose 3", "11011110", EN["no_current"]))
+    it.order("fine 3")
+    time.sleep(1)
+    check("box: the wire is in again: it stays off, and why can still be read", it.relays() == "11011110" and EN["no_current"] in shown(), (it.relays(), shown()))
+    key(SECTION_BUTTON + 2, "b")
+    soon(run, "all to be open", 5, lambda: it.relays() == "11111110", 0.1)
+    time.sleep(1)
+    check("box: the driver tries it again, and it works", it.relays() == "11111110" and EN["no_current"] not in shown(), (it.relays(), shown()))
+    check("box: a short circuit", *after("short 5", "11110110", EN["short"]))
+    t = clock()
+    key(SECTION_BUTTON + 4, "b")
+    time.sleep(1)
+    check("box: tried again while the wire is as it was, it goes off again", it.relays() == "11110110" and EN["short"] in shown(), (it.changes(t), shown()))
+    it.order("fine 5")
+    key(SECTION_BUTTON + 4, "b")
+    soon(run, "all to be open", 5, lambda: it.relays() == "11111110", 0.1)
+    key(STOP)
+    check("box: stopped", reads(EN["off"]) and it.relays() == NONE, (it.relays(), shown()))
+    check("box: a valve that has 12 V though it is off", *after("stuck 1", NONE, EN["stays_on"]))
+    it.order("fine 1")
+    check("box: and no more", soon(run, "that to be over", 5, lambda: EN["stays_on"] not in shown(), 0.2), shown())
 
     # --- its power is cut
     it.stop("KILL")
@@ -339,11 +375,11 @@ def several(run, a, out, ports, name):
     """More sections than one board has relays for: a motor for each, and a main valve."""
     vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended = begun(run, a, out, ports, name)
     check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
-    boards, n = SIZES[name]
+    n, many = SIZES[name][0], len(it.none)
     last = it.others[-1]
 
     def on(*relays):
-        return "".join("01"[i in relays] for i in range(8 * boards))
+        return "".join("01"[i in relays] for i in range(many))
     main, all_open, all_shut = on(2 * n), on(2 * n, *range(0, 2 * n, 2)), on(*range(1, 2 * n, 2))
 
     def went(since, part=slice(None)):
@@ -372,7 +408,7 @@ def several(run, a, out, ports, name):
     check("box: and does not save that", not it.since(t, "power on") and reads(EN["relays"]), it.log[-3:])
     for x in it.others:
         x.start()
-    check(f"box: with {boards} boards there are enough: it finds them by itself", reads(EN["unsaved"], 40), (shown(), [vm.out_of(f"cat {x.place}/out") for x in it.others]))
+    check(f"box: with {1 + len(it.others)} boards there are enough: it finds them by itself", reads(EN["unsaved"], 40), (shown(), [vm.out_of(f"cat {x.place}/out") for x in it.others]))
     t = clock()
     saved(t)
     now, w = it.powered(), 1200 // n * 10
@@ -425,7 +461,7 @@ def several(run, a, out, ports, name):
     last.stop("KILL")
     check("box: a board without power: it says so", reads(EN["no_relays"], 5), shown())
     time.sleep(2)
-    rest = slice(0, 8 * (boards - 1))
+    rest = slice(0, many - last.outputs)
     check("box: and what is left shuts its valves", went(t, rest)[-2:] == [all_shut[rest], it.none[rest]], it.changes(t))
     t = clock()
     last.start()
@@ -438,7 +474,7 @@ def several(run, a, out, ports, name):
     it.stop("KILL")
     gone = clock()
     time.sleep(4)
-    others = slice(8, None)
+    others = slice(it.outputs, None)
     left = settled([(when, x[others]) for when, x in it.changes(t)])
     check("box: without the first board the others shut their valves by themselves", [x for _, x in left] == [it.none[others], all_shut[others], it.none[others]], left)
     check("box: less than a second later, and the motors stop, too", len(left) == 3 and left[0][0] - gone < 0.8 and abs(left[2][0] - left[1][0] - 1) < 0.2, (t, gone, left))
@@ -459,6 +495,15 @@ def several(run, a, out, ports, name):
     last.order("broken 0")
     check("box: and does not start: they answer again, and it is off", reads(EN["off"]) and not [x for x in went(t) if x not in (all_shut, it.none)], (shown(), went(t)))
 
+    # --- the wire of the main valve, which hangs on that board: nothing gets through any more
+    check("box: by hand once more", *by_hand())
+    check("box: and all open", *opens())
+    t, its = clock(), 2 * n - (many - last.outputs) + 1
+    last.order(f"short {its}")
+    check("box: a short circuit at the main valve on another board: it says so", reads(EN["short"]), (shown(), last.log[-3:]))
+    check("box: and all its valves shut", shuts_all(t), went(t))
+    last.order(f"fine {its}")
+
     finger = pictures(run, vm, page)
     check("box: with a finger, too", finger.place(".vt-card"), finger.wrong)
     check("box: every message of the program could be read", not seen.wrong, seen.wrong[:3])
@@ -468,10 +513,10 @@ def several(run, a, out, ports, name):
 def field(run, a, out, ports, name="boxfield"):
     vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended = begun(run, a, out, ports, name)
     check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
-    boards, n = SIZES.get(name, (1, 6))
+    n = SIZES.get(name, (6,))[0]
     wide = 12 / n
-    all_open = ("1" * (n + 1)).ljust(8 * boards, "0")          # and the main valve
-    one_less = ("1" * (n - 1) + "01").ljust(8 * boards, "0")
+    all_open = ("1" * (n + 1)).ljust(len(it.none), "0")          # and the main valve
+    one_less = ("1" * (n - 1) + "01").ljust(len(it.none), "0")
     NONE = it.none
 
     # --- set up as in trial()

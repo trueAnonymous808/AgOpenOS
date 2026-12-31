@@ -83,6 +83,16 @@ namespace box
 		return on;
 	}
 
+	std::pair<std::size_t, std::size_t> Valves::sections(std::size_t relay) const
+	{
+		const std::size_t each = motors ? 2 : 1, first = relay / each;
+		if (first < count)
+		{
+			return { first, first + 1 };
+		}
+		return { 0, (mainValve && (count * each == relay)) ? count : 0 };
+	}
+
 	bool Valves::moving() const
 	{
 		return std::any_of(motor.begin(), motor.end(), [](const Motor &m) { return m.left_s > 0; });

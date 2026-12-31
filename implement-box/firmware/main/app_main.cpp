@@ -44,7 +44,10 @@ namespace
 			return (static_cast<std::uint32_t>(mac[3]) << 16) | (static_cast<std::uint32_t>(mac[4]) << 8) | mac[5];
 		}
 
-		bool relays(std::uint8_t on) override
+		std::size_t outputs() const override { return board::outputs(); }
+		box::Fault fault(std::size_t output) const override { return board::fault(output); }
+
+		bool relays(std::uint16_t on) override
 		{
 			const bool did = board::relays(on);
 			if (did != obeyed)

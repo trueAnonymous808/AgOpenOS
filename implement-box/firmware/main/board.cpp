@@ -1,17 +1,12 @@
-// The board Waveshare ESP32-S3-ETH-8DI-8RO-C (the one with -C: it has a CAN bus). This has not run on one yet.
-//
-// The numbers of its pins are those of its maker, and of https://github.com/gunicsba/AgIsoRelayBlock, which runs on this board: that is
-// where SDA and SCL were found to be the other way round than in the maker's drawing.
-//   Relays 1 to 8    on a TCA9554 at the I2C address 0x20, SCL 41, SDA 42
-//   Input 1          4, low when something flows: the switch for "lowered"
-//   Input 7, 8       10, 11: a bridge to DGND at 7 makes it the second board of a box, at 8 the third, at both the fourth
+// The real board: finds out which one it is, and what both have in common. imitated.cpp stands in its place in the trials.
+//   Input 1          4, low when its contact is closed: the switch for "lowered"
 //   CAN              TX 17, RX 18
 #include "board.hpp"
+#include "wiring.hpp"
 
 #include "isobus/hardware_integration/twai_plugin.hpp"
 
 #include "driver/gpio.h"
-#include "driver/i2c_master.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -20,26 +15,8 @@
 
 namespace
 {
-	constexpr gpio_num_t LOWERED = GPIO_NUM_4, ONE_MORE = GPIO_NUM_10, TWO_MORE = GPIO_NUM_11;
-
-	constexpr std::uint8_t PINS = 0, OUTPUT = 1, DIRECTION = 3; // registers of the TCA9554
-	constexpr int PATIENCE_MS = 5;
-	i2c_master_bus_handle_t lines = nullptr;
-	i2c_master_dev_handle_t expander = nullptr;
-	std::uint8_t last = 0;
-	std::uint32_t told_ms = 0;
-	bool obey = false;
-
-	bool write(std::uint8_t place, std::uint8_t value)
-	{
-		const std::uint8_t data[] = { place, value };
-		return ESP_OK == i2c_master_transmit(expander, data, sizeof(data), PATIENCE_MS);
-	}
-
-	bool read(std::uint8_t place, std::uint8_t &value)
-	{
-		return ESP_OK == i2c_master_transmit_receive(expander, &place, 1, &value, 1, PATIENCE_MS);
-	}
+	constexpr gpio_num_t LOWERED = GPIO_NUM_4;
+	std::unique_ptr<board::Wiring> wiring;
 
 	/// The library's own driver stays silent for ever after a short circuit in the cable
 	class Bus : public isobus::CANHardwarePlugin
@@ -107,47 +84,39 @@ namespace
 
 namespace board
 {
-	bool begin()
+	void begin()
 	{
-		esp_log_level_set("i2c.master", ESP_LOG_NONE); // relays that do not answer are told once, in app_main.cpp
-		i2c_master_bus_config_t config = {};
-		config.i2c_port = I2C_NUM_0;
-		config.scl_io_num = GPIO_NUM_41;
-		config.sda_io_num = GPIO_NUM_42;
-		config.clk_source = I2C_CLK_SRC_DEFAULT;
-		config.glitch_ignore_cnt = 7;
-		config.flags.enable_internal_pullup = true;
-		i2c_device_config_t it = {};
-		it.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-		it.device_address = 0x20;
-		it.scl_speed_hz = 100000;
-		ESP_ERROR_CHECK(i2c_new_master_bus(&config, &lines));
-		ESP_ERROR_CHECK(i2c_master_bus_add_device(lines, &it, &expander));
-		const bool off = relays(0);
+		wiring = bought();
+		if (!wiring)
+		{
+			wiring = own();
+		}
+		if (!wiring)
+		{
+			wiring = silent();
+		}
+		ESP_LOGI("box", "The board: %s", wiring->name());
 
 		gpio_config_t input = {};
-		input.pin_bit_mask = (1ULL << LOWERED) | (1ULL << ONE_MORE) | (1ULL << TWO_MORE);
+		input.pin_bit_mask = 1ULL << LOWERED;
 		input.mode = GPIO_MODE_INPUT;
 		input.pull_up_en = GPIO_PULLUP_ENABLE;
 		ESP_ERROR_CHECK(gpio_config(&input));
-		return off;
 	}
 
-	bool relays(std::uint8_t on)
+	std::size_t outputs()
 	{
-		// They are told again twice a second: after a dip of its supply the expander has forgotten all
-		if (!obey || (on != last) || (now_ms() - told_ms >= 500))
-		{
-			std::uint8_t pins = 0;
-			obey = write(OUTPUT, on) && write(DIRECTION, 0) && read(PINS, pins) && (on == pins); // the direction last: no pin flickers
-			if (!obey)
-			{
-				i2c_master_bus_reset(lines); // one that was disturbed holds the line down
-			}
-			last = on;
-			told_ms = now_ms();
-		}
-		return obey;
+		return wiring->outputs();
+	}
+
+	bool relays(std::uint16_t on)
+	{
+		return wiring->relays(on);
+	}
+
+	box::Fault fault(std::size_t output)
+	{
+		return wiring->fault(output);
 	}
 
 	std::uint8_t number()
@@ -155,7 +124,7 @@ namespace board
 		std::uint8_t before = 0;
 		for (int same = 0; same < 10;) // a tenth of a second long the same
 		{
-			const std::uint8_t it = static_cast<std::uint8_t>(1 + ((0 == gpio_get_level(ONE_MORE)) ? 1 : 0) + ((0 == gpio_get_level(TWO_MORE)) ? 2 : 0));
+			const std::uint8_t it = wiring->number();
 			same = (it == before) ? (same + 1) : 0;
 			before = it;
 			vTaskDelay(pdMS_TO_TICKS(10));

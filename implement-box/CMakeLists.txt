@@ -32,7 +32,7 @@ target_link_libraries(implement-box PRIVATE box)
 target_link_options(implement-box PRIVATE -static -s)
 
 enable_testing()
-add_executable(parts_tests tests/parts_tests.cpp src/panels.cpp src/settings.cpp src/valves.cpp)
+add_executable(parts_tests tests/parts_tests.cpp src/panels.cpp src/settings.cpp src/switches.cpp src/valves.cpp)
 target_include_directories(parts_tests PRIVATE src)
 add_test(NAME box_parts COMMAND parts_tests)
 add_executable(box_tests tests/box_tests.cpp)

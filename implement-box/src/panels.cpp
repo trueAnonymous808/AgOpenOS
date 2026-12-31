@@ -56,12 +56,17 @@ namespace box
 		return within(twice_ms, now_ms, TWICE_MS);
 	}
 
-	void Panels::heard(const Frame &answer, std::uint8_t from, std::uint8_t self, std::uint32_t now_ms)
+	Panels::Panels(std::size_t ownToUse) :
+	  own(ownToUse)
+	{
+	}
+
+	std::optional<Noticed> Panels::heard(const Frame &answer, std::uint8_t from, std::uint8_t self, std::uint32_t now_ms)
 	{
 		const std::uint8_t number = number_in(answer, IS_ANSWER);
-		if (0xFF == number)
+		if ((0xFF == number) || (number < own))
 		{
-			return;
+			return std::nullopt;
 		}
 		Other &it = others[number - 1];
 		if (it.isThere(now_ms) && (from != it.from))
@@ -71,16 +76,22 @@ namespace box
 		it.from = from;
 		it.heard_ms = now_ms;
 		it.mark = answer[5];
-		if ((self == answer[2]) && (it.on == answer[1]) && (1 == answer[4]) && marks.isFresh(answer[3], now_ms))
+		if ((self != answer[2]) || (it.on != answer[1]) || !marks.isFresh(answer[3], now_ms))
+		{
+			return std::nullopt;
+		}
+		if (0 != (answer[4] & 1U))
 		{
 			it.did_ms = now_ms;
 		}
+		const std::size_t relay = (answer[4] >> 1) & 7U;
+		return Noticed{ RELAYS_OF_ONE * number + relay, 0 != ((it.on >> relay) & 1U), static_cast<Fault>((answer[4] >> 4) & 3U) };
 	}
 
 	std::vector<Frame> Panels::orders(std::uint32_t on, std::uint32_t alone, std::uint32_t alone_ms, std::uint32_t now_ms)
 	{
 		std::vector<Frame> result;
-		for (std::size_t i = 0; i < others.size(); i++)
+		for (std::size_t i = own - 1; i < others.size(); i++)
 		{
 			Other &it = others[i];
 			const bool isNew = of(on, i) != it.on;
@@ -106,7 +117,7 @@ namespace box
 
 	bool Panels::obey(std::size_t relays, std::uint32_t now_ms) const
 	{
-		for (std::size_t i = 0; (i < others.size()) && (relays > RELAYS_OF_ONE * (i + 1)); i++)
+		for (std::size_t i = own - 1; (i < others.size()) && (relays > RELAYS_OF_ONE * (i + 1)); i++)
 		{
 			if (!within(others[i].did_ms, now_ms, PATIENCE_MS) || others[i].isTwice(now_ms))
 			{
@@ -118,16 +129,12 @@ namespace box
 
 	std::size_t Panels::relays(std::uint32_t now_ms) const
 	{
-		std::size_t boards = 1;
-		for (const Other &it : others)
+		std::size_t groups = own;
+		while ((groups <= others.size()) && others[groups - 1].isThere(now_ms) && !others[groups - 1].isTwice(now_ms))
 		{
-			if (!it.isThere(now_ms) || it.isTwice(now_ms))
-			{
-				break; // those behind a gap have the wrong number
-			}
-			boards++;
+			groups++; // those behind a gap have the wrong number
 		}
-		return boards * RELAYS_OF_ONE;
+		return groups * RELAYS_OF_ONE;
 	}
 
 	// --- Another one -------------------------------------------------------------------------------
@@ -184,7 +191,7 @@ namespace box
 		return 0;
 	}
 
-	std::optional<Frame> Panel::answer(bool obey, std::uint32_t now_ms)
+	std::optional<Frame> Panel::answer(bool obey, const std::array<Fault, RELAYS_OF_ONE> &faults, std::uint32_t now_ms)
 	{
 		if (!asked && within(said_ms, now_ms, PATIENCE_MS))
 		{
@@ -195,6 +202,8 @@ namespace box
 		// As long as it is alone it stays with one mark, a new one: after hours, too, no order from before has it
 		const std::uint8_t its = (isAlone && (NOBODY == head)) ? marks.again(now_ms) : marks.next(now_ms);
 		isAlone = NOBODY == head;
-		return Frame{ static_cast<std::uint8_t>(IS_ANSWER + number), relays(now_ms), head, mark, static_cast<std::uint8_t>(obey ? 1 : 0), its, 'I', 'B' };
+		const auto is = static_cast<std::uint8_t>((obey ? 1U : 0U) | (told << 1) | (static_cast<unsigned>(faults[told]) << 4));
+		told = (told + 1) % RELAYS_OF_ONE;
+		return Frame{ static_cast<std::uint8_t>(IS_ANSWER + number), relays(now_ms), head, mark, is, its, 'I', 'B' };
 	}
 }

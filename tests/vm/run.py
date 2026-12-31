@@ -4047,6 +4047,18 @@ def scenario_chips(a, out, ports):
     box_trial.several(sys.modules[__name__], a, out, ports, "chips")
 
 
+def scenario_large(a, out, ports):
+    """The scenario boxes with two boards of 16 outputs."""
+    import box_trial
+    box_trial.several(sys.modules[__name__], a, out, ports, "large")
+
+
+def scenario_largechips(a, out, ports):
+    """The same with their firmware."""
+    import box_trial
+    box_trial.several(sys.modules[__name__], a, out, ports, "largechips")
+
+
 def scenario_chip(a, out, ports):
     """The scenario box with the firmware for the board, in an imitation of its processor."""
     import box_trial
@@ -4077,7 +4089,7 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"box": 33900, "boxfield": 33950, "chip": 34000, "chipfield": 34050, "boxes": 34100, "boxesfield": 34150, "chips": 34200, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+PORTS = {"box": 33900, "boxfield": 33950, "chip": 34000, "chipfield": 34050, "boxes": 34100, "boxesfield": 34150, "chips": 34200, "large": 34300, "largechips": 34350, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 

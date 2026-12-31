@@ -1,20 +1,26 @@
 // What the box needs of the thing that it runs on.
 #pragma once
+#include "faults.hpp"
+
 #include <cstdint>
 #include <string>
 
 namespace box
 {
-	constexpr const char *VERSION = "0.2.0";
+	constexpr const char *VERSION = "0.3.0";
 
 	class Board
 	{
 	public:
 		virtual ~Board() = default;
 		virtual std::uint32_t serial() const = 0; ///< Another one on every board
+		/// How many relays it has, or outputs that do the same: 8 or 16
+		virtual std::size_t outputs() const { return RELAYS_OF_ONE; }
 		/// Its own relays, bit 0 is the first. At once, it must not wait
 		/// @returns whether they have done it. If not, nobody knows how the valves stand
-		virtual bool relays(std::uint8_t on) = 0;
+		virtual bool relays(std::uint16_t on) = 0;
+		/// What is wrong with the wire of one of them, if the board can notice that. Relays can not
+		virtual Fault fault(std::size_t) const { return Fault::None; }
 		virtual bool contact() = 0; ///< The switch for "lowered": whether its contact is closed
 		virtual std::string kept() = 0; ///< The settings, empty if there are none
 		virtual bool keep(const std::string &settings) = 0;

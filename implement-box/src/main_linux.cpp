@@ -1,10 +1,11 @@
 // The box as a program under Linux, on a CAN card: for trials without a board. What its relays do stands in a file.
 //
-//   implement-box can1 [--dir /run/box] [--serial 1] [--board 1]       a box of several boards: the others run beside it, as 2 to 4
+//   implement-box can1 [--dir /run/box] [--serial 1] [--board 1] [--outputs 8]       a box of several boards: the others run beside it, as 2 to 4
 //
 // <dir>/log       a JSON object in a line, with the seconds of CLOCK_MONOTONIC: "power on" with the sections from left to right
 //                 as [middle, width] in mm, and "relays", the first one on the left
-// <dir>/orders    a pipe: "contact 0|1", the switch for "lowered"; "broken 0|1", its relays do not answer
+// <dir>/orders    a pipe: "contact 0|1", the switch for "lowered"; "broken 0|1", its relays do not answer; "loose 3", "short 3",
+//                 "stuck 3", "fine 3": what is wrong with the wire of its third output, as our own board would notice
 // <dir>/settings  its memory
 #include "box.hpp"
 #include "helper.hpp"
@@ -13,6 +14,7 @@
 #include "isobus/hardware_integration/can_hardware_interface.hpp"
 #include "isobus/hardware_integration/socket_can_interface.hpp"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -22,6 +24,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <sys/stat.h>
@@ -87,8 +90,8 @@ namespace
 	class LinuxBoard : public box::Board
 	{
 	public:
-		LinuxBoard(std::string dirToUse, std::uint32_t serialToUse) :
-		  dir(std::move(dirToUse)), number(serialToUse)
+		LinuxBoard(std::string dirToUse, std::uint32_t serialToUse, std::size_t outputsToUse) :
+		  dir(std::move(dirToUse)), number(serialToUse), many(outputsToUse)
 		{
 			mkdir(dir.c_str(), 0755);
 			log.open(dir + "/log", std::ios::app);
@@ -102,14 +105,16 @@ namespace
 		}
 
 		std::uint32_t serial() const override { return number; }
+		std::size_t outputs() const override { return many; }
+		box::Fault fault(std::size_t output) const override { return (output < faults.size()) ? faults[output] : box::Fault::None; }
 
-		bool relays(std::uint8_t on) override
+		bool relays(std::uint16_t on) override
 		{
 			if (!broken && (on != last))
 			{
 				last = on;
 				std::string text;
-				for (std::size_t i = 0; i < box::RELAYS_OF_ONE; i++)
+				for (std::size_t i = 0; i < many; i++)
 				{
 					text += ((on >> i) & 1U) ? '1' : '0';
 				}
@@ -129,6 +134,14 @@ namespace
 			{
 				closed = ("contact" == what) ? (0 != value) : closed;
 				broken = ("broken" == what) ? (0 != value) : broken;
+				static const std::map<std::string, box::Fault> WIRES = {
+					{ "loose", box::Fault::NoCurrent }, { "short", box::Fault::Short }, { "stuck", box::Fault::StaysOn }, { "fine", box::Fault::None }
+				};
+				const auto wire = WIRES.find(what);
+				if ((WIRES.end() != wire) && (value >= 1) && (static_cast<std::size_t>(value) <= many))
+				{
+					faults[static_cast<std::size_t>(value - 1)] = wire->second;
+				}
 			}
 			return closed;
 		}
@@ -158,7 +171,9 @@ namespace
 		const std::uint32_t number;
 		std::ofstream log;
 		int orders = -1;
-		std::uint8_t last = 0;
+		const std::size_t many;
+		std::array<box::Fault, 16> faults{};
+		std::uint16_t last = 0;
 		bool closed = false;
 		bool broken = false;
 	};
@@ -167,7 +182,7 @@ namespace
 int main(int argc, char **argv)
 {
 	std::string card, dir = "/run/box";
-	unsigned long serial = 1, number = 1;
+	unsigned long serial = 1, number = 1, outputs = 8;
 	for (int i = 1; i < argc; i++)
 	{
 		const std::string word = argv[i];
@@ -183,14 +198,18 @@ int main(int argc, char **argv)
 		{
 			number = std::strtoul(argv[++i], nullptr, 10);
 		}
+		else if (("--outputs" == word) && (i + 1 < argc))
+		{
+			outputs = std::strtoul(argv[++i], nullptr, 10);
+		}
 		else
 		{
 			card = word;
 		}
 	}
-	if (card.empty() || ('-' == card[0]) || (number < 1) || (number > 1 + box::OTHERS))
+	if (card.empty() || ('-' == card[0]) || (number < 1) || (number > 1 + box::OTHERS) || ((8 != outputs) && (16 != outputs)))
 	{
-		std::cerr << "implement-box <CAN card> [--dir /run/box] [--serial 1] [--board 1]" << std::endl;
+		std::cerr << "implement-box <CAN card> [--dir /run/box] [--serial 1] [--board 1] [--outputs 8]" << std::endl;
 		return 1;
 	}
 	for (const int signal : { SIGINT, SIGTERM })
@@ -199,7 +218,7 @@ int main(int argc, char **argv)
 	}
 
 	const std::string self = std::filesystem::read_symlink("/proc/self/exe");
-	LinuxBoard board(dir, static_cast<std::uint32_t>(serial));
+	LinuxBoard board(dir, static_cast<std::uint32_t>(serial), outputs);
 	isobus::CANHardwareInterface::set_number_of_can_channels(1);
 	isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, std::make_shared<Card>(card));
 	if (!isobus::CANHardwareInterface::start())

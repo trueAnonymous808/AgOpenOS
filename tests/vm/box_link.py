@@ -2,7 +2,7 @@
 
 It writes down what the relays do, and takes orders, in the same files as the program for Linux.
 
-    python3 box_link.py <host> <port> <CAN card> <dir> [<which board of a box it is>]
+    python3 box_link.py <host> <port> <CAN card> <dir> [<which board of a box it is> [<its outputs>]]
 """
 import contextlib
 import json
@@ -15,6 +15,7 @@ import sys
 import time
 
 EXTENDED = 0x80000000
+WIRES = {"fine": 0, "loose": 1, "short": 2, "stuck": 3}
 
 
 def record(what, number, data=b""):
@@ -55,8 +56,8 @@ class Card:
         self.s = None
 
 
-def main(host, port, card, place, number=1):
-    place = pathlib.Path(place)
+def main(host, port, card, place, number=1, outputs=8):
+    number, outputs, place = int(number), int(outputs), pathlib.Path(place)
     with contextlib.suppress(FileExistsError):
         os.mkfifo(place / "orders")
     orders = os.open(place / "orders", os.O_RDWR | os.O_NONBLOCK)
@@ -89,11 +90,11 @@ def main(host, port, card, place, number=1):
                     except OSError:
                         card.lost()
                 elif what == "r":
-                    write("relays", on="".join("01"[value >> i & 1] for i in range(8)))
+                    write("relays", on="".join("01"[value >> i & 1] for i in range(outputs)))
                 elif what == "n":
-                    box.sendall(record("n", int(number)))
-                    if int(number) > 1:
-                        write("power on", board=int(number))
+                    box.sendall(record("n", number | (256 if outputs == 16 else 0)))
+                    if number > 1:
+                        write("power on", board=number)
                 elif what == "p":
                     new = {"ready": bool(value), "places": []}, data[0]
                     box.sendall(record("b", up))        # it has forgotten that
@@ -105,7 +106,10 @@ def main(host, port, card, place, number=1):
         if orders in ready:
             for line in os.read(orders, 4096).decode().splitlines():
                 what, value = line.split()
-                box.sendall(record({"contact": "o", "broken": "x"}[what], int(value)))
+                if what in WIRES:
+                    box.sendall(record("f", int(value) - 1 | WIRES[what] << 8))
+                else:
+                    box.sendall(record({"contact": "o", "broken": "x"}[what], int(value)))
         if card.s and card.s in ready:
             try:
                 while True:

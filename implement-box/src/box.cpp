@@ -33,6 +33,7 @@ namespace box
 	  now(stored.value_or(Settings())),
 	  draft(now),
 	  valves(now),
+	  others(boardToUse.outputs() / RELAYS_OF_ONE),
 	  page(pages::MAIN)
 	{
 	}
@@ -95,17 +96,24 @@ namespace box
 
 	bool Box::relays(std::uint32_t on)
 	{
-		const bool own = board.relays(static_cast<std::uint8_t>(on));
+		const bool own = board.relays(static_cast<std::uint16_t>(on & ((1U << board.outputs()) - 1U)));
 		if (nullptr == runtime)
 		{
 			return own;
+		}
+		for (std::size_t i = 0; i < board.outputs(); i++)
+		{
+			notice(i, 0 != ((on >> i) & 1U), board.fault(i));
 		}
 		const std::vector<Ear::Heard> heard = ear.take();
 		const std::uint32_t now_ms = isobus::SystemTiming::get_timestamp_ms(); // after that, so nothing was heard later than now
 		const auto self = runtime->get_control_function();
 		for (const Ear::Heard &answer : heard)
 		{
-			others.heard(answer.frame, answer.from, self->get_address(), now_ms);
+			if (const auto noticed = others.heard(answer.frame, answer.from, self->get_address(), now_ms))
+			{
+				notice(noticed->relay, noticed->on, noticed->fault);
+			}
 		}
 		bool sent = true;
 		for (const Frame &order : others.orders(on, valves.alone(), valves.alone_ms(), now_ms))
@@ -117,6 +125,37 @@ namespace box
 			others.again();
 		}
 		return own && others.obey(now.relays(), now_ms);
+	}
+
+	void Box::notice(std::size_t relay, bool on, Fault fault)
+	{
+		if (!faults.notice(relay, on, ((Fault::NoCurrent == fault) && valves.rests(relay)) ? Fault::None : fault))
+		{
+			return;
+		}
+		// Nothing comes out there. Switched off, it is not painted on the map either. The driver tries it again with its key
+		const auto sections = valves.sections(relay);
+		for (std::size_t i = sections.first; i < sections.second; i++)
+		{
+			if (runtime->get_section_selected(i))
+			{
+				runtime->select_section(i, false);
+			}
+		}
+	}
+
+	Fault Box::fault(std::size_t section) const
+	{
+		Fault worst = Fault::None;
+		for (std::size_t relay = 0; relay < now.relays(); relay++)
+		{
+			const auto its = valves.sections(relay);
+			if ((section >= its.first) && (section < its.second))
+			{
+				worst = std::max(worst, faults.of(relay));
+			}
+		}
+		return worst;
 	}
 
 	std::size_t Box::relays_there() const
@@ -379,14 +418,19 @@ namespace box
 			tell(pages::KIND, pages::KINDS[now[Field::Kind]]);
 			tell(pages::MODE, (agiso::SectionSource::TaskController == in.sectionSource) ? pages::TEXT_AUTOMATIC : pages::TEXT_BY_HAND);
 			tell(pages::SPEED, static_cast<std::uint32_t>(std::lround(in.speed_kmh.value_or(0.0f) * 10.0f)));
+			Fault worst = Fault::None;
 			for (std::size_t i = 0; i < MOST_SECTIONS; i++)
 			{
 				if (i < now.sections())
 				{
-					tell(static_cast<std::uint16_t>(pages::SECTION + i), !runtime->get_section_selected(i) ? pages::SWITCHED_OFF : (in.sections[i] ? pages::OPEN : pages::SHUT));
+					const Fault its = fault(i);
+					worst = std::max(worst, its);
+					tell(static_cast<std::uint16_t>(pages::SECTION + i), (Fault::None != its) ? pages::FAULTY : (!runtime->get_section_selected(i) ? pages::SWITCHED_OFF : (in.sections[i] ? pages::OPEN : pages::SHUT)));
 				}
 				tell_visible(static_cast<std::uint16_t>(pages::SECTION_ROW + i), i < now.sections());
 			}
+			constexpr std::uint16_t WORDS[] = { pages::NOTHING, pages::TEXT_NO_CURRENT, pages::TEXT_SHORT, pages::TEXT_STAYS_ON };
+			tell(pages::FAULT, WORDS[static_cast<std::size_t>(worst)]);
 		}
 		else if (pages::WIDTHS == which)
 		{
