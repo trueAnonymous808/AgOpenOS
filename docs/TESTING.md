@@ -26,7 +26,8 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **start**: how long it takes from switching on to the map, on a disk as slow as a cheap tablet's
   (9 s in the virtual machine; it was 14 s in 26.12.22.1).
 - **bios**: an old machine without UEFI and with a disk that was used before: installed after a power cut in the middle of
-  the installation, started, an update that does not start gives way to the one before; the same disk starts with UEFI, too.
+  the installation, started, an update that does not start gives way to the one before; the same disk starts with UEFI, too; a running system that becomes damaged gives way to the
+  other one by itself, without a keyboard.
 - **faults**: a program that hangs, killed services, a stick pulled while saving, bringing back and updating, a damaged
   update, power cuts while updating, a full storage, damaged settings, a wrong clock, a storage that can not be written; fault data goes to a letter box after a *Yes* only, once, and without names.
 - **links**: the receiver, the network card, a phone's internet and WiFi go away and come back, for a moment and for long; the screen

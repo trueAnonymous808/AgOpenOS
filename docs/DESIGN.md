@@ -38,7 +38,9 @@ The saved logs tell how long the machine took to start and with what.
 GRUB reads `aow_slot`. After a system update the new slot is on trial: when it does not report a
 good start (`aow-health`), the next start goes back to the old slot by itself. One that showed its map and was switched off before
 it was confirmed has one more try. After three starts
-in a row without a good one, the start menu is shown.
+in a row without a good one, the start menu is shown, and the fourth goes to the other system by itself: both places are filled
+from the first day. A kernel that GRUB can not read gives way at once. (GRUB's file is written at the installation and by the repair from the
+stick, never by an update: a machine installed with 26.12.29 or older shows the menu only.)
 
 `aow-watch` (root) begins 6 s after the networks, with the WiFi alone and only with what the map leaves of the processor: a known
 network that is not joined by itself is tried, a router that refuses WPA3 is asked without it, a router that is slow to give an

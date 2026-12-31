@@ -269,7 +269,7 @@ A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 | Nem indul a pendrive-ról | Másik USB-aljzat. A BIOS-ban legyen engedve az USB indítás. Ha választható, az UEFI mód a jobb, de UEFI nélküli régi gépen is működik. |
 | „Secure Boot" hiba | Frissítsd a BIOS-t. Ha nem segít, kapcsold ki a Secure Bootot a BIOS-ban. |
 | A telepítő nem látja a lemezt | A BIOS-ban a tároló módja legyen AHCI, ne RAID / Intel RST. |
-| Fekete a kép | Indításkor a menüben válaszd a *safe graphics* sort. A menü három sikertelen indulás után magától megjelenik. |
+| Fekete a kép | Indításkor a menüben válaszd a *safe graphics* sort. A menü három sikertelen indulás után magától megjelenik. A negyediknél a gép magától az előző változatot indítja. |
 | Fehér vagy üres a térkép | Szintén a *safe graphics*. Lassabb, de rajzol. |
 | Nincs WiFi | Lehet, hogy a chipet nem ismeri a Linux. Egy USB-s WiFi adapter (Intel, MediaTek vagy Atheros chip) megoldja. |
 | A WiFi „Csatlakozás" állapotban marad | A router beengedte a gépet, de még nem adott neki címet, addig nincs internet. Várj egy percet: ha van a közelben másik ismert WiFi, a gép átvált arra. Ha nincs, indítsd újra a routert. A telefon hotspotjával működik? Akkor a géppel nincs baj. |

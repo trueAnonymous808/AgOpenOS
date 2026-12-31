@@ -909,14 +909,16 @@ def try_slot(slot, env):
 
 
 def once_more():
-    """A new version shows its map. Switched off before its start is confirmed it would pass for one that does not start, and GRUB
-    would go back at the next one: so it has one more try, but only one."""
+    """The map is there. Switched off before its start is confirmed a new version would pass for one that does not start, and GRUB
+    would go back at the next one: so it has one more try, but only one. One that is not new has all of its tries again."""
     with mounted(own_disk()[1]["AOW-ESP"], ESP), next_start() as chosen:
         env = grubenv_read(f"{ESP}/agopenos/grubenv")
         if env.get("aow_trial") == env.get("aow_tried") == "1" and "aow_again" not in env and env.get("aow_slot", "A") == cmdline("aow.slot") \
                 and not os.path.exists(chosen):
             grubenv_write(f"{ESP}/agopenos/grubenv", {**{k: v for k, v in env.items() if k != "aow_tried"}, "aow_again": "1"})
             print("the new version shows its map: it has one more try, should it be switched off now", flush=True)
+        elif env.get("aow_starts") == "3" and env.get("aow_trial") != "1" and not os.path.exists(chosen):
+            grubenv_write(f"{ESP}/agopenos/grubenv", {**env, "aow_starts": "1"})
 
 
 def proven():

@@ -2470,6 +2470,9 @@ class Helper(unittest.TestCase):
             pathlib.Path(f"{at.top}/run/good-start").touch()
             helper.update_system(self.system_update(), lambda *_: None)
             self.assertEqual(at.env(), {"aow_slot": "A", "aow_trial": "1"})
+        with self.slots("A", aow_starts="3") as at:     # it does start: switched off early again it must not give way to the other one
+            cut_short(at, 2)
+            self.assertEqual(at.env(), {"aow_slot": "A", "aow_starts": "1"})
         with self.slots("A", aow_starts="1") as at:     # an ordinary start: nothing is written for it
             with mock.patch.object(helper, "grubenv_write") as write:
                 cut_short(at, 3)
@@ -3235,6 +3238,51 @@ class Bios(unittest.TestCase):
 
 
 @unittest.skipUnless(helper, "needs Linux")
+class StartMenu(unittest.TestCase):
+    """What GRUB does on an installed machine, up to its menu. Its language is bash but for a few words."""
+    WORDS = '''set() { printf -v "${1%%=*}" %s "${1#*=}"; }
+load_env() { while IFS== read -r k v; do printf -v "$k" %s "$v"; done <"$2"; }
+save_env() { f=$2; shift 2; for k; do { grep -v "^$k=" "$f"; echo "$k=${!k}"; } >"$f.n"; mv "$f.n" "$f"; done; }
+'''
+
+    def starts(self, times, slots="AB", **env):
+        """That many starts in a row, none of them a good one: the slot of each, with "m" when the menu is shown."""
+        with tempfile.TemporaryDirectory(dir=TMP) as top:
+            for slot in slots:
+                os.makedirs(f"{top}/agopenos/{slot}")
+                pathlib.Path(f"{top}/agopenos/{slot}/version.json").touch()
+            pathlib.Path(f"{top}/agopenos/grubenv").write_text("".join(f"{k}={v}\n" for k, v in env.items()), newline="\n")
+            menu = pathlib.Path(f"{TOP}/rootfs/usr/share/aow/grub-disk.cfg").read_text(encoding="utf-8").partition("function pick")[0]
+            menu = menu.replace("($root)", pathlib.Path(top).as_posix()) + '''echo "$slot$(test $timeout_style = hidden || echo m) ${fallback-}"\n'''
+            seen = [subprocess.run(["bash", "-c", self.WORDS + menu], check=True, capture_output=True, text=True).stdout.split() for _ in range(times)]
+            self.env = dict(line.split("=", 1) for line in pathlib.Path(f"{top}/agopenos/grubenv").read_text().splitlines())
+        self.fallback = {s[1] if len(s) > 1 else None for s in seen}
+        return " ".join(s[0] for s in seen)
+
+    def test_a_system_that_starts_no_more_gives_way(self):
+        """Its place on the disk is damaged. The menu alone is no help on a tablet without a keyboard."""
+        self.assertEqual(self.starts(4), "A A Am B")
+        self.assertEqual((self.env["aow_slot"], self.env["aow_failed"]), ("B", "1"))
+        self.assertEqual(self.starts(4, aow_slot="B"), "B B Bm A")
+        self.assertEqual(self.starts(9), "A A Am B B Bm A A Am")       # and back, when that one is no better
+
+    def test_nothing_to_give_way_to(self):
+        self.assertEqual(self.starts(5, slots="A"), "A A Am Am Am")
+        self.assertEqual(self.fallback, {None})
+
+    def test_a_system_that_can_not_be_read(self):
+        """GRUB itself does not get its kernel: then it takes the other one at once."""
+        self.starts(1)
+        entries = re.findall(r'^\s*menuentry "([^"]+)"', pathlib.Path(f"{TOP}/rootfs/usr/share/aow/grub-disk.cfg").read_text(encoding="utf-8"), re.M)
+        self.assertEqual([entries[int(n)] for n in self.fallback], ["AgOpenOS - previous version"])
+
+    def test_a_new_version_on_trial(self):
+        self.assertEqual(self.starts(2, aow_slot="B", aow_trial="1"), "B A")
+        self.assertEqual((self.env["aow_slot"], self.env["aow_trial"], self.env["aow_failed"]), ("A", "0", "1"))
+        # The one before gets all of its own tries.
+        self.assertEqual(self.starts(4, aow_slot="B", aow_trial="1"), "B A A Am")
+
+
 class DamagedOrFull(unittest.TestCase):
     """Whatever became of what was saved, and with no room to save anything: the machine has to come up."""
 

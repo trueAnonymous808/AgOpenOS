@@ -1590,6 +1590,24 @@ def scenario_bios(a, out, ports):
     vm.program_up()
     check("old BIOS: a system that does not start gives way to the one before",
           vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=A" and "aow_failed=1" in vm.out_of(env), vm.out_of(env))
+
+    def gives_way(what, spoil=":"):
+        """The one that does not start is no new one on trial, but the one that is always started. And nobody has a keyboard."""
+        vm.confirmed()
+        vm.sh(f"mount {FIRST_PART} /mnt; {spoil}; python3 -B -c 'import sys; sys.path.insert(0, \"/usr/lib/aow\"); import helper; "
+              "helper.grubenv_write(\"/mnt/agopenos/grubenv\", {\"aow_slot\": \"B\"})'; umount /mnt")
+        chosen, begun = vm.out_of(env), time.monotonic()
+        vm.sh("systemctl reboot --no-block")
+        time.sleep(15)
+        with contextlib.suppress(TimeoutError):
+            vm.ready(300)
+            vm.program_up()
+        now = vm.out_of("grep -o 'aow.slot=.' /proc/cmdline")
+        print(f"     {what}: {now} after {time.monotonic() - begun:.0f} s", flush=True)
+        check(f"old BIOS: {what}", "aow_slot=B" in chosen and now == "aow.slot=A", (chosen, now, vm.out_of(env)))
+    gives_way("a system that has become damaged gives way to the other one by itself")
+    gives_way("and at once when its kernel can not be read", "truncate -s 5000 /mnt/agopenos/B/vmlinuz")
+    check("old BIOS: and that one stays", vm.confirmed() and "aow_slot=A" in vm.out_of(env), vm.out_of(env))
     vm.off()
     vm = boot(out, disk, ports, "uefi")       # the same disk in a newer machine
     vm.program_up()
