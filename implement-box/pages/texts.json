@@ -22,7 +22,7 @@
 "speed": "Sebesség", "obeys": "Megállítja az a gomb is, amely minden munkagépet leállít",
 "page_machine": "1. A munkagép", "page_widths": "2. A szakaszok szélessége", "page_valves": "3. A szelepek", "page_test": "4. A szelepek próbája",
 "kind": "Fajtája", "sections": "Szakaszok száma", "connection": "A traktoron", "mounted": "Függesztett", "trailed": "Vontatott",
-"drawbar": "Vonószemtől a tengelyig, ha vontatott", "behind": "Onnan hátra addig, ahol dolgozik",
+"drawbar": "Vontatott: szemtől tengelyig", "behind": "Onnan hátra addig, ahol dolgozik",
 "valve": "Egy szelepnek van", "one_relay": "Egy reléje", "motor": "Motorja, két relével", "travel": "Ennyi ideig jár a motor",
 "main_valve": "Van főszelep", "no": "Nem", "yes": "Igen", "opens_after": "Ennyi idő múlva nyit", "shuts_after": "Ennyi idő múlva zár",
 "work_switch": "Leengedés-kapcsoló", "switch_none": "Nincs", "switch_closed": "Leengedve zár", "switch_open": "Leengedve bont",

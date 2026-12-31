@@ -9,7 +9,8 @@ other terminal and task controller of the standard.
 - `src/` the box itself, the same everywhere: what it is on the bus, its pages, its settings, its valves
 - `pages/` its pages, in 32 languages
 - `src/main_linux.cpp` it on Linux, with files in place of relays: for the trials
-- `firmware/` it on the board Waveshare ESP32-S3-ETH-8DI-8RO-**C** (the one with a CAN bus), built with ESP-IDF 5.4
+- `firmware/` it on the board Waveshare ESP32-S3-ETH-8DI-8RO-**C** (the one with a CAN bus), built with ESP-IDF 5.4. `board.cpp` drives the board;
+  `imitated.cpp` takes its place in the trials, where the same firmware runs in an imitation of the processor
 
 It shuts all valves by itself when the terminal, the bus or the relays do not answer, when somebody presses STOP or the button that
 stops all implements, when the implement is lifted (if it has a switch for that), and whenever it begins. It never opens one before

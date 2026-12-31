@@ -11,3 +11,5 @@ CONFIG_ESP_TASK_WDT_TIMEOUT_S=3
 CONFIG_ESP_TASK_WDT_PANIC=y
 # No frame is lost while the settings are written
 CONFIG_TWAI_ISR_IN_IRAM=y
+# It tells how much memory it has left
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y

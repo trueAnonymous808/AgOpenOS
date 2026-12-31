@@ -1,9 +1,9 @@
-# Only for this branch: the same box for its board.
+# Only for this branch: the same box for its board, and tried without one, in an imitation of its processor.
 name: Implement box, the firmware
 on:
   push:
     branches: [implement-box]
-    paths: [implement-box/src/**, implement-box/pages/**, implement-box/firmware/**, .github/workflows/implement-box-firmware.yml]
+    paths: [implement-box/src/**, implement-box/pages/**, implement-box/firmware/**, tests/vm/box_*.py, .github/workflows/implement-box-firmware.yml]
 permissions:
   contents: read
 concurrency:
@@ -14,6 +14,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container: espressif/idf:v5.4.2
+    strategy:
+      fail-fast: false
+      matrix: { for: [board, trials] }
     defaults:
       run:
         shell: bash
@@ -23,18 +26,67 @@ jobs:
       - run: |
           git config --global --add safe.directory '*'
           . "$IDF_PATH/export.sh" >/dev/null
-          idf.py set-target esp32s3 && idf.py build && idf.py size && idf.py merge-bin -o whole.bin
-      - name: Does it begin at all, in an imitation of the processor
+          idf.py ${{ matrix.for == 'trials' && '-D IMITATED=1' || '' }} set-target esp32s3 build && idf.py size && idf.py merge-bin -o whole.bin
+      - name: The imitation of the processor
         run: |
           apt-get update -qq && apt-get install -y -qq libgcrypt20 libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0 >/dev/null
           python3 "$IDF_PATH/tools/idf_tools.py" install qemu-xtensa >/dev/null
+          tar -C "$(dirname "$(find /opt/esp/tools/qemu-xtensa -type d -name bin)")" -cf build/qemu-xtensa.tar .
+      - name: It begins, and goes on without the relays, which are not there
+        if: matrix.for == 'board'
+        run: |
           . "$IDF_PATH/export.sh" >/dev/null
-          timeout 60 idf.py qemu </dev/null 2>&1 | tee build/qemu.log | cut -c1-250 | head -300 || true
+          timeout 50 idf.py qemu </dev/null >build/qemu.log 2>&1 || true
+          cut -c1-250 build/qemu.log | tail -60
+          grep -q 'Stack never used: main' build/qemu.log && ! grep -E 'Guru Meditation|abort\(\)|assert failed|stack overflow|Task watchdog|Failed to create' build/qemu.log
       - uses: actions/upload-artifact@v4
         with:
-          name: firmware
+          name: firmware-${{ matrix.for }}
           path: |
             implement-box/firmware/build/whole.bin
             implement-box/firmware/build/implement-box.elf
             implement-box/firmware/build/qemu.log
+            implement-box/firmware/build/qemu-xtensa.tar
+          retention-days: 7
+
+  try:
+    needs: firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { scenario: [chip, chipfield] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: firmware-trials, path: out }
+      - name: The released system
+        run: gh release download v26.12.29 -R "$GITHUB_REPOSITORY" -p 'agopenos-26.12.29.img.gz' -D out
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Virtual machine tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf zbar-tools mtools dosfstools libgcrypt20 libpixman-1-0 libsdl2-2.0-0 libslirp0
+          sudo chmod 666 /dev/kvm
+          mkdir -p "$RUNNER_TEMP/xtensa" && tar -C "$RUNNER_TEMP/xtensa" -xf out/qemu-xtensa.tar && echo "$RUNNER_TEMP/xtensa/bin" >> "$GITHUB_PATH"
+      - run: qemu-system-xtensa --version && qemu-system-x86_64 --version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Try it in a virtual machine
+        run: |
+          set -o pipefail; mkdir -p out/vm; fail=0
+          python3 tests/vm/run.py --scenario ${{ matrix.scenario }} --image out/agopenos-26.12.29.img.gz --out out/vm/${{ matrix.scenario }} 2>&1 | tee out/vm/${{ matrix.scenario }}.log || fail=1
+          cat out/vm/${{ matrix.scenario }}/result.md >> "$GITHUB_STEP_SUMMARY" || true
+          exit $fail
+      - name: Keep the test records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vm-records-${{ matrix.scenario }}
+          path: |
+            out/vm/*.log
+            out/vm/*/*.png
+            out/vm/*/*.log
+            out/vm/*/result.md
           retention-days: 7

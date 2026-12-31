@@ -1,0 +1,155 @@
+// Instead of the board, for the trials in an imitation of the processor, which has no CAN bus and no relays: its second serial port
+// carries all of it to tests/vm/box_link.py. A record is 0xA5, a letter, a number of 4 bytes, how much there is, 8 bytes, and their sum.
+//   From here:   c a frame, r the relays, p it begins (whether it is set up, how many sections), s a section (its middle, its width, in mm)
+//   To here:     c a frame, o the switch for "lowered", x its relays do not answer, b whether the cable is plugged in
+#include "board.hpp"
+
+#include "driver/uart.h"
+#include "esp_err.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include <atomic>
+#include <cstring>
+
+namespace
+{
+	constexpr uart_port_t LINK = UART_NUM_1;
+	constexpr std::size_t RECORD = 16;
+	std::atomic_bool closed{ false }, broken{ false }, plugged{ true };
+	std::uint8_t last = 0;
+
+	std::uint8_t sum(const std::uint8_t *record)
+	{
+		std::uint8_t all = 0;
+		for (std::size_t i = 0; i < RECORD - 1; i++)
+		{
+			all = static_cast<std::uint8_t>(all + record[i]);
+		}
+		return all;
+	}
+
+	void send(char what, std::uint32_t number, const void *data = "", std::uint8_t size = 0)
+	{
+		std::uint8_t record[RECORD] = { 0xA5, static_cast<std::uint8_t>(what) };
+		std::memcpy(record + 2, &number, 4);
+		record[6] = size;
+		std::memcpy(record + 7, data, size);
+		record[RECORD - 1] = sum(record);
+		uart_write_bytes(LINK, record, RECORD);
+	}
+
+	class Bus : public isobus::CANHardwarePlugin
+	{
+	public:
+		std::string get_name() const override { return "Imitated"; }
+		bool get_is_valid() const override { return true; }
+		void open() override {}
+		void close() override {}
+
+		bool read_frame(isobus::CANMessageFrame &frame) override
+		{
+			const int got = uart_read_bytes(LINK, record + have, RECORD - have, pdMS_TO_TICKS(100));
+			have += (got > 0) ? static_cast<std::size_t>(got) : 0;
+			if (have < RECORD)
+			{
+				return false;
+			}
+			if ((0xA5 != record[0]) || (sum(record) != record[RECORD - 1]) || (record[6] > 8))
+			{
+				std::memmove(record, record + 1, --have); // a piece was lost while it began anew
+				return false;
+			}
+			have = 0;
+			std::uint32_t number = 0;
+			std::memcpy(&number, record + 2, 4);
+			switch (record[1])
+			{
+				case 'c':
+					frame.identifier = number;
+					frame.isExtendedFrame = true;
+					frame.dataLength = record[6];
+					std::memset(frame.data, 0, sizeof(frame.data));
+					std::memcpy(frame.data, record + 7, record[6]);
+					return true;
+				case 'o':
+					closed = (0 != number);
+					break;
+				case 'x':
+					broken = (0 != number);
+					break;
+				case 'b':
+					plugged = (0 != number);
+					break;
+			}
+			return false;
+		}
+
+		bool write_frame(const isobus::CANMessageFrame &frame) override
+		{
+			if (!plugged)
+			{
+				vTaskDelay(pdMS_TO_TICKS(100)); // as the board: nobody takes its frames, and its queue is full
+				return false;
+			}
+			send('c', frame.identifier, frame.data, frame.dataLength);
+			return true;
+		}
+
+	private:
+		std::uint8_t record[RECORD] = {};
+		std::size_t have = 0;
+	};
+}
+
+namespace board
+{
+	bool begin()
+	{
+		uart_config_t config = {};
+		config.baud_rate = 921600;
+		config.data_bits = UART_DATA_8_BITS;
+		config.parity = UART_PARITY_DISABLE;
+		config.stop_bits = UART_STOP_BITS_1;
+		config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
+		config.source_clk = UART_SCLK_DEFAULT;
+		ESP_ERROR_CHECK(uart_driver_install(LINK, 16384, 4096, 0, nullptr, 0));
+		ESP_ERROR_CHECK(uart_param_config(LINK, &config));
+		ESP_ERROR_CHECK(uart_set_rx_full_threshold(LINK, 1));
+		return true;
+	}
+
+	bool relays(std::uint8_t on)
+	{
+		if (!broken && (on != last))
+		{
+			last = on;
+			send('r', on);
+		}
+		return !broken;
+	}
+
+	bool lowered()
+	{
+		return closed;
+	}
+
+	std::shared_ptr<isobus::CANHardwarePlugin> bus()
+	{
+		return std::make_shared<Bus>();
+	}
+
+	void began(const box::Box &implement)
+	{
+		const agiso::Geometry geometry = implement.geometry();
+		const std::uint8_t count = static_cast<std::uint8_t>(geometry.sections.size());
+		send('p', implement.ready() ? 1 : 0, &count, 1);
+		std::int32_t left = -geometry.width_mm() / 2;
+		for (const agiso::Section &section : geometry.sections)
+		{
+			const std::int32_t width = section.width_mm;
+			send('s', static_cast<std::uint32_t>(left + width / 2), &width, 4);
+			left += width;
+		}
+	}
+}

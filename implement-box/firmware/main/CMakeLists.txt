@@ -1,8 +1,13 @@
 set(BOX ${CMAKE_CURRENT_LIST_DIR}/../..)
+if(IMITATED)      # idf.py -D IMITATED=1: for the trials
+  set(HANGS_ON_IT imitated.cpp)
+else()
+  set(HANGS_ON_IT board.cpp)
+endif()
 idf_component_register(
-  SRCS app_main.cpp ${BOX}/src/box.cpp ${BOX}/src/settings.cpp ${BOX}/src/valves.cpp
+  SRCS app_main.cpp ${HANGS_ON_IT} ${BOX}/src/box.cpp ${BOX}/src/settings.cpp ${BOX}/src/valves.cpp
   INCLUDE_DIRS . ${BOX}/src
-  PRIV_REQUIRES driver esp_driver_gpio esp_driver_i2c esp_hw_support esp_timer nvs_flash pthread)
+  PRIV_REQUIRES driver esp_driver_gpio esp_driver_i2c esp_driver_uart esp_hw_support esp_timer nvs_flash pthread)
 
 # The same two libraries as in ../../CMakeLists.txt. Of the base only the sources: its own CMake is for a computer
 set(CAN_DRIVER "TWAI" CACHE STRING "CAN drivers of AgIsoStack++" FORCE)

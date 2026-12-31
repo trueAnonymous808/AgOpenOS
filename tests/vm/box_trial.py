@@ -2,6 +2,8 @@
 
 The box is its real program, on the other end of the cable of the CAN adapter; its relays and its switch stand in files. All that
 a driver sets, he sets on the terminal of the guidance program. What the valves would have sprayed is worked out from the relays.
+
+chip and chipfield: the same with the firmware for the board, in an imitation of its processor on this side of the cable.
 """
 import contextlib
 import functools
@@ -11,6 +13,8 @@ import json
 import math
 import pathlib
 import re
+import shutil
+import subprocess
 import threading
 import time
 
@@ -66,17 +70,58 @@ class Box(Implement):
         return out
 
 
+class Chip(Box):
+    """The firmware beside the image: whole.bin, what the chip holds in its flash. box_link.py in the guest is its cable."""
+
+    def __init__(self, vm, image, out, port):
+        super().__init__(vm)
+        self.flash, self.port, self.said, self.it = pathlib.Path(out) / "flash.bin", port, pathlib.Path(out) / "chip.log", None
+        data = (image.parent / "whole.bin").read_bytes()
+        self.flash.write_bytes(data.ljust(16 << 20, b"\xff"))
+        self.put("/run/box_link.py", (HERE / "box_link.py").read_bytes())
+
+    def start(self):
+        self.stop()
+        with self.said.open("ab") as said:
+            self.it = subprocess.Popen(
+                [shutil.which("qemu-system-xtensa"), "-machine", "esp32s3", "-display", "none", "-monitor", "none",
+                 "-drive", f"file={self.flash},if=mtd,format=raw", "-serial", "stdio", "-serial", f"tcp:127.0.0.1:{self.port},server=on,wait=on"],
+                stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
+        time.sleep(1)               # it listens, and begins when the cable is there
+        self.vm.sh(f"(setsid python3 /run/box_link.py 192.168.5.2 {self.port} can1 /run/box >>/run/box/out 2>&1 &)")
+
+    def stop(self, how="KILL"):
+        if self.it:
+            self.it.kill()
+            self.it.wait()
+            self.it = None
+
+    def fared(self, check):
+        """What it said of itself, and how near it came to its limits."""
+        said = self.said.read_text("utf-8", "replace")
+        wrong = re.findall(r"^.*(?:Guru Meditation|abort\(\)|assert failed|stack overflow|Task watchdog|Failed to create|bad_alloc).*$", said, re.M)
+        check("chip: it never fell over", not wrong, wrong[:3])
+        left = [int(n) for n in re.findall(r"Memory never used: (\d+)", said)]
+        stacks = {}
+        for name, n in re.findall(r"Stack never used: (\S+) (\d+)", said):
+            stacks[name] = min(int(n), stacks.get(name, 1 << 20))
+        print("     memory never used:", min(left, default=None), "stacks never used:", stacks, flush=True)
+        check("chip: its memory is enough, with a third to spare", min(left, default=0) > 100_000, left[-3:])
+        check("chip: so is every stack of its threads", stacks and min(stacks.values()) > 400, stacks)
+
+
 def begun(run, a, out, ports, name):
     vm, tractor, seen, page = begin(run, a, out, ports, name, cards=False)
     page.claims = False
     terminal = Terminal(vm, seen)
     shown, own = terminal.shown, terminal.own
-    it = Box(vm)
     where = pathlib.Path(a.image).resolve().parent
+    it = Chip(vm, pathlib.Path(a.image).resolve(), out, ports[0] + 30) if name.startswith("chip") else Box(vm)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(where)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    vm.sh(f"mkdir -p /run/box && mount -t tmpfs tmpfs /run/box && curl -sf -o /run/box/implement-box http://192.168.5.2:{server.server_port}/implement-box "
-          "&& chmod +x /run/box/implement-box", 60)
+    vm.sh("mkdir -p /run/box && mount -t tmpfs tmpfs /run/box")
+    if not isinstance(it, Chip):
+        vm.sh(f"curl -sf -o /run/box/implement-box http://192.168.5.2:{server.server_port}/implement-box && chmod +x /run/box/implement-box", 60)
 
     def key(number, kind="s", held=0.3):
         page.send(f"vt.key|0,{kind},{number},p")
@@ -110,6 +155,8 @@ def begun(run, a, out, ports, name):
 
     def ended():
         it.stop()
+        if isinstance(it, Chip):
+            it.fared(run.check)
         server.shutdown()
         with contextlib.suppress(Exception):
             pathlib.Path(f"{out}/task-controller.log").write_text(task_controller(vm))
@@ -121,8 +168,8 @@ def begun(run, a, out, ports, name):
     return vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended
 
 
-def trial(run, a, out, ports):
-    vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended = begun(run, a, out, ports, "box")
+def trial(run, a, out, ports, name="box"):
+    vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended = begun(run, a, out, ports, name)
     check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
 
     # --- new: nothing is set
@@ -246,8 +293,8 @@ def trial(run, a, out, ports):
     ended()
 
 
-def field(run, a, out, ports):
-    vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended = begun(run, a, out, ports, "boxfield")
+def field(run, a, out, ports, name="boxfield"):
+    vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended = begun(run, a, out, ports, name)
     check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
 
     # --- set up as in trial()
