@@ -159,6 +159,7 @@ namespace box
 
 	void Box::on_vt_event(const agiso::VtEvent &event)
 	{
+		sinceShown_s = 1; // what a finger does is answered at once: the next key it reaches for is on the next page
 		if (Type::Number == event.type)
 		{
 			if ((event.objectId >= pages::FIELD) && (event.objectId < pages::FIELD + FIELDS))
