@@ -82,10 +82,10 @@ class Chip(Box):
 
     def start(self):
         self.stop()
-        with self.said.open("ab") as said:
+        with self.said.with_suffix(".qemu.log").open("ab") as said:
             self.it = subprocess.Popen(
                 [shutil.which("qemu-system-xtensa"), "-machine", "esp32s3", "-display", "none", "-monitor", "none",
-                 "-drive", f"file={self.flash},if=mtd,format=raw", "-serial", "stdio", "-serial", f"tcp:127.0.0.1:{self.port},server=on,wait=on"],
+                 "-drive", f"file={self.flash},if=mtd,format=raw", "-chardev", f"file,id=said,path={self.said},append=on", "-serial", "chardev:said", "-serial", f"tcp:127.0.0.1:{self.port},server=on,wait=on"],
                 stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
         time.sleep(1)               # it listens, and begins when the cable is there
         self.vm.sh(f"(setsid python3 /run/box_link.py 192.168.5.2 {self.port} can1 /run/box >>/run/box/out 2>&1 &)")
@@ -235,7 +235,7 @@ def trial(run, a, out, ports, name="box"):
     soon(run, "it to be gone", 20, lambda: not own())
     t = clock()
     it.start()
-    check("box: without power for a while, it has kept what was set", reads(EN["off"], 60) and it.powered()["t"] > t and it.powered()["ready"] and it.powered()["places"] == now["places"], it.log[-3:])
+    check("box: without power for a while, it has kept what was set", reads(EN["off"], 60) and it.powered()["t"] > t and it.powered()["ready"] and it.powered()["places"] == now["places"], (it.log[-3:], shown()))
     time.sleep(3)
     check("box: and opens nothing", not [on for _, on in it.changes(t) if on != NONE], it.changes(t))
 

@@ -30,13 +30,15 @@ jobs:
       - name: The imitation of the processor
         run: |
           apt-get update -qq && apt-get install -y -qq libgcrypt20 libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0 >/dev/null
-          python3 "$IDF_PATH/tools/idf_tools.py" install qemu-xtensa >/dev/null
-          tar -C "$(dirname "$(find /opt/esp/tools/qemu-xtensa -type d -name bin)")" -cf build/qemu-xtensa.tar .
+          # Not the version that ESP-IDF 5.4 brings: in that one a serial port keeps its state when the processor begins anew
+          curl -sfL -o build/qemu.tar.xz https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20261109/qemu-xtensa-softmmu-esp_develop_9.2.2_20261109-x86_64-linux-gnu.tar.xz
+          echo 'fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815  build/qemu.tar.xz' | sha256sum -c
       - name: It begins, and goes on without the relays, which are not there
         if: matrix.for == 'board'
         run: |
-          . "$IDF_PATH/export.sh" >/dev/null
-          timeout 50 idf.py qemu </dev/null >build/qemu.log 2>&1 || true
+          tar -C /tmp -xf build/qemu.tar.xz
+          { cat build/whole.bin; head -c 16M /dev/zero | tr '\0' '\377'; } | head -c 16M >build/flash.bin
+          timeout 50 /tmp/qemu/bin/qemu-system-xtensa -machine esp32s3 -display none -monitor none -drive file=build/flash.bin,if=mtd,format=raw -serial file:build/qemu.log || true
           cut -c1-250 build/qemu.log | tail -60
           grep -q 'Stack never used: main' build/qemu.log && ! grep -E 'Guru Meditation|abort\(\)|assert failed|stack overflow|Task watchdog|Failed to create' build/qemu.log
       - uses: actions/upload-artifact@v4
@@ -46,7 +48,7 @@ jobs:
             implement-box/firmware/build/whole.bin
             implement-box/firmware/build/implement-box.elf
             implement-box/firmware/build/qemu.log
-            implement-box/firmware/build/qemu-xtensa.tar
+            implement-box/firmware/build/qemu.tar.xz
           retention-days: 7
 
   try:
@@ -68,7 +70,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf zbar-tools mtools dosfstools libgcrypt20 libpixman-1-0 libsdl2-2.0-0 libslirp0
           sudo chmod 666 /dev/kvm
-          mkdir -p "$RUNNER_TEMP/xtensa" && tar -C "$RUNNER_TEMP/xtensa" -xf out/qemu-xtensa.tar && echo "$RUNNER_TEMP/xtensa/bin" >> "$GITHUB_PATH"
+          tar -C "$RUNNER_TEMP" -xf out/qemu.tar.xz && echo "$RUNNER_TEMP/qemu/bin" >> "$GITHUB_PATH"
       - run: qemu-system-xtensa --version && qemu-system-x86_64 --version
       - uses: actions/setup-python@v5
         with:
