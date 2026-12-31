@@ -50,6 +50,9 @@ dolog hiányzik hozzá:
 - **A hivatalos AiO 4.5-ön csak egy CAN van**, a csatlakozó 16-os és 17-es érintkezőjén, és a Keya motor azt használja
   ([a rajzai](https://github.com/AgOpenGPS-Official/Boards)). A rajta lévő processzornak van egy második is, a 0-s és az 1-es lábán, de azok azon a
   panelen nincsenek kivezetve. Egy kis, 3,3 V-os CAN-meghajtó modult kellene rájuk kötni. Van olyan panel is, amin a második CAN ki van vezetve.
+- **Vigyázz a csatlakozó régi rajzával.** Amelyiken a 18-as CanH2, a 19-es CanL2, az az AiO 2.5-höz való. A
+  [4.5-ösön](https://github.com/AgOpenGPS-Official/Boards/tree/HEAD/TeensyModules/AIO%20Standard%20v4/PCB%20Build/AIO%20v4.5%20Std) a 18-as a
+  Cytron motorvezérlő tápja, a 19-es pedig nincs bekötve. A 18-asra kötött CAN-vezeték ott 12 V-ot kapna.
 
 Addig a CAN-átalakító ugyanezt tudja, és amikor az AiO átveszi a helyét, az aljzat és a vezetékei maradnak, ahogy vannak.
 
