@@ -490,6 +490,7 @@
 "sp-voice-hint": "Pēc vienas lejupielādes darbojas bez interneta. Runā tikai tad, kad tai jautā.",
 "sp-hear": "Jautāšana ar balsi",
 "sp-hear-hint": "Pēc vienas lejupielādes darbojas bez interneta. Tas, ko sakāt, paliek šajā iekārtā.",
+"sp-better": "Tagad ir labāka runas atpazīšana, vecā vairs netiek izmantota. Lejupielādējiet jauno.",
 "sp-get": "Lejupielādēt ({mb} MB)",
 "sp-del-q": "To var jebkurā laikā lejupielādēt vēlreiz.",
 "sp-no-lang": "Šajā valodā vēl nav iespējams.",

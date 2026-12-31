@@ -1,13 +1,13 @@
 {
  "program": "/usr/lib/aow/hear/parakeet-cli",
- "model": "/data/speech/parakeet-tdt-0.6b-v3-q4_0.bin",
+ "model": "/data/speech/parakeet-tdt-0.6b-v3-q4_0-agronika-1.bin",
  "voices": "/data/speech/voices",
  "address": "",
  "hear": {
-  "url": "https://huggingface.co/ggml-org/parakeet-GGUF/resolve/35156454d1a39de06863303dd209fd2bed6ee079/ggml-parakeet-tdt-0.6b-v3-q4_0.bin",
+  "url": "https://github.com/trueAnonymous808/AgOpenAI/releases/download/hearing-1/parakeet-tdt-0.6b-v3-q4_0-agronika-1.bin",
   "size": 355615679,
-  "sha256": "aa7fe2f5fb47d863ca23e8b1d490632d63a2599f515268b6d6bd656158dad45e",
-  "credit": "Parakeet TDT 0.6B v3, NVIDIA; whisper.cpp",
+  "sha256": "8b1e7694451ef62c53f98db13d4487340e3cfef45a9a7b6b090fdb7bab5ae102",
+  "credit": "NVIDIA Parakeet TDT 0.6B v3, changed; whisper.cpp",
   "licence": "CC-BY 4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
  }
 }

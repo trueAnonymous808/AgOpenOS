@@ -490,6 +490,7 @@
 "sp-voice-hint": "Virker uden internet efter én hentning. Den taler kun, når den bliver spurgt.",
 "sp-hear": "Spørg med stemmen",
 "sp-hear-hint": "Virker uden internet efter én hentning. Det, du siger, bliver på denne maskine.",
+"sp-better": "Der er nu en bedre talegenkendelse, og den gamle bruges ikke mere. Hent den nye.",
 "sp-get": "Hent ({mb} MB)",
 "sp-del-q": "Du kan hente det igen når som helst.",
 "sp-no-lang": "Endnu ikke muligt på dette sprog.",

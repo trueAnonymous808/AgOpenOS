@@ -490,6 +490,7 @@
 "sp-voice-hint": "Toimii ilman internetiä yhden latauksen jälkeen. Puhuu vain, kun siltä kysytään.",
 "sp-hear": "Kysyminen puhumalla",
 "sp-hear-hint": "Toimii ilman internetiä yhden latauksen jälkeen. Puheesi pysyy tässä laitteessa.",
+"sp-better": "Nyt on saatavilla parempi puheentunnistus, eikä vanhaa enää käytetä. Lataa uusi.",
 "sp-get": "Lataa ({mb} MB)",
 "sp-del-q": "Voit ladata sen uudelleen milloin tahansa.",
 "sp-no-lang": "Ei vielä mahdollista tällä kielellä.",

@@ -490,6 +490,7 @@
 "sp-voice-hint": "Funcționează fără internet după o singură descărcare. Vorbește doar când este întrebată.",
 "sp-hear": "Întrebări prin voce",
 "sp-hear-hint": "Funcționează fără internet după o singură descărcare. Ce spui rămâne pe acest calculator.",
+"sp-better": "Acum există o recunoaștere vocală mai bună, iar cea veche nu se mai folosește. Descarcă varianta nouă.",
 "sp-get": "Descarcă ({mb} MB)",
 "sp-del-q": "O poți descărca din nou oricând.",
 "sp-no-lang": "Încă nu este posibil în această limbă.",

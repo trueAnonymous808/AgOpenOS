@@ -490,6 +490,7 @@
 "sp-voice-hint": "Po enem prenosu deluje brez interneta. Govori samo, ko jo kdo kaj vpraša.",
 "sp-hear": "Spraševanje z glasom",
 "sp-hear-hint": "Po enem prenosu deluje brez interneta. Kar rečete, ostane v tej napravi.",
+"sp-better": "Zdaj je na voljo boljše prepoznavanje govora, staro se ne uporablja več. Prenesite novo.",
 "sp-get": "Prenesi ({mb} MB)",
 "sp-del-q": "Kadar koli lahko to znova prenesete.",
 "sp-no-lang": "V tem jeziku še ni mogoče.",

@@ -490,6 +490,7 @@
 "sp-voice-hint": "Vieną kartą atsisiuntus veikia be interneto. Kalba tik tada, kai jos klausiama.",
 "sp-hear": "Klausimas balsu",
 "sp-hear-hint": "Vieną kartą atsisiuntus veikia be interneto. Tai, ką sakote, lieka šiame įrenginyje.",
+"sp-better": "Dabar yra geresnis kalbos atpažinimas, senasis nebenaudojamas. Atsisiųskite naująjį.",
 "sp-get": "Atsisiųsti ({mb} MB)",
 "sp-del-q": "Galite bet kada atsisiųsti iš naujo.",
 "sp-no-lang": "Šia kalba dar neįmanoma.",

@@ -490,6 +490,7 @@
 "sp-voice-hint": "Fungerar utan internet efter en enda hämtning. Den talar bara när någon frågar.",
 "sp-hear": "Fråga med rösten",
 "sp-hear-hint": "Fungerar utan internet efter en enda hämtning. Det du säger stannar i den här datorn.",
+"sp-better": "Nu finns en bättre taligenkänning, och den gamla används inte längre. Hämta den nya.",
 "sp-get": "Hämta ({mb} MB)",
 "sp-del-q": "Du kan hämta det igen när som helst.",
 "sp-no-lang": "Ännu inte möjligt på det här språket.",

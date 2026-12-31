@@ -175,7 +175,7 @@ function strip() {
   warn.hidden = !(s.dataFailed || s.live || s.warn.length || s.power || fell());
   warn.className = 'st' + (s.dataFailed || s.warn.length || s.power || fell() ? ' bad' : '') + (s.power ? ' count' : '');
   warn.textContent = s.power ? '⏻ ' + minutes(s.power.left) : '!';
-  for (const d of document.querySelectorAll('.dot')) d.hidden = !s.newer;
+  for (const d of document.querySelectorAll('.dot')) d.hidden = !(d.dataset.of ? s[d.dataset.of] : s.newer || s.better);
 }
 /* The "?" (AgOpenAI), where the image has it. Its files come after the map is there: the start does not wait for them.
    It lies over the map without covering it: what it explains goes on being seen. */
@@ -512,7 +512,7 @@ const there = k => k !== 'mobile' || state.modem;
 async function openPane(name) {
   pane = name; osk.close();
   $('menu').replaceChildren(...MENU.map(([pages, d, text, space]) => h('button' + (pages.includes(name) ? '.on' : '') + (space ? '.space' : ''), { onclick: () => openPane(pages[0]) },
-    icon(d), h('span', null, t('m-' + (text || pages[0]))), pages[0] === 'update' ? h('i.dot', { hidden: !state.newer }) : '')));
+    icon(d), h('span', null, t('m-' + (text || pages[0]))), ...Object.entries({ update: 'newer', region: 'better' }).filter(([k]) => pages.includes(k)).map(([, of]) => h('i.dot', { 'data-of': of, hidden: !state[of] })))));
   const tabs = (MENU.find(m => m[0].includes(name)) || [[]])[0].filter(there);
   const box = h('div'); $('pane').replaceChildren(tabs.length > 1 ? h('div.tabs', null, ...tabs.map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k)))) : h('h1', null, t('m-' + name)), box); $('pane').scrollTop = 0;
   try { await (PANES[name] || HIDDEN[name])(box); } catch (e) { box.replaceChildren(h('div.note.bad', null, errText(e))); }
@@ -759,10 +759,10 @@ async function speechPart(box) {
     const why = !it ? 'sp-no-lang' : it.there || what === 'voice' ? '' : !s.strong ? 'sp-weak' : !mic ? 'sp-no-mic' : '';
     const button = (label, act, cls) => h('button.btn' + (cls || ''), { onclick: act, disabled: !runs && s.state.state === 'running' }, label);
     return field(t('sp-' + what), [t(why || `sp-${what}-hint`), it ? h('small', null, own(it.credit), ' · ', own(it.licence)) : '',
-      mine && s.state.state === 'failed' ? h('div.note.bad', null, errText(s.state.error)) : '', runs && s.state.waiting ? h('div.told', null, t('up-wait')) : ''],
+      mine && s.state.state === 'failed' ? h('div.note.bad', null, errText(s.state.error)) : '', runs && s.state.waiting ? h('div.told', null, t('up-wait')) : '', it?.better && !why ? h('div.told', null, t('sp-better')) : ''],
     why ? '' : runs ? h('span.fetch', null, h('span.bar', null, h('i', { style: `width:${Math.round(s.state.progress * 100)}%` })), button(t('cancel'), () => ask(what, 'stop')))
-      : it.there ? button(t('fi-del'), () => confirmDialog(t('sp-' + what), t('sp-del-q'), t('fi-del'), true, () => ask(what, 'remove')))
-        : button(t('sp-get', { mb: Math.round(it.size / 1e6) }), () => ask(what, 'fetch'), '.main'));
+      : h('span', null, it.there || it.better ? button(t('fi-del'), () => confirmDialog(t('sp-' + what), t('sp-del-q'), t('fi-del'), true, () => ask(what, 'remove'))) : '', ' ',
+        it.there ? '' : button(t('sp-get', { mb: Math.round(it.size / 1e6) }), () => ask(what, 'fetch'), '.main')));
   };
   let drawn = '';
   const draw = async () => {

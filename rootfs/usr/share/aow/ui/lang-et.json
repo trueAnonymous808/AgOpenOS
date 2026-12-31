@@ -490,6 +490,7 @@
 "sp-voice-hint": "Töötab pärast ühekordset allalaadimist ilma internetita. Räägib ainult siis, kui temalt küsitakse.",
 "sp-hear": "Häälega küsimine",
 "sp-hear-hint": "Töötab pärast ühekordset allalaadimist ilma internetita. See, mida ütled, jääb sellesse seadmesse.",
+"sp-better": "Nüüd on olemas parem kõnetuvastus, vana enam ei kasutata. Laadi uus alla.",
 "sp-get": "Laadi alla ({mb} MB)",
 "sp-del-q": "Saad selle igal ajal uuesti alla laadida.",
 "sp-no-lang": "Selles keeles pole see veel võimalik.",

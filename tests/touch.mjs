@@ -177,6 +177,27 @@ async function told({ js, until, tap }) {
   check('the battery on the strip is as full as the real one', whole.full > .7 && Math.abs(half.full / whole.full - .5) < .05 && last.full > 0 && last.full < half.full / 3, [whole, half, last]);
   check('it says the number, too, and all of it is inside its button', whole.says === '100%' && last.says === '9%' && whole.inside && last.inside && plug.inside, [whole, last, plug]);
   check('nearly empty has another colour, and a plug is a lightning', whole.low === 'no' && last.low === 'low' && plug.low === 'no' && !whole.bolt && !last.bolt && plug.bolt, [whole, last, plug]);
+  await better({ js, until });
+}
+
+/* What the helper hears with was changed for a better file, and the old one lies there still. */
+async function better({ js, until }) {
+  await js(`closeDialog(); show('system'); openPane('region')`); await until(`!!$('pane').querySelector('select')`);
+  const dots = () => js(`[...document.querySelectorAll('.dot')].filter(d => !d.hidden).map(d => d.closest('button').id || d.parentElement.textContent)`);
+  await js(`NOW = { ...NOW, newer: null, better: false }`); await until('state.newer === null && state.better === false');
+  check('no dot as long as there is nothing new', !(await dots()).length, await dots());
+  await js(`NOW = { ...NOW, better: true }`);
+  check('a better hearing is told with a dot, and the page where it is fetched has one, too', await until(`[...document.querySelectorAll('.dot')].filter(d => !d.hidden).length === 2`), await dots());
+  check('but not the update', JSON.stringify(await dots()) === JSON.stringify(['tab-system', await js(`t('m-look')`)]), await dots());
+  await js(`{ const real = fetch, hear = { size: 356e6, there: false, better: true, credit: 'c', licence: 'l' }; window.ASKED = [];
+    window.fetch = (to, how) => String(to).endsWith('/speech') ? (how.body && ASKED.push(JSON.parse(how.body)), Promise.resolve(new Response(JSON.stringify({ strong: true, state: { state: 'idle' }, voice: null, hear })))) : real(to, how);
+    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'audioinput' }]; window.BOX = document.createElement('div'); $('pane').append(BOX); speechPart(BOX); }`);
+  await until(`BOX.querySelectorAll('.btn').length > 1`);
+  const row = await js(`BOX.innerText`), buttons = await js(`[...BOX.querySelectorAll('.btn')].map(b => b.textContent)`);
+  check('there it says why nothing is heard any more', row.includes(await js(`t('sp-better')`)), row);
+  check('it can be fetched, or the old one deleted', JSON.stringify(buttons) === JSON.stringify([await js(`t('fi-del')`), await js(`t('sp-get', { mb: 356 })`)]), buttons);
+  await js(`BOX.querySelector('.btn.main').click()`); await sleep(300);
+  check('one touch fetches it', JSON.stringify(await js('ASKED')) === '[{"do":"fetch","what":"hear"}]', await js('ASKED'));
 }
 
 /* "Switch the steering on": from the helper's panel into the program's page, and back what came of it. */

@@ -4290,11 +4290,14 @@ def scenario_speak(a, out, ports):
     if not fetched("voice"):
         raise RuntimeError("no voice")
     check("speak: with its voice it reads aloud", opened() == (True, None), opened())
+    # What an earlier version heard with, as large as the new one: it is not taken for it, and goes when the new one is there.
+    vm.sh("truncate -s 355615679 /data/speech/parakeet-tdt-0.6b-v3-q4_0.bin")
+    check("speak: what was heard with before is not taken for the better one, and that is told", (opened(), vm.api("speech")["hear"]["there"], vm.api("state")["better"]) == ((True, None), False, True), vm.api("speech"))
     if not fetched("hear"):
         raise RuntimeError("nothing to hear with")
     check("speak: and hears", opened() == (True, "here"), opened())
     check("speak: in the languages it hears well enough only", opened("sr") == (False, None), opened("sr"))
-    check("speak: nothing is left over", vm.out_of("ls /data/speech; ls /data/speech/voices").split() == ["parakeet-tdt-0.6b-v3-q4_0.bin", "voices", "hu_HU-berta-medium"], vm.out_of("ls -lR /data/speech"))
+    check("speak: nothing is left over", vm.out_of("ls /data/speech; ls /data/speech/voices").split() == ["parakeet-tdt-0.6b-v3-q4_0-agronika-1.bin", "voices", "hu_HU-berta-medium"], vm.out_of("ls -lR /data/speech"))
 
     def put():
         vm.sh(f"echo {base64.b64encode(SPEAK.encode()).decode()} | base64 -d >/run/speak.py")

@@ -490,6 +490,7 @@
 "sp-voice-hint": "Po jednom stažení funguje bez internetu. Mluví, jen když se jí zeptáš.",
 "sp-hear": "Ptaní hlasem",
 "sp-hear-hint": "Po jednom stažení funguje bez internetu. Co řekneš, zůstane v tomto zařízení.",
+"sp-better": "Teď je k dispozici lepší rozpoznávání řeči, staré se už nepoužívá. Stáhni si nové.",
 "sp-get": "Stáhnout ({mb} MB)",
 "sp-del-q": "Kdykoli to můžeš stáhnout znovu.",
 "sp-no-lang": "V tomto jazyce to zatím není možné.",

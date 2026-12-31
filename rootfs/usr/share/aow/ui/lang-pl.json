@@ -490,6 +490,7 @@
 "sp-voice-hint": "Po jednym pobraniu działa bez internetu. Odzywa się tylko wtedy, gdy ktoś ją zapyta.",
 "sp-hear": "Pytanie głosem",
 "sp-hear-hint": "Po jednym pobraniu działa bez internetu. To, co mówisz, zostaje w tym komputerze.",
+"sp-better": "Jest już lepsze rozpoznawanie mowy, a stare nie jest już używane. Pobierz nowe.",
 "sp-get": "Pobierz ({mb} MB)",
 "sp-del-q": "Możesz to w każdej chwili pobrać ponownie.",
 "sp-no-lang": "W tym języku jeszcze niemożliwe.",

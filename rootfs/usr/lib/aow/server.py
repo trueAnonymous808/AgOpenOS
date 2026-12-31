@@ -707,7 +707,7 @@ def api_state(_):
             "ask": os.path.exists(ASK), "modem": has_modem(), "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": read_json(LIGHT, {}).get("f"),
             "care": bool(charge_limits()), "pin": os.path.exists(PIN),
             "service": os.path.exists(f"{RUN}/service"), "remote": read_json(f"{RUN}/remote.json"),
-            "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "fell": fell_back(), "stick": {"busy": STICK.busy, **STICK.last},
+            "power": read_json(f"{RUN}/power.json"), "newer": DL.newer, "better": SPEECH.better(), "fell": fell_back(), "stick": {"busy": STICK.busy, **STICK.last},
             "reports": bool(read_json(f"{SHARE}/reports.json", {}).get("address")), "sent": read_json(f"{DATA}/system/sent.json", {}).get("sent"),
             "clockSet": os.path.exists("/run/systemd/timesync/synchronized"), "time": int(time.time())}
 
@@ -1095,11 +1095,21 @@ class Speech(Fetching):
         except OSError:
             return False
 
+    def heard_with(self):
+        """Every file that turns speech into text, also those of other versions. A new one has a new name: the size may be the same."""
+        return glob.glob(f"{self.FOLDER}/*.bin")
+
+    def better(self):
+        """The driver asked by voice before, and this version wants a better file for it: until that is fetched nothing is heard."""
+        return bool(self.heard_with() and (w := self.wanted("hear")) and not self.there(w["files"]))
+
     def look(self, _):
         out = {"state": self.state, "strong": bool(re.search(r"^flags\b.*\bavx2\b", read("/proc/cpuinfo") or "", re.M))}
         for what in ("voice", "hear"):
             w = self.wanted(what)
             out[what] = w and {"size": sum(f["size"] for _, f in w["files"]), "there": self.there(w["files"]), "credit": w["credit"], "licence": w["licence"]}
+        if out["hear"]:
+            out["hear"]["better"] = self.better()
         return out
 
     def do(self, req):
@@ -1115,8 +1125,8 @@ class Speech(Fetching):
             return {}
         if self.state["state"] == "running":
             raise BadRequest("busy")
-        # Every voice, also one of a language that was used before.
-        for path in [w["files"][0][0]] if req["what"] == "hear" else [read_json(self.ABOUT)["voices"]]:
+        # Every voice, also one of a language that was used before; and the same for hearing.
+        for path in self.heard_with() if req["what"] == "hear" else [read_json(self.ABOUT)["voices"]]:
             shutil.rmtree(path) if os.path.isdir(path) else os.path.exists(path) and os.unlink(path)
         return {}
 

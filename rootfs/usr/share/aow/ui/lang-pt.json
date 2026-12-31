@@ -490,6 +490,7 @@
 "sp-voice-hint": "Funciona sem internet depois de uma única transferência. Só fala quando lhe perguntam.",
 "sp-hear": "Perguntar com a voz",
 "sp-hear-hint": "Funciona sem internet depois de uma única transferência. O que diz fica neste computador.",
+"sp-better": "Já há um reconhecimento de voz melhor e o antigo deixou de ser usado. Transfira o novo.",
 "sp-get": "Transferir ({mb} MB)",
 "sp-del-q": "Pode transferi-lo de novo a qualquer momento.",
 "sp-no-lang": "Ainda não é possível nesta língua.",

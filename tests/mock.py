@@ -229,7 +229,7 @@ if os.environ.get("MOCK_ASK"):  # AgOpenAI's checkout; MOCK_NAMES: the i18n fold
         v = VOICES["voices"][VOICES["languages"][lang]["voice"]]
         return {"strong": "MOCK_WEAK" not in os.environ, "state": {"state": "running", "what": SPEECH["what"], "progress": part, "waiting": 0.4 < part < 0.6} if SPEECH["what"] else {"state": "idle"},
                 "voice": {"size": sum(f["size"] for f in v["files"]), "there": "voice" in SPEECH["there"], "credit": v["credit"], "licence": v["licence"]},
-                "hear": {"size": 355615679, "there": "hear" in SPEECH["there"], "credit": "Parakeet TDT 0.6B v3, NVIDIA; whisper.cpp", "licence": "CC-BY 4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"} if lang in HERE else None}
+                "hear": {"size": 355615679, "there": "hear" in SPEECH["there"], "credit": "NVIDIA Parakeet TDT 0.6B v3, changed; whisper.cpp", "licence": "CC-BY 4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"} if lang in HERE else None}
 
     def speech_do(req):
         if req["do"] == "remove":

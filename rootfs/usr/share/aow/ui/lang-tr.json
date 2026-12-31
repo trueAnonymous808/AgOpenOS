@@ -490,6 +490,7 @@
 "sp-voice-hint": "Bir kez indirdikten sonra internet olmadan çalışır. Yalnızca soru sorulunca konuşur.",
 "sp-hear": "Sesle sorma",
 "sp-hear-hint": "Bir kez indirdikten sonra internet olmadan çalışır. Söyledikleriniz bu cihazda kalır.",
+"sp-better": "Artık daha iyi bir konuşma tanıma var, eskisi artık kullanılmıyor. Yenisini indirin.",
 "sp-get": "İndir ({mb} MB)",
 "sp-del-q": "İstediğiniz zaman yeniden indirebilirsiniz.",
 "sp-no-lang": "Bu dilde henüz mümkün değil.",

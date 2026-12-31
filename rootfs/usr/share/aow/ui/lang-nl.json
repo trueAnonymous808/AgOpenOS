@@ -490,6 +490,7 @@
 "sp-voice-hint": "Werkt na één keer downloaden zonder internet. Ze praat alleen als haar iets wordt gevraagd.",
 "sp-hear": "Vragen met je stem",
 "sp-hear-hint": "Werkt na één keer downloaden zonder internet. Wat je zegt, blijft op deze computer.",
+"sp-better": "Er is nu een betere spraakherkenning, de oude wordt niet meer gebruikt. Download de nieuwe.",
 "sp-get": "Downloaden ({mb} MB)",
 "sp-del-q": "Je kunt het altijd opnieuw downloaden.",
 "sp-no-lang": "In deze taal nog niet mogelijk.",

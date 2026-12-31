@@ -490,6 +490,7 @@
 "sp-voice-hint": "Funziona senza internet dopo un solo scaricamento. Parla solo quando le si chiede qualcosa.",
 "sp-hear": "Chiedere a voce",
 "sp-hear-hint": "Funziona senza internet dopo un solo scaricamento. Quello che dici resta su questo dispositivo.",
+"sp-better": "Ora c’è un riconoscimento vocale migliore e quello vecchio non si usa più. Scarica quello nuovo.",
 "sp-get": "Scarica ({mb} MB)",
 "sp-del-q": "Puoi scaricarlo di nuovo in qualsiasi momento.",
 "sp-no-lang": "Non ancora possibile in questa lingua.",

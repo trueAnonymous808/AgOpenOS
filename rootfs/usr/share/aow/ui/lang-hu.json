@@ -490,6 +490,7 @@
 "sp-voice-hint": "Egyszer kell letölteni, utána internet nélkül is működik. Csak akkor szólal meg, ha kérdezik.",
 "sp-hear": "Kérdezés szóban",
 "sp-hear-hint": "Egyszer kell letölteni, utána internet nélkül is működik. Amit mondasz, ezen a gépen marad.",
+"sp-better": "Van már jobb beszédfelismerő, a régit a rendszer többé nem használja. Töltsd le az újat.",
 "sp-get": "Letöltés ({mb} MB)",
 "sp-del-q": "Bármikor újra letöltheted.",
 "sp-no-lang": "Ezen a nyelven még nem megy.",

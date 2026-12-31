@@ -490,6 +490,7 @@
 "sp-voice-hint": "Virker uten internett etter én nedlasting. Den snakker bare når den blir spurt.",
 "sp-hear": "Spørre med stemmen",
 "sp-hear-hint": "Virker uten internett etter én nedlasting. Det du sier, blir på denne enheten.",
+"sp-better": "Det finnes nå en bedre talegjenkjenning, og den gamle brukes ikke lenger. Last ned den nye.",
 "sp-get": "Last ned ({mb} MB)",
 "sp-del-q": "Du kan laste det ned igjen når som helst.",
 "sp-no-lang": "Ennå ikke mulig på dette språket.",

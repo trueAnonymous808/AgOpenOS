@@ -357,6 +357,26 @@ class Fetch(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.folder.name)), ["voices"])
         self.assertEqual(sorted(os.listdir(f"{self.folder.name}/voices")), ["berta", "other"])      # another language's stays
 
+    def test_what_it_heard_with_before_is_not_taken_for_the_new_one(self):
+        """The new file has the size of the old one, to the byte: only its name tells them apart."""
+        about = json.loads((TOP / "rootfs/usr/share/aow/speech.json").read_text("utf-8"))
+        self.assertEqual(os.path.basename(about["model"]), os.path.basename(about["hear"]["url"]))
+        s = self.speech()
+        old = pathlib.Path(f"{self.folder.name}/old-model.bin")
+        with self.in_language("hu"):
+            self.assertFalse(s.better())        # nobody asked by voice before: nothing to tell
+            old.write_bytes(self.DATA)
+            self.assertEqual((s.better(), s.look(None)["hear"]["there"], s.look(None)["hear"]["better"]), (True, False, True))
+            s.do({"do": "remove", "what": "hear"})      # who does not want the new one gets the room back
+            self.assertEqual((old.exists(), s.better()), (False, False))
+            old.write_bytes(self.DATA)
+            s.do({"do": "fetch", "what": "hear"})
+            self.assertEqual(self.finish(s)["state"], "done")
+            self.assertEqual((old.exists(), s.better(), s.look(None)["hear"]["there"]), (False, False, True))
+        old.write_bytes(self.DATA)
+        with self.in_language("sr"):
+            self.assertFalse(s.better())        # not heard in this language at all
+
     def test_what_came_wrongly_is_not_used(self):
         s = self.speech(sums="0" * 64)
         with self.in_language("hu"):

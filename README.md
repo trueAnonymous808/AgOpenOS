@@ -62,6 +62,7 @@ and its checksum are in `build/build.sh`). So is `aow-linkd` of [SharpIsoTerm](h
 which brings the implement's own screen to the CAN card. Agronika, the helper, is [AgOpenAI](https://github.com/trueAnonymous808/AgOpenAI)
 (Apache-2.0); its commit is in `.github/workflows/build.yml`. It speaks with [ONNX Runtime](https://onnxruntime.ai) (MIT) and
 [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0-or-later), both from Debian, and hears with
-[whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT). The voices and the speech model (Parakeet TDT 0.6B v3, NVIDIA, CC-BY 4.0) are not in
-the image: the driver fetches them, and the page names the makers and the licence of each. Their addresses and checksums are in
-`rootfs/usr/share/aow/speech.json` and in AgOpenAI's `knowledge/voices.json`.
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT). The voices and the speech model (NVIDIA Parakeet TDT 0.6B v3, CC-BY 4.0,
+changed: [AgOpenAI](https://github.com/trueAnonymous808/AgOpenAI/releases/tag/hearing-1) taught it farm words)
+are not in the image: the driver fetches them, and the page names the makers and the licence of each. Their addresses and
+checksums are in `rootfs/usr/share/aow/speech.json` and in AgOpenAI's `knowledge/voices.json`.
