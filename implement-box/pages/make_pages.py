@@ -70,10 +70,22 @@ class Pool(vt.Pool):
                         vt.u8(11) + vt.u16(w) + vt.u16(h) + vt.u8(vt.WHITE) + vt.u16(font) + vt.u8(see_through_and_wrap)
                         + vt.u16(vt.NONE) + vt.u8(just) + vt.u16(len(data)) + data + vt.u8(0), refs=[font])
 
+    def size(self, object_id):
+        body = self.objects[object_id][2:]
+        if body[0] == 27:       # a pointer is as large as what it points at
+            return self.size(int.from_bytes(body[1:3], "little"))
+        at = 3 if body[0] == 14 else 1       # a rectangle names its line first
+        return int.from_bytes(body[at:at + 2], "little"), int.from_bytes(body[at + 2:at + 4], "little")
+
     def pointer(self, object_id, value):
         return self.add(object_id, vt.u8(27) + vt.u16(value), refs=[value])       # the one object here without a number of macros
 
     def button(self, object_id, w, h, code, items, bg=vt.SILVER):
+        """What is in it is placed on its face: the terminal keeps 4 dots on every side for the edge."""
+        for item, x, y in items:
+            across, down = self.size(item)
+            if x < 0 or y < 0 or x + across > w - 8 or y + down > h - 8:
+                raise ValueError(f"object {item}, {across} x {down} at {x}, {y}, is cut off by the edge of a button of {w} x {h}")
         return self.add(object_id, vt.u8(6) + vt.u16(w) + vt.u16(h) + vt.u8(bg) + vt.u8(vt.BLACK) + vt.u8(code) + vt.u8(0)
                         + vt.u8(len(items)) + vt.u8(0) + vt.children(items), refs=[i for i, _, _ in items])
 
@@ -123,7 +135,7 @@ def pages(language, languages, keys):
     boom = []
     for i in range(SECTIONS):
         p.pointer(SECTION + i, SHUT)
-        p.button(SECTION_BUTTON + i, 54, 110, 11 + i, [(SECTION + i, 3, 4), (p.text(44, 24, str(i + 1), just=vt.CENTER | vt.MIDDLE), 3, 80)], vt.PANEL)
+        p.button(SECTION_BUTTON + i, 54, 110, 11 + i, [(SECTION + i, 1, 2), (p.text(44, 24, str(i + 1), just=vt.CENTER | vt.MIDDLE), 1, 75)], vt.PANEL)
         p.row(SECTION_ROW + i, 54, 110, [(SECTION_BUTTON + i, 0, 0)])
         boom.append((SECTION_ROW + i, 10 + 58 * i, 190))
     p.number(SPEED, 100, 36, 0, 0.1, 1)
@@ -189,7 +201,7 @@ def pages(language, languages, keys):
     p.data_mask(WIDTHS, SETUP_KEYS, [*rows, (NOTE, 10, 436)])
     rows = [title("page_test"), (text("test"), 10, 46)]
     for i in range(SECTIONS):
-        p.button(TEST_BUTTON + i, 106, 80, 21 + i, [(p.text(96, 70, str(i + 1), vt.F24x32, vt.CENTER | vt.MIDDLE), 5, 5)])
+        p.button(TEST_BUTTON + i, 106, 80, 21 + i, [(p.text(96, 70, str(i + 1), vt.F24x32, vt.CENTER | vt.MIDDLE), 1, 1)])
         p.row(TEST_ROW + i, 106, 80, [(TEST_BUTTON + i, 0, 0)])
         rows.append((TEST_ROW + i, 10 + 116 * (i % 4), 100 + 96 * (i // 4)))
     p.data_mask(TEST, SETUP_KEYS, [*rows, (text("lowered"), 10, 310), (LOWERED, 262, 310), (NOTE, 10, 436)])
