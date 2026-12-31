@@ -111,7 +111,7 @@ aow_mountroot() {
 	cat "$id" >"$rootmnt/etc/machine-id"
 
 	for pair in log/journal:var/log/journal nm:etc/NetworkManager/system-connections \
-		state/timesync:var/lib/systemd/timesync state/rfkill:var/lib/systemd/rfkill; do
+		state/nm:var/lib/NetworkManager state/timesync:var/lib/systemd/timesync state/rfkill:var/lib/systemd/rfkill; do
 		mkdir -p "$rootmnt/data/${pair%%:*}" "$rootmnt/${pair#*:}"
 		mount -o bind "$rootmnt/data/${pair%%:*}" "$rootmnt/${pair#*:}"
 	done

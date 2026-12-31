@@ -39,7 +39,9 @@ GRUB reads `aow_slot`. After a system update the new slot is on trial: when it d
 good start (`aow-health`), the next start goes back to the old slot by itself. After three starts
 in a row without a good one, the start menu is shown.
 
-`aow-watch` (root) then looks every 5 s: the page gives a sign of life every 3 s, and a page silent for 30 s gets
+`aow-watch` (root) begins 6 s after the networks, with the WiFi alone and only with what the map leaves of the processor: a known
+network that is not joined by itself is tried, a router that refuses WPA3 is asked without it, a router that is slow to give an
+address is not waited for (`address.py`), and one that gives none is left for another known one. 14 s later it looks after the rest, too, every 5 s: the page gives a sign of life every 3 s, and a page silent for 30 s gets
 its screen started again. The program's page gives one to ours, which loads it again when it stays away. The
 same service counts down and shuts the machine down after its power is gone, when that is switched on.
 

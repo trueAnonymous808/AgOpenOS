@@ -135,11 +135,14 @@ needed once; from then on it connects at every start. The first time the pages c
 - Deleted a field by mistake? **System > Fields > Kept copies** brings it back. There is a copy of all fields there
   too, from each of the last 5 days on which something changed.
 - **System > Fields > Save and restore > Copy fields by itself**: leave a stick in, and it gets a new copy every hour. Do not pull it
-  out while the small stick on the left blinks. It is off as it comes.
+  out while the small stick on the left blinks. It is off as it comes. One stick can go round several machines: each has its own
+  copy on it, with its name.
 - The kept copies are on the same machine. Copy your fields to a stick now and then (**System > Fields**, or all in
   one: **System > Fields > Save and restore**).
 - **Full backup** is the way to a new machine: it takes along the fields, the settings of the program, and the
-  language, time zone and cable address of the system. The WiFi passwords are not in it.
+  language, time zone and cable address of the system. The WiFi passwords are not in it. When you bring one back, you choose it by
+  its date and machine.
+- Plug in one USB stick at a time. With two, the machine cannot know which one you mean, and says so.
 - Without internet some tablets lose the time: set it in **System > Screen and language > Language and time**.
 
 ### The map in 3D
@@ -199,7 +202,7 @@ by itself; you can switch the looking off.
 or `.aowapp` (guidance program only) file to it, or write the installer stick again.
 
 The version before stays on the machine. If the new one does not start, the machine goes back by
-itself. Update in the evening in the yard, not before work.
+itself and tells you. Update in the evening in the yard, not before work.
 
 The guidance program comes from the AgOpenWeb repository of the same owner: after **Sync fork** there,
 GitHub builds and tests the new one at night and publishes it when every test passes. The next day **Look
@@ -267,7 +270,7 @@ connection is made through RustDesk's public servers, encrypted.
 | Black screen | Choose *safe graphics* in the start menu. The menu shows by itself after three starts that failed. |
 | The map stays white or empty | The same *safe graphics*. Slower, but it draws. |
 | No WiFi | Linux may not know the chip. A USB WiFi adapter (Intel, MediaTek or Atheros chip) solves it. |
-| The WiFi stays at "Connecting" | The router let the machine in, but has given no address yet: there is no internet until then. Wait a minute, then start the router again. Does it work with the phone's hotspot? Then the machine is all right. |
+| The WiFi stays at "Connecting" | The router let the machine in, but has given no address yet: there is no internet until then. Wait a minute: when another WiFi the machine knows is near, it changes to that. Then start the router again. Does it work with the phone's hotspot? Then the machine is all right. |
 | "Modules" is not green | **System > Networks > Cable network > Cable check** tells who is on the cable. If the address of the machine is what is wrong, one press puts it right. |
 | Everything too small or too big | **System > Screen and language > Screen and sound > Size of everything** |
 | Does not start at all | Installer stick, then **Repair**. Fields and settings stay. |

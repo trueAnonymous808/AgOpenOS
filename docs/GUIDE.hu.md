@@ -134,11 +134,13 @@ Ezt csak egyszer kell, utána minden induláskor magától kapcsolódik. Az els�
 - Véletlenül töröltél egy táblát? A **Rendszer → Táblák** oldalon a megőrzött másolatok közül visszahozhatod. Ott van
   minden tábla másolata is az utolsó 5 olyan napról, amikor valami változott.
 - **Rendszer → Táblák → Mentés és visszatöltés → Táblák mentése magától**: hagyj bent egy pendrive-ot, és óránként friss másolat kerül rá.
-  Amíg bal oldalt villog a pendrive jele, ne húzd ki. Alapból ez ki van kapcsolva.
+  Amíg bal oldalt villog a pendrive jele, ne húzd ki. Alapból ez ki van kapcsolva. Egy pendrive több géphez is jó: mindegyiknek
+  külön másolata van rajta, a gép nevével.
 - A megőrzött másolatok ugyanazon a gépen vannak. Mentsd a táblákat időnként pendrive-ra is (**Rendszer → Táblák**, vagy
   mindent egyben: **Rendszer → Táblák → Mentés és visszatöltés**).
 - Új gépre a **teljes mentés** visz át: benne vannak a táblák, a program beállításai, és a rendszer nyelve, időzónája és
-  kábelcíme is. A WiFi-jelszavak nincsenek benne.
+  kábelcíme is. A WiFi-jelszavak nincsenek benne. Visszatöltéskor te választod ki, melyik nap és melyik gép mentése kell.
+- Egyszerre egy pendrive legyen bedugva. Kettőnél a gép nem tudhatja, melyikre gondolsz, és ezt meg is írja.
 - Internet nélkül egyes tabletek elfelejtik az időt: a **Rendszer → Képernyő és nyelv → Nyelv és idő** oldalon beállíthatod.
 
 ### 3D-s térkép
@@ -200,7 +202,7 @@ telepít; ezt a keresést ki is kapcsolhatod.
 abbamaradt. Pendrive-ról: másold rá az `.aowup` (egész
 rendszer) vagy `.aowapp` (csak a sorvezető) fájlt, vagy írd meg újra a telepítő pendrive-ot.
 
-Az előző verzió a gépen marad. Ha az új nem indul el, a gép magától visszaáll. Munka előtt ne
+Az előző verzió a gépen marad. Ha az új nem indul el, a gép magától visszaáll, és meg is írja. Munka előtt ne
 frissíts, inkább este az udvaron.
 
 A sorvezető program a saját AgOpenWeb repóból jön: ott a **Sync fork** után a GitHub éjjel megépíti és
@@ -270,7 +272,7 @@ A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 | Fekete a kép | Indításkor a menüben válaszd a *safe graphics* sort. A menü három sikertelen indulás után magától megjelenik. |
 | Fehér vagy üres a térkép | Szintén a *safe graphics*. Lassabb, de rajzol. |
 | Nincs WiFi | Lehet, hogy a chipet nem ismeri a Linux. Egy USB-s WiFi adapter (Intel, MediaTek vagy Atheros chip) megoldja. |
-| A WiFi „Csatlakozás" állapotban marad | A router beengedte a gépet, de még nem adott neki címet, addig nincs internet. Várj egy percet, aztán indítsd újra a routert. A telefon hotspotjával működik? Akkor a géppel nincs baj. |
+| A WiFi „Csatlakozás" állapotban marad | A router beengedte a gépet, de még nem adott neki címet, addig nincs internet. Várj egy percet: ha van a közelben másik ismert WiFi, a gép átvált arra. Ha nincs, indítsd újra a routert. A telefon hotspotjával működik? Akkor a géppel nincs baj. |
 | A „Modulok" lámpa nem zöld | A **Rendszer → Hálózatok → Kábeles hálózat** oldalon a **Kábel ellenőrzése** kiírja, ki van a kábelen. Ha a gép címe a rossz, egy gombnyomással átállítható. |
 | Kicsi vagy nagy minden | **Rendszer → Képernyő és nyelv → Képernyő és hang → Minden mérete** |
 | El sem indul | Telepítő pendrive → **Javítás**. A táblák és a beállítások megmaradnak. |

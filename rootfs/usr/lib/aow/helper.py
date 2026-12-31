@@ -164,18 +164,21 @@ may-fail=true
 [ipv6]
 method=link-local
 """
-# A phone or an LTE stick on USB shows up as a network card too: that one is internet.
+# A phone or an LTE stick on USB shows up as a network card too: that one is internet. Some adapters for a cable look the
+# same. A phone answers within a second or two, and modules never give an address: then WIRED has its turn.
 USBNET = """[connection]
 id=usb-internet
 uuid=6b8e6a52-7f0a-4b7e-9a55-0a6f3f1c0002
 type=ethernet
 autoconnect-priority=10
+autoconnect-retries=1
 
 [match]
 driver=rndis_host;cdc_ether;cdc_ncm;cdc_eem;cdc_subset;ipheth;
 
 [ipv4]
 method=auto
+dhcp-timeout=15
 route-metric=650
 
 [ipv6]
@@ -208,8 +211,9 @@ def seed_network():
     for name, text in (("modules", WIRED), ("usb-internet", USBNET), ("mobile", MOBILE)):
         path, copy = f"{DATA}/nm/{name}.nmconnection", f"{DATA}/state/{name}.nmconnection"
         now, kept = sound_profile(path), sound_profile(copy)
-        if now is None:         # the first start, or damaged: without it the modules would be out of reach
-            now = kept or text
+        old = name == "usb-internet" and "\nautoconnect-retries=" not in (now or kept or text)       # as it was until 26.12.29
+        if now is None or old:         # the first start, or damaged: without it the modules would be out of reach
+            now = text if old else kept or text
             write_file(path, now, 0o600)
         if now != kept:         # the address may be one that was typed in, so it is kept twice
             with contextlib.suppress(OSError):      # full: the profile itself is there
@@ -264,6 +268,7 @@ def job_clock(req, report):
 # "Who is there?", as AgIO asks it: a module answers to all, also from another address range.
 SCAN = bytes([0x80, 0x81, 0x7F, 202, 3, 202, 202, 5, 0x47])
 MODULES = {126: "steer", 123: "machine", 121: "imu", 120: "gps", 124: "gps"}
+NET = "/sys/class/net"
 USB_INTERNET = ("rndis_host", "cdc_ether", "cdc_ncm", "ipheth")
 
 
@@ -316,22 +321,24 @@ def cable_report(cards, heard):
 
 def carrier(name):
     try:
-        with open(f"/sys/class/net/{name}/carrier") as f:
+        with open(f"{NET}/{name}/carrier") as f:
             return f.read().strip() == "1"
     except OSError:             # switched off
         return False
 
 
 def cable_cards():
-    cards = []
-    for name in sorted(os.listdir("/sys/class/net")):
-        top = f"/sys/class/net/{name}"
-        if not os.path.exists(f"{top}/device") or os.path.exists(f"{top}/wireless") or \
-                os.path.basename(os.path.realpath(f"{top}/device/driver")) in USB_INTERNET:
+    """The cards modules can be on. One that looks like a phone is one when it has the address meant for the modules."""
+    cards, modules = [], re.findall(r"^address1=([\d./]+)", sound_profile(f"{DATA}/nm/modules.nmconnection") or WIRED, re.M)
+    for name in sorted(os.listdir(NET)):
+        top = f"{NET}/{name}"
+        if not os.path.exists(f"{top}/device") or os.path.exists(f"{top}/wireless"):
             continue
         info = json.loads(run("ip", "-j", "-4", "addr", "show", "dev", name) or "[]")
-        cards.append({"name": name, "link": carrier(name), "addresses": [
-            f"{a['local']}/{a['prefixlen']}" for i in info for a in i.get("addr_info", []) if "local" in a]})
+        addresses = [f"{a['local']}/{a['prefixlen']}" for i in info for a in i.get("addr_info", []) if "local" in a]
+        if os.path.basename(os.path.realpath(f"{top}/device/driver")) in USB_INTERNET and not set(addresses) & set(modules):
+            continue
+        cards.append({"name": name, "link": carrier(name), "addresses": addresses})
     return cards
 
 

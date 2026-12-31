@@ -158,7 +158,7 @@ printf '127.0.0.1 localhost\n127.0.1.1 agopen\n::1 localhost\n' >/etc/hosts
 echo 'LANG=C.UTF-8' >/etc/default/locale
 : >/etc/fstab
 systemctl set-default graphical.target
-systemctl enable aow-boot aow-screen aow-readahead agopenweb aow-system aow-kiosk aow-health aow-watch aow-address aow-buttons aow-keep.timer aow-send.timer NetworkManager systemd-timesyncd
+systemctl enable aow-boot aow-screen aow-readahead agopenweb aow-system aow-kiosk aow-health aow-watch aow-buttons aow-keep.timer aow-send.timer NetworkManager systemd-timesyncd
 systemctl disable ssh.service nftables.service || true
 [ ! -e /etc/systemd/system/aow-ask.socket ] || systemctl enable aow-ask.socket
 # Only while other devices may come in: helper.py starts it (firewall).
@@ -211,7 +211,7 @@ if [ -n "$ASK" ]; then       # what the helper hears and speaks with is all ther
 	in_root sh -c 'cd /usr/lib/aow && python3 -B -c "import ctypes; from aoa import voice; voice.Runtime(voice.RUNTIME, 1); voice.Sounds(voice.ESPEAK, None, \"hu\")"'
 fi
 in_root systemd-analyze verify --man=no aow-boot.service aow-screen.service aow-readahead.service agopenweb.service aow-system.service \
-	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-address.service aow-buttons.service aow-keep.service aow-keep.timer aow-send.service aow-send.timer aow-do@settings.service \
+	aow-kiosk.service aow-health.service aow-remote.service aow-watch.service aow-buttons.service aow-keep.service aow-keep.timer aow-send.service aow-send.timer aow-do@settings.service \
 	aow-can@can0.service aow-link@can0.service aow-slcan@ttyACM0.service aow-canserial@ttyUSB0.service
 missing=$(in_root sh -c 'find /opt/agopenweb -maxdepth 1 -name "*.so" -exec ldd {} + 2>/dev/null | grep "not found"' | sort -u || true)
 [ -z "$missing" ] || printf 'note, libraries the program does not find:\n%s\n' "$missing"

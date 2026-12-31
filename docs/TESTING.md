@@ -17,7 +17,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
   system (only the logo on the screen, no lines of text), checks who can reach what over the network, module UDP both ways, crashes of the program and
   of the screen, a frozen screen, shutting down after the power is gone (with a made-up battery), WiFi with a simulated radio pair (scan, wrong password, connect, forget, the name agopenos.local, the terminal's own WiFi with a phone on it, still on after a power cut, the cable check, also with a module that keeps another address range, WiFi for the
   internet with the modules on the cable), settings, the volume buttons, a darker picture without a backlight, the brightness by a made-up light sensor, a module and a cable that lose contact, the PIN, the charge limit of a made-up battery, the page "Before work" with the simulator on, the list of what went wrong (after crashes, a lost signal, a disk error and the power cuts), service access, three power cuts while writing.
-- **update**: USB export and import, single fields copied, deleted and brought back (from the stick and from the kept copies), the daily copy, fields copied by themselves to a stick, fields sent to and got from another machine with a code, the work log as a table and the data for finding a fault on a stick, the clock set by hand, forged, good and broken system updates, good and broken program
+- **update**: USB export and import, single fields copied, deleted and brought back (from the stick and from the kept copies), the daily copy, fields copied by themselves to a stick that another machine has used as well, two sticks at once, a full backup chosen by its date, fields sent to and got from another machine with a code, the work log as a table and the data for finding a fault on a stick, the clock set by hand, forged, good and broken system updates, good and broken program
   updates, a program update downloaded from GitHub; upright 800x1280 and 1366x768 screens.
 - **remote**: remote help switched on, another computer connects straight to it, sees the map and clicks; the
   number from RustDesk's servers is fetched, a connection through those servers is not tried.
@@ -36,6 +36,9 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **acres**: a long day's worked ground in three quarters of an hour (ten times as fast): a page is not sent more and more, and the map on the screen is never late.
 - **lost**: the screen freezes or loses its link to the program during the work; the driver is told that the sections went off.
 - **wifi**: routers that offer WPA2 and WPA3 of which only one works, that give no address, a wrong password, and a card that comes late.
+- **air**: WiFi that is there from the first moment, card and router, as on every real machine: a known router that refuses WPA3 is
+  joined soon and goes before the machine's own WiFi, one that gives no address is left for another known one; and modules on a USB
+  adapter that looks like a phone.
 - **older**: the newest release is updated to this version; the fields, the settings and the vehicle stay as they were.
 - **ask**: the "?" opens by touch beside the map and answers; what the page tells it when AutoSteer is refused or another
   screen has control; nothing of it runs before the first question, and nothing else needs it.

@@ -41,7 +41,7 @@ switch it on again.
 ## Work on the pages
 
 `python tests/mock.py` shows the real pages with made-up hardware on any computer; `python
-tests/mock.py live` shows the installer. `python -m unittest discover -s tests` runs the quick tests.
+tests/mock.py live` shows the installer. `python -m unittest discover -s tests` runs the quick tests, `node tests/touch.mjs` touches the page as fingers do.
 
 ## Files
 

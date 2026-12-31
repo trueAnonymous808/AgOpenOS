@@ -17,10 +17,12 @@ import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from address import Address, Ears
+from address import Address, Ears, own
 from common import DATA, RUN, SYSRUN, external_power, load_settings, wifi_region, write_json
 
 EVERY = 5
+LATER = 14          # seconds after the watch began: until then the machine belongs to the map, and only the WiFi is looked after
+HURRY = 60          # so long the address is looked after each second: a router that is slow to give one is felt most at the start
 SILENT = 30         # seconds without a sign of life from a page that was alive
 NEVER = 120         # seconds for a new screen to come alive at all
 HUNG = f"{RUN}/kiosk-hung"
@@ -72,11 +74,15 @@ class Power:
 
 class Wifi:
     """At the edge of a WiFi the greeting with the password fails, and NetworkManager takes the password for wrong:
-    without a person to ask it never tries again. Here a network that is there and is known is tried again and again."""
-    EVERY = 45
+    without a person to ask it never tries again. Here a network that is there and is known is tried again and again.
+    And a router that lets us in but never gives an address is left when another network we know is here: NetworkManager
+    itself would begin the same one anew for ever."""
+    FIRST, EVERY, SILENT, BREAK = 10, 45, 60, 15        # seconds: a new card has to join by itself; to the next try; without an address; that do not count
 
     def __init__(self):
         self.down = {}      # card: since when it is without a network, or was tried
+        self.new = set()    # the cards that had no network yet since they are here
+        self.silent = {}    # card: since when it is in a network without having an address
         self.asked = {}     # card: how often it was found without one
         self.tried = {}     # network: how often it was tried since the card had one
         self.cards = set()
@@ -86,28 +92,42 @@ class Wifi:
     def new_card(self):
         now = {os.path.basename(os.path.dirname(p)) for p in glob.glob(f"{NET}/*/wireless")}
         came, self.cards = now - self.cards, now
+        self.new = (self.new | came) & now
         return bool(came)
 
     def step(self, now):
-        """The cards that are without a network for so long that something has to be done. Reads two files, no more."""
+        """The cards that are without a network, or without an address, for so long that something has to be done: [(card, whether
+        it is in a network)]. Reads two files, no more."""
         due = []
         for card in (os.path.basename(os.path.dirname(p)) for p in glob.glob(f"{NET}/*/wireless")):
             if first(f"{NET}/{card}/operstate") == "up":
                 self.down.pop(card, None)
                 self.asked.pop(card, None)
-                self.tried.clear()
-            elif now - self.down.setdefault(card, now) >= self.EVERY:
+                self.new.discard(card)
+                if own(card):
+                    self.silent.pop(card, None)
+                    self.tried.clear()
+                elif now - self.silent.setdefault(card, now) >= self.SILENT:
+                    self.silent[card] = now
+                    due.append((card, True))
+                continue
+            since = self.down.setdefault(card, now)
+            if now - since >= self.BREAK:
+                self.silent.pop(card, None)
+            if now - since >= (self.FIRST if card in self.new else self.EVERY):
                 self.down[card] = now
-                self.asked[card] = self.asked.get(card, 0) + 1
-                due.append(card)
+                self.asked[card] = self.asked.get(card, 0) + (card not in self.new)
+                self.new.discard(card)
+                due.append((card, False))
         return due
 
 
 def without_wpa3(tries):
     """Many routers offer WPA2 and WPA3 together, and some of those refuse everybody who tries WPA3. NetworkManager always
     offers both, tries the same again and again, and waits longer each time. So WPA3 is taken out where the joining is done:
-    at once for a network with "pmf=1" (server.py, wifi_connect), else when it is not in by the next look. This is for the
-    one try only; the next one begins with WPA3 again. Gives what is being tried now, for the next look."""
+    at once for a network with "pmf=1" (server.py, wifi_connect), else when it is not in by the next look. While it is still
+    searching (5 s and more on a card with many channels) or asking, it was not refused: that may take two looks more. This
+    is for the one try only; the next one begins with WPA3 again. Gives what is being tried now, for the next look."""
     wpa = "fi.w1.wpa_supplicant1"
 
     def get(path, kind, name):
@@ -122,11 +142,12 @@ def without_wpa3(tries):
             offers = now.get("key_mgmt", "").split()
             if "SAE" not in offers or "WPA-PSK" not in offers or now.get("mode", "0") != "0":
                 continue
-            if get(card, ".Interface", "State") in ("associated", "4way_handshake", "group_handshake", "completed"):
+            state = get(card, ".Interface", "State")
+            if state in ("associated", "4way_handshake", "group_handshake", "completed"):
                 continue
-            plain = now.get("ieee80211w") == "0"
-            if not plain and net not in tries:
-                seen[net] = True
+            plain, looks = now.get("ieee80211w") == "0", tries.get(net, 0)
+            if not plain and looks < (3 if state in ("scanning", "authenticating", "associating") else 1):
+                seen[net] = looks + 1
                 continue
             print("this WiFi is joined as plain WPA2" if plain else "this WiFi does not let us in: trying it without WPA3", flush=True)
             out("busctl", "set-property", wpa, net, wpa + ".Network", "Properties", "a{sv}", "1", "key_mgmt", "s",
@@ -151,33 +172,37 @@ def look_after_wifi(wifi, _):
         wifi.joining = without_wpa3(wifi.joining)
     else:
         wifi.joining = {}
-    for card in wifi.step(now):
+    for card, silent in wifi.step(now):
         states = dict(ln.split(":", 1) for ln in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines() if ":" in ln)
         busy = states.get(card, "").startswith("connecting")
         if states.get(card) != "disconnected" and not busy:     # switched off
             continue
+        if busy and not silent and not wifi.asked[card]:        # the first look after the start: it is just at it
+            continue
         known = {}
         for ln in out("nmcli", "-t", "-f", "UUID,TYPE,AUTOCONNECT,ACTIVE", "connection", "show").splitlines():
             uuid, kind, auto, active = (ln.split(":") + [""] * 4)[:4]
-            if kind == "802-11-wireless" and auto == "yes" and (busy or active == "no"):
+            if kind == "802-11-wireless" and auto == "yes" and (busy and not silent or active == "no"):
                 ssid, mode = (out("nmcli", "-e", "no", "-g", f"802-11-wireless.{k}", "connection", "show", uuid).rstrip("\n") for k in ("ssid", "mode"))
                 if mode != "ap":
                     known[ssid] = uuid
         if not known:
             continue
-        for ssid in out("nmcli", "-e", "no", "-g", "SSID", "device", "wifi", "list", "ifname", card, "--rescan", "no" if busy else "yes").splitlines():
-            if ssid in known:       # the strongest is the first
-                uuid = known[ssid]
-                times = wifi.tried[uuid] = wifi.tried.get(uuid, 0 if busy else -1) + 1
-                # Every other time as plain WPA2: server.py, wifi_connect. At once where NetworkManager keeps trying it as it is.
-                if times and out("nmcli", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", uuid).strip() == "wpa-psk":
-                    out("nmcli", "connection", "modify", "uuid", uuid, "802-11-wireless-security.pmf", str(times % 2))
-                # NetworkManager is trying by itself, again and again: its next try is with this. It is left alone, but not for ever.
-                # The search above can have made it begin: then it is not broken off either.
-                if wifi.asked[card] % 4 == 0 if busy else f"{card}:connecting" not in out("nmcli", "-t", "-f", "DEVICE,STATE", "device"):
-                    print("a WiFi we know is here, but was not joined: trying it again", flush=True)
-                    out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", card)
-                break
+        heard = [known[ssid] for ssid in out("nmcli", "-e", "no", "-g", "SSID", "device", "wifi", "list", "ifname", card,
+                                             "--rescan", "no" if busy and not silent else "yes").splitlines() if ssid in known]
+        if not heard:
+            continue
+        uuid = min(heard, key=lambda u: wifi.tried.get(u, -1))      # each has its turn, and of two the stronger one goes first
+        times = wifi.tried[uuid] = wifi.tried.get(uuid, 0 if busy and not silent else -1) + 1
+        # Every other time as plain WPA2: server.py, wifi_connect. At once where NetworkManager keeps trying it as it is.
+        if times and out("nmcli", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", uuid).strip() == "wpa-psk":
+            out("nmcli", "connection", "modify", "uuid", uuid, "802-11-wireless-security.pmf", str(times % 2))
+        # NetworkManager is trying by itself, again and again: its next try is with this. It is left alone, but not for ever.
+        # The search above can have made it begin: then it is not broken off either.
+        if silent or (wifi.asked[card] % 4 == 0 if busy else f"{card}:connecting" not in out("nmcli", "-t", "-f", "DEVICE,STATE", "device")):
+            print("this WiFi gives no address, and another one we know is here: joining that one" if silent
+                  else "a WiFi we know is here, but was not joined: trying it again", flush=True)
+            out("nmcli", "--wait", "0", "connection", "up", "uuid", uuid, "ifname", card)
 
 
 def look_after_address(address, _):
@@ -339,20 +364,51 @@ def look_after_own_wifi(waits, _):
         subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "start.py"), "helper", "own-wifi"], timeout=40)
 
 
+class Turn:
+    """One of the things that are looked after, and when it is its turn. Ages are in seconds since the watch began."""
+
+    def __init__(self, task, thing, after=LATER, hurry=False):
+        self.task, self.thing, self.after, self.hurry, self.last = task, thing, after, hurry, None
+
+    def due(self, age):
+        if age < self.after or self.last is not None and age - self.last < (1 if self.hurry and age < HURRY else EVERY):
+            return False
+        self.last = age
+        return True
+
+
+def in_no_hurry(yes):
+    """Only what the map leaves of the processor; also for the programs that are started from here."""
+    try:
+        os.sched_setscheduler(0, os.SCHED_IDLE if yes else os.SCHED_OTHER, os.sched_param(0))
+    except OSError as e:
+        print(f"the processor: {e}", file=sys.stderr, flush=True)
+
+
 def main():
     for path in (POWER, HUNG):
         remove(path)
-    screen, power, wifi, address, trace, state = Screen(), Power(), Wifi(), Address(), Trace(), {"hung": 0, "last": 0, "shown": False}
-    ears = Ears()
+    address, state = Address(notes=False), {"hung": 0, "last": 0, "shown": False}
+    turns = [Turn(look_after_wifi, Wifi(), 0), Turn(look_after_address, Ears(), 0, True), Turn(look_after_address, address, 0, True),
+             Turn(look_after_screen, Screen()), Turn(look_after_power, Power()), Turn(look_after_own_wifi, f"{RUN}/own-wifi-waits"),
+             Turn(lambda t, _: t.step(time.monotonic(), machine_now), Trace())]
+    begun, synced = time.monotonic(), False
+    in_no_hurry(True)
     while True:
-        time.sleep(EVERY)
-        for task, thing in ((look_after_screen, screen), (look_after_power, power), (look_after_own_wifi, f"{RUN}/own-wifi-waits"), (look_after_wifi, wifi),
-                            (look_after_address, ears), (look_after_address, address),
-                            (lambda t, _: t.step(time.monotonic(), machine_now), trace)):
-            try:
-                task(thing, state)
-            except Exception as e:      # one failed look must not end the watch
-                print(f"{task.__name__}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        age = time.monotonic() - begun
+        if not synced and age >= 4:         # a loss of power soon after the start (the engine is cranked) is not to be forgotten
+            synced = True
+            subprocess.run(["journalctl", "--sync"], timeout=60, check=False)
+        if age >= LATER and not address.notes:
+            address.notes = True
+            in_no_hurry(False)
+        for turn in turns:
+            if turn.due(age):
+                try:
+                    turn.task(turn.thing, state)
+                except Exception as e:      # one failed look must not end the watch
+                    print(f"{turn.task.__name__}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        time.sleep(1 if age < HURRY else EVERY)
 
 
 if __name__ == "__main__":

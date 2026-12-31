@@ -20,6 +20,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import types
 import unittest
 import zipfile
 from unittest import mock
@@ -429,7 +430,7 @@ class Watch(unittest.TestCase):
                 return {"u1": "infrastructure\n", "u2": "ap\n"}[cmd[-1]]
             return answers.get(cmd[:4], "")
         with tempfile.TemporaryDirectory() as net, mock.patch.object(watch, "NET", net), mock.patch.object(watch, "out", out), \
-                mock.patch.object(watch.time, "monotonic", lambda: self.now):
+                mock.patch.object(watch.time, "monotonic", lambda: self.now), mock.patch.object(watch, "own", lambda _: "192.168.0.22"):
             os.makedirs(f"{net}/wlan0/wireless")
             os.makedirs(f"{net}/eth0")
             state = pathlib.Path(f"{net}/wlan0/operstate")
@@ -461,6 +462,72 @@ class Watch(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     watch.look_after_wifi(wifi, {})
                 self.assertEqual(([p[-1] for p in plain], len(asked)), (pmf, tries), self.now)
+
+    @contextlib.contextmanager
+    def air(self, known, heard, state="disconnected"):
+        """A card and the networks around it. known: {name: active}. .up: when which one was joined by us."""
+        world = types.SimpleNamespace(up=[], heard=heard, state=state, own="", now=0.0, active=[n for n, a in known.items() if a])
+
+        def out(*cmd):
+            if "up" in cmd:
+                world.up.append((world.now, cmd[-3]))
+            if "DEVICE,STATE" in cmd:
+                return f"wlan0:{world.state}\n"
+            if "UUID,TYPE,AUTOCONNECT,ACTIVE" in cmd:
+                return "".join(f"{n}:802-11-wireless:yes:{'yes' if n in world.active else 'no'}\n" for n in known)
+            return cmd[-1] + "\n" if "802-11-wireless.ssid" in cmd else "".join(n + "\n" for n in world.heard) if "SSID" in cmd else ""
+        with tempfile.TemporaryDirectory() as net, mock.patch.object(watch, "NET", net), mock.patch.object(watch, "out", out), \
+                mock.patch.object(watch.time, "monotonic", lambda: world.now), mock.patch.object(watch, "own", lambda _: world.own), \
+                contextlib.redirect_stdout(io.StringIO()):
+            os.makedirs(f"{net}/wlan0/wireless")
+            operstate, wifi = pathlib.Path(f"{net}/wlan0/operstate"), watch.Wifi()
+
+            def go(until, link="down"):
+                operstate.write_text(link + "\n")
+                while world.now < until:
+                    watch.look_after_wifi(wifi, {})
+                    world.now += 5
+                return world.up
+            world.go = go
+            yield world
+
+    def test_at_the_start_a_known_wifi_is_not_waited_for_long(self):
+        with self.air({"farm": False}, ["farm"]) as a:
+            self.assertEqual(a.go(100), [(10, "farm"), (55, "farm")])
+        with self.air({"farm": True}, ["farm"], "connecting (configuring)") as a:      # NetworkManager is at it: left alone for a while
+            self.assertEqual(a.go(150), [])
+
+    def test_of_two_known_ones_the_other_has_its_turn(self):
+        """The password of the strong one was changed; the weaker one would let us in."""
+        with self.air({"yard": False, "phone": False}, ["yard", "phone"]) as a:
+            self.assertEqual([n for _, n in a.go(200)], ["yard", "phone", "yard", "phone", "yard"])
+
+    def test_a_router_without_addresses_is_left_for_another_one(self):
+        def after(known, heard, own="", most=130):
+            with self.air(known, heard, "connecting (getting IP configuration)") as a:
+                a.own = own
+                return a.go(most, "up")
+        self.assertEqual(after({"yard": True, "phone": False}, ["yard", "phone"]), [(60, "phone"), (120, "phone")])
+        self.assertEqual(after({"yard": True, "phone": False}, ["yard"]), [])                   # no other one is here
+        self.assertEqual(after({"yard": True, "phone": False}, ["yard", "phone"], "192.168.0.22"), [])
+        with self.air({"yard": True, "phone": False}, ["yard", "phone"], "connecting (getting IP configuration)") as a:
+            a.go(30, "up")
+            a.go(35, "down")        # NetworkManager has begun anew: that counts on
+            self.assertEqual(a.go(70, "up"), [(60, "phone")])
+            a.own = "192.168.43.7"
+            self.assertEqual(len(a.go(200, "up")), 1)
+
+    def test_the_wifi_is_looked_after_before_the_rest(self):
+        """The first seconds belong to the map: only what brings the WiFi begins before that."""
+        wifi, address_, screen = (watch.Turn(None, None, after, hurry) for after, hurry in ((0, False), (0, True), (watch.LATER, False)))
+        ran = {t: [] for t in (wifi, address_, screen)}
+        for age in range(0, 100):
+            for t in ran:
+                if t.due(age):
+                    ran[t].append(age)
+        self.assertEqual(ran[wifi][:3], [0, 5, 10])
+        self.assertEqual(ran[address_][:3] + ran[address_][-2:], [0, 1, 2, 94, 99])
+        self.assertEqual(ran[screen][:2], [watch.LATER, watch.LATER + 5])
 
     def test_the_country_is_told_again_after_each_joining(self):
         """A router that names a country Linux does not know makes it forget ours, 3 s after the joining."""
@@ -1350,6 +1417,12 @@ class Api(unittest.TestCase):
             state[0] = "scanning"
             tries = watch.without_wpa3(tries)
             self.assertEqual((done, chosen), ([("/a", "key_mgmt", "s", "WPA-PSK")], ["/a"]))
+            slow = tries
+            for _ in range(2):          # it is still searching, or has just been asked: a router that did not refuse anything
+                slow = watch.without_wpa3(slow)
+                self.assertEqual(len(done), 1)
+                state[0] = "authenticating"
+            state[0] = "disconnected"
             tries = watch.without_wpa3(tries)       # still not in after 5 s: all but WPA3, and at once
             self.assertEqual((done[1:], chosen[1:]), ([("/b", "key_mgmt", "s", "WPA-PSK WPA-PSK-SHA256 FT-PSK")], ["/b"]))
             watch.without_wpa3(tries)
@@ -1582,6 +1655,30 @@ class Api(unittest.TestCase):
             old.step(0)
             old.step(10)
             self.assertEqual(len(did), 4)
+
+    def test_an_address_is_noted_also_when_the_router_misses_the_question(self):
+        import address
+        asked, answers = [], ["", "aa", "aa"]
+
+        def who(_, ip):
+            asked.append(now)
+            return answers.pop(0)
+        with tempfile.TemporaryDirectory() as net, mock.patch.multiple(
+                address, NET=net, KEEP=f"{net}/keep.json", RUN=net, own=lambda _: "192.168.0.22", who_has=who,
+                out=lambda *_: "GENERAL.CON-UUID:u1\nIP4.ADDRESS[1]:192.168.0.22/24\nIP4.GATEWAY:192.168.0.1\n" + given):
+            os.makedirs(f"{net}/wlan0/wireless")
+            pathlib.Path(f"{net}/wlan0/operstate").write_text("up\n")
+            given, look = "DHCP4.OPTION[1]:ip_address = 192.168.0.22\n", address.Address()
+            for now in range(0, 600, 5):
+                look.step(now)
+            self.assertEqual((asked, list(common.read_json(f"{net}/keep.json", {}))), ([0, 15], ["u1"]))
+            os.unlink(f"{net}/keep.json")
+            given, look, told = "", address.Address(), []        # typed in: it is not asked about for ever
+            with mock.patch.object(address, "about", side_effect=lambda _: told.append(now) or {"con": "u1", "given": False, "address": "", "gateway": "", "dns": []}):
+                for now in range(0, 600, 5):
+                    look.step(now)
+            self.assertLess(len(told), 6)
+            self.assertFalse(os.path.exists(f"{net}/keep.json"))
 
     def test_a_router_that_goes_while_its_old_address_is_in_use(self):
         """NetworkManager lets go of a WiFi that is gone only when the connection was all done. This one still asks for an
@@ -2687,9 +2784,9 @@ class StartTests(unittest.TestCase):
         used = set()
         for unit in (TOP / "rootfs/etc/systemd/system").glob("*.service"):
             text = unit.read_text(encoding="utf-8")
-            self.assertNotRegex(text, r"/usr/lib/aow/(helper|server|watch|address|buttons|canserial|send)\.py", unit.name)     # compiled anew each time
+            self.assertNotRegex(text, r"/usr/lib/aow/(helper|server|watch|buttons|canserial|send)\.py", unit.name)     # compiled anew each time
             used |= set(re.findall(r"/usr/lib/aow/start\.py (\S+)", text))
-        self.assertEqual({"helper", "server", "watch", "address", "buttons", "canserial", "send"}, {u.strip("'") for u in used})
+        self.assertEqual({"helper", "server", "watch", "buttons", "canserial", "send"}, {u.strip("'") for u in used})
         for name in used:
             source = (TOP / f"rootfs/usr/lib/aow/{name.strip(chr(39))}.py").read_text(encoding="utf-8")
             self.assertIn("\ndef main():", source, name)
@@ -2891,6 +2988,26 @@ class DamagedOrFull(unittest.TestCase):
         for text in ("[1]", '"x"', "null", "7", "[" * 100000):
             pathlib.Path(path).write_text(text)
             self.assertEqual(common.read_json(path, {}), {}, text[:9])
+
+    def test_modules_on_an_adapter_that_looks_like_a_phone(self):
+        """No address comes there, ever: then the cable's own profile gets its turn. Machines that have the profile of before get the new one."""
+        os.makedirs(f"{self.dir}/state")
+        path = pathlib.Path(f"{self.dir}/nm/usb-internet.nmconnection")
+        helper.seed_network()
+        new = path.read_text()
+        self.assertRegex(new, r"(?m)^autoconnect-retries=1$")
+        path.write_text(new.replace("autoconnect-retries=1\n", "").replace("dhcp-timeout=15\n", ""))
+        helper.seed_network()
+        self.assertEqual((path.read_text(), pathlib.Path(f"{self.dir}/state/usb-internet.nmconnection").read_text()), (new, new))
+        with tempfile.TemporaryDirectory() as net:
+            for name, driver in (("enx1", "cdc_ncm"), ("enx2", "cdc_ether"), ("eth0", "e1000e")):
+                os.makedirs(f"{net}/{name}/device/driver")
+                pathlib.Path(f"{net}/{name}/carrier").write_text("1\n")
+            says = {"enx1": "192.168.5.10", "enx2": "192.168.42.7", "eth0": "192.168.5.10"}
+            drivers = {f"{net}/{n}/device/driver": f"/x/{d}" for n, d in (("enx1", "cdc_ncm"), ("enx2", "cdc_ether"), ("eth0", "e1000e"))}
+            with mock.patch.object(helper, "NET", net), mock.patch.object(helper.os.path, "realpath", lambda p: drivers.get(p, p)), \
+                    mock.patch.object(helper, "run", lambda *a: json.dumps([{"addr_info": [{"local": says[a[-1]], "prefixlen": 24}]}])):
+                self.assertEqual([c["name"] for c in helper.cable_cards()], ["enx1", "eth0"])
 
     def test_a_damaged_own_wifi(self):
         for text in ('"x"', "[]", '{"on": true}', '{"on": true, "card": 5, "ssid": "a", "password": "b"}'):

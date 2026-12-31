@@ -5,7 +5,7 @@ address. A phone is not held up by that: it goes on with the address it had ther
 asks around (ARP): the very same router has to answer, and nobody else may have the address. The router is
 asked all the while, and what it gives in the end takes the place of what was lent.
 
-At the start this runs by itself for a minute (aow-address.service), later as a part of watch.py.
+A part of watch.py.
 """
 import fcntl
 import glob
@@ -25,6 +25,7 @@ KEEP = f"{DATA}/system/addresses.json"
 MOST, DAYS = 20, 14
 WAIT, AGAIN, LOOK = 4, 15, 30       # seconds: for the router; to the next try; between looks whether it answered
 GONE = 15       # seconds without the WiFi until it counts as gone, as in NetworkManager
+ASKED = 4       # so often it is tried to note an address: a router can miss the question, and some addresses are none to note
 
 
 def out(*cmd):
@@ -143,7 +144,7 @@ def about(card):
 class Address:
     def __init__(self, notes=True):
         self.notes = notes
-        self.since, self.next, self.noted, self.down = {}, {}, {}, {}
+        self.since, self.next, self.noted, self.down = {}, {}, {}, {}      # noted: {card: (address, how often it was tried, until when it rests)}
 
     def step(self, now):
         for card in (os.path.basename(os.path.dirname(p)) for p in glob.glob(f"{NET}/*/wireless")):
@@ -171,29 +172,33 @@ class Address:
                         os.unlink(lent)
                         self.next[card] = now
             elif have := own(card):
-                if self.notes and self.noted.get(card) != have:
-                    self.noted[card] = have
-                    self.note(card)
+                last, tries, rests = self.noted.get(card, ("", 0, now))
+                if last != have:
+                    tries, rests = 0, now
+                if self.notes and tries < ASKED and now >= rests:
+                    self.noted[card] = have, ASKED if self.note(card) else tries + 1, now + AGAIN
             elif waits >= WAIT and now >= self.next.get(card, now):
                 self.next[card] = now + AGAIN
                 if self.lend(card, lent):
                     self.next[card] = now + LOOK
 
     def note(self, card):
+        """True when it is noted."""
         new = about(card)
         if not (new["con"] and new["given"] and new["address"] and new["gateway"]):
-            return      # our own WiFi, or an address typed in
+            return False        # our own WiFi, an address typed in, or NetworkManager does not know it all yet
         router = who_has(card, new["gateway"])
         if not router:
-            return
+            return False
         kept = read_json(KEEP, {})
         con, old = new["con"], kept.get(new["con"])
         new = {"address": new["address"], "gateway": new["gateway"], "dns": new["dns"][:3], "router": router, "at": int(time.time())}
         if isinstance(old, dict) and {**old, "at": 0} == {**new, "at": 0} and 0 <= new["at"] - old.get("at", 0) < 43200:
-            return      # nothing new: the disk is left alone
+            return True     # nothing new: the disk is left alone
         kept[con] = new
         newest = sorted(((k, v) for k, v in kept.items() if isinstance(v, dict)), key=lambda e: e[1].get("at", 0))[-MOST:]
         write_json(KEEP, dict(newest), 0o600)
+        return True
 
     def lend(self, card, lent):
         con = about(card)["con"]
@@ -243,21 +248,3 @@ class Address:
             out("nmcli", "device", "modify", card, "ipv4.gateway", "", "ipv4.addresses", "", "ipv4.dns", "")
             os.unlink(lent)
             print("the router gave an address after all", flush=True)
-
-
-def main():
-    """At the start, until a WiFi has its address; watch.py begins later, not to be in the way of the map."""
-    parts, end = (Ears(), Address(notes=False)), time.monotonic() + 60
-    while time.monotonic() < end:
-        for part in parts:
-            try:
-                part.step(time.monotonic())
-            except Exception as e:
-                print(f"address: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
-        if any(own(os.path.basename(os.path.dirname(p))) for p in glob.glob(f"{NET}/*/wireless")):
-            break
-        time.sleep(1)
-
-
-if __name__ == "__main__":
-    main()

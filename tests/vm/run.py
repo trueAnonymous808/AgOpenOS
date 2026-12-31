@@ -72,7 +72,7 @@ def near(w, h, pixel, colour, left, top):
 class VM:
     last = None
 
-    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None, bios=False, pull=False, asleep=None, travels=False, can=False):
+    def __init__(self, out, name, disk, ports, stick=None, secure=False, memory=3072, screen=(1280, 800), slow="", module=None, bios=False, pull=False, asleep=None, travels=False, can=False, units=None):
         self.screen = screen
         self.out, self.name, self.ports = out, name, ports
         self.serial_path, self.qmp_path = f"{out}/{name}.ser", f"{out}/{name}.qmp"
@@ -112,6 +112,8 @@ class VM:
             i = next(i for i, a in enumerate(args) if a.startswith("e1000e,"))
             args[i] += ",bus=port1"
             args[i - 1:i - 1] = ["-device", "pcie-root-port,id=port1,chassis=1"]
+        for name_, text in (units or {}).items():       # parts of systemd that are there from the first moment, without a change to the image
+            args += ["-smbios", f"type=11,value=io.systemd.credential.binary:{name_}={base64.b64encode(text.encode()).decode()}"]
         if travels:     # it goes on on another computer: a processor both have, as old as in the cheapest tablets, and a disk that can move
             args[args.index("-cpu") + 1] = "Westmere,vendor=GenuineIntel"
             i = next(i for i, a in enumerate(args) if a.startswith("filter-dump"))
@@ -1246,7 +1248,8 @@ def scenario_update(a, out, ports):
     vm.job("settings", {"stick": True})
     s = wait("the copy", 60, lambda: (s := vm.api("state")["stick"]).get("time") and s)
     first = vm.job("fields-list", {"usb": True})["result"]["stick"]
-    check("stick: the fields are copied by themselves", any(p["from"] == "AgOpenOS/auto" and {"Egy", "Marad"} <= {f["name"] for f in p["fields"]}
+    own = f"AgOpenOS/auto_{vm.out_of('head -c 8 /etc/machine-id')}"
+    check("stick: the fields are copied by themselves", any(p["from"] == own and p["of"] == "" and {"Egy", "Marad"} <= {f["name"] for f in p["fields"]}
           for p in first) and not s["busy"], first)
     check("stick: it is free to be pulled out", "/run/aow/usb" not in vm.out_of("cat /proc/mounts"))
     vm.unplug("data")
@@ -1257,6 +1260,32 @@ def scenario_update(a, out, ports):
     r = vm.out_of("cat /run/aow/result/usb-keep.json")
     check("stick: only what changed is copied again", json.loads(r)["result"]["files"] == 1, r)
     vm.job("settings", {"stick": False})
+    # The other tractor has made its copy on it, too, and has another field of the same name.
+    vm.sh(f"mount $(blkid -L DATA) /run/look && cd /run/look/AgOpenOS && cp -r ../{own} auto_0badcafe && cd auto_0badcafe && mv Fields/Marad Fields/Masik && echo theirs >Fields/Egy/a && "
+          "echo '{\"type\": \"fields\", \"machine\": \"0badcafe\", \"name\": \"Fendt\"}' >export.json && cd / && umount /run/look")
+    there = {p["from"]: (p["of"], sorted(f["name"] for f in p["fields"])) for p in vm.job("fields-list", {"usb": True})["result"]["stick"]}
+    check("stick: the list says which machine a copy is of", there.get("AgOpenOS/auto_0badcafe", ("",))[0] == "Fendt" and "Masik" in there["AgOpenOS/auto_0badcafe"][1]
+          and there.get(own, ("?",))[0] == "", there)
+    r = vm.job("usb-import", {"what": "fields"})
+    check("stick: from there the other machine's fields come, and nothing here is replaced", r.get("result", {}).get("added") == 1
+          and vm.out_of("cat /data/agopenweb/AgOpenWeb/Fields/Egy/a") == "changed" and vm.out_of("ls /data/agopenweb/AgOpenWeb/Fields/Masik"), r)
+    vm.job("fields-delete", {"names": ["Masik"]})
+    second = make_stick(out, "second", 100, [f"{out}/border.kml"])
+    vm.plug(second, "second")
+    wait("both sticks", 30, lambda: vm.usb().count("vfat") == 2)
+    r = vm.job("usb-export", {"what": "fields"})
+    check("two sticks: it is said, and nothing is written", r.get("error") == "two-sticks", r)
+    vm.qmp("device_del", id="second")
+    wait("the second stick to be gone", 30, lambda: vm.usb().count("vfat") == 1)
+    r = vm.job("usb-export", {"what": "full"})
+    check("two sticks: with one of them it goes on", r["state"] == "done", r)
+    backups = vm.job("fields-list", {"backups": True}).get("result", {}).get("backups", [])
+    check("usb: the full backups are listed, the newest first", len(backups) == 2 and backups[0]["from"] == f"AgOpenOS/{r['result']['folder']}" > backups[1]["from"], backups)
+    vm.job("settings", {"volume": 11})
+    r = vm.job("usb-import", {"what": "full", "from": backups[-1]["from"]})
+    check("usb: the chosen one is brought back", r["state"] == "done" and vm.api("state")["settings"]["volume"] == 35 and vm.program_up(), r)
+    vm.job("settings", {"poweroff": 0})
+    vm.api("wired", {"mode": "static", "address": "192.168.5.10", "prefix": 24, "gateway": ""})
     vm.unplug("data")
 
     # A forged and a damaged file
@@ -1309,6 +1338,8 @@ def scenario_update(a, out, ports):
     check("update: goes back by itself when the new one does not start",
           vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=B" and "aow_failed=1" in vm.out_of(env), vm.out_of(env))
     vm.confirmed()
+    told = vm.api("state")["fell"]
+    check("update: and the page says so", told == {"version": "test-3", "fresh": True}, told)
 
     # The program alone: one that works, then one that does not start
     app = f"{out}/app.tar.gz"
@@ -1343,6 +1374,8 @@ def scenario_update(a, out, ports):
     check("program update: a broken one falls back by itself", vm.program_up())
     now = vm.out_of("readlink /proc/$(pidof AgOpenWeb.Desktop)/exe")
     check("program update: to the one that ran before", now == before and "/data/apps/" in now, (before, now))
+    told = vm.api("state")["fell"]
+    check("program update: and the page says so", told == {"version": "app-3", "fresh": True}, told)
     vm.unplug("brk")
     vm.off()
 
@@ -1471,7 +1504,7 @@ def scenario_repair(a, out, ports):
     d = wait("the disk", 60, lambda: vm.api("disks")["disks"])[0]
     check("repair: the disk is recognised", d["agopenos"], d)
     r = vm.job("install", {"mode": "repair", "disk": d["disk"], "size": d["size"], "serial": d["serial"]}, 600)
-    check("repair: done", r["state"] == "done", r)
+    check("repair: done, and the data was found whole", r["state"] == "done" and r["result"]["data"] is True, r)
     vm.sh(f"mount /dev/nvme0n1p1 /mnt && sed -i 's|aow.data=[^ ]*|&{SHELL}|' /mnt/EFI/debian/grub.cfg && umount /mnt")
     vm.off()
     vm = boot(out, disk, ports, "after", memory=2048, screen=(2880, 1920))
@@ -3384,7 +3417,7 @@ def scenario_wifi(a, out, ports):
     with contextlib.suppress(TimeoutError):
         wait("the address to be noted", 40, noted)
     check("silent router: its address is remembered", got == {} and noted(), (got, ip, vm.out_of("cat /data/system/addresses.json 2>&1 || true")))
-    lent = "journalctl -b --no-pager -o cat -u aow-watch -u aow-address | grep -a 'the router' | tail -n 5"
+    lent = "journalctl -b --no-pager -o cat -u aow-watch | grep -a 'the router' | tail -n 5"
 
     def silent(more="true"):
         router("Silent", "key_mgmt=WPA-PSK", dhcp=False)
@@ -3451,6 +3484,114 @@ def scenario_wifi(a, out, ports):
     print(f"     {line}", flush=True)
     check("router that gives no address: the log tells that it was asked again and again and did not answer",
           bool(re.search(r"asked ([2-9]|\d\d) times, answered 0 times", line)) and "not counted" not in line, line or vm.out_of("journalctl -b --no-pager -u aow-watch | tail -n 20"))
+    vm.journal(3000)
+    vm.off()
+
+
+AIR = r"""
+# Three made-up cards: ours, and a router on each of the other two. Runs before the networks do.
+mkdir -p /run/NetworkManager/conf.d
+printf '[keyfile]\nunmanaged-devices=interface-name:wlan1;interface-name:wlan2\n' >/run/NetworkManager/conf.d/trial.conf
+! systemctl is-active -q NetworkManager || nmcli general reload conf
+modprobe mac80211_hwsim radios=3
+for i in $(seq 100); do [ -e /sys/class/net/wlan2 ] && break; sleep 0.1; done
+for n in 1 2; do
+	[ -e /data/trial/ap$n.conf ] || continue
+	wpa_supplicant -B -P /run/ap$n.pid -i wlan$n -D nl80211 -c /data/trial/ap$n.conf -f /run/ap$n.log
+	ip addr replace 10.7$n.0.1/24 dev wlan$n
+	[ ! -e /data/trial/ap$n.dhcp ] || dnsmasq --conf-file=/dev/null --port=0 --interface=wlan$n --bind-interfaces \
+		--dhcp-range=10.7$n.0.50,10.7$n.0.90,1h --dhcp-leasefile=/run/ap$n.leases --pid-file=/run/ap$n-dhcp.pid
+done
+(for i in $(seq 120); do
+	nft list chain inet aow input 2>/dev/null | grep -q wlan2 || for n in 1 2; do nft insert rule inet aow input iifname wlan$n accept 2>/dev/null; done
+	sleep 0.5
+done) &
+(until ip -4 -o addr show wlan0 2>/dev/null | grep -q ' 10[.]7[12]'; do sleep 0.3; done; cut -d ' ' -f 1 /proc/uptime >/run/joined) &
+exit 0
+"""
+
+
+def scenario_air(a, out, ports):
+    """WiFi that is there from the first moment, card and router, as on every real machine; and modules on an adapter that looks like a phone."""
+    units = {"systemd.extra-unit.trial-air.service": "[Unit]\nDefaultDependencies=no\nAfter=local-fs.target systemd-udevd.service\nBefore=NetworkManager.service wpa_supplicant.service\n"
+             "[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/sh /data/trial/air.sh\n",
+             "systemd.unit-dropin.multi-user.target": "[Unit]\nWants=trial-air.service\n"}
+    log = "for n in 1 2; do tail -n 12 /run/ap$n.log; done 2>&1; journalctl -b --no-pager -o short-monotonic -u NetworkManager -u wpa_supplicant -u aow-watch | tail -n 60"
+
+    def router(vm, n, name, more, dhcp=True):
+        conf = f'network={{\n ssid="{name}"\n mode=2\n frequency=2437\n proto=RSN\n pairwise=CCMP\n psk="secretpass1"\n {more}\n}}\n'
+        vm.sh(f"mkdir -p /data/trial; echo {base64.b64encode(conf.encode()).decode()} | base64 -d >/data/trial/ap{n}.conf; {'touch' if dhcp else 'rm -f'} /data/trial/ap{n}.dhcp")
+
+    def network(vm):
+        return vm.out_of("nmcli -t -f DEVICE,CONNECTION,STATE device | grep '^wlan0:' | cat")
+
+    def again(name, vm):
+        vm.sh("sync")
+        vm.off()
+        vm = boot(out, disk, ports, name, units=units)
+        check(f"{name}: the routers are there before the networks", vm.out_of("systemctl is-active trial-air.service || true") == "active"
+              and vm.out_of("ls -d /sys/class/net/wlan2 2>/dev/null || true"), vm.out_of("systemctl status trial-air.service --no-pager 2>&1 | cat"))
+        return vm
+    disk = install(out, prepare_stick(a.image, out), ports, False)
+    vm = boot(out, disk, ports, "air")
+    vm.program_up()
+
+    # Modules on an adapter for a cable that says it is what a phone would be.
+    wired = vm.out_of("nmcli -t -f DEVICE,CONNECTION device | sed -n 's/:modules$//p'")
+    vm.sh(f"nmcli device disconnect {wired}")
+    vm.qmp("netdev_add", type="hubport", id="alone", hubid=7)
+    vm.qmp("device_add", driver="usb-net", bus="xhci.0", netdev="alone", id="alone")
+    there = "for d in /sys/class/net/*; do case $(readlink -f $d/device/driver) in *cdc_*|*rndis*) ip -4 -o addr show ${d##*/};; esac; done"
+    begun = time.time()
+    with contextlib.suppress(TimeoutError):
+        wait("the address for the modules", 60, lambda: "192.168.5.10/24" in vm.out_of(there))
+    print(f"     after {time.time() - begun:.0f} s", flush=True)
+    check("adapter that looks like a phone: serves the modules", "192.168.5.10/24" in vm.out_of(there), vm.out_of("nmcli device; journalctl -b --no-pager -u NetworkManager | tail -n 30"))
+    r = vm.job("cable")
+    check("adapter that looks like a phone: the check of the cable knows it", r.get("result", {}).get("state") not in (None, "no-card"), r)
+    vm.qmp("device_del", id="alone")
+    vm.sh(f"sleep 2; nmcli --wait 20 device connect {wired}", 40)
+
+    vm.sh(f"mkdir -p /data/trial; echo {base64.b64encode(AIR.encode()).decode()} | base64 -d >/data/trial/air.sh")
+    router(vm, 1, "Yard", "key_mgmt=WPA-PSK SAE\n ieee80211w=1")
+    router(vm, 2, "Phone", "key_mgmt=WPA-PSK")
+    vm.sh("sh /data/trial/air.sh")
+    for name in "Phone", "Yard":
+        net = wait(f"{name} in the list", 60, lambda: next((n for n in vm.api("wifi/scan", {})["networks"] if n["ssid"] == name), None))     # noqa: B023
+        got = vm.api("wifi/connect", {"ssid": name, "password": "secretpass1", "security": net["security"]}, 130)
+        check(f"both routers: {name} joined", got == {} and name in network(vm), (got, vm.out_of(log)))
+    phone = vm.out_of("nmcli -g connection.timestamp connection show Phone")
+    r = vm.job("hotspot", {"on": True})
+    check("own wifi: is on when it is switched off", r.get("result", {}).get("on") is True, r)
+
+    # The router was changed meanwhile: it still says WPA3 and WPA2, and refuses the first.
+    router(vm, 1, "Yard", 'key_mgmt=WPA-PSK SAE\n ieee80211w=1\n sae_password="not-the-same"')
+    vm.sh("rm /data/trial/ap2.*")
+    vm = again("refused", vm)
+    with contextlib.suppress(TimeoutError):
+        wait("the WiFi", 90, lambda: vm.out_of("cat /run/joined 2>/dev/null || true"))
+    after = float(vm.out_of("cat /run/joined 2>/dev/null || echo 999")) - int(vm.out_of("systemctl show -P ExecMainStartTimestampMonotonic aow-watch")) / 1e6
+    print(f"     joined {after:.1f} s after the watch was started", flush=True)
+    check("at the start: a known router that refuses WPA3 is joined within 22 s", after < 22 and "Yard" in network(vm), (after, vm.out_of(log)))
+    with contextlib.suppress(TimeoutError):
+        wait("our own to be off", 40, lambda: json.loads(vm.out_of("cat /data/state/hotspot.json"))["on"] is False)
+    check("at the start: our own WiFi does not take the card from it", json.loads(vm.out_of("cat /data/state/hotspot.json"))["on"] is False and "Yard" in network(vm), network(vm))
+    kept = vm.out_of("nmcli -g connection.timestamp connection show Phone")
+    check("at the start: it is still known which WiFi worked, and when", kept == phone != "0", (phone, kept))
+
+    # The router of the yard lets everybody in and gives no address, and the phone in the cab shares its internet.
+    router(vm, 1, "Yard", "key_mgmt=WPA-PSK", dhcp=False)
+    router(vm, 2, "Phone", "key_mgmt=WPA-PSK")
+    vm.sh("rm -f /data/system/addresses.json")
+    vm = again("silent", vm)
+    with contextlib.suppress(TimeoutError):
+        wait("the other WiFi", 180, lambda: vm.out_of("cat /run/joined 2>/dev/null || true"))
+    print(f"     an address after {vm.out_of('cat /run/joined 2>/dev/null || echo no')} s", flush=True)
+    first = vm.out_of("journalctl -b --no-pager -o cat -u NetworkManager | grep -m1 -o \"starting connection '[YP][a-z]*'\" | cat")
+    check("at the start: the WiFi that was used last is tried first", "Yard" in first, first or vm.out_of(log))
+    check("a router without addresses is left for another WiFi we know", "Phone" in network(vm), (network(vm), vm.out_of(log)))
+    time.sleep(75)
+    check("and it stays there", "wlan0:Phone:connected" in network(vm), (network(vm), vm.out_of(log)))
     vm.journal(3000)
     vm.off()
 
@@ -4067,7 +4208,7 @@ def scenario_pages(a, out, ports):
 
 
 PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
-         "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
+         "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "air": 34000, "day": 31000, "evening": 32000, "older": 33000}
 
 
 def main():
