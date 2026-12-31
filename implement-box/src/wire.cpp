@@ -1,6 +1,7 @@
 #include "wire.hpp"
 
 #include "isobus/isobus/can_network_manager.hpp"
+#include "isobus/isobus/isobus_virtual_terminal_client.hpp"
 
 #include <algorithm>
 
@@ -38,6 +39,39 @@ namespace box
 			{
 				it.heard.push_back(now);
 			}
+		}
+	}
+
+	namespace
+	{
+		constexpr auto FROM_TERMINAL = static_cast<std::uint32_t>(isobus::CANLibParameterGroupNumber::VirtualTerminalToECU);
+	}
+
+	Unanswered::Unanswered()
+	{
+		isobus::CANNetworkManager::CANNetwork.add_any_control_function_parameter_group_number_callback(FROM_TERMINAL, hear, this);
+	}
+
+	Unanswered::~Unanswered()
+	{
+		isobus::CANNetworkManager::CANNetwork.remove_any_control_function_parameter_group_number_callback(FROM_TERMINAL, hear, this);
+	}
+
+	void Unanswered::one_less()
+	{
+		int was = count;
+		while ((was > 0) && !count.compare_exchange_weak(was, was - 1))
+		{
+		}
+	}
+
+	void Unanswered::hear(const isobus::CANMessage &message, void *self)
+	{
+		using Function = isobus::VirtualTerminalClient::Function; // an answer has the number of its command
+		const auto what = message.get_data().empty() ? Function{ 0 } : static_cast<Function>(message.get_data()[0]);
+		if (!message.is_broadcast() && ((Function::HideShowObjectCommand == what) || (Function::ChangeNumericValueCommand == what) || (Function::ChangeActiveMaskCommand == what)))
+		{
+			static_cast<Unanswered *>(self)->one_less();
 		}
 	}
 

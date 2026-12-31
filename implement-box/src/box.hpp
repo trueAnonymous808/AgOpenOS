@@ -41,7 +41,11 @@ namespace box
 		void key(std::uint8_t number);
 		void save();
 		void show(const agiso::Inputs &in);
+		void fill(std::uint16_t which, const agiso::Inputs &in);
+		template<typename Send>
+		void tell(std::uint16_t object, std::uint32_t value, Send send);
 		void tell(std::uint16_t object, std::uint32_t value);
+		void tell_field(std::size_t number);
 		void tell_visible(std::uint16_t object, bool visible);
 		void tell_page();
 		std::uint16_t note() const;
@@ -61,7 +65,9 @@ namespace box
 		std::uint16_t page;
 		bool notKept = false;
 		bool relaysObey = true;
-		float sinceShown_s = 0;
+		float sinceShown_s = 0, sinceTold_s = 0;
+		Unanswered unanswered;
+		int room = 0; ///< So much may still be told, before the terminal has answered
 		std::map<std::uint16_t, std::uint32_t> shown; ///< What the terminal has got, by object
 	};
 }

@@ -177,10 +177,21 @@ namespace box
 		stillHeld = false;
 
 		sinceShown_s += in.elapsed_s;
-		if (in.vtConnected && (sinceShown_s >= 0.2f)) // often enough for eyes, and it spares the bus
+		sinceTold_s += in.elapsed_s;
+		if (sinceTold_s > 2.0f)
+		{
+			unanswered.none(); // the library does not wait that long either
+		}
+		if (in.vtConnected && (sinceShown_s >= 0.2f) && !unanswered.any()) // often enough for eyes, and it spares the bus
 		{
 			sinceShown_s = 0;
+			sinceTold_s = 0;
+			room = 4;
 			show(in);
+			if (0 == room)
+			{
+				sinceShown_s = 1; // there may be more
+			}
 		}
 	}
 
@@ -205,6 +216,7 @@ namespace box
 	void Box::on_vt_connected()
 	{
 		shown.clear();
+		unanswered.none();
 		page = pages::MAIN;
 	}
 
@@ -323,84 +335,132 @@ namespace box
 	void Box::show(const agiso::Inputs &in)
 	{
 		tell_page();
-		std::uint16_t state = pages::TEXT_WORKING;
-		if (!relaysObey)
+		fill(page, in); // first what the driver looks at, and then the other pages, so that they are ready when they are opened
+		for (const std::uint16_t other : { pages::MAIN, pages::MACHINE, pages::WIDTHS, pages::VALVES, pages::TEST })
 		{
-			state = pages::TEXT_NO_RELAYS;
+			fill(other, in);
 		}
-		else if (!isSetUp)
+	}
+
+	void Box::fill(std::uint16_t which, const agiso::Inputs &in)
+	{
+		if (pages::MAIN != which)
 		{
-			state = pages::TEXT_SET_UP;
+			tell(pages::NOTE, note());
 		}
-		else if (runtime->get_reason_active(agiso::SafeReason::StopAll))
+		if (pages::MAIN == which)
 		{
-			state = pages::TEXT_STOPPED;
-		}
-		else if (runtime->get_reason_active(agiso::SafeReason::TractorLost))
-		{
-			state = pages::TEXT_NO_SPEED;
-		}
-		else if (!in.operating)
-		{
-			state = pages::TEXT_OFF;
-		}
-		else if (!in.inWorkPosition)
-		{
-			state = pages::TEXT_LIFTED;
-		}
-		tell(pages::STATE, state);
-		tell(pages::KIND, pages::KINDS[now[Field::Kind]]);
-		tell(pages::MODE, (agiso::SectionSource::TaskController == in.sectionSource) ? pages::TEXT_AUTOMATIC : pages::TEXT_BY_HAND);
-		tell(pages::SPEED, static_cast<std::uint32_t>(std::lround(in.speed_kmh.value_or(0.0f) * 10.0f)));
-		tell(pages::NOTE, note());
-		tell(pages::LOWERED, (0 == now[Field::WorkSwitch]) ? pages::NOTHING : (in.inWorkPosition ? pages::TEXT_YES : pages::TEXT_NO));
-		for (std::size_t i = 0; i < MOST_SECTIONS; i++)
-		{
-			const auto at = static_cast<std::uint16_t>(i);
-			const bool isThere = i < now.sections();
-			tell_visible(static_cast<std::uint16_t>(pages::SECTION_ROW + at), isThere);
-			tell_visible(static_cast<std::uint16_t>(pages::TEST_ROW + at), isThere);
-			tell_visible(static_cast<std::uint16_t>(pages::WIDTH_ROW + at), i < draft.sections());
-			if (isThere)
+			std::uint16_t state = pages::TEXT_WORKING;
+			if (!relaysObey)
 			{
-				tell(static_cast<std::uint16_t>(pages::SECTION + at), !runtime->get_section_selected(i) ? pages::SWITCHED_OFF : (in.sections[i] ? pages::OPEN : pages::SHUT));
+				state = pages::TEXT_NO_RELAYS;
+			}
+			else if (!isSetUp)
+			{
+				state = pages::TEXT_SET_UP;
+			}
+			else if (runtime->get_reason_active(agiso::SafeReason::StopAll))
+			{
+				state = pages::TEXT_STOPPED;
+			}
+			else if (runtime->get_reason_active(agiso::SafeReason::TractorLost))
+			{
+				state = pages::TEXT_NO_SPEED;
+			}
+			else if (!in.operating)
+			{
+				state = pages::TEXT_OFF;
+			}
+			else if (!in.inWorkPosition)
+			{
+				state = pages::TEXT_LIFTED;
+			}
+			tell(pages::STATE, state);
+			tell(pages::KIND, pages::KINDS[now[Field::Kind]]);
+			tell(pages::MODE, (agiso::SectionSource::TaskController == in.sectionSource) ? pages::TEXT_AUTOMATIC : pages::TEXT_BY_HAND);
+			tell(pages::SPEED, static_cast<std::uint32_t>(std::lround(in.speed_kmh.value_or(0.0f) * 10.0f)));
+			for (std::size_t i = 0; i < MOST_SECTIONS; i++)
+			{
+				if (i < now.sections())
+				{
+					tell(static_cast<std::uint16_t>(pages::SECTION + i), !runtime->get_section_selected(i) ? pages::SWITCHED_OFF : (in.sections[i] ? pages::OPEN : pages::SHUT));
+				}
+				tell_visible(static_cast<std::uint16_t>(pages::SECTION_ROW + i), i < now.sections());
 			}
 		}
-		for (std::size_t i = 0; i < FIELDS; i++)
+		else if (pages::WIDTHS == which)
 		{
-			const auto field = static_cast<Field>(i);
-			tell(static_cast<std::uint16_t>(pages::FIELD + i), static_cast<std::uint32_t>(draft[field] - limits(field).least));
+			for (std::size_t i = 0; i < MOST_SECTIONS; i++)
+			{
+				if (i < draft.sections())
+				{
+					tell_field(static_cast<std::size_t>(Field::Width1) + i);
+				}
+				tell_visible(static_cast<std::uint16_t>(pages::WIDTH_ROW + i), i < draft.sections());
+			}
+		}
+		else if (pages::TEST == which)
+		{
+			tell(pages::LOWERED, (0 == now[Field::WorkSwitch]) ? pages::NOTHING : (in.inWorkPosition ? pages::TEXT_YES : pages::TEXT_NO));
+			for (std::size_t i = 0; i < MOST_SECTIONS; i++)
+			{
+				tell_visible(static_cast<std::uint16_t>(pages::TEST_ROW + i), i < now.sections());
+			}
+		}
+		else
+		{
+			for (std::size_t i = 0; i < FIELDS; i++)
+			{
+				if ((i < static_cast<std::size_t>(Field::Width1)) || (i > static_cast<std::size_t>(Field::Width16)))
+				{
+					tell_field(i);
+				}
+			}
 		}
 	}
 
 	// Only what has changed, and it counts as shown only when it was sent.
 
-	void Box::tell(std::uint16_t object, std::uint32_t value)
+	template<typename Send>
+	void Box::tell(std::uint16_t object, std::uint32_t value, Send send)
 	{
 		const auto before = shown.find(object);
-		if (((shown.end() == before) || (before->second != value)) && runtime->get_vt()->send_change_numeric_value(object, value))
+		if ((0 == room) || ((shown.end() != before) && (before->second == value)))
+		{
+			return;
+		}
+		unanswered.one_more();
+		if (send())
 		{
 			shown[object] = value;
+			room--;
 		}
+		else
+		{
+			unanswered.one_less();
+		}
+	}
+
+	void Box::tell(std::uint16_t object, std::uint32_t value)
+	{
+		tell(object, value, [&]() { return runtime->get_vt()->send_change_numeric_value(object, value); });
+	}
+
+	void Box::tell_field(std::size_t number)
+	{
+		const auto field = static_cast<Field>(number);
+		tell(static_cast<std::uint16_t>(pages::FIELD + number), static_cast<std::uint32_t>(draft[field] - limits(field).least));
 	}
 
 	void Box::tell_visible(std::uint16_t object, bool visible)
 	{
 		using Command = isobus::VirtualTerminalClient::HideShowObjectCommand;
-		const auto before = shown.find(object);
-		if (((shown.end() == before) || (before->second != (visible ? 1U : 0U))) && runtime->get_vt()->send_hide_show_object(object, visible ? Command::ShowObject : Command::HideObject))
-		{
-			shown[object] = visible ? 1U : 0U;
-		}
+		tell(object, visible ? 1U : 0U, [&]() { return runtime->get_vt()->send_hide_show_object(object, visible ? Command::ShowObject : Command::HideObject); });
 	}
 
 	void Box::tell_page()
 	{
 		constexpr std::uint16_t WORKING_SET = 0;
-		const auto before = shown.find(WORKING_SET);
-		if (((shown.end() == before) || (before->second != page)) && runtime->get_vt()->send_change_active_mask(WORKING_SET, page))
-		{
-			shown[WORKING_SET] = page;
-		}
+		tell(WORKING_SET, page, [&]() { return runtime->get_vt()->send_change_active_mask(WORKING_SET, page); });
 	}
 }
