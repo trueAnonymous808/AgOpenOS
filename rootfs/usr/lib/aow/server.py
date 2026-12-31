@@ -498,6 +498,14 @@ def app_id():
         return ""
 
 
+def app_age():
+    """For how many seconds this start of the program has been there: systemd makes the link anew just before it."""
+    try:
+        return round(time.time() - os.lstat(APP_ID).st_mtime, 2)
+    except OSError:
+        return 0
+
+
 def app_answers():
     try:
         with socket.create_connection(("127.0.0.1", APP_PORT), timeout=1):
@@ -702,7 +710,7 @@ def api_state(_):
     with open(f"{SYSRUN}/page-alive", "w"):
         pass
     # The id first: a start in between is then seen as a new one at the next look, and the page loads the program again.
-    return {**STATE.value, "appId": app_id(), "app": app_answers(), "live": is_live(), "dataFailed": data_failed(),
+    return {**STATE.value, "appId": app_id(), "appAge": app_age(), "app": app_answers(), "live": is_live(), "dataFailed": data_failed(),
             "settings": load_settings(), "version": {**read_json(f"{SHARE}/version.json", {}), "program": running_program()["program"]},
             "ask": os.path.exists(ASK), "modem": has_modem(), "backlight": bool(glob.glob("/sys/class/backlight/*")), "light": read_json(LIGHT, {}).get("f"),
             "care": bool(charge_limits()), "pin": os.path.exists(PIN),

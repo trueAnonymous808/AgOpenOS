@@ -890,6 +890,13 @@ class StartOfTheProgram(unittest.TestCase):
     def test_no_program(self):
         with mock.patch.object(server, "APP_ID", "/nowhere"):
             self.assertEqual(server.app_id(), "")
+            self.assertEqual(server.app_age(), 0)
+
+    def test_for_how_long_it_has_been_running(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(server, "APP_ID", f"{d}/id"):
+            open(f"{d}/id", "w").close()
+            os.utime(f"{d}/id", (time.time() - 100,) * 2)
+            self.assertAlmostEqual(server.app_age(), 100, delta=2)
 
 
 class LostLinks(unittest.TestCase):
@@ -2905,7 +2912,7 @@ const drives = [], taken = []; let look = null;
 const signs = [], opened = [], links = [], location = { href: 'http://localhost:5174/' }, heard = {}, document = { addEventListener: (type, f, early) => { if (early) (heard[type] ||= []).push(f); } }; let alive, statusBar = null, connState = 'connecting';
 let appInfo = { currentLanguage: 'en' }, now = 0;
 let config = null, metric = true; const isMetric = () => metric;
-let steering, iHoldControl = true, tick = { op: { autoSteer: true, autoSteerAvail: true, moduleNotSteering: true } }, hostText = m => `<${m}>`; const performance = { now: () => now }, shown = [];
+let steering, iHoldControl = true, tick = { op: { autoSteer: true, autoSteerAvail: true, moduleNotSteering: true } }, hostText = m => `<${m}>`; const performance = { now: () => now, getEntriesByType: () => [{ responseStart: 0 }] }, shown = [];
 const transport = { send: c => sent.push(c) }, window = {};
 const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else if (ms === 200) steering = f; else if (ms === 100) look = f; else if (ms === 50) polls.push(f); else alive = f; return f; }, polls = [], clearInterval = f => polls.splice(polls.indexOf(f), 1), addEventListener = (_, f) => { onMessage = f; };
 eval(fs.readFileSync(process.argv[1], 'utf8'));

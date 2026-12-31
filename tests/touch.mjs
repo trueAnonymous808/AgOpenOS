@@ -218,6 +218,13 @@ async function agronika({ js, until }) {
 async function orders({ js, until, page }) {
   await js(`NOW = { light: 1, app: true, appId: 'one' }`);
   check('how things are in the program is known to the panel', await until(`how?.step === 20 && how.steer === false && how.flags === 2`), await js('how'));
+  const [ours, its] = [await js('performance.timeOrigin + given'), await page(`performance.timeOrigin + performance.getEntriesByType('navigation')[0].responseStart`)];
+  check('it is known to the moment when the program gave out its page', Math.abs(ours - its) < 1, [ours, its]);
+  // The program has another start than the page knew. Was its page given out by that start, it stays; is it older, it is loaded again.
+  await js(`(window.was = frame, Object.assign(NOW, { appId: 'two', appAge: 1000 }))`); await until(`state.appId === 'two'`, 5000);
+  check('a page that the new start of the program gave out is not loaded a second time', await js('frame === was'), await js('performance.now() - given'));
+  await js(`Object.assign(NOW, { appId: 'three', appAge: 0.1 })`); await until(`state.appId === 'three'`, 5000);
+  check('one from before that start is', await js('frame !== was') && await until(`how?.step === 20`), await js('performance.now() - given'));
   const act = (id, more = '{ cm: null, until: Date.now() + 1500 }') => js(`act('${id}', ${more})`);
   check('an order goes to the program and its answer comes back', (await act('steer-on')).done === true, 'no');
   const no = await act('headland-on', '{ cm: 5, until: 123 }');

@@ -5,6 +5,9 @@
   const SYSTEM = 'http://localhost:5180';
   if (parent === window) return;
   let told = '', want = '', tries = 0;
+  // When the program gave out this page, as how long ago and as a time: AgOpenOS can tell then whether it is from the start that runs now.
+  const answered = performance.getEntriesByType('navigation')[0]?.responseStart || 0;
+  parent.postMessage({ given: performance.now() - answered, at: performance.timeOrigin + answered }, SYSTEM);
   // A sign of life: AgOpenOS loads this page again when it stays away.
   setInterval(() => parent.postMessage({ alive: true, ready: ready(), still: still(), drive: drive() }, SYSTEM), 2000);
   // Standing still for long, with nobody at the screen: on its battery the machine makes the screen darker.

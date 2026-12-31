@@ -254,7 +254,7 @@ function clock() {
 }
 function newFrame() {
   if (frame) frame.remove();
-  programLang = ''; seen = {}; beats = false; told = null; how = null; heard = performance.now();
+  programLang = ''; seen = {}; beats = false; told = null; how = null; given = -Infinity; heard = performance.now();
   frame = h('iframe', { allow: 'autoplay' });
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
   frame.src = PROGRAM;
@@ -268,8 +268,8 @@ function program() {
     wait.hidden = false;
     return;
   }
-  // A new start of the program may be a new version: load its page again.
-  if (!frame || (state.appId && frameApp && state.appId !== frameApp)) {
+  // A new start of the program may be a new version: load its page again, unless it is from that start already.
+  if (!frame || (state.appId && frameApp && state.appId !== frameApp && !(performance.now() - given < state.appAge * 1000))) {
     again = 0; newFrame();
   }
   if (state.appId) frameApp = state.appId;
@@ -278,7 +278,7 @@ function program() {
 /* The program's page says that it is alive (build/agopenweb-aow-language.js). When that stays away, or
    nothing ever came, its frame is loaded again. An older program that does not know this only speaks
    once, about its language, and is then left alone. */
-let heard = 0, beats = false, again = 0, told = null, links = '';
+let heard = 0, beats = false, again = 0, told = null, links = '', given = -Infinity;        // given: when the program gave out the page in the frame
 async function tellLinks() {
   const now = JSON.stringify(linksOf(told));
   if (now === links) return;
@@ -305,6 +305,7 @@ addEventListener('message', async e => {
   if (e.data && typeof e.data.link === 'string') return openLink(e.data.link);
   if (e.data && e.data.open === 'usb') { pane = 'usb'; show('system'); return; }
   if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); tellCovered(); driven(e.data.drive); if (!e.data.still) awake(); }
+  if (e.data && typeof e.data.given === 'number') { given = Math.min(performance.now() - e.data.given, e.data.at - performance.timeOrigin); return; }       // a message that was long on its way makes no page younger
   if (e.data && typeof e.data.set === 'boolean') { if (setting) setting(e.data.set, e.data.until); return; }
   if (e.data && 'how' in e.data) { how = e.data.how; howAt = performance.now(); return; }
   if (e.data && e.data.came && typeof e.data.came === 'object') { acting.get(e.data.until)?.(e.data.came); return; }
