@@ -191,7 +191,7 @@ function helpful() {
       box: document.querySelector('main'), button: $('st-ask'), call: r => api('ask', r), lang: () => lang, rtl: () => RTL.includes(lang),
       state: () => ({ app: !!state.app, ...(performance.now() - heard < 8000 ? told : null) }),
       page: name => { if (name === 'program') return show('program'); pane = (PANES[name] && there(name)) ? name : 'ready'; show('system'); },
-      tuned: () => tuned, tool: () => tool, apply,
+      tuned: () => tuned, tool: () => tool, apply, act, now,
     });
     $('st-ask').hidden = false;
   };
@@ -213,6 +213,16 @@ const apply = all => new Promise((yes, no) => {
   setting = (took, of) => { if (of !== until) return; setting = null; clearTimeout(late); took ? yes() : no('refused'); };
   const late = setTimeout(() => setting && setting(false, until), 4000);
   frame.contentWindow.postMessage({ set: all, until }, new URL(PROGRAM).origin);
+});
+/* The driver told the helper to do something in the program. The program's page does it and says what came of it, a turn at the headland
+   after four seconds at most. how: how everything is there now; an older program does not tell it, and can not be told anything. */
+let how = null, howAt = 0, acting = null;
+const now = () => (performance.now() - howAt < 5000 ? how : null);
+const act = (id, { cm, until }) => new Promise(yes => {
+  if (!frame || !now() || acting) return yes({ done: false, why: acting ? 'failed' : 'link' });
+  acting = (came, of) => { if (of !== until) return; acting = null; clearTimeout(late); yes(came); };
+  const late = setTimeout(() => acting && acting({ done: false, why: 'link' }, until), 7000);
+  frame.contentWindow.postMessage({ act: id, cm, until }, new URL(PROGRAM).origin);
 });
 const minutes = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 /* The machine's power is gone: the root part counts down (watch.py), this only shows it. In the last
@@ -238,7 +248,7 @@ function clock() {
 }
 function newFrame() {
   if (frame) frame.remove();
-  programLang = ''; seen = {}; beats = false; told = null; heard = performance.now();
+  programLang = ''; seen = {}; beats = false; told = null; how = null; heard = performance.now();
   frame = h('iframe', { allow: 'autoplay' });
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
   frame.src = PROGRAM;
@@ -290,6 +300,8 @@ addEventListener('message', async e => {
   if (e.data && e.data.open === 'usb') { pane = 'usb'; show('system'); return; }
   if (e.data && e.data.alive) { beats = true; again = 0; told = e.data.ready && typeof e.data.ready === 'object' ? e.data.ready : null; tellLinks(); tellCovered(); driven(e.data.drive); if (!e.data.still) awake(); }
   if (e.data && typeof e.data.set === 'boolean') { if (setting) setting(e.data.set, e.data.until); return; }
+  if (e.data && 'how' in e.data) { how = e.data.how; howAt = performance.now(); return; }
+  if (e.data && e.data.came && typeof e.data.came === 'object') { if (acting) acting(e.data.came, e.data.until); return; }
   if (e.data && e.data.touched) return awake();
   const l = e.data && e.data.language, loaded = !programLang;
   if (typeof l !== 'string' || !l) return;

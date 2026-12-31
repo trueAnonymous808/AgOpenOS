@@ -16,9 +16,9 @@ for k, d in {"AOW_RUN": "run", "AOW_SYSRUN": "sysrun", "AOW_DATA": "data", "AOW_
     os.makedirs(f"{TMP}/{d}")
 os.makedirs(f"{TMP}/data/system")
 shutil.copytree(TOP / "rootfs/usr/share/aow/ui", f"{TMP}/share/ui")
-# Never the program that may be running on this computer: the page would take its controls.
+# Never the program that may be running on this computer: the page would take its controls. MOCK_PROGRAM: what stands in its place.
 page = pathlib.Path(f"{TMP}/share/ui/app.js")
-page.write_text(page.read_text(encoding="utf-8").replace("'http://localhost:5174/'", f"'http://localhost:{os.environ.get('AOW_PORT', 5180)}/health'"), encoding="utf-8")
+page.write_text(page.read_text(encoding="utf-8").replace("'http://localhost:5174/'", repr(os.environ.get("MOCK_PROGRAM") or f"http://localhost:{os.environ.get('AOW_PORT', 5180)}/health")), encoding="utf-8")
 assert "localhost:5174/'" not in page.read_text(encoding="utf-8")
 sys.path.insert(0, str(TOP / "rootfs/usr/lib/aow"))
 import common  # noqa: E402

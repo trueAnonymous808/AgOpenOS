@@ -64,6 +64,20 @@
       if (there || Date.now() > until + 1500) { clearInterval(look); done(there); }
     }, 50);
   }
+  // What the driver told the helper to do ("switch the steering on"). aow-deeds.js (AgOpenAI) does it: only what is on its own list, and
+  // "done" is what the program tells back. How everything is now goes to the system's page for the tiles: at once when it changes.
+  let deeds = null;
+  if (typeof AgronikaDeeds !== 'undefined') {
+    let toast = null, was = '', at = 0;
+    if (typeof showHostToast === 'function') { const show = showHostToast; showHostToast = (msg, stays) => { show(msg, stays); toast = { text: toastMsg, at: performance.now() }; }; }
+    deeds = AgronikaDeeds.make({ send: c => transport.send(c), tick: () => tick, config: () => config, flags: () => (scene && scene.flags ? scene.flags.length : null),
+      linked: () => connState === 'connected', mine: () => iHoldControl, said: () => toast });
+    setInterval(() => {
+      const how = deeds.now(), now = JSON.stringify(how);
+      if (now === was && Date.now() - at < 2000) return;
+      was = now; at = Date.now(); parent.postMessage({ how }, SYSTEM);
+    }, 200);
+  }
   // From AgOpenWeb's own state; null when this page has no link to the program at the moment.
   function ready() {
     if (typeof statusBar === 'undefined' || !statusBar || typeof connState === 'undefined' || connState !== 'connected') return null;
@@ -103,6 +117,11 @@
     if (e.origin !== SYSTEM || e.source !== parent) return;
     if (e.data && typeof e.data.covered === 'boolean') { covered = e.data.covered; return; }
     if (e.data && e.data.set && typeof e.data.set === 'object') { set(e.data.set, e.data.until, took => parent.postMessage({ set: took, until: e.data.until }, SYSTEM)); return; }
+    if (e.data && typeof e.data.act === 'string') {
+      const { act, cm, until } = e.data;
+      if (deeds) deeds.act(act, { cm, until }).then(came => parent.postMessage({ came, until }, SYSTEM));
+      return;
+    }
     const code = e.data && e.data.language;
     if (/^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(code)) { want = code; tries = 0; }
   });

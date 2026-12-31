@@ -40,7 +40,7 @@ env:
   APP_REF: ${{ inputs.app_ref || 'develop' }}
   # The helper behind the "?". One fixed commit: another one comes in only by a change here, and is tested with it.
   ASK_REPO: ${{ github.repository_owner }}/AgOpenAI
-  ASK_REF: 0cea7cb742a40b43da390d4b72d74f9fd9b5d1ae
+  ASK_REF: 97fbdcfc05a80f588f1b6a1733e12860b6485e3d
   SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults crash links weak acres lost wifi air cuts cuts2 together start older ask speak implement implementweak machines screen screenweak pages' }}
 
 jobs:
@@ -116,7 +116,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Publish AgOpenWeb
-        run: bash build/publish-app.sh work/agopenweb out/app
+        run: bash build/publish-app.sh work/agopenweb out/app work/agopenai
       - name: Two machines that work together
         run: |
           cp -r work/agopenweb /tmp/app && mkdir /tmp/app/Shared/AgOpenWeb.RemoteWiring/Together

@@ -17,7 +17,7 @@ GitHub Actions builds and tests every push (`.github/workflows/build.yml`). By h
 with Docker Desktop on Windows (Git Bash):
 
 ```bash
-bash build/publish-app.sh ../AgOpenWeb out/app      # needs the .NET 10 SDK
+bash build/publish-app.sh ../AgOpenWeb out/app ../AgOpenAI      # needs the .NET 10 SDK; the last one only for the helper
 bash build/in-docker.sh --app out/app --version 26.12.22
 ```
 

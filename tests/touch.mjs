@@ -1,8 +1,9 @@
 /* The page under fingers: a browser without a window, touched as a screen is, in front of tests/mock.py.
 
-   node tests/touch.mjs        CHROME: the browser; MOCK: what starts the pretend server */
+   node tests/touch.mjs [orders]       only that part. CHROME: the browser; MOCK: what starts the pretend server */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,22 +12,36 @@ const mock = (process.env.MOCK || 'python3 tests/mock.py').split(' ');
 const bad = [];
 const check = (name, ok, more) => { console.log((ok ? 'ok    ' : 'FAIL  ') + name + (ok ? '' : ': ' + JSON.stringify(more))); if (!ok) bad.push(name); };
 
+/* What stands in the program's place: its page as far as our script in it needs it, with the script itself, and in the place of
+   AgOpenAI's deeds.js one that writes down what it is asked. */
+const PROGRAM = port => `<!doctype html><script>
+  let connState = 'connected', iHoldControl = true, config = { autosteer: { nudgeDistance: 20 }, display: {} }, scene = { flags: [1, 2] }, statusBar = null, appInfo = null, toastMsg = '';
+  let tick = { op: { autoSteer: false }, tools: {} }, lastTick = { speed: 0 };
+  const sent = [], transport = { send: c => sent.push(c) }, isMetric = () => true, asked = [];
+  function hostText(msg) { return 'de: ' + msg; }
+  function showHostToast(msg) { toastMsg = hostText(msg); }
+  const AgronikaDeeds = { make: o => ({ now: () => (o.linked() ? { steer: !!o.tick().op.autoSteer, step: o.config().autosteer.nudgeDistance, flags: o.flags(), mine: o.mine() } : null),
+    act: async (id, more) => { asked.push([id, more]); if (id === 'flag') await new Promise(() => {}); o.send(id); showHostToast('No headland defined'); return { done: id === 'steer-on', why: 'failed', said: o.said().text }; } }) };
+</script><script>${readFileSync('build/agopenweb-aow-language.js', 'utf8').replace('localhost:5180', 'localhost:' + port)}</script>`;
+
 async function screen(port, args, work) {
-  const home = mkdtempSync(join(tmpdir(), 'aow-touch-'));
-  const server = spawn(mock[0], [...mock.slice(1), ...args], { env: { ...process.env, AOW_PORT: port }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const home = mkdtempSync(join(tmpdir(), 'aow-touch-')), instead = 'http://localhost:' + (+port + 100);
+  const program = createServer((_, r) => { r.setHeader('Content-Type', 'text/html'); r.end(PROGRAM(port)); }).listen(+port + 100, 'localhost');
+  const server = spawn(mock[0], [...mock.slice(1), ...args], { env: { ...process.env, AOW_PORT: port, MOCK_PROGRAM: instead + '/' }, stdio: ['ignore', 'pipe', 'inherit'] });
   const browser = spawn(process.env.CHROME || 'google-chrome', ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + home, '--no-first-run',
     '--touch-events=enabled', '--window-size=1280,800', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
-  const waits = new Map(), errors = []; let id = 0, session, heard = '';
+  const waits = new Map(), errors = []; let id = 0, session, heard = '', inside = 0;       // inside: where the program's page runs
   browser.stdio[4].on('data', d => {
     const parts = (heard += d).split('\0'); heard = parts.pop();
     for (const m of parts.map(p => JSON.parse(p))) {
       if (m.id) { waits.get(m.id)(m.result || m); waits.delete(m.id); }
+      else if (m.method === 'Runtime.executionContextCreated') { if (m.params.context.origin === instead && m.params.context.auxData.isDefault) inside = m.params.context.id; }
       else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
     }
   });
   const send = (method, params = {}) => new Promise(r => { waits.set(++id, r); browser.stdio[3].write(JSON.stringify({ id, method, params, sessionId: session }) + '\0'); });
-  const js = async text => {
-    const r = await send('Runtime.evaluate', { expression: text, awaitPromise: true, returnByValue: true });
+  const js = async (text, where = {}) => {
+    const r = await send('Runtime.evaluate', { expression: text, awaitPromise: true, returnByValue: true, ...where });
     if (r.exceptionDetails) throw new Error(text + '\n' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
     return r.result.value;
   };
@@ -39,7 +54,7 @@ async function screen(port, args, work) {
     await new Promise((done, no) => { server.stdout.once('data', done); server.once('exit', no); });
     const target = await send('Target.createTarget', { url: 'about:blank' });
     session = (await send('Target.attachToTarget', { targetId: target.targetId, flatten: true })).sessionId;
-    await send('Runtime.enable'); await send('Page.enable');
+    await send('Runtime.enable'); await send('Page.enable'); await send('Page.setBypassCSP', { enabled: true });      // the program is at another address here
     await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     // SENT: what the page asked for. NOW: what the state says instead, such as how bright it is outside, whatever the hour is.
@@ -49,11 +64,11 @@ async function screen(port, args, work) {
       return to.endsWith('/api/state') ? json(NOW) : UPDATE && to.endsWith('/api/job/update') ? json({ state: 'done', result: UPDATE }) : r; }; }` });
     await send('Page.navigate', { url: `http://localhost:${port}/?k=mock` });
     if (!await until(`typeof state !== 'undefined' && !!state`, 20000)) throw new Error('the page does not come up');
-    await work({ js, until, tap, touch, middle, choose, errors });
+    await work({ js, until, tap, touch, middle, choose, errors, page: text => js(text, { contextId: inside }) });
   } catch (e) {
     check(`${work.name} ran to its end`, false, String(e).slice(0, 600));
   } finally {
-    server.kill(); browser.kill(); await sleep(500);
+    server.kill(); browser.kill(); program.close(); await sleep(500);
     try { rmSync(home, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the browser still has it open */ }
   }
 }
@@ -164,5 +179,23 @@ async function told({ js, until, tap }) {
   check('nearly empty has another colour, and a plug is a lightning', whole.low === 'no' && last.low === 'low' && plug.low === 'no' && !whole.bolt && !last.bolt && plug.bolt, [whole, last, plug]);
 }
 
-await Promise.all([screen('5194', ['live'], installer), screen('5195', [], system), screen('5196', [], told)]);
+/* "Switch the steering on": from the helper's panel into the program's page, and back what came of it. */
+async function orders({ js, until, page }) {
+  await js(`NOW = { light: 1, app: true, appId: 'one' }`);
+  check('how things are in the program is known to the panel', await until(`how?.step === 20 && how.steer === false && how.flags === 2`), await js('how'));
+  const act = (id, more = '{ cm: null, until: Date.now() + 1500 }') => js(`act('${id}', ${more})`);
+  check('an order goes to the program and its answer comes back', (await act('steer-on')).done === true, 'no');
+  const no = await act('headland-on', '{ cm: 5, until: 123 }');
+  check('what the program says to it comes along, in the words of the driver', no.done === false && no.said === 'de: No headland defined', no);
+  check('with the length and the time it is wanted until', JSON.stringify((await page('asked')).at(-1)) === '["headland-on",{"cm":5,"until":123}]', await page('asked'));
+  await page(`tick = { op: { autoSteer: true }, tools: {} }`);
+  check('a change is known at once', await until('how.steer === true', 1000), await js('how'));
+  const two = await js(`Promise.all([act('flag', { cm: null, until: Date.now() + 1500 }), act('night', { cm: null, until: Date.now() + 1500 })])`);
+  check('a program that does not answer is no "done", and two orders at once are not mixed up', two[0].why === 'link' && !two[0].done && two[1].why === 'failed' && (await page('asked')).at(-1)[0] === 'flag', two);
+  await page(`connState = 'lost'`);
+  check('without its link the program is not asked', await until('!now()', 3000) && (await act('steer-on')).why === 'link' && (await page('asked')).at(-1)[0] === 'flag', await page('asked'));
+}
+
+const only = process.argv[2], parts = [['5194', ['live'], installer], ['5195', [], system], ['5196', [], told], ['5197', [], orders]];
+await Promise.all(parts.filter(p => !only || p[2].name === only).map(p => screen(...p)));
 process.exit(bad.length ? 1 : 0);

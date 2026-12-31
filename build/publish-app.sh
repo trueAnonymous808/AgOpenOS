@@ -1,8 +1,8 @@
 #!/bin/bash
-# Build AgOpenWeb for the image:  build/publish-app.sh <AgOpenWeb checkout> <output directory>
+# Build AgOpenWeb for the image:  build/publish-app.sh <AgOpenWeb checkout> <output directory> [<AgOpenAI checkout>]
 # Needs the .NET 10 SDK. Works on a copy of what is committed there; the checkout itself stays as it is.
 set -euo pipefail
-src=$(cd "$1" && pwd) out=$(mkdir -p "$2" && cd "$2" && pwd) here=$(cd "$(dirname "$0")" && pwd)
+src=$(cd "$1" && pwd) out=$(mkdir -p "$2" && cd "$2" && pwd) here=$(cd "$(dirname "$0")" && pwd) ask=${3:+$(cd "$3" && pwd)}
 tmp=$(mktemp -d); trap 'rm -rf "${tmp:?}"' EXIT
 git clone -q "file://$src" "$tmp/app"
 
@@ -46,6 +46,23 @@ grep -q '^          const tool = {' "$www/transport.js" && grep -q '\boffset: f6
 	{ echo "AgOpenWeb keeps the implement's offset in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 grep -q 'case "autosteer.sendSave":' "$tmp"/app/Shared/AgOpenWeb.RemoteWiring/RemoteServerWiring.cs || { echo "AgOpenWeb sends its steer settings in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
+# What the driver tells the helper to do is done in the program's page, by the commands of the program's own buttons, and is done when
+# the program tells it back.
+deeds=''
+if [ -n "$ask" ] && [ -f "$ask/ui/deeds.js" ]; then
+	for name in autosteer.toggle section.master section.manual youturn.toggle youturn.manualLeft youturn.manualRight track.nudgeLeft track.nudgeRight track.fineNudgeLeft \
+			track.fineNudgeRight track.snapPivot track.cycle track.cycleBack contour.toggle headland.toggle flag.placeHere display.toggleTheme; do
+		grep -q "\"$name\" => vm\." "$tmp"/app/Shared/AgOpenWeb.RemoteWiring/RemoteServerWiring.cs || { echo "AgOpenWeb has no command $name any more: look at ui/deeds.js of AgOpenAI" >&2; exit 1; }
+	done
+	for name in sectionAuto sectionManual youturn contour headlandOn isDayMode; do
+		grep -q "\b$name: !!u8()" "$www/transport.js" || { echo "AgOpenWeb's state has no $name any more: look at ui/deeds.js of AgOpenAI" >&2; exit 1; }
+	done
+	grep -q 'op\.nudgeOffset = f32()' "$www/transport.js" && grep -q '\bnudgeDistance: i32()' "$www/transport.js" && grep -q '\bactiveTrackName: ' "$www/transport.js" &&
+		grep -q 'flags\[k\] = {' "$www/transport.js" && grep -q '^function showHostToast(msg, stays)' "$www/js/alerts.js" && grep -q "^let toastMsg = ''" "$www/js/alerts.js" ||
+		{ echo "AgOpenWeb's page tells how things are in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+	cp "$ask/ui/deeds.js" "$www/js/aow-deeds.js"
+	deeds='\n\1<script src="/js/aow-deeds.js"></script>'
+fi
 # Machines that work together (docs/TOGETHER.md) draw on the map...
 grep -q '^function drawCoverageEdgeSk(canvas)' "$www/js/map-layers.js" && grep -q '^  drawCoverageEdgeSk(canvas);' "$www/js/frame.js" &&
 	grep -q '^  toolFootprintSk(canvas);' "$www/js/frame.js" && grep -q '^function w2s(e, n)' "$www/js/projection.js" &&
@@ -75,8 +92,8 @@ grep -q 'OwnCards.And(_gateways)' "$screen" && grep -q 'internal sealed record F
 	grep -q 'Default = SwitchedFeature.VirtualTerminal;' "$tmp/app/Shared/AgOpenWeb.Models/FeatureSwitches.cs" ||
 	{ echo "AgOpenWeb shows the implement's own screen in another way: look at build/agopenweb-aow-screen.cs" >&2; exit 1; }
 cp "$here/agopenweb-aow-screen.cs" "$tmp/app/Shared/AgOpenWeb.VirtualTerminal/OwnCards.cs"
-sed -i 's|^\( *\)<script src="/js/frame.js"></script>|&\n\1<script src="/js/aow-language.js"></script>\n\1<script src="/js/aow-together.js"></script>|' "$www/index.html"
-grep -q 'js/aow-together.js' "$www/index.html" || { echo "no place for the language script in index.html" >&2; exit 1; }
+sed -i 's|^\( *\)<script src="/js/frame.js"></script>|&'"$deeds"'\n\1<script src="/js/aow-language.js"></script>\n\1<script src="/js/aow-together.js"></script>|' "$www/index.html"
+grep -q 'js/aow-together.js' "$www/index.html" && { [ -z "$deeds" ] || grep -q 'js/aow-deeds.js' "$www/index.html"; } || { echo "no place for the language script in index.html" >&2; exit 1; }
 
 # The version the program shows stays that of its commit, without "-dirty".
 printf '%s\n' '/Shared/AgOpenWeb.RemoteServer/wwwroot/js/aow-*.js' /Shared/AgOpenWeb.RemoteWiring/Together/ /Shared/AgOpenWeb.VirtualTerminal/OwnCards.cs >>"$tmp/app/.git/info/exclude"
