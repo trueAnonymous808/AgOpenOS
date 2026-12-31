@@ -206,11 +206,11 @@ def begun(run, a, out, ports, name):
         tractor.gone = True
         vm.journal(6000)
         vm.off()
-    return vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended
+    return vm, tractor, seen, page, terminal, it, key, reads, lines, answers, put, saved, ended
 
 
 def trial(run, a, out, ports, name="box"):
-    vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended = begun(run, a, out, ports, name)
+    vm, tractor, seen, page, terminal, it, key, reads, lines, answers, put, saved, ended = begun(run, a, out, ports, name)
     check, clock, shown, own, NONE = run.check, terminal.clock, terminal.shown, terminal.own, it.none
 
     # --- new: nothing is set
@@ -379,7 +379,7 @@ def pictures(run, vm, page):
 
 def several(run, a, out, ports, name):
     """More sections than one board has relays for: a motor for each, and a main valve."""
-    vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended = begun(run, a, out, ports, name)
+    vm, tractor, seen, page, terminal, it, key, reads, lines, answers, put, saved, ended = begun(run, a, out, ports, name)
     check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
     n, many = SIZES[name][0], len(it.none)
     last = it.others[-1]
@@ -519,7 +519,7 @@ def several(run, a, out, ports, name):
 
 
 def field(run, a, out, ports, name="boxfield"):
-    vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended = begun(run, a, out, ports, name)
+    vm, tractor, seen, page, terminal, it, key, reads, lines, answers, put, saved, ended = begun(run, a, out, ports, name)
     check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
     n = SIZES.get(name, (6,))[0]
     wide = 12 / n
