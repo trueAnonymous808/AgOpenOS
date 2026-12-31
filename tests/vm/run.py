@@ -1608,6 +1608,21 @@ def scenario_bios(a, out, ports):
     check("old BIOS: and that one stays", vm.confirmed() and "aow_slot=A" in vm.out_of(env), vm.out_of(env))
     fell = vm.api("state")["fell"]
     check("old BIOS: and it is told which version did not start", fell and (fell["of"], fell["version"]) == ("system", "test-3"), fell)
+
+    # The monitor is off, and a phone works with the program: the third start in a row that nobody can confirm.
+    vm.sh(f"mount {FIRST_PART} /mnt; cp /mnt/EFI/debian/grub.cfg /mnt/was.cfg; sed -i 's|aow.data=[^ ]*|& video=Virtual-1:d|' /mnt/EFI/debian/grub.cfg; "
+          "python3 -B -c 'import sys; sys.path.insert(0, \"/usr/lib/aow\"); import helper; "
+          "helper.grubenv_write(\"/mnt/agopenos/grubenv\", {\"aow_slot\": \"A\", \"aow_starts\": \"2\"})'; umount /mnt")
+    vm.sh("systemctl reboot --no-block")
+    time.sleep(15)
+    vm.ready(300)
+    wait("the program", 120, lambda: "200" in vm.out_of("curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/ || true"), 1)
+    with contextlib.suppress(TimeoutError):
+        wait("all of its tries again", 60, lambda: "aow_starts=3" not in vm.out_of(env), 3)
+    page = vm.out_of("cat /sys/class/drm/card*-*/status; echo; date +%s; stat -c %Y /run/aow-system/page-alive; systemctl show -P ActiveState aow-health aow-kiosk").split()
+    print("     without a monitor:", page, vm.out_of(env).split(), flush=True)
+    check("old BIOS: without a monitor it does not give way to the other version", "connected" not in page and "aow_slot=A" in vm.out_of(env) and "aow_starts=3" not in vm.out_of(env), (page, vm.out_of(env)))
+    vm.sh(f"mount {FIRST_PART} /mnt; mv /mnt/was.cfg /mnt/EFI/debian/grub.cfg; umount /mnt")
     vm.off()
     vm = boot(out, disk, ports, "uefi")       # the same disk in a newer machine
     vm.program_up()
