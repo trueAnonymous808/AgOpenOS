@@ -169,11 +169,11 @@ Agronika sits behind the button with the rows of a field in the strip. She answe
 - **Set it:** when other steering settings would be better, it shows the old and the new values. Nothing changes until you touch **Set it**, and only the screen that has control can do it. **Put the old values back** undoes it. Drive slowly at first, with the manual stop within reach, and ask again after a few minutes: then it tells whether it got better.
 - **Uneven joints between the passes:** choose **There is a gap between two passes**, then touch **Measure the joints with a tape**. Drive three passes, measure what it asks for, and type or say the numbers. It works out how far the implement runs to the side, and sets its offset when you touch **Set it**. Switch AutoSteer off for that.
 
-**It can speak and hear, too,** once you have fetched what it needs: **System → Screen and language → Language and time**, at the bottom. That takes internet once, afterwards none.
+**It can speak and hear, too,** once you have fetched what it needs: **System → Agronika**, a page of her own with all her settings. That takes internet once, afterwards none.
 
 - **Reading answers aloud:** in every language (20 to 150 MB). It never speaks unless it is asked: after a spoken question by itself, otherwise when you touch **Read aloud** under an answer.
 - **Asking by voice:** in Hungarian, English, German, Polish and Ukrainian so far (356 MB). Touch **Touch and speak** and ask; it notices when you have finished. It needs a microphone and a processor with AVX2: Intel's Core processors have it from 2013 on, many cheap ones (Atom, Celeron, Pentium) do not. The page tells whether this machine can do it; typing works on every machine.
-- **By its name:** touch **Call me by my name: Agronika** and agree. Then say "Hey Agronika, why does it not steer?" at any time; with the "Hey" it hears its name best. For this the microphone stays open. What is said stays on the machine and is not kept. The same button switches it off.
+- **By its name:** touch **Call me by my name: Agronika** and agree. Then say "Hey Agronika, why does it not steer?" at any time; with the "Hey" it hears its name best. For this the microphone stays open. What is said stays on the machine and is not kept. The same button switches it off, and so does **Answers to her name** under **System → Agronika**.
 
 Her steering advice and what she does in the program were tried in a simulator only, not on a tractor yet.
 

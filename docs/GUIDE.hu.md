@@ -169,11 +169,11 @@ Agronika a szélső sávban a szántóföld soraiból rajzolt gomb mögött van.
 - **Állítsd be:** ha más kormánybeállítás jobb lenne, megmutatja a régi és az új értékeket. Semmi nem változik, amíg meg nem nyomod az **Állítsd be** gombot, és ezt csak az a képernyő teheti meg, amelyiknél az irányítás van. A **Vissza a régi értékekre** gomb visszavonja. Először lassan menj, a kézi leállítás legyen kéznél, és pár perc múlva kérdezd meg újra: akkor megmondja, jobb lett-e.
 - **Egyenetlen csatlakozás a sorok között:** válaszd a **Kimarad egy sáv két sor között** kérdést, aztán nyomd meg a **Csatlakozások mérése szalaggal** gombot. Menj három menetet, mérd meg, amit kér, és írd be vagy mondd be a számokat. Kiszámolja, mennyivel jár oldalra a munkagép, és az **Állítsd be** gombbal átállítja az eltolását. Ehhez kapcsold ki az automata kormányzást.
 
-**Beszélni és hallani is tud**, ha egyszer letöltöd, ami kell hozzá: **Rendszer → Képernyő és nyelv → Nyelv és idő**, az oldal alján. Ehhez egyszer kell internet, utána már nem.
+**Beszélni és hallani is tud**, ha egyszer letöltöd, ami kell hozzá: **Rendszer → Agronika**, itt van minden beállítása. Ehhez egyszer kell internet, utána már nem.
 
 - **Válaszok felolvasása:** minden nyelven megy (20–150 MB, magyarul 63 MB). Magától sosem szólal meg: a szóban feltett kérdésre hangosan válaszol, a többi választ az **Olvasd fel** gombbal hallgathatod meg.
 - **Kérdezés szóban:** egyelőre magyarul, angolul, németül, lengyelül és ukránul megy (356 MB). Nyomd meg az **Érintsd meg és beszélj** gombot, és kérdezz; észreveszi, ha befejezted. Mikrofon kell hozzá, és olyan processzor, amelyik tudja az AVX2-t: az Intel Core processzorok 2013 óta tudják, sok olcsóbb (Atom, Celeron, Pentium) nem. Az oldal megmondja, hogy ez a gép alkalmas-e rá; írásban minden gépen lehet kérdezni.
-- **A nevén szólítva:** nyomd meg a **Szólíts a nevemen: Agronika** gombot, és fogadd el. Ezután bármikor mondhatod: „Hé, Agronika, miért nem kormányoz?” A „Hé” elöl segít, úgy hallja meg a legbiztosabban a nevét. Ilyenkor a mikrofon nyitva marad. Amit mondtok, a gépen marad, és nem őrzi meg. Ugyanaz a gomb kapcsolja ki.
+- **A nevén szólítva:** nyomd meg a **Szólíts a nevemen: Agronika** gombot, és fogadd el. Ezután bármikor mondhatod: „Hé, Agronika, miért nem kormányoz?” A „Hé” elöl segít, úgy hallja meg a legbiztosabban a nevét. Ilyenkor a mikrofon nyitva marad. Amit mondtok, a gépen marad, és nem őrzi meg. Ugyanaz a gomb kapcsolja ki, vagy a **Hallgat a nevére** kapcsoló a **Rendszer → Agronika** oldalon.
 
 A kormányzási tanácsait és azt, amit a programban megtesz, eddig csak szimulátorban próbáltuk, traktoron még nem.
 

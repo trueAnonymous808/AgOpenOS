@@ -180,6 +180,9 @@ function strip() {
 /* The "?" (AgOpenAI), where the image has it. Its files come after the map is there: the start does not wait for them.
    It lies over the map without covering it: what it explains goes on being seen. */
 let helper = null, fetching = false;
+/* What the driver agreed to with her: 'name', the microphone may stay open for her name. Her panel asks for it; System > Agronika shows and changes it, too. */
+const agreed = (what = 'speech') => ({ yes: true, no: false })[localStorage.getItem('aoa-' + what)] ?? null;
+const agree = (yes, what = 'speech') => localStorage.setItem('aoa-' + what, yes ? 'yes' : 'no');
 function helpful() {
   if (!state.app) return;
   fetching = true;
@@ -191,7 +194,7 @@ function helpful() {
       box: document.querySelector('main'), button: $('st-ask'), call: r => api('ask', r), lang: () => lang, rtl: () => RTL.includes(lang),
       state: () => ({ app: !!state.app, ...(performance.now() - heard < 8000 ? told : null) }),
       page: name => { if (name === 'program') return show('program'); pane = (PANES[name] && there(name)) ? name : 'ready'; show('system'); },
-      tuned: () => tuned, tool: () => tool, apply, act, now,
+      tuned: () => tuned, tool: () => tool, apply, act, now, may: agreed, allow: agree,
     });
     $('st-ask').hidden = false;
   };
@@ -495,13 +498,14 @@ function sliders() {
 }
 
 /* ---- System tab */
-const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, mobile: mobilePane, screen: screenPane, region: regionPane, fields: fieldsPane, worklog: worklogPane, together: togetherPane, usb: usbPane, update: updatePane, test: testPane, service: servicePane, power: powerPane };
+const PANES = { ready: readyPane, wifi: wifiPane, wired: wiredPane, mobile: mobilePane, screen: screenPane, region: regionPane, agronika: agronikaPane, fields: fieldsPane, worklog: worklogPane, together: togetherPane, usb: usbPane, update: updatePane, test: testPane, service: servicePane, power: powerPane };
 const HIDDEN = { guide: guidePane };      // not in the menu
 /* The menu: [its pages, icon, text, a space above it]. More than one page: tabs on top of them. */
 const MENU = [
   [['ready'], 'M4 12.5l5 5L20 6.5'],
   [['fields', 'worklog', 'usb'], 'M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3zM9 4v13M15 7v13'],
   [['together'], 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-4 3-6 6-6s6 2 6 6M16 11a3 3 0 1 0-1-5.8M17 14.2c3 .4 5 2.4 5 5.8'],
+  [['agronika'], 'M3.5 20l7.1-15.1a1.6 1.6 0 0 1 2.8 0L20.5 20M8.7 20v-3M12 20v-9M15.3 20v-3'],        // the sign on her button
   [['wifi', 'mobile', 'wired'], 'M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5v.1', 'net', true],
   [['screen', 'region'], 'M3 5h18v12H3zM9 21h6M12 17v4', 'look'],
   [['update'], 'M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 20h16', '', true],
@@ -511,11 +515,11 @@ function icon(d) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(svg.namespaceURI, 'path');
   svg.setAttribute('viewBox', '0 0 24 24'); path.setAttribute('d', d); svg.append(path); return svg;
 }
-const there = k => k !== 'mobile' || state.modem;
+const there = k => k === 'mobile' ? state.modem : k !== 'agronika' || state.ask && !state.live;
 async function openPane(name) {
   pane = name; osk.close();
-  $('menu').replaceChildren(...MENU.map(([pages, d, text, space]) => h('button' + (pages.includes(name) ? '.on' : '') + (space ? '.space' : ''), { onclick: () => openPane(pages[0]) },
-    icon(d), h('span', null, t('m-' + (text || pages[0]))), ...Object.entries({ update: 'newer', region: 'better' }).filter(([k]) => pages.includes(k)).map(([, of]) => h('i.dot', { 'data-of': of, hidden: !state[of] })))));
+  $('menu').replaceChildren(...MENU.filter(m => m[0].some(there)).map(([pages, d, text, space]) => h('button' + (pages.includes(name) ? '.on' : '') + (space ? '.space' : ''), { onclick: () => openPane(pages[0]) },
+    icon(d), h('span', null, t('m-' + (text || pages[0]))), ...Object.entries({ update: 'newer', agronika: 'better' }).filter(([k]) => pages.includes(k)).map(([, of]) => h('i.dot', { 'data-of': of, hidden: !state[of] })))));
   const tabs = (MENU.find(m => m[0].includes(name)) || [[]])[0].filter(there);
   const box = h('div'); $('pane').replaceChildren(tabs.length > 1 ? h('div.tabs', null, ...tabs.map(k => h('button' + (k === name ? '.on' : ''), { onclick: () => openPane(k) }, t('m-' + k)))) : h('h1', null, t('m-' + name)), box); $('pane').scrollTop = 0;
   try { await (PANES[name] || HIDDEN[name])(box); } catch (e) { box.replaceChildren(h('div.note.bad', null, errText(e))); }
@@ -750,12 +754,11 @@ async function regionPane(box) {
     field(t('timezone'), t('time-hint'), h('span', null, pick(areas.map(a => [a, a]), area(s.timezone), a => { const f = zones.find(z => area(z) === a); cities(f); save({ timezone: f }).then(clock); }), ' ', cityBox)),
     field(t('country'), t('country-hint'), pick([['', '-'], ...COUNTRIES.map(c => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], lang))], s.country, c => save({ country: c }))));
   if (!state.clockSet) box.append(clockField(pick));
-  if (state.ask && !state.live) await speechPart(box);
 }
-/* What the helper behind the "?" needs to speak and to hear. It is fetched here, once. The download goes on when the page is left. */
-async function speechPart(box) {
-  const part = h('div');
-  let mic = false; try { mic = (await navigator.mediaDevices.enumerateDevices()).some(d => d.kind === 'audioinput'); } catch { /* none */ }
+/* Agronika, the helper: what she needs to speak and to hear is fetched here, once, and the download goes on when the page is left; and whether she answers to her name. */
+async function agronikaPane(box) {
+  const part = h('div'); let mic = false;
+  const plugged = async () => { try { return (await navigator.mediaDevices.enumerateDevices()).some(d => d.kind === 'audioinput'); } catch { return false; } };
   const ask = async (what, order) => { try { await api('speech', { do: order, what }); } catch (e) { message(errText(e), true); } await draw(); };
   const row = (s, what) => {
     const it = s[what], mine = s.state.what === what, runs = mine && s.state.state === 'running';
@@ -767,14 +770,21 @@ async function speechPart(box) {
       : h('span', null, it.there || it.better ? button(t('fi-del'), () => confirmDialog(t('sp-' + what), t('sp-del-q'), t('fi-del'), true, () => ask(what, 'remove'))) : '', ' ',
         it.there ? '' : button(t('sp-get', { mb: Math.round(it.size / 1e6) }), () => ask(what, 'fetch'), '.main')));
   };
-  let drawn = '';
-  const draw = async () => {
-    const s = await api('speech'), { progress, ...rest } = s.state, now = JSON.stringify([rest, s.voice, s.hear]), bar = part.querySelector('.fetch i');
-    if (now === drawn && bar) { bar.style.width = Math.round(progress * 100) + '%'; return; }       // a finger may be on the button beside it
-    drawn = now; part.replaceChildren(h('h2', null, t('sp-title')), row(s, 'voice'), row(s, 'hear'));
+  const byName = ({ hear, strong }) => {
+    const on = agreed('name') === true, why = !hear ? 'sp-no-lang' : !hear.there && !strong ? 'sp-weak' : !mic ? 'sp-no-mic' : hear.there ? '' : 'ag-name-first';
+    return field(t('ag-name'), t(why || 'ag-name-hint', { what: t('sp-hear') }), why && !on ? '' : toggle(on, yes => { agree(yes, 'name'); named = yes; }));
   };
-  await draw(); box.append(part);
-  const timer = setInterval(() => { if (!here(box)) return clearInterval(timer); if (part.querySelector('.fetch')) draw().catch(() => { /* next time */ }); }, 1000);
+  let drawn = '', named;
+  const draw = async () => {
+    mic = await plugged(); named = agreed('name');
+    const s = await api('speech'), { progress, ...rest } = s.state, now = JSON.stringify([rest, s.voice, s.hear, mic, named]), bar = part.querySelector('.fetch i');
+    if (bar) bar.style.width = Math.round(progress * 100) + '%';
+    if (now === drawn) return;       // a finger may be on the button beside it
+    drawn = now; part.replaceChildren(row(s, 'hear'), byName(s), row(s, 'voice'));
+  };
+  await draw(); box.append(h('p.hint', null, t('ag-hint')), part);
+  // Her panel switches her name, too, and a microphone comes and goes.
+  const timer = setInterval(async () => { if (!here(box)) return clearInterval(timer); if (part.querySelector('.fetch') || agreed('name') !== named || await plugged() !== mic) draw().catch(() => { /* next time */ }); }, 1000);
 }
 /* Only without internet: otherwise the clock sets itself. */
 function clockField(pick) {

@@ -4478,6 +4478,23 @@ def scenario_speak(a, out, ports):
         r = answered("name", "/run/called.wav", by_name)
         check("speak: and by its name, with the panel closed", len(r["heard"] or "") > 15, r)
     part(asked_by_name)
+
+    def her_page():
+        """System > Agronika shows what was agreed to in her panel, and switches it, too. The sign on her button tells whether the microphone is open."""
+        page.look("(helper.close(), show('system'), openPane('agronika'), 1)")
+        shows = lambda: page.look("[document.querySelector('#pane .switch')?.classList.contains('on'), !!document.querySelector('#st-ask .aoa-ear.on')]")      # noqa: E731
+        with contextlib.suppress(TimeoutError):
+            wait("her page", 15, lambda: shows() == [True, True], 0.5)
+        vm.shot("her-page")
+        seen = [shows()]
+        for on in False, True:
+            page.touch("#pane .switch")
+            with contextlib.suppress(TimeoutError):
+                wait("the microphone", 15, lambda: shows() == [on, on], 0.5)        # noqa: B023
+            seen.append(shows())
+        check("speak: her page in System shows that she listens for her name, closes the microphone and opens it again", seen == [[True, True], [False, False], [True, True]], seen)
+        page.look("(show('program'), 1)")
+    part(her_page)
     vm.sh("systemctl stop room 2>/dev/null; true")
 
     def weak_machine():

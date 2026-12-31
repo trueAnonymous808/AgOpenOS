@@ -177,27 +177,41 @@ async function told({ js, until, tap }) {
   check('the battery on the strip is as full as the real one', whole.full > .7 && Math.abs(half.full / whole.full - .5) < .05 && last.full > 0 && last.full < half.full / 3, [whole, half, last]);
   check('it says the number, too, and all of it is inside its button', whole.says === '100%' && last.says === '9%' && whole.inside && last.inside && plug.inside, [whole, last, plug]);
   check('nearly empty has another colour, and a plug is a lightning', whole.low === 'no' && last.low === 'low' && plug.low === 'no' && !whole.bolt && !last.bolt && plug.bolt, [whole, last, plug]);
-  await better({ js, until });
+  await agronika({ js, until });
 }
 
-/* What the helper hears with was changed for a better file, and the old one lies there still. */
-async function better({ js, until }) {
-  await js(`closeDialog(); show('system'); openPane('region')`); await until(`!!$('pane').querySelector('select')`);
+/* Agronika's own page: what she speaks and hears with, and whether she answers to her name. What she heard with was changed for a better file, and the old one lies there still. */
+async function agronika({ js, until }) {
+  const name = await js(`t('m-agronika')`), menu = () => js(`[...document.querySelectorAll('#menu button')].map(b => b.textContent)`), text = () => js(`$('pane').innerText`);
   const dots = () => js(`[...document.querySelectorAll('.dot')].filter(d => !d.hidden).map(d => d.closest('button').id || d.parentElement.textContent)`);
-  await js(`NOW = { ...NOW, newer: null, better: false }`); await until('state.newer === null && state.better === false');
+  const open = async pane => { await js(`closeDialog(); show('system'); openPane('${pane}')`); await until(pane === 'region' ? `!!$('pane').querySelector('select')` : `$('pane').querySelectorAll('.field').length === 3`); };
+  await js(`{ const real = fetch; window.ASKED = []; window.SPEECH = { strong: true, state: { state: 'idle' }, voice: { size: 63e6, there: true, credit: 'c', licence: 'l' }, hear: { size: 356e6, there: false, better: true, credit: 'c', licence: 'l' } };
+    window.fetch = (to, how) => String(to).endsWith('/speech') ? (how.body && ASKED.push(JSON.parse(how.body)), Promise.resolve(new Response(JSON.stringify(SPEECH)))) : real(to, how);
+    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'audioinput' }]; localStorage.removeItem('aoa-name'); }`);
+  await js(`NOW = { ...NOW, newer: null, better: false, ask: false }`); await until('state.newer === null && state.better === false && !state.ask');
+  await open('region');
   check('no dot as long as there is nothing new', !(await dots()).length, await dots());
-  await js(`NOW = { ...NOW, better: true }`);
-  check('a better hearing is told with a dot, and the page where it is fetched has one, too', await until(`[...document.querySelectorAll('.dot')].filter(d => !d.hidden).length === 2`), await dots());
-  check('but not the update', JSON.stringify(await dots()) === JSON.stringify(['tab-system', await js(`t('m-look')`)]), await dots());
-  await js(`{ const real = fetch, hear = { size: 356e6, there: false, better: true, credit: 'c', licence: 'l' }; window.ASKED = [];
-    window.fetch = (to, how) => String(to).endsWith('/speech') ? (how.body && ASKED.push(JSON.parse(how.body)), Promise.resolve(new Response(JSON.stringify({ strong: true, state: { state: 'idle' }, voice: null, hear })))) : real(to, how);
-    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'audioinput' }]; window.BOX = document.createElement('div'); $('pane').append(BOX); speechPart(BOX); }`);
-  await until(`BOX.querySelectorAll('.btn').length > 1`);
-  const row = await js(`BOX.innerText`), buttons = await js(`[...BOX.querySelectorAll('.btn')].map(b => b.textContent)`);
-  check('there it says why nothing is heard any more', row.includes(await js(`t('sp-better')`)), row);
-  check('it can be fetched, or the old one deleted', JSON.stringify(buttons) === JSON.stringify([await js(`t('fi-del')`), await js(`t('sp-get', { mb: 356 })`)]), buttons);
-  await js(`BOX.querySelector('.btn.main').click()`); await sleep(300);
+  check('where the helper is not there, she has no page', !(await menu()).includes(name), await menu());
+  await js(`NOW = { ...NOW, better: true, ask: true }`); await until('state.better && state.ask'); await open('region');
+  check('Agronika has a page of her own in the menu, and nothing of her stands on another one', (await menu()).filter(m => m === name).length === 1 && !(await text()).includes(await js(`t('sp-hear')`)), await menu());
+  check('a better hearing is told with a dot, and her page has one, too', JSON.stringify(await dots()) === JSON.stringify(['tab-system', name]), await dots());
+  await open('agronika');
+  const buttons = await js(`[...$('pane').querySelectorAll('.btn')].map(b => b.textContent)`), sw = `$('pane').querySelector('.switch')`;
+  check('there it says why nothing is heard any more', (await text()).includes(await js(`t('sp-better')`)), await text());
+  check('it can be fetched, or the old one deleted', JSON.stringify(buttons.slice(0, 2)) === JSON.stringify([await js(`t('fi-del')`), await js(`t('sp-get', { mb: 356 })`)]), buttons);
+  check('without it she can not be called by her name, and it says what is missing', !await js(`!!${sw}`) && (await text()).includes(await js(`t('ag-name-first', { what: t('sp-hear') })`)), await text());
+  await js(`$('pane').querySelector('.btn.main').click()`); await sleep(300);
   check('one touch fetches it', JSON.stringify(await js('ASKED')) === '[{"do":"fetch","what":"hear"}]', await js('ASKED'));
+  await js(`Object.assign(SPEECH.hear, { there: true, better: false })`); await open('agronika');
+  const kept = () => js(`localStorage.getItem('aoa-name')`), was = await js(`${sw}?.classList.contains('on')`);
+  await js(`${sw}?.click()`); const on = await kept();
+  await js(`${sw}?.click()`); const off = await kept();
+  check('her name is switched on and off with one touch, and it is off until then', was === false && on === 'yes' && off === 'no', [was, on, off]);
+  await js(`localStorage.setItem('aoa-name', 'yes')`);
+  check('what was agreed to in her panel shows here, too', await until(`${sw}?.classList.contains('on')`, 4000));
+  await js(`navigator.mediaDevices.enumerateDevices = async () => []`);
+  check('with the microphone pulled out it says so, and can still be switched off', await until(`$('pane').innerText.includes(t('sp-no-mic')) && ${sw}?.classList.contains('on')`, 4000), await text());
+  await js(`localStorage.removeItem('aoa-name')`);
 }
 
 /* "Switch the steering on": from the helper's panel into the program's page, and back what came of it. */
