@@ -22,6 +22,7 @@ PORT = 5181
 WAIT = 300              # seconds the code is good for
 TRIES = 5
 SILENT = 20             # seconds without a byte: the other one is gone
+WRITES = 300            # but when it has all of it, it may be busy with its storage; whether it is still there the system asks by itself
 MOST_FILES = 200_000
 
 
@@ -201,6 +202,11 @@ def send(code, hosts, files, report, port=PORT):
                     t.addfile(m, io.BytesIO(data))
                     done += n
                     report("copy", done / max(size, 1))
+        tls.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        for name, value in (("TCP_KEEPIDLE", 5), ("TCP_KEEPINTVL", 5), ("TCP_KEEPCNT", 4)):
+            if hasattr(socket, name):
+                tls.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
+        tls.settimeout(WRITES)
         answer = heard(tls)
         return {"added": int(answer["added"]), "kept": int(answer["kept"])}
     except FileNotFoundError as e:      # the program has just replaced it

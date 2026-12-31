@@ -954,6 +954,8 @@ class Report(unittest.TestCase):
 
 class Share(unittest.TestCase):
     """Fields from one machine to another, both here."""
+    busy = 0
+
     def setUp(self):
         self.top = tempfile.mkdtemp(dir=TMP)
         self.files = []
@@ -971,6 +973,7 @@ class Share(unittest.TestCase):
         def receiver():
             try:
                 tls = share.receive("12345678", f"{self.top}/to", room, listener, lambda *_: None, wait)
+                time.sleep(self.busy)
                 share.finish(tls, {"added": 2, "kept": 0})
                 end.append("done")
             except share.ShareError as e:
@@ -991,6 +994,13 @@ class Share(unittest.TestCase):
         self.assertEqual(self.exchange(["12345678"]), (["done"], [{"added": 2, "kept": 0}]))
         for name, path in self.files:
             self.assertEqual(pathlib.Path(f"{self.top}/to/Fields/{name}").read_bytes(), pathlib.Path(path).read_bytes())
+
+    def test_a_slow_storage(self):
+        """All of it is there, and the other machine puts it in its place and writes it out: on a cheap tablet that takes longer than a
+        cable or a WiFi may be silent. The sending one said that it had failed."""
+        self.busy = 2.5
+        with mock.patch.object(share, "SILENT", 1):
+            self.assertEqual(self.exchange(["12345678"]), (["done"], [{"added": 2, "kept": 0}]))
 
     def test_wrong_code(self):
         end, got = self.exchange(["87654321", "12345678"])
@@ -3334,6 +3344,16 @@ class DamagedOrFull(unittest.TestCase):
             with mock.patch.object(helper, "NET", net), mock.patch.object(helper.os.path, "realpath", lambda p: drivers.get(p, p)), \
                     mock.patch.object(helper, "run", lambda *a: json.dumps([{"addr_info": [{"local": says[a[-1]], "prefixlen": 24}]}])):
                 self.assertEqual([c["name"] for c in helper.cable_cards()], ["enx1", "eth0"])
+
+    def test_fields_are_awaited_while_the_own_wifi_is_switched_on(self):
+        """The two machines have no network in common: who sees that switches the machine's own WiFi on, with the code already on the screen.
+        That wrote the firewall anew, without the door for the fields."""
+        rules = []
+        with mock.patch.object(helper, "quiet"), mock.patch.object(helper.subprocess, "run", lambda *a, **k: rules.append(k["input"])), \
+                mock.patch.object(helper, "in_steps", lambda *a: helper.firewall({"share": False})):
+            helper.job_fields_receive({"code": "12345678"}, None)
+            helper.firewall({"share": False})
+        self.assertEqual([f"dport {helper.share.PORT} accept" in r for r in rules], [True, True, False, False])
 
     def test_a_damaged_own_wifi(self):
         for text in ('"x"', "[]", '{"on": true}', '{"on": true, "card": 5, "ssid": "a", "password": "b"}'):

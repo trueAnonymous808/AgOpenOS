@@ -602,7 +602,8 @@ table inet aow {{
 """
 
 
-def firewall(settings, extra=""):
+def firewall(settings):
+    extra = ""
     if settings["share"]:
         extra += '    iifname "wl*" udp dport { 2211, 2222, 5353, 9999 } accept\n'
         extra += '    iifname "wl*" tcp dport 5174 accept\n'
@@ -613,6 +614,8 @@ def firewall(settings, extra=""):
         extra += f'    iifname "{own["card"]}" tcp dport {{ 53, 5174 }} accept\n'
     if os.path.exists(f"{RUN}/service"):
         extra += '    iifname != "ww*" tcp dport 22 accept\n'
+    if os.path.exists(f"{RUN}/receiving"):
+        extra += f"    tcp dport {share.PORT} accept\n"
     if settings["share"] or ours:
         quiet("systemctl", "start", "--no-block", "avahi-daemon.service")       # http://agopenos.local
     elif os.path.exists("/run/avahi-daemon/pid"):
@@ -1671,10 +1674,12 @@ def job_fields_receive(req, report):
     """Listens until the fields are here, the time is over or the page's service puts a stop file."""
     stop = f"{SYSRUN}/receive-stop"
     code = valid_code(req)
-    firewall(load_settings(), f"    tcp dport {share.PORT} accept\n")
+    open(f"{RUN}/receiving", "w").close()       # whatever else writes the firewall meanwhile keeps the door open
     try:
+        firewall(load_settings())
         return in_steps("receive-as-program", {"code": code}, report, stop)
     finally:
+        os.unlink(f"{RUN}/receiving")
         firewall(load_settings())
 
 
