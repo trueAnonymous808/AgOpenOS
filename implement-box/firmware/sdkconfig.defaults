@@ -17,3 +17,6 @@ CONFIG_TWAI_ISR_IN_IRAM=y
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 # What was not sent yet to one who left does not reach it late
 CONFIG_LWIP_SO_LINGER=y
+# The chip of the network on both boards
+CONFIG_ETH_USE_SPI_ETHERNET=y
+CONFIG_ETH_SPI_ETHERNET_W5500=y
