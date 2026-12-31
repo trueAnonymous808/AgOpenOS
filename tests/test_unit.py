@@ -529,6 +529,26 @@ class Watch(unittest.TestCase):
         self.assertEqual(ran[address_][:3] + ran[address_][-2:], [0, 1, 2, 94, 99])
         self.assertEqual(ran[screen][:2], [watch.LATER, watch.LATER + 5])
 
+    def test_a_storage_that_hangs_does_not_end_the_watch(self):
+        """The log is written out once at the start. On a storage that does not answer that never ends."""
+        now, ran = [0.0], []
+
+        def sleep(seconds):
+            now[0] += seconds
+            if now[0] > 30:
+                raise KeyboardInterrupt
+
+        def run(cmd, **_):
+            ran.append(cmd[0])
+            raise subprocess.TimeoutExpired(cmd, 1)
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(watch, NET=d, POWER=f"{d}/power", HUNG=f"{d}/hung", in_no_hurry=lambda _: None), \
+                mock.patch.object(watch.time, "monotonic", lambda: now[0]), mock.patch.object(watch.time, "sleep", sleep), \
+                mock.patch.object(watch.subprocess, "run", run), mock.patch.object(watch.Trace, "step", lambda *_: ran.append("trace")), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(KeyboardInterrupt):
+            watch.main()
+        self.assertEqual(ran.count("journalctl"), 1)
+        self.assertGreater(ran.count("trace"), 1)
+
     def test_the_country_is_told_again_after_each_joining(self):
         """A router that names a country Linux does not know makes it forget ours, 3 s after the joining."""
         told = []

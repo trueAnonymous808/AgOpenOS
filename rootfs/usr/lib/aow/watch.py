@@ -364,6 +364,13 @@ def look_after_own_wifi(waits, _):
         subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "start.py"), "helper", "own-wifi"], timeout=40)
 
 
+def look_after_log(written, _):
+    """Once: a loss of power soon after the start (the engine is cranked) is not to be forgotten."""
+    if not written:
+        written.append(True)
+        out("journalctl", "--sync")
+
+
 class Turn:
     """One of the things that are looked after, and when it is its turn. Ages are in seconds since the watch began."""
 
@@ -390,15 +397,12 @@ def main():
         remove(path)
     address, state = Address(notes=False), {"hung": 0, "last": 0, "shown": False}
     turns = [Turn(look_after_wifi, Wifi(), 0), Turn(look_after_address, Ears(), 0, True), Turn(look_after_address, address, 0, True),
-             Turn(look_after_screen, Screen()), Turn(look_after_power, Power()), Turn(look_after_own_wifi, f"{RUN}/own-wifi-waits"),
+             Turn(look_after_log, [], 4), Turn(look_after_screen, Screen()), Turn(look_after_power, Power()), Turn(look_after_own_wifi, f"{RUN}/own-wifi-waits"),
              Turn(lambda t, _: t.step(time.monotonic(), machine_now), Trace())]
-    begun, synced = time.monotonic(), False
+    begun = time.monotonic()
     in_no_hurry(True)
     while True:
         age = time.monotonic() - begun
-        if not synced and age >= 4:         # a loss of power soon after the start (the engine is cranked) is not to be forgotten
-            synced = True
-            subprocess.run(["journalctl", "--sync"], timeout=60, check=False)
         if age >= LATER and not address.notes:
             address.notes = True
             in_no_hurry(False)
