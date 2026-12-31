@@ -25,6 +25,7 @@ namespace box
 		{
 			std::array<std::uint8_t, MOST> high, low;
 			std::array<std::uint8_t, MOST / 2> ask;
+			std::uint16_t second; ///< Those that are the second one of their switch: some switches lie the other way round on the board
 		};
 		static const Wires WIRES;
 
@@ -33,8 +34,8 @@ namespace box
 
 		/// @returns what the registers have to hold now
 		std::uint64_t registers(std::uint16_t on, std::uint32_t now_ms);
-		/// Whether the second one of a switch is asked. The first line that chooses goes to all of them
-		bool second() const { return 0 != (asked & 1U); }
+		/// Whether the second one of a switch is asked. The line that chooses goes to all of them
+		bool second() const { return 0 != ((WIRES.second >> asked) & 1U); }
 		/// @param[in] mA What the common wire said of the output that the last registers() asked. The next one is asked then
 		void measured(std::uint32_t mA, std::uint32_t now_ms);
 

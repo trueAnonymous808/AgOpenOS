@@ -1,0 +1,2 @@
+# Beside sdkconfig.defaults for idf.py -D IMITATED=1: the network of the imitation
+CONFIG_ETH_USE_OPENETH=y

@@ -338,12 +338,13 @@ def cards_lost(vm):
     return out
 
 
-def begin(run, a, out, ports, name, cards=True, weak=False):
+def begin(run, a, out, ports, name, cards=True, weak=False, settings=None):
     """A machine with the program on it, its tractor, and a page that has the control. Without cards the two ends of the cable are a
     pair that Linux makes itself: it loses nothing, while a card of the virtual machine has room for five frames only and
     loses one now and then when much comes at once and its processor is late. No upload of a hundred thousand bytes gets through that.
     weak: all processors of the machine together do as much as one of this computer. Only without cards, then: measured like that, the
-    cards lost 12 frames of a field and 127 of a trial of the screen, and the pair none, whoever went first."""
+    cards lost 12 frames of a field and 127 of a trial of the screen, and the pair none, whoever went first.
+    settings: more of the program's own."""
     stick = run.prepare_stick(a.image, out)
     disk = run.install(out, stick, ports, False)
     wires = (ports[0] + 20, ports[0] + 21)
@@ -353,7 +354,7 @@ def begin(run, a, out, ports, name, cards=True, weak=False):
     if not cards:
         vm.sh("modprobe vxcan && ip link add can0 type vxcan peer name can1")       # the system switches them on, as any card
     vm.program_up()
-    run.program_settings(vm, simulatorEnabled=False, isobusRuns=True)
+    run.program_settings(vm, simulatorEnabled=False, isobusRuns=True, **(settings or {}))
     seen = Seen()
     page = run.in_control(vm, watcher(run, seen))
     vm.sh("systemctl start aow-kiosk")          # it only looks on

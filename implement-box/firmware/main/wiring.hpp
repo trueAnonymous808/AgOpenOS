@@ -1,6 +1,7 @@
 // What the two boards that the box runs on have not in common. board.cpp finds out which one it is.
 #pragma once
 #include "faults.hpp"
+#include "network.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -18,6 +19,8 @@ namespace board
 		virtual box::Fault fault(std::size_t) const { return box::Fault::None; }
 		/// How its bridges or its little switches stand at this moment: 1 to 4
 		virtual std::uint8_t number() const = 0;
+		/// Its W5500, the chip of the network
+		virtual network::Chip network() const = 0;
 	};
 
 	/// @returns the board that was bought, or nothing if this is not one. It touches nothing that could be joined to something else

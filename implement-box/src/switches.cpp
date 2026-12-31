@@ -5,7 +5,8 @@ namespace box
 	const Switches::Wires Switches::WIRES = {
 		{ 5, 3, 0, 17, 15, 13, 10, 8, 32, 34, 37, 39, 22, 24, 27, 29 },
 		{ 7, 6, 2, 1, 18, 19, 12, 11, 35, 36, 20, 21, 25, 26, 30, 31 },
-		{ 4, 16, 14, 9, 33, 38, 23, 28 }
+		{ 4, 16, 14, 9, 33, 38, 23, 28 },
+		0x55AA
 	};
 
 	Switches::Switches(std::size_t outputsToUse) :

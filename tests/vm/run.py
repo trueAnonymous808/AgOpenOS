@@ -4071,6 +4071,30 @@ def scenario_chipfield(a, out, ports):
     box_trial.field(sys.modules[__name__], a, out, ports, "chipfield")
 
 
+def scenario_network(a, out, ports):
+    """The scenario box with a network cable to the box, and no CAN adapter."""
+    import box_trial
+    box_trial.trial(sys.modules[__name__], a, out, ports, "network")
+
+
+def scenario_networkfield(a, out, ports):
+    """The same at work on a field, with three boards."""
+    import box_trial
+    box_trial.field(sys.modules[__name__], a, out, ports, "networkfield")
+
+
+def scenario_chipnetwork(a, out, ports):
+    """The scenario network with the firmware."""
+    import box_trial
+    box_trial.trial(sys.modules[__name__], a, out, ports, "chipnetwork")
+
+
+def scenario_chipnetworkfield(a, out, ports):
+    """The same at work on a field."""
+    import box_trial
+    box_trial.field(sys.modules[__name__], a, out, ports, "chipnetworkfield")
+
+
 def scenario_screen(a, out, ports):
     """The implement's own screen (virtual terminal), beside the task controller."""
     import screen_trial
@@ -4089,7 +4113,7 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"box": 33900, "boxfield": 33950, "chip": 34000, "chipfield": 34050, "boxes": 34100, "boxesfield": 34150, "chips": 34200, "large": 34300, "largechips": 34350, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+PORTS = {"box": 33900, "boxfield": 33950, "chip": 34000, "chipfield": 34050, "boxes": 34100, "boxesfield": 34150, "chips": 34200, "large": 34300, "largechips": 34350, "network": 34400, "networkfield": 34450, "chipnetwork": 34500, "chipnetworkfield": 34550, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 

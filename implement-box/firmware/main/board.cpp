@@ -18,7 +18,7 @@ namespace
 	constexpr gpio_num_t LOWERED = GPIO_NUM_4;
 	std::unique_ptr<board::Wiring> wiring;
 
-	/// The library's own driver stays silent for ever after a short circuit in the cable
+	/// The library's own driver stays silent for ever after a short circuit in the cable, and keeps for later what nobody takes
 	class Bus : public isobus::CANHardwarePlugin
 	{
 	public:
@@ -62,7 +62,16 @@ namespace
 		bool write_frame(const isobus::CANMessageFrame &frame) override
 		{
 			twai_status_info_t now = {};
-			return (ESP_OK == twai_get_status_info(&now)) && (TWAI_STATE_RUNNING == now.state) && driver.write_frame(frame);
+			if ((ESP_OK != twai_get_status_info(&now)) || (TWAI_STATE_RUNNING != now.state) || (alone && (0 != now.msgs_to_tx)))
+			{
+				return false; // the one that it is still sending found nobody yet
+			}
+			alone = !driver.write_frame(frame);
+			if (alone)
+			{
+				twai_clear_transmit_queue(); // an old order must not reach the other boards when they are there again
+			}
+			return !alone;
 		}
 
 	private:
@@ -79,6 +88,7 @@ namespace
 		const twai_filter_config_t all = TWAI_FILTER_CONFIG_ACCEPT_ALL();
 		isobus::TWAIPlugin driver{ &general, &timing, &all };
 		std::atomic_bool wanted{ false };
+		bool alone = false; ///< Nobody confirms a frame. Only the one thread that writes knows it
 	};
 }
 
@@ -140,6 +150,11 @@ namespace board
 	std::shared_ptr<isobus::CANHardwarePlugin> bus()
 	{
 		return std::make_shared<Bus>();
+	}
+
+	network::Chip network()
+	{
+		return wiring->network();
 	}
 
 	void began(const box::Box &)

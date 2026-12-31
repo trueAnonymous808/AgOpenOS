@@ -489,6 +489,7 @@ struct Registers
 	std::uint64_t inside = 0, shown = 0;
 	bool in = false, was = false, latched = false;
 	int broken = -1; ///< This one of them is dead: nothing comes through
+	int spark = -1; ///< After so many steps one bit turns over
 	void data(bool high) { in = high; }
 	void clock(bool high)
 	{
@@ -499,6 +500,7 @@ struct Registers
 			{
 				inside &= ~(std::uint64_t{ 0xFF } << (8 * broken));
 			}
+			inside ^= (0 == spark--) ? 0x400 : 0;
 		}
 		was = high;
 	}
@@ -519,6 +521,14 @@ static void a_chain()
 	{
 		const std::uint64_t word = random() & 0xFFFFFFFFFFULL;
 		CHECK(chain.show(word, 40) && (word == r.shown));
+	}
+	for (int step = 0; step < 80; step++)
+	{
+		const std::uint64_t word = random() & 0xFFFFFFFFFFULL;
+		r.spark = step;
+		CHECK(chain.show(word, 40)); // sent again
+		CHECK((step >= 40) || (word == r.shown));
+		CHECK(chain.show(word, 40) && (word == r.shown)); // what is sent last nobody can read before it is shown: the next time puts it right
 	}
 	const std::uint64_t before = r.shown;
 	for (int dead = 0; dead < 5; dead++)
@@ -559,7 +569,8 @@ struct Yard
 				if ((word >> Switches::WIRES.ask[s]) & 1U)
 				{
 					CHECK(16 == asked); // only one at a time speaks on the common wire
-					asked = 2 * s + (second ? 1 : 0);
+					// The lower four switches are turned on the board: there the first channel is the output with the higher number
+					asked = 2 * s + ((second != (s >= 4)) ? 1 : 0);
 				}
 			}
 			CHECK(asked < many);
@@ -635,6 +646,20 @@ static void transistors()
 		f.wires[many - 1] = Fault::None;
 		f.run(all, 1000);
 		CHECK((Fault::None == f.switches.fault(2)) && (Fault::None == f.switches.fault(many - 1)) && (Fault::None == f.switches.fault(16)));
+	}
+
+	// Only one of two partners is on: what it draws is its own, on every switch
+	for (std::size_t i = 0; i < 16; i++)
+	{
+		Yard one(16);
+		one.run(static_cast<std::uint16_t>(1U << i), 1000);
+		for (std::size_t o = 0; o < 16; o++)
+		{
+			CHECK(Fault::None == one.switches.fault(o));
+		}
+		one.wires[i] = Fault::NoCurrent;
+		one.run(static_cast<std::uint16_t>(1U << i), 1000);
+		CHECK((Fault::NoCurrent == one.switches.fault(i)) && (Fault::None == one.switches.fault(i ^ 1U)));
 	}
 
 	// The current of a coil comes slowly, and one odd number is no fault

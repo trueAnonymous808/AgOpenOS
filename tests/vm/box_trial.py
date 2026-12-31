@@ -8,6 +8,9 @@ a driver sets, he sets on the terminal of the guidance program. What the valves 
 large: the same with boards of 16 outputs, our own ones.
 
 chip, chipfield, chips and largechips: with the firmware for the board, in an imitation of its processor on this side of the cable.
+
+network, networkfield, chipnetwork and chipnetworkfield: the tablet has no CAN adapter, only a network cable to the box. In
+networkfield there are three boards, and only the first one has that cable.
 """
 import contextlib
 import functools
@@ -18,6 +21,7 @@ import math
 import pathlib
 import re
 import shutil
+import socket
 import subprocess
 import threading
 import time
@@ -35,7 +39,7 @@ WRONG = {key: "! " + EN[key] for key in ("no_current", "short", "stays_on")}    
 OPENS, SHUTS = 0.5, 0.4         # seconds from a relay to the ground
 # How many sections, and what a board begins with and how many outputs it has
 SIZES = {"boxes": (15, {1: 8, 2: 8, 3: 8, 4: 8}), "boxesfield": (16, {1: 8, 2: 8, 3: 8}), "chips": (7, {1: 8, 2: 8}),
-         "large": (15, {1: 16, 3: 16}), "largechips": (15, {1: 16, 3: 16})}
+         "large": (15, {1: 16, 3: 16}), "largechips": (15, {1: 16, 3: 16}), "networkfield": (16, {1: 8, 2: 8, 3: 8})}
 
 
 def settled(changes, within=0.1):
@@ -50,13 +54,40 @@ def settled(changes, within=0.1):
 class Box(Implement):
     """The first board, and those after it. Their relays stand in one row, from the first one on."""
 
-    def __init__(self, vm, number=1, outputs=8, others=()):
-        self.number, self.outputs, self.others = number, outputs, list(others)
+    HERE, ROOM = "192.168.5.140", "ip netns exec box "
+
+    def __init__(self, vm, number=1, outputs=8, others=(), wired=False):
+        """wired: there is a network cable to the box, and no other way to the tablet. This one has the address of the box then, in a
+        room of its own in the kernel of the guest."""
+        self.number, self.outputs, self.others, self.wired = number, outputs, list(others), wired
+        self.adapter, self.screen = f"{self.HERE}:30000", f"{self.HERE}:2323"
         super().__init__(vm, "", "/run/box" + (str(number) if number > 1 else ""))
         self.none = "0" * sum(it.outputs for it in (self, *self.others))
 
+    def join(self):
+        """Lays the network cable."""
+        self.vm.sh("modprobe veth && ip netns add box && ip link add box0 type veth peer name eth0 netns box && ip link set box0 up && "
+                   f"ip route add {self.HERE} dev box0 && ip -n box addr add {self.HERE}/24 dev eth0 && ip -n box link set lo up && ip -n box link set eth0 up && "
+                   "ip link set can1 netns box && ip -n box link set can1 up")
+
+    def cable(self, way):
+        """The one between the box and the tablet: "down", it is pulled, or "up"."""
+        self.vm.sh(f"ip -n box link set eth0 {way}" if self.wired else f"ip link set can1 {way}")
+
+    def page(self, comes):
+        """Whether its page gets through to the tablet."""
+        if not self.wired:
+            self.vm.sh(f"systemctl {'start' if comes else 'stop'} aow-link@can0")
+        elif comes:
+            self.vm.sh("nft delete table inet box")
+        else:
+            port = self.screen.split(":")[1]
+            self.vm.sh("nft add table inet box && nft 'add chain inet box out { type filter hook output priority 0; }' && "
+                       f"nft add rule inet box out tcp dport {port} drop")
+
     def start(self):
-        self.vm.sh(f"mkdir -p {self.place}; (setsid /run/box/implement-box can1 --dir {self.place} --serial {4710 + self.number} --board {self.number} --outputs {self.outputs} >>{self.place}/out 2>&1 &)")
+        room, network = (self.ROOM, " --network 30000,2323" if self.number == 1 else "") if self.wired else ("", "")
+        self.vm.sh(f"mkdir -p {self.place}; (setsid {room}/run/box/implement-box can1 --dir {self.place} --serial {4710 + self.number} --board {self.number} --outputs {self.outputs}{network} >>{self.place}/out 2>&1 &)")
 
     def stop(self, how="TERM"):
         self.vm.sh(f"pkill -{how} -f '^/run/box/implement-box can1 --dir {self.place} ' || true")
@@ -98,18 +129,36 @@ class Box(Implement):
 class Chip(Box):
     """The firmware beside the image: whole.bin, what the chip holds in its flash. box_link.py in the guest is its cable."""
 
-    def __init__(self, vm, image, out, port, number=1, outputs=8, others=()):
-        super().__init__(vm, number, outputs, others)
+    def __init__(self, vm, image, out, port, number=1, outputs=8, others=(), wired=False):
+        super().__init__(vm, number, outputs, others, wired)
+        self.adapter, self.screen, self.monitor = f"192.168.5.2:{port + 10}", f"192.168.5.2:{port + 11}", port + 12
         self.flash, self.port, self.said, self.it = pathlib.Path(out) / f"flash{number}.bin", port + number - 1, pathlib.Path(out) / f"chip{number}.log", None
         data = (image.parent / "whole.bin").read_bytes()
         self.flash.write_bytes(data.ljust(16 << 20, b"\xff"))
         self.put("/run/box_link.py", (HERE / "box_link.py").read_bytes())
 
+    def join(self):
+        self.vm.sh("ip link set can1 down")         # nothing hangs on its ISOBUS cable
+
+    def cable(self, way):
+        if not self.wired:
+            return super().cable(way)
+        with socket.create_connection(("127.0.0.1", self.monitor), 10) as s:
+            s.sendall(f"set_link net0 {'on' if way == 'up' else 'off'}\n".encode())
+            time.sleep(0.5)
+            s.recv(65536)
+
+    def network(self):
+        if not self.wired or self.number > 1:
+            return ["-monitor", "none"]
+        doors = "".join(f",hostfwd=tcp:127.0.0.1:{here.split(':')[1]}-{self.HERE}:{there}" for here, there in ((self.adapter, 30000), (self.screen, 2323)))
+        return ["-monitor", f"tcp:127.0.0.1:{self.monitor},server=on,wait=off", "-nic", f"user,id=net0,model=open_eth,net=192.168.5.0/24{doors}"]
+
     def start(self):
         self.stop()
         with self.said.with_suffix(".qemu.log").open("ab") as said:
             self.it = subprocess.Popen(
-                [shutil.which("qemu-system-xtensa"), "-machine", "esp32s3", "-display", "none", "-monitor", "none",
+                [shutil.which("qemu-system-xtensa"), "-machine", "esp32s3", "-display", "none", *self.network(),
                  "-drive", f"file={self.flash},if=mtd,format=raw", "-chardev", f"file,id=said,path={self.said},append=on", "-serial", "chardev:said", "-serial", f"tcp:127.0.0.1:{self.port},server=on,wait=on"],
                 stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
         time.sleep(1)               # it listens, and begins when the cable is there
@@ -137,17 +186,22 @@ class Chip(Box):
 
 
 def begun(run, a, out, ports, name):
-    vm, tractor, seen, page = begin(run, a, out, ports, name, cards=False)
+    wired, chip = "network" in name, "chip" in name
+    there = [f"192.168.5.2:{ports[0] + 40}", f"192.168.5.2:{ports[0] + 41}"] if chip else [f"{Box.HERE}:30000", f"{Box.HERE}:2323"]
+    vm, tractor, seen, page = begin(run, a, out, ports, name, cards=False, settings={"isobusAdapter": "Proemion", "isobusAddress": there[0]} if wired else None)
     page.claims = False
     terminal = Terminal(vm, seen)
     shown, own = terminal.shown, terminal.own
     where = pathlib.Path(a.image).resolve().parent
     n, boards = SIZES.get(name, (6, {1: 8}))
-    board = functools.partial(Chip, vm, pathlib.Path(a.image).resolve(), out, ports[0] + 30) if "chip" in name else functools.partial(Box, vm)
+    board = functools.partial(Chip, vm, pathlib.Path(a.image).resolve(), out, ports[0] + 30, wired=wired) if chip else functools.partial(Box, vm, wired=wired)
     it = board(outputs=boards[1], others=[board(number=i, outputs=many) for i, many in boards.items() if i > 1])
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(where)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     vm.sh("mkdir -p /run/box && mount -t tmpfs tmpfs /run/box")
+    assert [it.adapter, it.screen] == there or not wired
+    if wired:
+        it.join()
     if not isinstance(it, Chip):
         vm.sh(f"curl -sf -o /run/box/implement-box http://192.168.5.2:{server.server_port}/implement-box && chmod +x /run/box/implement-box", 60)
 
@@ -188,8 +242,11 @@ def begun(run, a, out, ports, name):
 
     page.send(f"config.set|tool.numSections:{n}", *(f"config.set|tool.sectionWidth:{i},{1200 // n}" for i in range(n)),
               "config.set|tool.lookAheadOn:0.5", "config.set|tool.lookAheadOff:0.4", "profile.save")
-    soon(run, "the card to be offered", 20, lambda: terminal("link").get("gateways"))
-    page.send(f"vt.gateway|{HERE_IT_IS}")
+    if wired:
+        page.send(f"vt.gateway|{it.screen}\tImplement box")
+    else:
+        soon(run, "the card to be offered", 20, lambda: terminal("link").get("gateways"))
+        page.send(f"vt.gateway|{HERE_IT_IS}")
     time.sleep(2)
 
     def ended():
@@ -590,7 +647,7 @@ def field(run, a, out, ports, name="boxfield"):
     check("box: lowered again it works on", it.relays() != NONE and it.changes(down)[0][0] - down < 1.5, (it.relays(), it.changes(down)[:3]))
     marks["the cable"] = pulled = at(3, 180)
     cut = clock()
-    vm.sh("ip link set can1 down")
+    it.cable("down")
     at(3, 215)
     gone = next((t - cut for t, on in it.changes(cut) if on == NONE), 99)
     check("box: pulled off the bus it shuts by itself", gone < 4 and it.relays() == NONE, (gone, it.changes(cut)[:4]))
@@ -600,7 +657,7 @@ def field(run, a, out, ports, name="boxfield"):
     check("box: and the driver is told, 6 s after its last word", lost - cut < 7, (lost - cut, seen.since(pulled)))
     blind = [x for x in seen.ticks if cut + gone + SHUTS <= x.t < lost]
     back = clock()
-    vm.sh("ip link set can1 up")
+    it.cable("up")
     marks["shut until it is started"] = at(4, 0)
     check("box: plugged in again it is there, and switched off", reads(EN["off"], 30), (shown(), terminal.told()))
     at(4, 90)
@@ -630,11 +687,11 @@ def field(run, a, out, ports, name="boxfield"):
     soon(run, "its valves", 5, lambda: it.relays() != NONE, 0.2)
     marks["the terminal alone is gone"] = at(4, 240)
     dead = clock()
-    vm.sh("systemctl stop aow-link@can0")
+    it.page(False)
     soon(run, "it to be shut", 8, lambda: it.relays() == NONE, 0.2)
     gone = next((t - dead for t, on in it.changes(dead) if on == NONE), 99)
     check("box: without its page the driver could not stop it: it shuts by itself", gone < 4.5, (gone, it.changes(dead)[:4]))
-    vm.sh("systemctl start aow-link@can0")
+    it.page(True)
     tractor.reach(starts[-1] + 300, 600)
 
     # --- the ground

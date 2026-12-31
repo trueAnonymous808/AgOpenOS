@@ -1,6 +1,7 @@
 // The box as a program under Linux, on a CAN card: for trials without a board. What its relays do stands in a file.
 //
 //   implement-box can1 [--dir /run/box] [--serial 1] [--board 1] [--outputs 8]       a box of several boards: the others run beside it, as 2 to 4
+//   implement-box can1 --network 30000,2323      it can be reached over the network too, at these two ports
 //
 // <dir>/log       a JSON object in a line, with the seconds of CLOCK_MONOTONIC: "power on" with the sections from left to right
 //                 as [middle, width] in mm, and "relays", the first one on the left
@@ -8,6 +9,7 @@
 //                 "stuck 3", "fine 3": what is wrong with the wire of its third output, as our own board would notice
 // <dir>/settings  its memory
 #include "box.hpp"
+#include "guests.hpp"
 #include "helper.hpp"
 
 #include "agiso_implement/implement_runtime.hpp"
@@ -182,7 +184,7 @@ namespace
 int main(int argc, char **argv)
 {
 	std::string card, dir = "/run/box";
-	unsigned long serial = 1, number = 1, outputs = 8;
+	unsigned long serial = 1, number = 1, outputs = 8, adapter = 0, screen = 0;
 	for (int i = 1; i < argc; i++)
 	{
 		const std::string word = argv[i];
@@ -202,14 +204,20 @@ int main(int argc, char **argv)
 		{
 			outputs = std::strtoul(argv[++i], nullptr, 10);
 		}
+		else if (("--network" == word) && (i + 1 < argc))
+		{
+			char *second = nullptr;
+			adapter = std::strtoul(argv[++i], &second, 10);
+			screen = (',' == *second) ? std::strtoul(second + 1, nullptr, 10) : 0;
+		}
 		else
 		{
 			card = word;
 		}
 	}
-	if (card.empty() || ('-' == card[0]) || (number < 1) || (number > 1 + box::OTHERS) || ((8 != outputs) && (16 != outputs)))
+	if (card.empty() || ('-' == card[0]) || (number < 1) || (number > 1 + box::OTHERS) || ((8 != outputs) && (16 != outputs)) || (adapter > 65535) || (screen > 65535) || ((0 == adapter) != (0 == screen)))
 	{
-		std::cerr << "implement-box <CAN card> [--dir /run/box] [--serial 1] [--board 1] [--outputs 8]" << std::endl;
+		std::cerr << "implement-box <CAN card> [--dir /run/box] [--serial 1] [--board 1] [--outputs 8] [--network 30000,2323]" << std::endl;
 		return 1;
 	}
 	for (const int signal : { SIGINT, SIGTERM })
@@ -220,12 +228,31 @@ int main(int argc, char **argv)
 	const std::string self = std::filesystem::read_symlink("/proc/self/exe");
 	LinuxBoard board(dir, static_cast<std::uint32_t>(serial), outputs);
 	isobus::CANHardwareInterface::set_number_of_can_channels(1);
-	isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, std::make_shared<Card>(card));
+	std::shared_ptr<isobus::CANHardwarePlugin> bus = std::make_shared<Card>(card);
+	std::unique_ptr<box::Guests> guests;
+	if (0 != adapter)
+	{
+		const auto crossing = std::make_shared<box::Crossing>(bus, "Implement box", [](const std::string &what) { std::cout << what << std::endl; });
+		guests = std::make_unique<box::Guests>(*crossing, static_cast<std::uint16_t>(adapter), static_cast<std::uint16_t>(screen));
+		bus = crossing;
+		if (!guests->ready())
+		{
+			std::cerr << "The ports are taken" << std::endl;
+			return 1;
+		}
+	}
+	isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, bus);
 	if (!isobus::CANHardwareInterface::start())
 	{
 		std::cerr << "No CAN card " << card << std::endl;
 		return 1;
 	}
+	std::thread network([&guests]() {
+		while (running && guests)
+		{
+			guests->update();
+		}
+	});
 	int result = 0;
 	if (number > 1)
 	{
@@ -268,8 +295,11 @@ int main(int argc, char **argv)
 			result = 1;
 		}
 	}
+	const bool ordered = running.exchange(false); // to begin anew, not to end
+	network.join();
+	guests.reset();
 	isobus::CANHardwareInterface::stop();
-	if (board.again && running)
+	if (board.again && ordered)
 	{
 		execv(self.c_str(), argv); // as a board that is reset
 	}

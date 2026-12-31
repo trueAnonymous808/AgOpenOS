@@ -1,6 +1,7 @@
 // The box on an ESP32-S3. What hangs on the processor: board.hpp
 #include "board.hpp"
 #include "helper.hpp"
+#include "network.hpp"
 #include "steady.hpp"
 
 #include "agiso_implement/implement_runtime.hpp"
@@ -134,10 +135,10 @@ namespace
 		}
 	}
 
-	void open_bus()
+	void open_bus(std::shared_ptr<isobus::CANHardwarePlugin> bus)
 	{
 		isobus::CANHardwareInterface::set_number_of_can_channels(1);
-		isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, board::bus());
+		isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, std::move(bus));
 		isobus::CANHardwareInterface::start();
 	}
 }
@@ -158,7 +159,7 @@ extern "C" void app_main()
 	if (number > 1)
 	{
 		ESP_LOGI(TAG, "Number %lu, board %u of a box", static_cast<unsigned long>(esp.serial()), static_cast<unsigned>(number));
-		open_bus();
+		open_bus(board::bus()); // the first one speaks over the network for all
 		static box::Helper helper(esp, number);
 		ESP_ERROR_CHECK(esp_task_wdt_add(nullptr));
 		for (;;)
@@ -173,7 +174,9 @@ extern "C" void app_main()
 	ESP_LOGI(TAG, "Number %lu, %s", static_cast<unsigned long>(esp.serial()), implement.ready() ? "set up" : "not set up yet");
 	board::began(implement);
 
-	open_bus();
+	const auto crossing = std::make_shared<box::Crossing>(board::bus(), "Implement box", [](const std::string &what) { ESP_LOGI(TAG, "%s", what.c_str()); });
+	open_bus(crossing);
+	network::begin(crossing, board::network());
 	static agiso::ImplementRuntime runtime(implement);
 	if (!runtime.start(0))
 	{

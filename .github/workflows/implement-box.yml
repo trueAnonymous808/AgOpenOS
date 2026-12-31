@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { scenario: [box, boxfield, boxes, boxesfield, large] }
+      matrix: { scenario: [box, network, networkfield] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

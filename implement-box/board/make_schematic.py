@@ -56,7 +56,7 @@ OWN = {
     "BTS7040-2EPA": ([("2", "IN0", I), ("6", "IN1", I), ("3", "DEN", I), ("5", "DSEL", I), ("4", "IS", P), ("1", "GND", P)],
                      [("15", "VS", W), ("12", "OUT0", P), ("13", "OUT0", P), ("14", "OUT0", P), ("8", "OUT1", P), ("9", "OUT1", P), ("10", "OUT1", P),
                       ("7", "NC", "no_connect"), ("11", "NC", "no_connect")]),
-    "NCV8402A": ([("1", "G", I)], [("2", "D", P), ("3", "S", P)]),
+    "NCV8403A": ([("1", "G", I)], [("2", "D", P), ("3", "S", P)]),
     "74HCT595": ([("14", "SER", I), ("11", "SRCLK", I), ("12", "RCLK", I), ("10", "~{SRCLR}", I), ("13", "~{OE}", I), ("16", "VCC", W), ("8", "GND", W)],
                  [("15", "QA", T), ("1", "QB", T), ("2", "QC", T), ("3", "QD", T), ("4", "QE", T), ("5", "QF", T), ("6", "QG", T), ("7", "QH", T), ("9", "QH'", O)]),
     "74HC123": ([("1", "1~{A}", I), ("2", "1B", I), ("3", "1~{RD}", I), ("15", "1REXT/CEXT", P), ("14", "1CEXT", P), ("16", "VCC", W), ("8", "GND", W)],
@@ -65,8 +65,8 @@ OWN = {
     "2N7002DW": ([("2", "G1", I), ("5", "G2", I)], [("6", "D1", P), ("1", "S1", P), ("3", "D2", P), ("4", "S2", P)]),
     "TJA1051T-3": ([("1", "TXD", I), ("4", "RXD", O), ("8", "S", I), ("3", "VCC", W), ("5", "VIO", W), ("2", "GND", W)], [("7", "CANH", P), ("6", "CANL", P)]),
     "PESD2CAN": ([("1", "1", P), ("2", "2", P)], [("3", "GND", P)]),
-    "LMR16006X": ([("5", "VIN", W), ("4", "SHDN", I), ("2", "GND", W)], [("1", "CB", P), ("6", "SW", O), ("3", "FB", I)]),
-    "AMS1117-3.3": ([("3", "VI", W), ("1", "GND", W)], [("2", "VO", X)]),
+    "LMR51610X": ([("5", "VIN", W), ("4", "EN", I), ("2", "GND", W)], [("1", "CB", P), ("6", "SW", O), ("3", "FB", I)]),
+    "TLV62569": ([("4", "VIN", W), ("1", "EN", I), ("2", "GND", W)], [("3", "SW", O), ("5", "FB", I)]),
     "USBLC6-2SC6": ([("1", "IO1", P), ("3", "IO2", P), ("2", "GND", P)], [("6", "IO1", P), ("4", "IO2", P), ("5", "VBUS", P)]),
     "SM8S24A": ([("1", "K", P)], [("2", "A", P)]),
     "BAT54S": ([("3", "COM", P)], [("2", "K", P), ("1", "A", P)]),
@@ -166,13 +166,15 @@ class Sheet:
 
 
 SECTIONS = [  # title, x, y, width, and the parts in rows
-    ("Supply: 12 V of the tractor, 5 V, 3.3 V, and a lamp for each of them", 20, 250, [["J5", "F2", "D20", "C40", "C41", "D21", "C42", "C43"], ["U1", "C44", "D22", "L1", "R20", "R21", "C45", "C46"], ["U2", "C47", "C48", "R42", "D31", "R43", "D32", "R44", "D33"]]),
-    ("ISOBUS, and two inputs that a switch joins to GND", 20, 425, [["J6", "U3", "D23", "C49", "C50", "R22"], ["J8", "F1"], ["D24", "R23", "R45", "D34", "R24", "D25", "C51"], ["D26", "R25", "R46", "D35", "R26", "D27", "C52"]]),
+    ("Supply: 12 V of the tractor, 5 V, 3.3 V, and a lamp for each of them", 20, 250, [["J5", "F2", "D20", "C40", "C41", "D21", "C42", "C43", "C56"], ["U1", "C44", "L1", "R20", "R21", "C45", "C46", "R42", "D31"], ["U2", "C47", "L2", "R47", "R48", "C48", "C57", "R43", "D32", "R44", "D33"]]),
+    ("ISOBUS, and two inputs that a switch joins to GND", 20, 425, [["J6", "F3", "U3", "D23", "C49", "C50", "R22", "R71"], ["J8", "F1"], ["D24", "R23", "R45", "D34", "R24", "D25", "C51"], ["D26", "R25", "R46", "D35", "R26", "D27", "C52"]]),
     ("The processor", 300, 250, [["U4", "C53", "C54", "R27", "C55", "SW3", "SW2", "R28", "R29", "D28"], ["J7", "U5", "R30", "R31", "D29"]]),
     ("Which board it is, and the resistor for the end of the cable (switch 3)", 300, 425, [["SW1", "R41"]]),
     ("Measuring: the current of every output, and the 12 V", 300, 470, [["R37", "R38", "C68", "D30", "R39", "R40", "C69"]]),
+    ("The network (W5500)", 560, 560, [["U6", "J9", "Y1", "C70", "C71", "R60", "R61"], ["L3", "C72", "C73", "C74", "C75", "C76", "C77", "C78", "C79", "C80", "C85"],
+                                      ["R62", "R63", "R66", "C84", "C81", "C82", "R64", "R65", "C83", "R67", "R68", "C86", "R69"]]),
     ("The registers that switch the outputs", 560, 250, [["U21", "U22", "U23"], ["U24", "U25", "R35", "R36"], ["C61", "C62", "C63", "C64", "C65"]]),
-    ("The outputs speak only while the processor is alive (74HC123, 0.2 s) and wants it (ENABLE)", 560, 440, [["U26", "R32", "C67", "C66"], ["Q20", "R33", "R34"]]),
+    ("The outputs speak only while the processor is alive (74HC123, 0.2 s) and wants it (ENABLE)", 560, 440, [["U26", "R70", "R32", "C67", "D36", "C66"], ["Q20", "R33", "R34"]]),
 ]
 
 
@@ -212,7 +214,7 @@ def draw():
             down += h / 2 + 11
             row(refs, x, down)
             down += h / 2 + 11
-    for i, net in enumerate(("+12V", "GND", "+5V", "VLOGIC", "VBUS")):
+    for i, net in enumerate(("+12V", "GND", "+5V", "VLOGIC", "VBUS", "+3V3", "+3V3A", "SHIELD")):
         s.flag(net, 700.0 + round(i * 12 / GRID) * GRID - 700 % GRID, round(545 / GRID) * GRID)
     assert used == set(known), set(known) - used
     return s
@@ -221,9 +223,9 @@ def draw():
 if __name__ == "__main__":
     folder = sys.argv[2]
     sheet = draw()
-    title = '(title_block (title "Implement box, 16 outputs") (date "2026-12-31") (rev "1") (comment 1 "Drawn from design.py. Nobody has built one yet"))'
+    title = '(title_block (title "Implement box, 16 outputs") (date "2026-12-31") (rev "2") (comment 1 "Drawn from design.py. Nobody has built one yet"))'
     with open(os.path.join(folder, "implement-box.kicad_sch"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{some_id("sheet")}") (paper "A1") {title}\n(lib_symbols\n'
+        f.write(f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{some_id("sheet")}") (paper "A0") {title}\n(lib_symbols\n'
                 + "\n".join(write(x) for x in sheet.symbols.values()) + ")\n" + "\n".join(sheet.items) + '\n(sheet_instances (path "/" (page "1")))\n(embedded_fonts no))\n')
     with open(os.path.join(folder, "box.kicad_sym"), "w", encoding="utf-8", newline="\n") as f:
         f.write('(kicad_symbol_lib (version 20241209) (generator "box") (generator_version "9.0")\n' + "\n".join(write(own_symbol(n)) for n in OWN) + ")\n")

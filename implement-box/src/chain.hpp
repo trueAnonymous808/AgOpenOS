@@ -19,20 +19,25 @@ namespace box
 		}
 
 		/// @param[in] word bit 0 is the first output of the first register, @param[in] bits how many outputs there are
-		/// @returns whether the registers show it now. If not, they show what they did before
+		/// @returns whether the registers show it now. If not, they show what they did before. One spark on the wires is not enough for that
 		bool show(std::uint64_t word, std::size_t bits)
 		{
 			shift(word, bits);
-			if (word != shift(word, bits))
+			for (int i = 0; i < TRIES; i++)
 			{
-				return false;
+				if (word == shift(word, bits))
+				{
+					pins.latch(true);
+					pins.latch(false);
+					return true;
+				}
 			}
-			pins.latch(true);
-			pins.latch(false);
-			return true;
+			return false;
 		}
 
 	private:
+		static constexpr int TRIES = 3;
+
 		std::uint64_t shift(std::uint64_t word, std::size_t bits)
 		{
 			std::uint64_t before = 0;

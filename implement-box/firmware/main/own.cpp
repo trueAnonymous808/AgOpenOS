@@ -9,6 +9,7 @@
 //   EIGHT            16, low on the board with 8 outputs
 //   NUMBER           1, 2: the little switches, low when they are on
 //   STATUS           47: the lamp
+//   The network      a W5500: MOSI 35, MISO 37, SCLK 36, CS 38, INT 8, RST 48
 #include "board.hpp"
 #include "chain.hpp"
 #include "switches.hpp"
@@ -118,6 +119,7 @@ namespace
 
 		const char *name() const override { return (16 == many) ? "our own, 16 outputs" : "our own, 8 outputs"; }
 		std::size_t outputs() const override { return many; }
+		network::Chip network() const override { return { 35, 37, 36, 38, 8, 48 }; }
 
 		bool relays(std::uint16_t on) override
 		{

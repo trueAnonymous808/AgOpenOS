@@ -51,7 +51,7 @@ class Maker:
         wide = pcbnew.NETCLASS("Supply")
         wide.SetClearance(MM(0.16)), wide.SetTrackWidth(MM(0.45)), wide.SetViaDiameter(MM(0.6)), wide.SetViaDrill(MM(0.3))
         s.m_NetSettings.SetNetclass("Supply", wide)
-        for net in ("+12V", "+5V", "+3V3", "GND", "VLOGIC", "SW", "VBUS", "SENSOR12V"):
+        for net in ("+12V", "+5V", "+3V3", "+3V3A", "GND", "VLOGIC", "SW", "SW33", "VBUS", "SENSOR12V"):
             s.m_NetSettings.SetNetclassPatternAssignment(net, "Supply")
 
     def net(self, name):
@@ -73,7 +73,7 @@ class Maker:
         for pad in fp.Pads():
             if pad.GetNumber() in nets:
                 pad.SetNet(self.net(nets[pad.GetNumber()]))
-        own = {"cpu": "ESP32-S3-WROOM-1U", "button": "TS-1187A", "high": "PG-TSDSO-14", "usb": "TYPE-C-31-M-12"}.get(p.kind)
+        own = {"cpu": "ESP32-S3-WROOM-1U", "button": "TS-1187A", "high": "PG-TSDSO-14", "rj45": "HY911105AE"}.get(p.kind)
         if own:
             fp.Models()[0].m_Filename = "${KIPRJMOD}/box.pretty/" + own + ".wrl"
         fp.Value().SetVisible(False)
@@ -112,6 +112,17 @@ class Maker:
         z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         self.board.Add(z)
 
+    def keep_out(self, corners):
+        """No track, no via and no copper area there"""
+        z = pcbnew.ZONE(self.board)
+        o = z.Outline()
+        o.NewOutline()
+        for x, y in corners:
+            o.Append(MM(x), MM(y))
+        z.SetIsRuleArea(True), z.SetLayerSet(pcbnew.LSET.AllCuMask(4))
+        z.SetDoNotAllowTracks(True), z.SetDoNotAllowVias(True), z.SetDoNotAllowZoneFills(True), z.SetDoNotAllowPads(False), z.SetDoNotAllowFootprints(False)
+        self.board.Add(z)
+
     def text(self, words, x, y, size=1.0, layer=pcbnew.F_SilkS, turn=0, thick=None, left=False, white=False):
         """@param white letters left out of a white field"""
         t = pcbnew.PCB_TEXT(self.board)
@@ -135,11 +146,11 @@ class Maker:
         s.SetLayer(layer), s.SetWidth(MM(width))
         self.board.Add(s)
 
-    def rounded(self, layer, width, x0, y0, x1, y1, r, gap=None):
-        """@param gap (from, to) in the upper line, or in the lower one when it is given as (from, to, "below"), for a title"""
+    def rounded(self, layer, width, x0, y0, x1, y1, r, above=None, below=None):
+        """@param above (from, to): there the upper line has a gap, for a title or a part. @param below the same for the lower one"""
         k = r * (1 - 0.70710678)
-        for (a, b), y, side in (((x0 + r, x1 - r), y0, 2), ((x0 + r, x1 - r), y1, 3)):
-            if gap and len(gap) == side:
+        for (a, b), y, gap in (((x0 + r, x1 - r), y0, above), ((x0 + r, x1 - r), y1, below)):
+            if gap:
                 self.shape(layer, width, (a, y), (gap[0], y)), self.shape(layer, width, (gap[1], y), (b, y))
             else:
                 self.shape(layer, width, (a, y), (b, y))
@@ -147,21 +158,26 @@ class Maker:
         self.shape(layer, width, (x0, y0 + r), (x0 + k, y0 + k), (x0 + r, y0)), self.shape(layer, width, (x1 - r, y0), (x1 - k, y0 + k), (x1, y0 + r))
         self.shape(layer, width, (x1, y1 - r), (x1 - k, y1 - k), (x1 - r, y1)), self.shape(layer, width, (x0 + r, y1), (x0 + k, y1 - k), (x0, y1 - r))
 
-    def frame(self, x0, y0, x1, y1, title, below=False, along=3):
-        """The parts that belong together, with their title in the line"""
+    def frame(self, x0, y0, x1, y1, title, below=False, along=3, gap=None):
+        """The parts that belong together, with their title in the line. @param gap in the other line"""
         wide = pcbnew.ToMM(self.text(title, x0 + along, y1 if below else y0, 1.5, left=True).GetBoundingBox().GetWidth())
-        self.rounded(pcbnew.F_SilkS, 0.2, x0, y0, x1, y1, 1.5, (x0 + along - 0.6, x0 + along + 0.6 + wide) + (("below",) if below else ()))
+        name = (x0 + along - 0.6, x0 + along + 0.6 + wide)
+        self.rounded(pcbnew.F_SilkS, 0.2, x0, y0, x1, y1, 1.5, gap if below else name, name if below else gap)
 
     def edge(self):
-        self.rounded(pcbnew.Edge_Cuts, 0.1, 0, 0, design.WIDTH, design.HEIGHT, 2.5)
+        a, b, y = design.NOTCH
+        self.rounded(pcbnew.Edge_Cuts, 0.1, 0, 0, design.WIDTH, design.HEIGHT, 2.5, below=(a, b))
+        self.shape(pcbnew.Edge_Cuts, 0.1, (a, design.HEIGHT), (a, y)), self.shape(pcbnew.Edge_Cuts, 0.1, (a, y), (b, y)), self.shape(pcbnew.Edge_Cuts, 0.1, (b, y), (b, design.HEIGHT))
         for i, (x, y) in enumerate(design.HOLES):
-            fp = load("MountingHole", "MountingHole_3.2mm_M3")
+            fp = load("MountingHole", "MountingHole_4.3mm_M4")
             fp.SetReference(f"H{i + 1}"), fp.SetPosition(at(x, y)), fp.Reference().SetVisible(False), fp.Value().SetVisible(False)
             fp.SetAttributes(pcbnew.FP_EXCLUDE_FROM_POS_FILES | pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_BOARD_ONLY)
             self.board.Add(fp)
 
 
-WHOLE = [(0.5, 0.5), (design.WIDTH - 0.5, 0.5), (design.WIDTH - 0.5, design.HEIGHT - 0.5), (0.5, design.HEIGHT - 0.5)]
+# All of the board but for what lies under the socket of the network: beneath its transformers no copper
+WHOLE = [(0.5, 0.5), (design.WIDTH - 0.5, 0.5), (design.WIDTH - 0.5, design.HEIGHT - 0.5), (98.6, design.HEIGHT - 0.5), (98.6, 83.0), (78.4, 83.0),
+         (78.4, design.HEIGHT - 0.5), (0.5, design.HEIGHT - 0.5)]
 
 
 def place(folder):
@@ -186,25 +202,50 @@ def place(folder):
             for v in (24.2, 25.13, 26.07, 27.0):
                 m.via("+12V", *on(u, v), 0.5, 0.3)
         for u in (5.6, 6.8, 18.1, 19.3):
-            m.via("GND", *on(u, 21.9))
+            m.via("GND", *on(u, 21.9)), m.via("GND", *on(u, 23.0)), m.track("GND", 0.8, F, on(u, 21.9), on(u, 23.0))
         m.track("GND", 1.0, F, on(6.2, 20.15), on(6.2, 21.9)), m.track("GND", 0.8, F, on(5.6, 21.9), on(6.8, 21.9))
         m.track("GND", 1.0, F, on(18.72, 20.15), on(18.72, 21.9)), m.track("GND", 0.8, F, on(18.1, 21.9), on(19.3, 21.9))
     # The way in of the 12 V: terminal, fuse, D20. With the cable the wrong way round all that blows the fuse runs through D20
-    m.track("BATTERY", 3.0, F, (10.9, 12.54), (23.7, 13.4)), m.track("BATTERY", 3.0, F, (10.9, 17.62), (23.7, 16.8))
-    m.track("+12V", 3.0, F, (33.62, 13.4), (39.4, 14.4)), m.track("+12V", 3.0, F, (33.62, 16.8), (39.4, 15.6))
-    for y in (12.0, 13.5, 15.0, 16.5, 18.0):
-        for x in (36.0, 37.0):
+    depth = design.PIN_DEPTH
+    m.track("BATTERY", 3.0, F, (24.66, depth), (29.74, depth), (38.5, 17.0)), m.track("BATTERY", 3.0, F, (24.66, depth), (31.0, 17.0), (38.5, 20.4))
+    m.track("+12V", 3.0, F, (48.42, 17.0), (54.2, 18.0)), m.track("+12V", 3.0, F, (48.42, 20.4), (54.2, 19.2))
+    for y in (15.6, 17.1, 18.6, 20.1, 21.6):
+        for x in (50.8, 51.8):
             m.via("+12V", x, y)
     for i in range(7):
-        y = 10.5 + 1.5 * i
-        m.via("GND", 55.2, y), m.track("GND", 1.0, F, (53.0, y), (55.2, y))
+        y = 14.1 + 1.5 * i
+        m.via("GND", 70.0, y), m.track("GND", 1.0, F, (67.8, y), (70.0, y))
     for i in range(7):
-        x = 44.4 + 1.45 * i
-        m.via("GND", x, 21.35), m.track("GND", 1.0, F, (x, 19.6), (x, 21.35))
-    for y in (13.0, 21.2):
+        x = 59.2 + 1.45 * i
+        m.via("GND", x, 24.95), m.track("GND", 1.0, F, (x, 23.2), (x, 24.95))
+    for y in (16.8, 24.6):
         for d in (-0.7, 0.7):
-            m.via("+12V", 56.85, y + d), m.track("+12V", 0.8, F, (59.3, y + d), (56.85, y + d))
-            m.via("GND", 67.2, y + d), m.track("GND", 0.8, F, (64.7, y + d), (67.2, y + d))
+            m.via("+12V", 71.65, y + d), m.track("+12V", 0.8, F, (74.1, y + d), (71.65, y + d))
+            m.via("GND", 82.0, y + d), m.track("GND", 0.8, F, (79.5, y + d), (82.0, y + d))
+    # The two regulators: what switches stays short, and every part has its own way down to the ground
+    for x, y, *ways in ((17.0, 31.0, (15.0, 30.3), (15.0, 31.7)),):
+        for way in ways:
+            m.via("+12V", *way), m.track("+12V", 0.8, F, (x, y), way)
+    for x, y, *ways in ((30.3, 31.0, (30.3, 28.7), (30.3, 33.3)), (33.7, 31.0, (33.7, 28.7), (33.7, 33.3)), (39.0, 29.5, (38.5, 28.2), (39.5, 28.2)), (44.14, 31.0, (45.5, 31.0), (46.4, 31.4)),
+                        (50.55, 36.1, (52.1, 35.7), (52.1, 36.6)), (50.55, 38.3, (52.1, 37.9), (52.1, 38.8)), (53.65, 30.05, (53.65, 28.3), (52.2, 30.05)),
+                        (60.14, 31.0, (61.4, 31.1)), (61.4, 31.1, (61.7, 32.5)), (71.35, 29.0, (72.9, 28.6), (72.9, 29.5)), (71.35, 31.2, (72.9, 30.8), (72.9, 31.7))):
+        for way in ways:
+            m.via("GND", *way), m.track("GND", 0.45, F, (x, y), way)
+    m.track("VLOGIC", 0.45, F, (41.86, 30.05), (41.86, 31.0))
+    m.track("+5V", 1.2, F, (48.65, 36.1), (48.65, 33.2), (54.2, 33.2), (55.55, 31.85), (55.55, 30.05))
+    m.track("+5V", 0.45, F, (55.55, 30.05), (57.86, 30.05))
+    m.track("SW33", 0.6, F, (60.14, 30.05), (63.9, 30.05))
+    m.track("FB33", 0.2, F, (57.86, 31.95), (57.86, 34.06), (58.2, 34.4), (58.2, 36.2))
+    m.track("+5V", 0.3, F, (57.86, 30.05), (59.0, 30.05), (59.0, 31.95), (60.14, 31.95))
+    # The network: the two pairs without a turn, and without a change to the other side
+    m.track("TD-", 0.2, F, (86.25, 67.66), (86.25, 69.6), (85.1, 70.75), (85.1, 78.3), (85.26, 78.46)), m.track("TD-", 0.2, F, (84.0, 74.6), (85.1, 74.6))
+    m.track("TD+", 0.2, F, (86.75, 67.66), (86.75, 69.8), (85.6, 70.95), (85.6, 76.6), (86.54, 77.54), (86.54, 78.7), (85.44, 79.8), (85.2, 79.8), (84.0, 81.0)), m.track("TD+", 0.2, F, (86.7, 74.6), (85.6, 74.6))
+    m.track("RXN", 0.2, F, (88.25, 67.66), (88.25, 68.5), (88.45, 68.7), (88.45, 72.75), (88.2, 73.0), (89.7, 73.0))
+    m.track("RXP", 0.2, F, (88.75, 67.66), (88.75, 68.5), (88.95, 68.7), (88.95, 70.95), (91.0, 73.0), (92.7, 73.0))
+    m.track("RD-", 0.2, F, (89.7, 74.6), (89.7, 77.0), (90.34, 77.64), (90.34, 78.46))
+    m.track("RD+", 0.2, F, (91.2, 74.6), (91.2, 76.4), (91.61, 76.81), (91.61, 78.9), (90.79, 79.72), (87.82, 79.72), (86.54, 81.0))
+    m.track("EXRES", 0.2, F, (90.75, 67.66), (90.75, 68.6), (91.75, 69.6), (92.4, 69.6))
+    m.keep_out([(82.4, 83.0), (95.0, 83.0), (95.0, 91.0), (82.4, 91.0)])  # under its transformers
     # The planes: the ground within, below it the 12 V, and ground wherever there is room on the outer sides
     m.zone("GND", [IN1], WHOLE, 0)
     m.zone("+12V", [IN2], WHOLE, 0)
@@ -233,49 +274,52 @@ def dress(path):
 def names(m):
     """What a person who joins the cables has to read. In front every pin has its name beside it, on the back beneath it"""
     front, back = pcbnew.F_SilkS, pcbnew.B_SilkS
-    m.frame(12.9, 8.6, 68.6, 41.4, "POWER 12 V")
-    m.frame(12.9, 43.4, 39.2, 57.6, "ISOBUS", along=10)
-    m.frame(40.0, 43.4, 68.6, 57.6, "BOARD NUMBER")
-    m.frame(12.9, 59.6, 35.0, 86.6, "INPUTS")
-    m.frame(10.3, 90.6, 60.4, 101.8, "COMPUTER")
-    m.frame(70.3, 13.0, 151.0, 41.4, "VALVES 1-8", below=True)
-    m.frame(70.3, 68.6, 151.0, 97.0, "VALVES 9-16")
-    for y, words in ((12.54, "+12V"), (17.62, "+12V"), (22.70, "GND"), (27.78, "GND")):
-        m.text(words, 13.7, y, 1.4, left=True, white=words != "GND"), m.text(words, 16.4, y, 1.6, back)
-    for y, words in ((45.24, "CAN H"), (50.32, "CAN L"), (55.40, "GND")):
-        m.text(words, 14.0, y, 1.3, left=True), m.text(words, 16.8, y, 1.5, back)
-    for y, words in ((63.08, "12V OUT"), (68.16, "LOWERED"), (73.24, "GND"), (78.32, "INPUT 2"), (83.40, "GND")):
-        m.text(words, 13.6, y, 1.15, left=True), m.text(words, 18.4, y, 1.5, back)
+    low = design.HEIGHT - 13.0
+    m.frame(10.0, 13.0, 83.6, 42.4, "POWER 12 V", below=True)
+    m.frame(85.4, 13.0, 104.6, 42.4, "LAMPS", below=True)
+    m.frame(46.0, 44.4, 75.6, 59.0, "BOARD NUMBER")
+    m.frame(2.4, 73.4, 20.8, low, "COMPUTER", gap=(9.4, 20.0))
+    m.frame(22.0, 73.4, 48.0, low, "INPUTS")
+    m.frame(51.4, 65.8, 69.4, low, "ISOBUS")
+    m.frame(76.6, 45.6, 106.0, low, "NETWORK", gap=(78.4, 98.4))
+    m.frame(107.9, 13.0, 189.4, 41.4, "VALVES 1-8", below=True)
+    m.frame(107.9, 68.6, 189.4, 97.0, "VALVES 9-16")
+    for x, words in ((14.5, "GND"), (19.58, "GND"), (24.66, "+12V"), (29.74, "+12V")):
+        m.text(words, x, 15.2, 1.1, white=words != "GND"), m.text(words, x, 15.2, 1.2, back)
+    for first, names_ in ((design.IN, ("12V OUT", "LOWERED", "GND", "INPUT 2", "GND")), (design.BUS, ("CAN H", "CAN L", "GND"))):
+        for i, words in enumerate(names_):  # upwards, or they would not fit between their neighbours
+            m.text(words, first + 5.08 * i, 92.2, 1.25, turn=90), m.text(words, first + 5.08 * i, 91.6, 1.5, back, turn=90)
     for c in range(design.CELLS):
         a, b = design.numbers(c)
         for u, words in ((2.54, str(a)), (7.62, "GND"), (12.70, str(b)), (17.78, "GND")):
             x, y = design.place(c, u, 15.2)
             m.text(words, x, y, 1.0 if words == "GND" else 1.7, white=words != "GND", thick=None if words == "GND" else 0.3)
             m.text(words, x, y, 1.2 if words == "GND" else 2.2, back)
-    m.text("FUSE 20 A", 28.7, 20.6, 1.4)
-    for x, words in ((56.4, "12V"), (61.4, "5V"), (66.0, "3.3V")):
-        m.text(words, x, 38.4, 1.1)
-    for x, words in ((6.0, "USB"),):
-        m.text(words, x, 88.4, 1.3)
-    for x, words in ((33.0, "RESET"), (43.0, "BOOT"), (53.0, "OK")):
-        m.text(words, x, 99.9, 1.2)
+    m.text("FUSE 20 A", 43.5, 24.2, 1.4)
+    for i, words in enumerate(("12 V", "5 V", "3.3 V", "OK")):
+        m.text(words, 92.0, 19.0 + 6 * i, 1.6, left=True)
+    for x, words in ((7.6, "RESET"), (16.4, "BOOT")):
+        m.text(words, x, 82.6, 1.2)
+    m.text("USB", 15.0, 91.4, 1.2)
+    m.text("ANTENNA", 2.8, 51.4, 1.4, turn=90)
+    m.text("192.168.5.140", 102.8, 88.2, 1.3, turn=90)
     # The number of the board, as the switches have to stand: white is where the knob is
     for i in range(4):
-        x = 54.6 + 3.7 * i
-        m.text(str(i + 1), x + 0.9, 46.6, 1.3)
+        x = 60.8 + 3.7 * i
+        m.text(str(i + 1), x + 0.9, 47.8, 1.3)
         for k in range(2):
             up, u = bool(i >> k & 1), x + 1.8 * k
-            m.shape(front, 0.12, (u - 0.65, 48.2), (u + 0.65, 48.2), (u + 0.65, 51.4), (u - 0.65, 51.4))
-            y = 48.5 if up else 49.9
+            m.shape(front, 0.12, (u - 0.65, 49.4), (u + 0.65, 49.4), (u + 0.65, 52.6), (u - 0.65, 52.6))
+            y = 49.7 if up else 51.1
             m.shape(front, 0.05, (u - 0.4, y), (u + 0.4, y), (u + 0.4, y + 1.2), (u - 0.4, y + 1.2), filled=True)
-    m.text("ON", 52.4, 49.0, 1.0)
-    m.text("3 ON = 120 \u03a9", 60.0, 53.4, 1.2), m.text("AT THE CABLE'S END", 60.0, 55.4, 0.9)
-    m.text("IMPLEMENT BOX", 35.0, 104.6, 2.6, thick=0.45), m.text("ISOBUS FOR ANY IMPLEMENT    REV 1", 35.0, 107.8, 1.1)
+    m.text("ON", 58.6, 50.2, 1.0)
+    m.text("3 ON = 120 \u03a9", 66.4, 54.6, 1.2), m.text("AT THE CABLE'S END", 66.4, 56.6, 0.9)
+    m.text("IMPLEMENT BOX", 69.6, 5.0, 3.2, thick=0.55), m.text("ISOBUS FOR ANY IMPLEMENT    REV 2", 69.6, 9.2, 1.3)
     for i, words in enumerate(("MACHINE", "BOARD", "DATE")):  # white fields to write on
         y = 46.4 + 6.6 * i
-        m.text(words, 130.0, y, 1.1, left=True), m.shape(front, 0.1, (130.0, y + 1.2), (151.0, y + 1.2), (151.0, y + 4.8), (130.0, y + 4.8), filled=True)
+        m.text(words, 168.0, y, 1.1, left=True), m.shape(front, 0.1, (168.0, y + 1.2), (189.0, y + 1.2), (189.0, y + 4.8), (168.0, y + 4.8), filled=True)
     # How a valve is joined, and one that a motor turns
-    for x, words, other in ((108.6, "1", "GND"), (120.2, "1", "2")):
+    for x, words, other in ((146.6, "1", "GND"), (158.2, "1", "2")):
         m.text(words, x, 53.0, 1.2, white=True), m.text(other, x + 6.0, 53.0, 1.2, white=other != "GND")
         for u in (x, x + 6.0):
             m.shape(front, 0.2, (u, 54.4), (u, 57.0))
@@ -285,9 +329,9 @@ def names(m):
         else:
             m.shape(front, 0.2, (x + 1.4, 57.0), (x + 3.0, 55.4), (x + 4.6, 57.0)), m.shape(front, 0.2, (x + 4.6, 57.0), (x + 3.0, 58.6), (x + 1.4, 57.0))
             m.text("M", x + 3.0, 57.0, 1.3)
-    m.text("20 A FUSE IN THE CABLE TOO,", 45, 34.0, 2.0, back), m.text("CLOSE TO THE BATTERY", 45, 37.5, 2.0, back)
-    m.text("A VALVE: BETWEEN ITS NUMBER AND GND", 110, 50.0, 1.8, back), m.text("A MOTOR VALVE: BETWEEN 1 AND 2, 3 AND 4, ...", 110, 53.5, 1.8, back)
-    m.text("IMPLEMENT BOX  REV 1", 110, 60.0, 2.4, back)
+    m.text("20 A FUSE IN THE CABLE TOO,", 45, 31.0, 2.0, back), m.text("CLOSE TO THE BATTERY", 45, 34.5, 2.0, back)
+    m.text("A VALVE: BETWEEN ITS NUMBER AND GND", 148, 49.6, 1.8, back), m.text("A MOTOR VALVE: BETWEEN 1 AND 2, 3 AND 4, ...", 148, 53.1, 1.8, back)
+    m.text("IMPLEMENT BOX  REV 2", 148, 60.0, 2.4, back)
 
 
 def pour(m):
@@ -298,8 +342,12 @@ def pour(m):
         a, b = design.numbers(c)
         m.zone(f"OUT{a}", [F], [on(0.35, 3.0), on(10.02, 3.0), on(10.02, 22.2), on(7.6, 22.2), on(7.6, 21.9), on(0.35, 21.9)], 5, 0.25, False)
         m.zone(f"OUT{b}", [F], [on(10.30, 3.0), on(19.95, 3.0), on(19.95, 21.9), on(12.75, 21.9), on(12.75, 22.2), on(10.30, 22.2)], 5, 0.25, False)
-    m.zone("BATTERY", [F, B], [(8.6, 10.4), (25.8, 10.4), (25.8, 19.8), (8.6, 19.8)], 6, 0.25, False)
-    m.zone("+12V", [F, B], [(31.6, 10.4), (41.6, 10.4), (41.6, 19.8), (31.6, 19.8)], 6, 0.25, False)
+    m.zone("BATTERY", [F, B], [(22.6, 8.9), (32.0, 8.9), (33.6, 14.8), (40.6, 14.8), (40.6, 22.6), (31.0, 22.6), (22.6, 13.6)], 6, 0.25, False)
+    m.zone("+12V", [F, B], [(46.4, 14.0), (57.4, 14.0), (57.4, 23.4), (46.4, 23.4)], 6, 0.25, False)
+    m.zone("VLOGIC", [F], [(19.6, 28.4), (42.2, 28.4), (42.2, 31.35), (39.8, 31.35), (39.8, 33.4), (19.6, 33.4)], 7, 0.2, False)
+    m.zone("SW", [F], [(40.0, 31.65), (42.3, 31.65), (42.3, 33.1), (43.0, 33.1), (43.0, 34.7), (42.0, 34.9), (42.0, 40.9), (39.0, 40.9), (39.0, 34.0)], 7, 0.2, False)
+    m.zone("+5V", [F], [(44.2, 35.0), (49.5, 35.0), (49.5, 41.0), (44.2, 41.0)], 7, 0.2, False)
+    m.zone("+3V3", [F], [(66.0, 27.6), (70.3, 27.6), (70.3, 36.0), (66.0, 36.0)], 7, 0.2, False)
     m.zone("GND", [F, B], WHOLE, 0)
 
 

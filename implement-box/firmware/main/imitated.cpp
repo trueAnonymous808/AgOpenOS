@@ -1,4 +1,4 @@
-// Instead of the board, for the trials in an imitation of the processor, which has no CAN bus and no relays: its second serial port
+// Instead of the board, for the trials in an imitation of the processor, which has no CAN bus and no relays, but a network: its second serial port
 // carries all of it to tests/vm/box_link.py. A record is 0xA5, a letter, a number of 4 bytes, how much there is, 8 bytes, and their sum.
 //   From here:   c a frame, r the relays (bit 0 is the first), n which board of a box it is, p it begins (whether it is set up, how many sections), s a section (its middle, its width, in mm)
 //   To here:     c a frame, n the number of the board (and 256 if it has 16 outputs), f what is wrong with the wire of an output (and 256 times what: 1 no current,
@@ -188,6 +188,11 @@ namespace board
 	std::shared_ptr<isobus::CANHardwarePlugin> bus()
 	{
 		return std::make_shared<Bus>();
+	}
+
+	network::Chip network()
+	{
+		return {}; // it has another one, which needs no pins
 	}
 
 	void began(const box::Box &implement)

@@ -6,6 +6,7 @@
 //   Input 1          4, low when something flows: the switch for "lowered"
 //   Input 7, 8       10, 11: a bridge to DGND at 7 makes it the second board of a box, at 8 the third, at both the fourth
 //   CAN              TX 17, RX 18
+//   Network          a W5500: MOSI 13, MISO 14, SCLK 15, CS 16, INT 12, RST 39
 #include "board.hpp"
 #include "wiring.hpp"
 
@@ -72,6 +73,7 @@ namespace
 		}
 
 		const char *name() const override { return "Waveshare, 8 relays"; }
+		network::Chip network() const override { return { 13, 14, 15, 16, 12, 39 }; }
 		std::size_t outputs() const override { return 8; }
 
 		bool relays(std::uint16_t all) override
