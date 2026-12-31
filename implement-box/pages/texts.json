@@ -478,5 +478,20 @@
 "work_switch": "نیچے ہونے کا سوئچ", "switch_none": "کوئی نہیں", "switch_closed": "نیچے ہو تو سرکٹ بند", "switch_open": "نیچے ہو تو سرکٹ کھلا",
 "unsaved": "ابھی محفوظ نہیں: ٹک کا نشان دبائیں", "relays": "8 سے زیادہ ریلے: حصے کم کریں، یا مین والو نہ رکھیں", "not_kept": "محفوظ نہیں ہو سکا",
 "test": "کھڑی حالت میں: نمبر دبائے رکھیں، اس کا والو کھلا رہے گا", "lowered": "ابھی نیچے ہے"
+},
+"ko": {
+"name": "한국어", "language": "언어", "as_terminal": "터미널과 동일",
+"sprayer": "분무기", "spreader": "비료 살포기", "seeder": "파종기", "slurry": "액비 살포기", "other": "작업기",
+"off": "꺼짐", "working": "작업 중", "lifted": "올라가 있음", "stopped": "정지 버튼으로 정지됨", "no_speed": "트랙터에서 속도가 오지 않음",
+"set_up": "먼저 설정하세요", "no_relays": "릴레이가 응답하지 않음", "automatic": "지도에 따라 섹션 제어", "by_hand": "섹션 수동 제어",
+"speed": "속도", "obeys": "모든 작업기를 멈추는 버튼을 따름",
+"page_machine": "1. 작업기", "page_widths": "2. 섹션 너비", "page_valves": "3. 밸브", "page_test": "4. 밸브 시험",
+"kind": "종류", "sections": "섹션 수", "connection": "트랙터 연결", "mounted": "직장식", "trailed": "견인식",
+"drawbar": "히치에서 차축까지 (견인식)", "behind": "거기서 뒤쪽 작업 위치까지",
+"valve": "밸브 하나에", "one_relay": "릴레이 1개", "motor": "모터, 릴레이 2개", "travel": "모터 작동 시간",
+"main_valve": "메인 밸브", "no": "아니요", "yes": "예", "opens_after": "열리는 시간", "shuts_after": "닫히는 시간",
+"work_switch": "하강 감지 스위치", "switch_none": "없음", "switch_closed": "하강 시 닫힘", "switch_open": "하강 시 열림",
+"unsaved": "아직 저장 안 됨: 체크 표시를 누르세요", "relays": "릴레이 8개 초과: 섹션을 줄이거나 메인 밸브를 빼세요", "not_kept": "저장할 수 없었습니다",
+"test": "정지 상태에서 번호를 누르고 있으면 그 밸브가 열립니다", "lowered": "지금 내려와 있음"
 }
 }
