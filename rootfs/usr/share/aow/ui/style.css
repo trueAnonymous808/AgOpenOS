@@ -26,7 +26,10 @@ svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2; s
 .qr { display:block; width:200px; height:200px; background:#fff; border-radius:8px; } .qr path { fill:#000; stroke:none; }
 #st-stick { color:var(--text); animation:blink 1s steps(2) infinite; } @keyframes blink { 50% { opacity:.3; } }
 #st-remote { color:#14171c; background:var(--warn) !important; }
-#st-battery.low { color:var(--warn); } #st-warn.count { font-size:16px; }
+#st-battery { flex-direction:column; gap:3px; line-height:1; } #st-battery svg { flex:none; width:36px; height:17px; stroke-width:1.6; }
+#st-battery .full { fill:var(--ok); stroke:none; } #st-battery.low { color:var(--warn); } #st-battery.low .full { fill:currentColor; }
+#st-battery .bolt { display:none; fill:var(--text); stroke:var(--panel); paint-order:stroke; } #st-battery.plug .bolt { display:inline; }
+#st-warn.count { font-size:16px; }
 .s1 .b2,.s1 .b3,.s2 .b3 { opacity:.25; }
 
 main { flex:1; position:relative; min-width:0; }

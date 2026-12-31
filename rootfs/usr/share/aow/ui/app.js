@@ -163,7 +163,11 @@ function strip() {
   const wifi = $('st-wifi'); wifi.className = 'st' + (w ? (w.waits ? '' : ' good') + ' s' + (w.signal > 65 ? 3 : w.signal > 35 ? 2 : 1) : '');
   $('st-wired').className = 'st' + (s.wired ? ' good' : '');
   const b = $('st-battery'); b.hidden = !s.battery;
-  if (s.battery) { b.textContent = (s.battery.charging ? '⚡' : '') + s.battery.percent + '%'; b.classList.toggle('low', s.battery.percent < 20 && !s.battery.charging); }
+  if (s.battery) {
+    const { percent, charging } = s.battery;
+    b.lastChild.textContent = percent + '%'; b.classList.toggle('low', percent < 20 && !charging); b.classList.toggle('plug', charging);
+    b.querySelector('.full').setAttribute('width', Math.max(1.5, 22 * percent / 100));      // of the 22 there are inside
+  }
   $('st-remote').hidden = !s.remote;
   $('st-stick').hidden = !s.stick.busy;
   if (s.ask && !helper && !fetching) helpful();

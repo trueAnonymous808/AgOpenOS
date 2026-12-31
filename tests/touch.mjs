@@ -149,6 +149,19 @@ async function told({ js, until, tap }) {
   await js(`NOW = { light: 1, warn: ['full'] }; UPDATE = null`); await until(`state.warn.includes('full')`); await open('fields');
   await until(`document.querySelectorAll('#pane button.row').length > 2`); await tap(`document.querySelector('#pane button.row')`); await tap(button('#pane', 'fi-del')); await sleep(300);
   check('with a full storage a field that is deleted is gone, and that is said', (await says()).includes(await js(`t('fi-del-full')`)), await says());
+
+  // The charge on the strip is a small battery, as full as the real one.
+  const cell = async (percent, charging) => {
+    await js(`NOW = { light: 1, battery: { percent: ${percent}, charging: ${charging} } }`);
+    await until(`state.battery?.percent === ${percent} && state.battery.charging === ${charging}`);
+    return js(`(() => { const b = $('st-battery'), at = e => (typeof e === 'string' ? b.querySelector(e) : e)?.getBoundingClientRect(), all = at(b);
+      return { full: at('.full')?.width / at('.body')?.width, bolt: !!at('.bolt')?.width, low: getComputedStyle(b).color === getComputedStyle($('st-clock')).color ? 'no' : 'low', says: b.textContent.trim(),
+        inside: [...b.children].every(e => at(e).left >= all.left && at(e).right <= all.right && at(e).top >= all.top && at(e).bottom <= all.bottom) }; })()`);
+  };
+  const [whole, half, last, plug] = [await cell(100, false), await cell(50, false), await cell(9, false), await cell(9, true)];
+  check('the battery on the strip is as full as the real one', whole.full > .7 && Math.abs(half.full / whole.full - .5) < .05 && last.full > 0 && last.full < half.full / 3, [whole, half, last]);
+  check('it says the number, too, and all of it is inside its button', whole.says === '100%' && last.says === '9%' && whole.inside && last.inside && plug.inside, [whole, last, plug]);
+  check('nearly empty has another colour, and a plug is a lightning', whole.low === 'no' && last.low === 'low' && plug.low === 'no' && !whole.bolt && !last.bolt && plug.bolt, [whole, last, plug]);
 }
 
 await Promise.all([screen('5194', ['live'], installer), screen('5195', [], system), screen('5196', [], told)]);
