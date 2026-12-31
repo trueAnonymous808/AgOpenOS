@@ -219,7 +219,9 @@ def trial(run, a, out, ports, name="box"):
     t = clock()
     key(TEST_BUTTON + 2, "b", 2)
     time.sleep(1)
-    check("box: while its number is held, its valve and the main valve are open", [on for _, on in it.changes(t)] == ["00100010", NONE], it.changes(t))
+    went = it.changes(t)
+    check("box: while its number is held, its valve and the main valve are open", [on for _, on in went] == ["00100010", NONE], went)
+    check("box: for as long as it is held", len(went) == 2 and abs(went[1][0] - went[0][0] - 2) < 0.4, went)
     key(BACK)
     check("box: back on its page", reads(EN["off"]), shown())
 

@@ -88,6 +88,7 @@ namespace box
 	void Box::enter_safe_state(agiso::SafeReason)
 	{
 		tried.reset();
+		touched.reset();
 		relaysObey = board.relays(valves.shut());
 	}
 
@@ -124,6 +125,19 @@ namespace box
 		{
 			runtime->set_language("en");
 		}
+
+		// The library looks at its clock before it hands over what the terminal said, and takes a word from the moment in between for one
+		// that is weeks old: a finger that is still there had let go. So it hears of the finger here, when it has looked.
+		if (touched.has_value() && relaysObey && runtime->begin_service(agiso::Service::WhileHeld))
+		{
+			tried = touched;
+		}
+		else if (stillHeld)
+		{
+			runtime->hold_service();
+		}
+		touched.reset();
+		stillHeld = false;
 
 		sinceShown_s += in.elapsed_s;
 		if (in.vtConnected && (sinceShown_s >= 0.2f)) // often enough for eyes, and it spares the bus
@@ -176,18 +190,19 @@ namespace box
 		if (test < MOST_SECTIONS)
 		{
 			// One at a time, and only as long as a finger is on it
-			if (pressed && isSetUp && relaysObey && (test < now.sections()) && (pages::TEST == page) && runtime->begin_service(agiso::Service::WhileHeld))
+			if (pressed && isSetUp && relaysObey && (test < now.sections()) && (pages::TEST == page) && !tried.has_value() && !touched.has_value())
 			{
-				tried = test;
+				touched = test; // tick() begins it
 			}
-			else if (tried == test)
+			else if ((tried == test) || (touched == test))
 			{
 				if (Action::ButtonStillHeld == event.action)
 				{
-					runtime->hold_service();
+					stillHeld = true;
 				}
 				else if (!pressed)
 				{
+					touched.reset();
 					runtime->end_service();
 				}
 			}

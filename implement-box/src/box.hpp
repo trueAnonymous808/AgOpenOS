@@ -64,6 +64,8 @@ namespace box
 		Valves valves;
 		agiso::ImplementRuntime *runtime = nullptr;
 		std::optional<std::size_t> tried; ///< The section whose number is held on the page for trying them
+		std::optional<std::size_t> touched; ///< The one that a finger has just come down on
+		bool stillHeld = false; ///< The terminal has just said so
 		std::uint16_t page;
 		bool notKept = false;
 		bool relaysObey = true;
