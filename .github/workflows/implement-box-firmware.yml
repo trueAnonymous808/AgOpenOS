@@ -38,9 +38,13 @@ jobs:
         run: |
           tar -C /tmp -xf build/qemu.tar.xz
           python3 -c "open('build/flash.bin', 'wb').write(open('build/whole.bin', 'rb').read().ljust(16 << 20, b'\xff'))"
-          timeout 50 /tmp/qemu/bin/qemu-system-xtensa -machine esp32s3 -display none -monitor none -drive file=build/flash.bin,if=mtd,format=raw -serial file:build/qemu.log || true
+          # Its fuses, as in every real one: version 0.3, and the converter was calibrated by its maker. The imitation has no converter, and without
+          # that mark the processor would calibrate it by itself and wait for ever
+          python3 -c "f = bytearray(1024); f[38], f[64] = 12, 1; open('build/fuses.bin', 'wb').write(f)"
+          timeout 50 /tmp/qemu/bin/qemu-system-xtensa -machine esp32s3 -display none -monitor none -drive file=build/flash.bin,if=mtd,format=raw -serial file:build/qemu.log \
+            -drive file=build/fuses.bin,if=none,format=raw,id=efuse -global driver=nvram.esp32s3.efuse,property=drive,value=efuse || true
           cut -c1-250 build/qemu.log | tail -60
-          grep -q 'Stack never used: main' build/qemu.log && ! grep -E 'Guru Meditation|abort\(\)|assert failed|stack overflow|Task watchdog|Failed to create' build/qemu.log
+          grep -q 'The board: Waveshare' build/qemu.log && grep -q 'Stack never used: main' build/qemu.log && ! grep -E 'Guru Meditation|abort\(\)|assert failed|stack overflow|Task watchdog|Failed to create' build/qemu.log
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-${{ matrix.for }}

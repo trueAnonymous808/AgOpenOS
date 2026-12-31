@@ -162,11 +162,15 @@ namespace
 std::unique_ptr<board::Wiring> board::own()
 {
 	// On the bought board other things drive some of these pins. So first only a look, and nothing is driven: there resistors to 3.3 V hang
-	// on SCL and SDA, and on 5 and 6, where this one has a resistor to ground
-	pins(bit(SCL) | bit(SDA), GPIO_MODE_INPUT, false, true);
+	// on 5 and 6, where this one has a resistor to ground, and on SCL and SDA. Here nothing hangs on those two, so they go wherever they
+	// are pulled. That they are low is not enough: a chip of the bought board can hold them down
 	pins(bit(MUCH) | bit(LITTLE), GPIO_MODE_INPUT, true, false);
+	pins(bit(SCL) | bit(SDA), GPIO_MODE_INPUT, true, false);
 	esp_rom_delay_us(1000);
-	const bool it_is = (0 == gpio_get_level(SCL)) && (0 == gpio_get_level(SDA)) && (0 == gpio_get_level(MUCH)) && (0 == gpio_get_level(LITTLE));
+	bool it_is = (0 == gpio_get_level(MUCH)) && (0 == gpio_get_level(LITTLE)) && (0 != gpio_get_level(SCL)) && (0 != gpio_get_level(SDA));
+	pins(bit(SCL) | bit(SDA), GPIO_MODE_INPUT, false, true);
+	esp_rom_delay_us(1000);
+	it_is = it_is && (0 == gpio_get_level(SCL)) && (0 == gpio_get_level(SDA));
 	pins(bit(SCL) | bit(SDA) | bit(MUCH) | bit(LITTLE), GPIO_MODE_INPUT);
 	if (!it_is)
 	{
