@@ -1946,7 +1946,11 @@ class Helper(unittest.TestCase):
             self.assertEqual([p for p in left if os.path.exists(p)], [])
             self.assertEqual(helper.job_usb_import({"what": "machines"}, report), {"added": 0, "kept": 3})      # not a third one
             self.assertFalse(os.path.exists(f"{here}/Fields/OnStick"))
-            self.assertEqual(helper.job_usb_import({"what": "fields"}, report)["added"], 1)
+            self.assertEqual(helper.job_usb_import({"what": "fields"}, report)["added"], 1)        # the very newest holds none
+            put(f"{usb}/AgOpenOS/fields_2026-12-25_10-00-00/export.json")
+            put(f"{usb}/AgOpenOS/fields_2026-12-25_10-00-00/Fields/OnStick/f")
+            self.assertEqual(helper.job_usb_import({"what": "machines"}, report), {"added": 0, "kept": 3})
+            shutil.rmtree(f"{usb}/AgOpenOS/fields_2026-12-25_10-00-00")
             r = helper.job_usb_export({"what": "fields", "vehicles": ["Blue (2)", "../x"], "tools": []}, report)
             self.assertEqual((r["files"], sorted(os.listdir(f"{usb}/AgOpenOS/{r['folder']}/Vehicles"))), (3, ["Blue (2).AutoSteer.json", "Blue (2).Forward.csv", "Blue (2).json"]))
             with self.assertRaises(common.BadRequest):

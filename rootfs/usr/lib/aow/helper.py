@@ -1934,10 +1934,10 @@ def job_usb_import(req, report):
         found = [e for e in find_exports(usb) if not full or os.path.basename(e).startswith("backup_")]
         if full and req.get("from") is not None:
             found = [e for e in found if os.path.relpath(e, usb).replace(os.sep, "/") == req["from"]]
-        if req.get("what") == "machines":
-            spec = {"parts": [{"src": e, "names": [], **dict.fromkeys(PROFILES, True)} for e in newest(found) if any(profile_names(e, k) for k in PROFILES)]}
+        if req.get("what") == "machines":       # the newest that holds some: the very newest can be one of fields alone, and the other way round
+            spec = {"parts": [{"src": e, "names": [], **dict.fromkeys(PROFILES, True)} for e in newest([e for e in found if any(profile_names(e, k) for k in PROFILES)])]}
         else:
-            spec = {"parts": [{"src": e, "full": full} for e in (found[:1] if full else newest(found)) if full or field_names(e)]}
+            spec = {"parts": [{"src": e, "full": full} for e in (found[:1] if full else newest([e for e in found if field_names(e)]))]}
         if req.get("what") == "chosen":
             # Only names that are really on the stick count: a request can not point anywhere else.
             chosen = {str(p.get("from")): {k: p.get(k) or [] for k in ("names", *PROFILES)} for p in req.get("parts") or []}
