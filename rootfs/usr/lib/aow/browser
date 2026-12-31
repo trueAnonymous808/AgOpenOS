@@ -1,26 +1,40 @@
 #!/bin/sh
 # Inside cage: turn the screen if set, work out the scale, start Chromium.
 get() { sed -n "s/^$1=//p" /run/aow/display.env 2>/dev/null; }
-out=$(wlr-randr | sed -n '1s/ .*//p')
-rot=$(get ROTATE); scale=$(get SCALE)
-case "$rot" in 90|180|270) wlr-randr --output "$out" --transform "$rot" ;; esac
+fit() {
+	out=$(wlr-randr | sed -n '1s/ .*//p')
+	rot=$(get ROTATE); scale=$(get SCALE)
+	case "$rot" in 90|180|270) wlr-randr --output "$out" --transform "$rot" ;; esac
 
-# The program is laid out for 1280 x 800 (800 x 1280 upright). Whatever the screen reports, scale so
-# that much fits: larger in quarters, on a small screen smaller in twentieths.
-if [ -z "$scale" ] || [ "$scale" = auto ]; then
-	mode=$(wlr-randr | sed -n 's/^ *\([0-9]*x[0-9]*\) px.*current.*/\1/p' | head -n1)
-	w=${mode%x*}; h=${mode#*x}
-	case "$rot" in 90|270) t=$w; w=$h; h=$t ;; esac
-	scale=$(awk -v w="${w:-1280}" -v h="${h:-800}" 'BEGIN {
-		if (h > w) { t = w; w = h; h = t }
-		s = w / 1280; if (h / 800 < s) s = h / 800
-		s = s < 1 ? int(s * 20 + 0.001) / 20 : int(s * 4 + 0.001) / 4
-		if (s < 0.5) s = 0.5; if (s > 4) s = 4; print s }')
+	# The program is laid out for 1280 x 800 (800 x 1280 upright). Whatever the screen reports, scale so
+	# that much fits: larger in quarters, on a small screen smaller in twentieths.
+	if [ -z "$scale" ] || [ "$scale" = auto ]; then
+		mode=$(wlr-randr | sed -n 's/^ *\([0-9]*x[0-9]*\) px.*current.*/\1/p' | head -n1)
+		w=${mode%x*}; h=${mode#*x}
+		case "$rot" in 90|270) t=$w; w=$h; h=$t ;; esac
+		scale=$(awk -v w="${w:-1280}" -v h="${h:-800}" 'BEGIN {
+			if (h > w) { t = w; w = h; h = t }
+			s = w / 1280; if (h / 800 < s) s = h / 800
+			s = s < 1 ? int(s * 20 + 0.001) / 20 : int(s * 4 + 0.001) / 4
+			if (s < 0.5) s = 0.5; if (s > 4) s = 4; print s }')
+	fi
+	# The compositor enlarges, not Chromium: --force-device-scale-factor on Wayland fills only a part of the
+	# screen and puts touches and clicks in another place than the picture.
+	wlr-randr --output "$out" --scale "$scale" || echo "scale $scale refused"
+	echo "output=$out mode=$mode rotate=$rot scale=$scale soft=$AOW_SOFT"
+}
+fit
+# A monitor whose plug was loose for a moment, or that was switched off, comes back as large as it is and not turned: then it is set
+# again. A built-in screen never goes.
+if ! grep -qsx connected /sys/class/drm/card*-eDP-*/status /sys/class/drm/card*-DSI-*/status /sys/class/drm/card*-LVDS-*/status; then
+	( was=$(wlr-randr)
+	while sleep 5; do
+		now=$(wlr-randr)
+		[ -n "$now" ] && [ "$now" != "$was" ] || continue
+		fit
+		was=$(wlr-randr)
+	done ) &
 fi
-# The compositor enlarges, not Chromium: --force-device-scale-factor on Wayland fills only a part of the
-# screen and puts touches and clicks in another place than the picture.
-wlr-randr --output "$out" --scale "$scale" || echo "scale $scale refused"
-echo "output=$out mode=$mode rotate=$rot scale=$scale soft=$AOW_SOFT"
 
 [ -n "$AOW_SOFT" ] && gpu="--disable-gpu-compositing --use-angle=swiftshader --enable-unsafe-swiftshader" ||
 	gpu="--ignore-gpu-blocklist --enable-gpu-rasterization"

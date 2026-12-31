@@ -1140,6 +1140,28 @@ class PlugsTest(unittest.TestCase):
         self.assertEqual(p.step(15, {}), [])
         self.assertEqual(p.step(18, {"e": (9, True)}), [])          # another adapter
 
+    def test_what_is_no_cable(self):
+        """A CAN adapter and a mobile modem are network cards as well. A short circuit on the implement's plug was told as a cable that
+        lost contact, and with the modules' cable pulled out the modules were blamed, not the cable."""
+        with tempfile.TemporaryDirectory() as net:
+            for name, kind, more in (("eth0", 1, ""), ("can0", 280, ""), ("wwan0", 1, "DEVTYPE=wwan\n"), ("wwan1", 65534, ""), ("wlan0", 1, "DEVTYPE=wlan\n"), ("lo", 772, "")):
+                os.makedirs(f"{net}/{name}/device" if name != "lo" else f"{net}/{name}")
+                for file, text in (("type", f"{kind}\n"), ("uevent", more), ("carrier", "0\n"), ("carrier_down_count", "1\n")):
+                    pathlib.Path(f"{net}/{name}/{file}").write_text(text)
+            os.makedirs(f"{net}/wlan0/wireless")
+            p, said = server.Plugs(), io.StringIO()
+            with mock.patch.object(server, "NET", net, create=True), mock.patch.object(watch, "NET", net), contextlib.redirect_stderr(said):
+                p.log()
+                for name in os.listdir(net):
+                    pathlib.Path(f"{net}/{name}/carrier").write_text("1\n")
+                    pathlib.Path(f"{net}/{name}/carrier_down_count").write_text("2\n")
+                p.log()
+                self.assertEqual(said.getvalue(), "cable lost: eth0 for 0 s\n")
+                self.assertEqual(watch.machine_now()[9:11], ["1", "2"])
+            if helper:
+                with mock.patch.object(helper, "NET", net), mock.patch.object(helper, "run", lambda *a: "[]"):
+                    self.assertEqual([c["name"] for c in helper.cable_cards()], ["eth0"])
+
     def test_where_to_look(self):
         def lost(name, when, seconds=8):
             return {"time": when, "what": "lost", "name": name, "seconds": seconds}
@@ -1458,6 +1480,45 @@ class Browser(unittest.TestCase):
         self.assertEqual(self.refused(pc, socket_, 1, 1, 0), 0)
         self.assertEqual(self.refused(pc, bind, netlink, raw, 0), 0)
         self.assertEqual(self.refused(0x40000003, socket_, netlink, raw, 0), 0)     # another numbering of the calls
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("awk"), "needs a shell")
+    def test_a_monitor_that_comes_back_is_set_again(self):
+        """Its plug was loose for a moment, or it was switched on later: it comes back as large as it is and not turned. A built-in screen never goes."""
+        text = (TOP / "rootfs/usr/lib/aow/browser").read_text(encoding="utf-8")
+        for name, sets in (("card0-HDMI-A-1", 2), ("card0-eDP-1", 1)):
+            with tempfile.TemporaryDirectory() as top:
+                top = top.replace("\\", "/")
+                os.makedirs(f"{top}/drm/{name}")
+                os.makedirs(f"{top}/bin")
+                pathlib.Path(f"{top}/display.env").write_text("ROTATE=90\nSCALE=auto\n")
+                pathlib.Path(f"{top}/drm/{name}/status").write_text("connected\n")
+                script = text.replace("/sys/class/drm", f"{top}/drm").replace("/run/aow/display.env", f"{top}/display.env")
+                script = script[:script.index("until token=")] + "wait_for_test\n"
+                for tool, does in (("wlr-randr", f'if [ $# = 0 ]; then printf "X-1 screen\\n    1920x1080 px, 60 Hz (preferred, current)\\n  Scale: %s\\n" "$(cat {top}/scale 2>/dev/null || echo 1)";'
+                                                 f' else echo "$*" >>{top}/log; [ "$3" != --scale ] || echo "$4" >{top}/scale; fi'), ("sleep", "exec /bin/sleep 0.1"),
+                                   ("wait_for_test", "while [ ! -e " + top + "/end ]; do /bin/sleep 0.1; done; kill $PPID 2>/dev/null")):
+                    pathlib.Path(f"{top}/bin/{tool}").write_text(f"#!/bin/sh\n{does}\n", newline="\n")
+                    os.chmod(f"{top}/bin/{tool}", 0o755)
+                pathlib.Path(f"{top}/browser").write_text(script, newline="\n")
+                run = subprocess.Popen(["sh", "-c", f'PATH="$(cd "{top}/bin" && pwd):$PATH"; exec sh "{top}/browser"'], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+                log = pathlib.Path(f"{top}/log")
+
+                def said(n, seconds=5):
+                    end = time.monotonic() + seconds
+                    while time.monotonic() < end and (not log.exists() or log.read_text().count("--scale 1.25") < n):
+                        time.sleep(0.05)
+                    return log.read_text().count("--scale 1.25")
+                try:
+                    self.assertEqual(said(1), 1)
+                    time.sleep(1)
+                    self.assertEqual(said(1), 1)            # nothing has changed
+                    os.unlink(f"{top}/scale")               # as the compositor makes it anew, too fast for a look at the plug
+                    self.assertEqual(said(2, 2), sets, name)
+                    self.assertEqual(log.read_text().count("--transform 90"), sets)
+                finally:
+                    pathlib.Path(f"{top}/end").touch()
+                    run.kill()
+                    run.wait()
 
     def test_the_filter_is_used(self):
         self.assertIn("\nexec setpriv --seccomp-filter=/usr/share/aow/no-rtnetlink.bpf /usr/bin/chromium ",

@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import report
 import light
-from common import (BadRequest, built_in, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, LIGHT, PIN, RUN, SHARE, SYSRUN, ZONEINFO, charge_limits, clean_settings,
+from common import (BadRequest, built_in, cables, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, LIGHT, PIN, RUN, SHARE, SYSRUN, ZONEINFO, charge_limits, clean_settings,
                     LSBLK, external_power, is_live, load_settings, mobile_card, mobile_command, MOBILE_UUID, parent_disk, pin_fits, read_json, running_program,
                     SUPPLIES, supplies, valid_wired, version_key, wired_command,
                     write_json)
@@ -39,6 +39,7 @@ APP_PORT = 5174
 HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 ORIGINS = {f"http://{h}" for h in HOSTS}
 SCRIPT = "sha256-hLTcm/v2GM8nAOe/la8gZ7y7/N+b/5gLawTLNGd6Gvg="       # the one in index.html itself
+NET = "/sys/class/net"
 MIN_DISK = 14 * 1000 ** 3
 MAX_UPDATE = 3 * 1000 ** 3
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -436,9 +437,9 @@ class Plugs:
 
     def log(self):
         cards = {}
-        for d in glob.glob("/sys/class/net/*"):
-            if os.path.exists(f"{d}/device") and not os.path.exists(f"{d}/wireless") and (n := read(f"{d}/carrier_down_count")).isdigit():
-                cards[os.path.basename(d)] = int(n), read(f"{d}/carrier") == "1"
+        for c in cables(NET):
+            if (n := read(f"{NET}/{c}/carrier_down_count")).isdigit():
+                cards[c] = int(n), read(f"{NET}/{c}/carrier") == "1"
         for line in self.step(time.monotonic(), cards):
             print(line, file=sys.stderr, flush=True)
 

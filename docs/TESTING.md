@@ -61,7 +61,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **day** (by hand only): hours of work with a moving receiver on a machine with 2 GB of memory; memory, processor,
   threads, and how evenly the steering commands come. Its second half runs on another computer.
 - **repair**: the first steps after the installation; start partition and system overwritten, repaired with the data kept and a forgotten PIN removed, 2 GB of memory,
-  safe graphics; 1024x600 and 2880x1920 screens.
+  safe graphics; 1024x600 and 2880x1920 screens, and a monitor that is unplugged and comes back.
 
 ## Not tested
 

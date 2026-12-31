@@ -33,7 +33,7 @@ import time
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import (APP_DATA, BadRequest, built_in, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
+from common import (APP_DATA, BadRequest, built_in, cables, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
                     LSBLK, ZONEINFO, charge_limits, clean_settings, is_live, level_now, load_settings, parent_disk, pin_hash, read_json,
                     running_program, SYS_BLOCK, valid_wired, version_key, wifi_region, wired_command, write_file, write_json)
 
@@ -331,13 +331,10 @@ def carrier(name):
 def cable_cards():
     """The cards modules can be on. One that looks like a phone is one when it has the address meant for the modules."""
     cards, modules = [], re.findall(r"^address1=([\d./]+)", sound_profile(f"{DATA}/nm/modules.nmconnection") or WIRED, re.M)
-    for name in sorted(os.listdir(NET)):
-        top = f"{NET}/{name}"
-        if not os.path.exists(f"{top}/device") or os.path.exists(f"{top}/wireless"):
-            continue
+    for name in cables(NET):
         info = json.loads(run("ip", "-j", "-4", "addr", "show", "dev", name) or "[]")
         addresses = [f"{a['local']}/{a['prefixlen']}" for i in info for a in i.get("addr_info", []) if "local" in a]
-        if os.path.basename(os.path.realpath(f"{top}/device/driver")) in USB_INTERNET and not set(addresses) & set(modules):
+        if os.path.basename(os.path.realpath(f"{NET}/{name}/device/driver")) in USB_INTERNET and not set(addresses) & set(modules):
             continue
         cards.append({"name": name, "link": carrier(name), "addresses": addresses})
     return cards

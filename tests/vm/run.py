@@ -1497,6 +1497,20 @@ def scenario_repair(a, out, ports):
     vm.program_up()
     vm.confirmed()
     fills(vm, 0.75)
+    # The monitor's plug is loose for a moment: the compositor drops the screen, and makes it anew as if it had never been set.
+    look = "runuser -u kiosk -- env XDG_RUNTIME_DIR=/run/user/901 WAYLAND_DISPLAY=wayland-0 wlr-randr 2>&1 | grep -e Scale -e current || true"
+    plug, seen = "$(ls /sys/class/drm/card*-*/status | head -n 1)", [vm.out_of(look)]
+    vm.sh(f"echo off >{plug}")
+    time.sleep(4)
+    seen.append(vm.out_of(look))
+    vm.sh(f"echo detect >{plug}")
+    for _ in range(20):
+        time.sleep(1)
+        if (now := vm.out_of(look)) != seen[-1]:
+            seen.append(now)
+    print("     the monitor:", seen, flush=True)
+    check("a monitor that was unplugged comes back as it was set", seen[1] != seen[0] == seen[-1] and vm.map_drawn(), seen)
+    fills(vm, 0.75)
     vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && echo '{\"current\": \"1.0\"}' >/data/apps/state.json && echo '{}' >/data/system/pin.json && sync")
     check("shuts down by itself", vm.off())
     with open(disk, "r+b") as f:        # the start partition and both slots are lost

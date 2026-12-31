@@ -271,6 +271,18 @@ def version_key(text):
     return m and ([int(n) for n in m.group(1).split(".")], not m.group(2))
 
 
+def cables(net):
+    """The cards a network cable goes into, built in or on USB. WiFi, a CAN adapter and a mobile modem are cards for Linux, too."""
+    def said(name, file):
+        try:
+            with open(f"{net}/{name}/{file}", encoding="ascii", errors="replace") as f:
+                return f.read()
+        except OSError:
+            return ""
+    return [n for n in sorted(map(os.path.basename, glob.glob(f"{net}/*"))) if os.path.exists(f"{net}/{n}/device") and not os.path.exists(f"{net}/{n}/wireless")
+            and said(n, "type").strip() in ("1", "") and "DEVTYPE=wwan" not in said(n, "uevent")]
+
+
 SYS_BLOCK = "/sys/class/block"
 
 

@@ -19,7 +19,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from address import Address, Ears, own
-from common import DATA, RUN, SYSRUN, external_power, load_settings, wifi_region, write_json
+from common import DATA, RUN, SYSRUN, cables, external_power, load_settings, wifi_region, write_json
 
 EVERY = 5
 LATER = 14          # seconds after the watch began: until then the machine belongs to the map, and only the WiFi is looked after
@@ -251,7 +251,7 @@ def driver(card):
 
 
 def look_after_usb(usb, _):
-    cards = {c: driver(c) in LIKE_A_PHONE for c in os.listdir(NET) if os.path.exists(f"{NET}/{c}/device") and not os.path.exists(f"{NET}/{c}/wireless")}
+    cards = {c: driver(c) in LIKE_A_PHONE for c in cables(NET)}
     # Pulled and plugged in again it has the same name, a new number, and counts its packets from the beginning.
     alike = [(c, first(f"{NET}/{c}/ifindex")) for c in cards if cards[c]]
     usb.at = {k: v for k, v in usb.at.items() if k[0] in alike}
@@ -325,7 +325,7 @@ def machine_now():
     chip = first("/sys/class/hwmon/*/name", ("coretemp", "k10temp", "zenpower"))
     heat = first(f"{os.path.dirname(chip)}/temp1_input") if chip else None
     wifi = [ln.split() for ln in (first("/proc/net/wireless") or "").splitlines()[2:]]
-    cables = [d for d in sorted(glob.glob("/sys/class/net/*")) if os.path.exists(f"{d}/device") and not os.path.exists(f"{d}/wireless")]
+    wires = [f"{NET}/{c}" for c in cables(NET)]
     try:
         silent = round(time.time() - os.stat(f"{SYSRUN}/page-alive").st_mtime)
     except OSError:
@@ -333,7 +333,7 @@ def machine_now():
     return [round(time.monotonic()), (first("/proc/loadavg") or "").split(" ")[0], int(memory.get("MemAvailable", "0 kB").split()[0]) // 1024,
             shutil.disk_usage(DATA).free >> 20, heat and int(heat) // 1000, first("/sys/class/power_supply/BAT*/capacity"), int(external_power()[1]),
             len(wifi), wifi[0][3].rstrip(".") if wifi and len(wifi[0]) > 3 else None,
-            ",".join(first(f"{d}/carrier") or "0" for d in cables), ",".join(first(f"{d}/carrier_down_count") or "" for d in cables), silent]
+            ",".join(first(f"{d}/carrier") or "0" for d in wires), ",".join(first(f"{d}/carrier_down_count") or "" for d in wires), silent]
 
 
 def read(path):
