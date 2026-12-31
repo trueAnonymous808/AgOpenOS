@@ -123,9 +123,13 @@ def job_state(name):
 
 
 common.valid_timezone.__globals__["ZONEINFO"] = TMP
+ZONES = ["Africa/Abidjan", "Africa/Cairo", "America/Chicago", "Etc/UTC", "Europe/Berlin", "Europe/Budapest"]
+for zone in ZONES:
+    os.makedirs(os.path.dirname(f"{TMP}/{zone}"), exist_ok=True)
+    open(f"{TMP}/{zone}", "w").close()
 server.timezones = None
 server.GET.update({
-    "/api/wifi": lambda q: wifi(), "/api/timezones": lambda q: {"zones": ["Europe/Berlin", "Europe/Budapest", "America/Chicago", "Etc/UTC"]},
+    "/api/wifi": lambda q: wifi(), "/api/timezones": lambda q: {"zones": ZONES},
     "/api/wired": lambda q: {"mode": "static", "address": "192.168.5.10", "prefix": 24, "gateway": "", "cards": [
         {"name": "enp1s0", "state": "connected", "address": "192.168.5.10/24", "internet": False}]},
     "/api/logs": lambda q: {"text": "\n".join(f"Dec 22 19:0{i % 10}:00 agopen agopenweb[812]: line {i}" for i in range(80))},
