@@ -348,6 +348,14 @@
       {
         "netclass": "Supply",
         "pattern": "SENSOR12V"
+      },
+      {
+        "netclass": "Supply",
+        "pattern": "+3V3A"
+      },
+      {
+        "netclass": "Supply",
+        "pattern": "SW33"
       }
     ]
   },

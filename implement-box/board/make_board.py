@@ -35,13 +35,6 @@ def at(x, y):
     return pcbnew.VECTOR2I(MM(x), MM(y))
 
 
-def only(layers):
-    them = pcbnew.LSET()
-    for one in layers:
-        them.AddLayer(one)
-    return them
-
-
 class Maker:
     def __init__(self, path):
         self.board = pcbnew.NewBoard(path)
@@ -109,21 +102,24 @@ class Maker:
         o.NewOutline()
         for x, y in corners:
             o.Append(MM(x), MM(y))
-        z.SetLayerSet(only(layers)), z.SetNet(self.net(net)), z.SetAssignedPriority(priority)
+        ls = pcbnew.LSET()
+        for l in layers:
+            ls.AddLayer(l)
+        z.SetLayerSet(ls), z.SetNet(self.net(net)), z.SetAssignedPriority(priority)
         z.SetLocalClearance(MM(clearance)), z.SetMinThickness(MM(0.25))
         z.SetPadConnection(pcbnew.ZONE_CONNECTION_THT_THERMAL if relief else pcbnew.ZONE_CONNECTION_FULL)
         z.SetThermalReliefGap(MM(0.3)), z.SetThermalReliefSpokeWidth(MM(1.2 if relief else 0.5))
         z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         self.board.Add(z)
 
-    def keep_out(self, corners, layers=None):
+    def keep_out(self, corners):
         """No track, no via and no copper area there"""
         z = pcbnew.ZONE(self.board)
         o = z.Outline()
         o.NewOutline()
         for x, y in corners:
             o.Append(MM(x), MM(y))
-        z.SetIsRuleArea(True), z.SetLayerSet(only(layers) if layers else pcbnew.LSET.AllCuMask(4))
+        z.SetIsRuleArea(True), z.SetLayerSet(pcbnew.LSET.AllCuMask(4))
         z.SetDoNotAllowTracks(True), z.SetDoNotAllowVias(True), z.SetDoNotAllowZoneFills(True), z.SetDoNotAllowPads(False), z.SetDoNotAllowFootprints(False)
         self.board.Add(z)
 
@@ -245,13 +241,14 @@ def place(folder):
     # The network: the two pairs without a turn, and without a change to the other side
     m.track("TD-", 0.2, F, (86.25, 67.66), (86.25, 69.6), (85.1, 70.75), (85.1, 78.3), (85.26, 78.46)), m.track("TD-", 0.2, F, (84.0, 74.6), (85.1, 74.6))
     m.track("TD+", 0.2, F, (86.75, 67.66), (86.75, 69.8), (85.6, 70.95), (85.6, 76.6), (86.54, 77.54), (86.54, 78.7), (85.44, 79.8), (85.2, 79.8), (84.0, 81.0)), m.track("TD+", 0.2, F, (86.7, 74.6), (85.6, 74.6))
+    # Where the case of the socket lies on the board, only paint is between them: there runs what is joined to the case, and nothing else
+    m.track("SHIELD", 0.4, F, (80.69, 84.31), (82.7, 82.3), (94.8, 82.3), (96.19, 83.69), (96.19, 84.31), (96.19, 81.77), (92.88, 78.46))
     m.track("RXN", 0.2, F, (88.25, 67.66), (88.25, 68.5), (88.45, 68.7), (88.45, 72.75), (88.2, 73.0), (89.7, 73.0))
     m.track("RXP", 0.2, F, (88.75, 67.66), (88.75, 68.5), (88.95, 68.7), (88.95, 70.95), (91.0, 73.0), (92.7, 73.0))
     m.track("RD-", 0.2, F, (89.7, 74.6), (89.7, 77.0), (90.34, 77.64), (90.34, 78.46))
     m.track("RD+", 0.2, F, (91.2, 74.6), (91.2, 76.4), (91.61, 76.81), (91.61, 78.9), (90.79, 79.72), (87.82, 79.72), (86.54, 81.0))
     m.track("EXRES", 0.2, F, (90.75, 67.66), (90.75, 68.6), (91.75, 69.6), (92.4, 69.6))
     m.keep_out([(82.4, 83.0), (95.0, 83.0), (95.0, 91.0), (82.4, 91.0)])  # under its transformers
-    m.keep_out([(82.4, 82.05), (95.0, 82.05), (95.0, 83.0), (82.4, 83.0)], [F])  # and here is only paint between its case and a track
     # The planes: the ground within, below it the 12 V, and ground wherever there is room on the outer sides
     m.zone("GND", [IN1], WHOLE, 0)
     m.zone("+12V", [IN2], WHOLE, 0)

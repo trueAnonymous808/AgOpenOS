@@ -72,6 +72,7 @@ Two reviews compared the circuit with the makers' papers before anything was ord
 - a ground wire that comes loose no longer sends the current of the valves through the ISOBUS cable, a small fuse is in the way
 - the time after which the outputs go silent no longer depends on how hot the box is
 - one disturbed message to the output chips no longer shuts all valves for a moment, it is sent again first
+- a wire ran beneath the metal case of the network socket, with only paint between them
 - the capacitors at the crystal of the network chip, and resistors that keep outputs and CAN quiet while the processor starts
 
 Left as it is, and why:
