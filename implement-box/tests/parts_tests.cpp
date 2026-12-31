@@ -357,7 +357,7 @@ static void wrong_boards()
 	second.heard(says, 0x90, 0x81, 1120);
 	CHECK(!second.obey(16, 1120)); // it does what somebody else wants
 	CHECK(0xFF == p.relays(1490));
-	none[5] = p.answer(true, 1495).value()[5];
+	none[5] = says[5]; // given out at 1110
 	none[1] = 0x0F;
 	p.heard(none, 0x81, 1600);
 	CHECK(0x0F == p.relays(1610));
