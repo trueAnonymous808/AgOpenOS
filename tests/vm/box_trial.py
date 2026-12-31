@@ -309,7 +309,7 @@ def trial(run, a, out, ports):
     # --- what it looks like
     page.close()
     finger = Finger(vm)
-    vm.sh("systemctl start aow-kiosk")
+    vm.sh("systemctl restart aow-kiosk", 60)         # it runs already, but without the way in for the finger
     soon(run, "the page", 90, lambda: finger.place("#ln-vt"), 3)
     time.sleep(5)
     if not finger.place(".vt-card"):
@@ -331,6 +331,7 @@ def trial(run, a, out, ports):
     server.shutdown()
     with contextlib.suppress(Exception):
         pathlib.Path(f"{out}/task-controller.log").write_text(task_controller(vm))
+    pathlib.Path(f"{out}/ticks.log").write_text("\n".join(map(str, seen.ticks)))
     pathlib.Path(f"{out}/box.log").write_text("\n".join(map(json.dumps, it.log)))
     tractor.gone = True
     vm.journal(6000)

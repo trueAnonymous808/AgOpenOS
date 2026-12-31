@@ -21,6 +21,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <mutex>
 #include <sstream>
 #include <sys/stat.h>
 #include <thread>
@@ -34,6 +35,53 @@ namespace
 	{
 		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	}
+
+	/// A CAN card that comes back. The library's own closes when the card goes down or is pulled, and stays closed
+	class Card : public isobus::CANHardwarePlugin
+	{
+	public:
+		explicit Card(const std::string &name) :
+		  card(name)
+		{
+		}
+
+		std::string get_name() const override { return card.get_name(); }
+		bool get_is_valid() const override { return wanted; }
+
+		void open() override
+		{
+			card.open();
+			wanted = card.get_is_valid(); // there has to be one at the start
+		}
+
+		void close() override
+		{
+			wanted = false;
+			card.close();
+		}
+
+		bool read_frame(isobus::CANMessageFrame &frame) override
+		{
+			if (!card.get_is_valid())
+			{
+				std::this_thread::sleep_for(std::chrono::milliseconds(500));
+				const std::lock_guard<std::mutex> lock(opening);
+				card.open();
+			}
+			return card.get_is_valid() && card.read_frame(frame);
+		}
+
+		bool write_frame(const isobus::CANMessageFrame &frame) override
+		{
+			const std::lock_guard<std::mutex> lock(opening);
+			return card.get_is_valid() && card.write_frame(frame);
+		}
+
+	private:
+		isobus::SocketCANInterface card;
+		std::mutex opening; ///< It is read and written by two threads
+		std::atomic_bool wanted{ false };
+	};
 
 	class LinuxBoard : public box::Board
 	{
@@ -145,7 +193,7 @@ int main(int argc, char **argv)
 	const std::string self = std::filesystem::read_symlink("/proc/self/exe");
 	LinuxBoard board(dir, static_cast<std::uint32_t>(serial));
 	isobus::CANHardwareInterface::set_number_of_can_channels(1);
-	isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, std::make_shared<isobus::SocketCANInterface>(card));
+	isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, std::make_shared<Card>(card));
 	if (!isobus::CANHardwareInterface::start())
 	{
 		std::cerr << "No CAN card " << card << std::endl;
