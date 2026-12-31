@@ -37,7 +37,7 @@ jobs:
         if: matrix.for == 'board'
         run: |
           tar -C /tmp -xf build/qemu.tar.xz
-          { cat build/whole.bin; head -c 16M /dev/zero | tr '\0' '\377'; } | head -c 16M >build/flash.bin
+          python3 -c "open('build/flash.bin', 'wb').write(open('build/whole.bin', 'rb').read().ljust(16 << 20, b'\xff'))"
           timeout 50 /tmp/qemu/bin/qemu-system-xtensa -machine esp32s3 -display none -monitor none -drive file=build/flash.bin,if=mtd,format=raw -serial file:build/qemu.log || true
           cut -c1-250 build/qemu.log | tail -60
           grep -q 'Stack never used: main' build/qemu.log && ! grep -E 'Guru Meditation|abort\(\)|assert failed|stack overflow|Task watchdog|Failed to create' build/qemu.log
