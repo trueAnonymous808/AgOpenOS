@@ -4140,6 +4140,8 @@ def scenario_deeds(a, out, ports):
         send("youturn.toggle")
     does("turns-on", "turns", False, True)
     does("turns-off", "turns", True, False)
+    lay = told("off")
+    does("line-right", "off", lay, lay + step * 10, cm=step)
     for side in "left", "right":
         came = do(f"turn-{side}")
         check(f"deed turn-{side}: the tractor turns", came.get("done") is True and told("turning") is True, came)
@@ -4149,6 +4151,10 @@ def scenario_deeds(a, out, ports):
         wait("the end of the turn", 90, lambda: told("turning") is False, 1)
         time.sleep(8)
         check(f"deed turn-{side}: and it steers on after it", told("steer") is True)
+        if side == "left":      # the driver's right is the other side now, and so is the line's
+            came = do("line-back")
+            check("deed line-back: undone after the turn, the line lies where it was, not one more step beside it",
+                  came.get("done") is True and abs(abs(told("off")) - abs(lay)) <= 1, (lay, came, told("off")))
     send(*["sim.speedDown"] * 8)        # there is enough field for the rest then
     came = do("line-next")
     check("deed line-next: that the steering went off with it is told", came.get("done") is True and came.get("stopped") is True and told("steer") is False, came)
