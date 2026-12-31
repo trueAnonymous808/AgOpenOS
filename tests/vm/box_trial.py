@@ -99,7 +99,7 @@ class Box(Implement):
         return "".join((it.last("relays", "power on") or {}).get("on", "0" * it.outputs) for it in (self, *self.others))
 
     def changes(self, since):
-        events = sorted((x["t"], i, x.get("on", "0" * it.outputs)) for i, it in enumerate((self, *self.others)) for x in it.read() if x["what"] in ("relays", "power on"))
+        events = sorted(((x["t"], i, x.get("on", "0" * it.outputs)) for i, it in enumerate((self, *self.others)) for x in it.read() if x["what"] in ("relays", "power on")), key=lambda e: e[:2])  # what a board wrote in one moment stays in its order
         state, out = ["0" * it.outputs for it in (self, *self.others)], []
         for t, i, on in events:
             state[i] = on
