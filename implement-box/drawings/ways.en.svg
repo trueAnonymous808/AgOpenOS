@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 860" font-family="Segoe UI, Noto Sans, Arial, sans-serif"><rect width="1200" height="860" fill="#ffffff"/>
+<text x="40" y="48" font-size="28" text-anchor="start" fill="#23272b" font-weight="700">Three ways from the tablet to the box</text>
+<rect x="40" y="70" width="420" height="770" rx="14" fill="#f3f5f7"/>
+<text x="250.0" y="98" font-size="18" text-anchor="middle" fill="#7b858f" font-weight="600">In the cab</text>
+<rect x="480" y="70" width="270" height="770" rx="14" fill="#f3f5f7"/>
+<text x="615.0" y="98" font-size="18" text-anchor="middle" fill="#7b858f" font-weight="600">At the back of the tractor</text>
+<rect x="770" y="70" width="390" height="770" rx="14" fill="#f3f5f7"/>
+<text x="965.0" y="98" font-size="18" text-anchor="middle" fill="#7b858f" font-weight="600">On the implement</text>
+<text x="60" y="140" font-size="20" text-anchor="start" fill="#23272b" font-weight="700">1  With an ISOBUS plug, like a factory implement</text>
+<text x="60" y="420" font-size="20" text-anchor="start" fill="#23272b" font-weight="700">2  With a network cable</text>
+<text x="60" y="640" font-size="20" text-anchor="start" fill="#23272b" font-weight="700">3  With a CAN adapter and a cable of your own</text>
+<rect x="60" y="180" width="110" height="80" rx="10" fill="#e8f0fc" stroke="#2f6fd0" stroke-width="2.5"/>
+<text x="115.0" y="226.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">Tablet</text>
+<rect x="230" y="180" width="200" height="80" rx="10" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<text x="330.0" y="215.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">CAN adapter</text>
+<text x="330.0" y="236.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">120 ohm on</text>
+<rect x="230" y="285" width="200" height="62" rx="10" fill="#f3f5f7" stroke="#7b858f" stroke-width="2.5" stroke-dasharray="7 6" />
+<text x="330.0" y="311.5" font-size="16" text-anchor="middle" fill="#7b858f" font-weight="600">later: CAN2 of the AiO</text>
+<text x="330.0" y="332.5" font-size="16" text-anchor="middle" fill="#7b858f" font-weight="600">in its place</text>
+<polyline points="170,220 230,220" fill="none" stroke="#2f6fd0" stroke-width="5" stroke-linejoin="round"/>
+<rect x="610" y="180" width="110" height="150" rx="10" fill="#fff7e0" stroke="#23272b" stroke-width="2.5"/>
+<text x="665.0" y="250.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">ISOBUS</text>
+<text x="665.0" y="271.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">socket</text>
+<polyline points="430,220 610,220" fill="none" stroke="#2e9e4f" stroke-width="5" stroke-linejoin="round"/>
+<text x="520" y="208" font-size="15" text-anchor="middle" fill="#2e9e4f" font-weight="600">CAN</text>
+<rect x="455" y="286" width="76" height="38" rx="10" fill="#fdecea" stroke="#d23b2f" stroke-width="2.5"/>
+<text x="493.0" y="311.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">12 V</text>
+<rect x="555" y="294" width="46" height="22" rx="4" fill="#ffffff" stroke="#d23b2f" stroke-width="2.5"/>
+<polyline points="531,305 555,305" fill="none" stroke="#d23b2f" stroke-width="5" stroke-linejoin="round"/>
+<text x="578" y="357" font-size="15" text-anchor="middle" fill="#23272b" font-weight="400">fuse 20 A</text>
+<polyline points="601,305 610,305" fill="none" stroke="#d23b2f" stroke-width="5" stroke-linejoin="round"/>
+<rect x="790" y="180" width="100" height="150" rx="10" fill="#fff7e0" stroke="#23272b" stroke-width="2.5"/>
+<text x="840.0" y="250.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">ISOBUS</text>
+<text x="840.0" y="271.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">plug</text>
+<polyline points="720,255 790,255" fill="none" stroke="#23272b" stroke-width="16" stroke-linejoin="round"/>
+<rect x="990" y="180" width="150" height="150" rx="10" fill="#e9f7ed" stroke="#2e9e4f" stroke-width="2.5"/>
+<text x="1065.0" y="261.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">The box</text>
+<polyline points="890,220 990,220" fill="none" stroke="#2e9e4f" stroke-width="5" stroke-linejoin="round"/>
+<polyline points="890,305 990,305" fill="none" stroke="#d23b2f" stroke-width="5" stroke-linejoin="round"/>
+<rect x="60" y="460" width="110" height="80" rx="10" fill="#e8f0fc" stroke="#2f6fd0" stroke-width="2.5"/>
+<text x="115.0" y="506.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">Tablet</text>
+<rect x="230" y="460" width="120" height="80" rx="10" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<text x="290.0" y="495.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">Network</text>
+<text x="290.0" y="516.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">switch</text>
+<polyline points="170,500 230,500" fill="none" stroke="#2f6fd0" stroke-width="5" stroke-linejoin="round"/>
+<rect x="990" y="450" width="150" height="120" rx="10" fill="#e9f7ed" stroke="#2e9e4f" stroke-width="2.5"/>
+<text x="1065.0" y="516.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">The box</text>
+<polyline points="350,485 990,485" fill="none" stroke="#2f6fd0" stroke-width="5" stroke-linejoin="round"/>
+<text x="670" y="474" font-size="16" text-anchor="middle" fill="#2f6fd0" font-weight="600">network cable, up to 100 m</text>
+<rect x="500" y="526" width="76" height="38" rx="10" fill="#fdecea" stroke="#d23b2f" stroke-width="2.5"/>
+<text x="538.0" y="551.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">12 V</text>
+<rect x="600" y="534" width="46" height="22" rx="4" fill="#ffffff" stroke="#d23b2f" stroke-width="2.5"/>
+<polyline points="576,545 600,545" fill="none" stroke="#d23b2f" stroke-width="5" stroke-linejoin="round"/>
+<text x="623" y="577" font-size="15" text-anchor="middle" fill="#23272b" font-weight="400">fuse 20 A</text>
+<polyline points="646,545 990,545" fill="none" stroke="#d23b2f" stroke-width="5" stroke-linejoin="round"/>
+<text x="820" y="533" font-size="15" text-anchor="middle" fill="#d23b2f" font-weight="400">12 V and ground, 4 mm² or thicker</text>
+<rect x="60" y="680" width="110" height="80" rx="10" fill="#e8f0fc" stroke="#2f6fd0" stroke-width="2.5"/>
+<text x="115.0" y="726.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">Tablet</text>
+<rect x="230" y="680" width="200" height="80" rx="10" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<text x="330.0" y="715.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">CAN adapter</text>
+<text x="330.0" y="736.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">120 ohm on</text>
+<polyline points="170,720 230,720" fill="none" stroke="#2f6fd0" stroke-width="5" stroke-linejoin="round"/>
+<rect x="990" y="670" width="150" height="120" rx="10" fill="#e9f7ed" stroke="#2e9e4f" stroke-width="2.5"/>
+<text x="1065.0" y="736.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">The box</text>
+<polyline points="430,705 990,705" fill="none" stroke="#2e9e4f" stroke-width="5" stroke-linejoin="round"/>
+<text x="710" y="694" font-size="16" text-anchor="middle" fill="#2e9e4f" font-weight="600">twisted pair: CAN H and CAN L</text>
+<rect x="500" y="746" width="76" height="38" rx="10" fill="#fdecea" stroke="#d23b2f" stroke-width="2.5"/>
+<text x="538.0" y="771.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">12 V</text>
+<rect x="600" y="754" width="46" height="22" rx="4" fill="#ffffff" stroke="#d23b2f" stroke-width="2.5"/>
+<polyline points="576,765 600,765" fill="none" stroke="#d23b2f" stroke-width="5" stroke-linejoin="round"/>
+<text x="623" y="797" font-size="15" text-anchor="middle" fill="#23272b" font-weight="400">fuse 20 A</text>
+<polyline points="646,765 990,765" fill="none" stroke="#d23b2f" stroke-width="5" stroke-linejoin="round"/>
+<text x="820" y="753" font-size="15" text-anchor="middle" fill="#d23b2f" font-weight="400">12 V and ground, 4 mm² or thicker</text>
+</svg>

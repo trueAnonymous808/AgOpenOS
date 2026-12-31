@@ -123,7 +123,10 @@ namespace box
 		watch(doors[1]);
 		for (const int guest : inside)
 		{
-			watch(guest);
+			if (crossing.takes(guest))
+			{
+				watch(guest);
+			}
 		}
 		// What the others say to a guest does not wake it up: so it looks every 2 ms, and sends what has gathered in one piece
 		timeval most = {};

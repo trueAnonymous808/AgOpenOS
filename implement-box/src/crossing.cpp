@@ -13,7 +13,7 @@ namespace box
 	namespace
 	{
 		constexpr std::size_t MOST = 128; ///< Frames that wait for the box, or for the cable: 70 ms of a full bus
-		constexpr std::size_t OWED = 32768; ///< Bytes that wait for a guest: one that takes nothing for a second or more
+		constexpr std::size_t OWED = 16384; ///< Bytes that wait for a guest: one that takes nothing for half a second or more
 
 		std::uint64_t now_ms()
 		{
@@ -318,6 +318,30 @@ namespace box
 			it->second.heard = now_ms();
 			(Door::Adapter == it->second.door) ? adapter.received(guest, data, size, it->second.heard) : screen.received(guest, data, size, it->second.heard);
 		}
+	}
+
+	bool Crossing::takes(int guest)
+	{
+		const Lock mine(lock);
+		const auto it = guests.find(guest);
+		if (guests.end() == it)
+		{
+			return true;
+		}
+		if ((Door::Adapter == it->second.door) ? adapter.txPending() : screen.txPending())
+		{
+			return false;
+		}
+		// The task controller sends the screen its own pages, too, and that as fast as the network goes. The board has not the memory for them
+		for (const auto &other : guests)
+		{
+			const std::string *waits = (guest != other.first) ? owed(other.first) : nullptr;
+			if ((nullptr != waits) && (waits->size() > OWED / 2))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	void Crossing::left(int guest, const std::string &why)

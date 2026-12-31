@@ -21,7 +21,7 @@ kettő, három vagy négy kell (táblázat: [README.md](README.md)).
 | 4 mm²-es vezeték a 12 V-nak és a testnek, 1 mm²-es a szelepeknek | | |
 | Sorkapocs 4 mm²-hez | 2 | a dobozon belül: egy a 12 V-nak a biztosíték után, egy a testnek. Innen megy vékony vezeték minden reléhez és szelephez |
 | Kapcsoló, ami a gép felemelésekor zár vagy nyit | 1, ha szeretnéd | felemelve a doboz magától elzár |
-| CAN-átalakító a táblagéphez, olyan, amit az AgOpenOS útmutatója felsorol | 1 | csak akkor, ha a traktoron nincs ISOBUS |
+| CAN-átalakító a táblagéphez, olyan, amit az AgOpenOS útmutatója felsorol | 1 | csak akkor, ha a traktoron nincs ISOBUS, és hálózati kábellel sem kötöd be |
 
 Az összes szelep együtt legfeljebb 12 A-t, egy szelep legfeljebb 3 A-t vihet. Ha több kell, minden kimenet mögé autós relé kell.
 
@@ -30,6 +30,8 @@ Az összes szelep együtt legfeljebb 12 A-t, egy szelep legfeljebb 3 A-t vihet. 
 ![A bekötés](drawings/bought.hu.svg)
 
 - **CAN**: H a H-ra, L az L-re. Felcserélve semmi nem megy tönkre, de nem is működik.
+- **Hálózati kábel a CAN helyett**: a panel hálózati aljzatából a fülkében lévő elosztóba, ilyenkor CAN-átalakító nem kell. Mindhárom út a
+  táblagépig: [CONNECT.hu.md](CONNECT.hu.md).
 - **A kábel vége**: a CAN-kábel mindkét végére 120 ohm kell, máshova sehova. A CAN-kapcsok melletti átkötő az utolsó panelen
   *120R*-en álljon, az összes többin *NC*-n.
 - **Ha a traktoron nincs ISOBUS-aljzat**, a 12 V és a test az akkumulátorról jön. Ilyenkor a panel saját +-a is a biztosíték után

@@ -1,2 +1,4 @@
 # Beside sdkconfig.defaults for idf.py -D IMITATED=1: the network of the imitation
 CONFIG_ETH_USE_OPENETH=y
+# The W5500 has room for 16 kB that nobody has fetched yet, and so has this one then
+CONFIG_ETH_OPENETH_DMA_RX_BUFFER_NUM=10

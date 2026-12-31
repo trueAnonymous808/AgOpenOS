@@ -17,11 +17,13 @@ import pcbnew
 
 import design
 
-THROUGH = ("fuse", "dip", "out", "power", "isobus", "inputs")
+THROUGH = ("fuse", "dip", "out", "power", "isobus", "inputs", "rj45")
+PLUGS = {"out": ("KF2EDGK-5.08-8P", "C440886"), "inputs": ("KF2EDGK-5.08-5P", "C440883"), "power": ("KF2EDGK-5.08-4P", "C440882"), "isobus": ("KF2EDGK-5.08-3P", "C440881")}  # for the wires
 # JLCPCB's pictures of some parts lie turned against KiCad's. These turns are from https://github.com/matthewlai/JLCKicadTools (cpl_rotations_db.csv);
-# they show every part on the board before one pays, and there each of these has to be looked at: the dot at pin 1
-TURNS = [(r"^SOT-223", 180), (r"^SOT-23-6", 180), (r"^SOT-23", 180), (r"^SOT-363", 180), (r"^SOIC-", 270), (r"^CP_Elec_6.3x7.7", 180), (r"^Infineon_PG-TSDSO", 270),
-         (r"^R_Array_Convex_", 90), (r"^USB_C_Receptacle_HRO", 180)]
+# they show every part on the board before one pays, and there each of these has to be looked at: the dot at pin 1. Two such lists do not agree
+# about SOT-23 (180 there and in https://github.com/bennymeg/Fabrication-Toolkit, -90 in the first one since 2024) and the processor (270 or none)
+TURNS = [(r"^SOT-223", 180), (r"^SOT-23-6", 180), (r"^SOT-23", 180), (r"^SOT-363", 180), (r"^SOIC-", 270), (r"^LQFP-", 270), (r"^CP_Elec_6.3x7.7", 180), (r"^Infineon_PG-TSDSO", 270),
+         (r"^R_Array_Convex_", 90), (r"^TYPE-C-31-M-12", 180)]
 
 
 def write(path, rows):
@@ -63,9 +65,13 @@ def main(folder):
             rows.append((p.ref, f"{pcbnew.ToMM(at.x):.3f}mm", f"{-pcbnew.ToMM(at.y):.3f}mm", "Top", f"{(fp.GetOrientationDegrees() + turn) % 360:g}"))
         write(os.path.join(order, f"places-{outputs}.csv"), rows)
         print(outputs, "outputs:", len(parts), "parts by machine, of", len({p.kind for p in parts}), "kinds,", sum(len(p.nets) for p in parts), "wires at them")
-    write(os.path.join(order, "by-hand.csv"), [("Part", "Where", "Footprint", "LCSC", "Quantity, 8 outputs", "Quantity, 16 outputs"),
-          *((value, refs, foot, code, sum(p.kind == k and p in design.fitted(8) for p in design.parts), n) for k, (value, refs, foot, code, n)
-            in ((k, listed([p for p in design.fitted(16) if p.kind == k])[0]) for k in THROUGH))])
+    rows = [("Part", "Where", "Footprint", "LCSC", "Quantity, 8 outputs", "Quantity, 16 outputs")]
+    for k in THROUGH:
+        (value, refs, foot, code, n), = listed([p for p in design.fitted(16) if p.kind == k])
+        rows.append((value, refs, foot, code, sum(p.kind == k for p in design.fitted(8)), n))
+        if k in PLUGS:
+            rows.append((PLUGS[k][0], "the plug that goes into " + refs, "", PLUGS[k][1], rows[-1][4], n))
+    write(os.path.join(order, "by-hand.csv"), rows)
 
 
 if __name__ == "__main__":

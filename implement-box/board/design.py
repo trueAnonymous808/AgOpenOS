@@ -70,7 +70,7 @@ KINDS = OrderedDict([
     ("c22n", ("22nF 50V", "Capacitor_SMD:C_0603_1608Metric", "C21122", 0.0056, "Device:C")),
     ("c6n8", ("6.8nF 50V", "Capacitor_SMD:C_0603_1608Metric", "C1631", 0.0045, "Device:C")),
     ("c1n", ("1nF 2kV", "Capacitor_SMD:C_1206_3216Metric", "C9196", 0.0155, "Device:C")),
-    ("c18p", ("18pF 50V", "Capacitor_SMD:C_0603_1608Metric", "C1647", 0.0129, "Device:C")),
+    ("c27p", ("27pF 50V", "Capacitor_SMD:C_0603_1608Metric", "C1656", 0.0124, "Device:C")),
     ("c100s", ("100nF 16V", "Capacitor_SMD:C_0402_1005Metric", "C1525", 0.0021, "Device:C")),
     ("r10", ("10", "Resistor_SMD:R_0603_1608Metric", "C22859", 0.0014, "Device:R")),
     ("r47", ("47", "Resistor_SMD:R_0603_1608Metric", "C23182", 0.0014, "Device:R")),
@@ -87,7 +87,6 @@ KINDS = OrderedDict([
     ("r22k", ("22k 1%", "Resistor_SMD:R_0603_1608Metric", "C31850", 0.0019, "Device:R")),
     ("r52k3", ("52.3k 1%", "Resistor_SMD:R_0603_1608Metric", "C23198", 0.0016, "Device:R")),
     ("r100k", ("100k 1%", "Resistor_SMD:R_0603_1608Metric", "C25803", 0.0014, "Device:R")),
-    ("r470k", ("470k", "Resistor_SMD:R_0603_1608Metric", "C23178", 0.0016, "Device:R")),
     ("r1m", ("1M", "Resistor_SMD:R_0603_1608Metric", "C22935", 0.0016, "Device:R")),
 ])
 
@@ -233,8 +232,8 @@ add("U6", "net", {"1": "TD-", "2": "TD+", "5": "RXN", "6": "RXP", "10": "EXRES",
                   "28": "+3V3", "29": "GND", "30": "XI", "31": "XO", "32": "NET_CS", "33": "NET_CLOCK", "34": "NET_MISO", "35": "NET_MOSI", "36": "NET_INT",
                   "37": "NET_RESET", **{str(n): "+3V3A" for n in (4, 8, 11, 15, 17, 21)}, **{str(n): "GND" for n in (3, 9, 14, 16, 19, 48)}}, 89.0, 63.5, 90)
 add("Y1", "quartz", ["XO", "GND", "XI", "GND"], 89.0, 54.4, 0)
-add("C70", "c18p", ["XO", "GND"], 85.4, 54.4, 90)
-add("C71", "c18p", ["XI", "GND"], 92.6, 54.4, 270)
+add("C70", "c27p", ["XO", "GND"], 85.4, 54.4, 90)
+add("C71", "c27p", ["XI", "GND"], 92.6, 54.4, 270)
 add("R60", "r1m", ["XO", "XI"], 89.0, 51.6, 0)
 add("C72", "c100n", ["+3V3", "GND"], 94.2, 57.4, 0)
 add("C73", "c10u", ["+3V3", "GND"], 94.4, 49.6, 0)
@@ -302,8 +301,9 @@ add("U26", "watch", {"1": "GND", "2": "ALIVE", "3": "+3V3", "13": "AWAKE", "14":
                      "9": "+3V3", "10": "GND", "11": "GND"}, 34.4, 55.4, 0)
 add("R70", "r10k", ["ALIVE", "GND"], 34.4, 48.6, 0)
 add("C66", "c100n", ["+3V3", "GND"], 41.4, 47.2, 0)
-add("R32", "r470k", ["+3V3", "TIMER2"], 41.4, 48.9, 0)
-add("C67", "c1u", ["TIMER2", "TIMER1"], 41.4, 50.6, 0)
+# 0.45 * 100k * 4.7 uF = 0.2 s. With a larger resistor what leaks through a hot D36 would count
+add("R32", "r100k", ["+3V3", "TIMER2"], 41.4, 48.9, 0)
+add("C67", "c4u7s", ["TIMER2", "TIMER1"], 41.4, 50.6, 0)
 add("D36", "clamp", ["GND", "+3V3", "TIMER2"], 41.4, 53.4, 0)  # when the supply goes, C67 has to go empty past the chip and not through it
 add("Q20", "gate", {"6": "SILENT", "2": "AWAKE", "1": "BOTH", "3": "BOTH", "5": "ENABLE", "4": "GND"}, 41.4, 56.7, 0)
 add("R33", "r10k", ["+5V", "SILENT"], 41.4, 59.0, 180)

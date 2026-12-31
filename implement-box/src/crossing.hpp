@@ -58,6 +58,8 @@ namespace box
 		/// @param[in] guest A number that no other guest has, until dismissed() named it
 		void came(Door door, int guest, const std::string &from);
 		void said(int guest, const std::uint8_t *data, std::size_t size);
+		/// Whether there is room for more of what the guest says. If not, it is to stay in its socket: then the guest gets slower by itself
+		bool takes(int guest);
 		void left(int guest, const std::string &why);
 		void all_left(const std::string &why);
 		/// Every few ms

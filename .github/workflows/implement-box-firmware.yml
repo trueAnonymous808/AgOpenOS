@@ -45,6 +45,11 @@ jobs:
             -drive file=build/fuses.bin,if=none,format=raw,id=efuse -global driver=nvram.esp32s3.efuse,property=drive,value=efuse || true
           cut -c1-250 build/qemu.log | tail -60
           grep -q 'The board: Waveshare' build/qemu.log && grep -q 'Stack never used: main' build/qemu.log && ! grep -E 'Guru Meditation|abort\(\)|assert failed|stack overflow|Task watchdog|Failed to create' build/qemu.log
+      - name: It tells its name on the network, and moves with the other boards
+        if: matrix.for == 'trials'
+        run: |
+          tar -C /tmp -xf build/qemu.tar.xz && export PATH="/tmp/qemu/bin:$PATH"
+          python3 ../../tests/vm/box_announce.py build/whole.bin build
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-${{ matrix.for }}
@@ -61,7 +66,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { scenario: [chip, chipnetwork, chipnetworkfield] }
+      matrix: { scenario: [chip, chipfield, chips, largechips, chipnetwork, chipnetworkfield] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

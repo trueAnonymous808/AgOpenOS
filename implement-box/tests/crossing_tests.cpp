@@ -423,7 +423,7 @@ static void who_has_to_go()
 		screen.hears();
 		look();
 	}
-	CHECK((std::vector<int>({ 2 }) == gone) && (most < 34000));
+	CHECK((std::vector<int>({ 2 }) == gone) && (most < 17000));
 
 	// The network cable is out
 	gone.clear();
@@ -432,6 +432,58 @@ static void who_has_to_go()
 	CHECK(std::vector<int>({ 3 }) == gone);
 	Guest again(crossing, Door::Adapter, 1); // the same number once more
 	CHECK(crossing.write_frame(frame(0x1B03)) && (1 == adapter_hears(again.hears(), 0x1B03)));
+}
+
+/// A guest says as much as there is room for, for a while. @returns how many frames that were
+static int talks_fast(Crossing &crossing, Guest &guest, const std::string &one, std::uint64_t ms)
+{
+	std::string many;
+	for (int i = 0; i < 50; i++)
+	{
+		many += one;
+	}
+	int n = 0;
+	for (const std::uint64_t until = now_ms() + ms; (now_ms() < until) && (n < 20000);)
+	{
+		if (crossing.takes(guest.number))
+		{
+			guest.says(many);
+			n += 50;
+		}
+		else
+		{
+			rest(1);
+		}
+		crossing.update();
+	}
+	return n;
+}
+
+static void who_talks_too_fast()
+{
+	// A network cable takes a hundred times as much as an ISOBUS cable. What is said faster than it can go on has to wait where it is
+	{
+		Crossing crossing(nullptr, "box", nullptr, quick());
+		crossing.open(); // and the box is busy with something else
+		Guest adapter(crossing, Door::Adapter, 1), screen(crossing, Door::Screen, 2);
+		CHECK(talks_fast(crossing, adapter, adapter_says(0x1D00), 50) <= 200);
+		CHECK(talks_fast(crossing, screen, screen_says(0x1D01), 50) <= 100);
+	}
+	{
+		Crossing crossing(nullptr, "box", nullptr, quick());
+		crossing.open();
+		Reader box(crossing);
+		Guest adapter(crossing, Door::Adapter, 1), screen(crossing, Door::Screen, 2);
+		std::size_t waits = 0;
+		const int said = talks_fast(crossing, adapter, adapter_says(0x1D02), 200);
+		crossing.tell(2, [&waits](const char *, std::size_t size) { waits = size; return std::size_t(0); });
+		CHECK((said > 100) && (waits > 4000) && (waits < 12000)); // the screen is slower than the task controller
+		CHECK(crossing.takes(2)); // and may say that it is there
+		CHECK(!crossing.takes(1));
+		CHECK(crossing.dismissed().empty());
+		CHECK(said == screen_hears(screen.hears(), 0x1D02));
+		CHECK(crossing.takes(1) && soon([&]() { return said == box.count(0x1D02); }));
+	}
 }
 
 static void another_network()
@@ -562,6 +614,7 @@ int main()
 	nobody_on_the_cable();
 	a_full_cable();
 	who_has_to_go();
+	who_talks_too_fast();
 	another_network();
 #ifdef __linux__
 	over_sockets();

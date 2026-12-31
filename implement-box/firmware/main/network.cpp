@@ -98,6 +98,9 @@ namespace
 		phy_config.reset_gpio_num = -1;
 		phy_config.autonego_timeout_ms = 100;
 		esp_eth_mac_t *mac = esp_eth_mac_new_openeth(&mac_config);
+		// When a cable is plugged in again, this driver goes on with the next of its buffers but the imitated chip begins with the first:
+		// from then on nearly everything that comes is late or lost. So it is not told of the cable. The W5500 has no such buffers
+		mac->set_link = [](esp_eth_mac_t *, eth_link_t) -> esp_err_t { return ESP_OK; };
 		esp_eth_phy_t *phy = esp_eth_phy_new_dp83848(&phy_config);
 #else
 		const esp_err_t interrupts = gpio_install_isr_service(0);

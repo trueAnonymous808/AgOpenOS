@@ -21,7 +21,7 @@ boards (table in [README.md](README.md)).
 | Wire 4 mm² for the 12 V and the ground, 1 mm² for each valve | | |
 | Terminal strips for 4 mm² | 2 | inside the case, one for the 12 V behind the fuse, one for the ground: from there a thin wire goes to each relay and valve |
 | Switch that closes or opens when the implement is lifted | 1, if you want it | the box shuts by itself when lifted |
-| CAN adapter for the tablet, one that the guide of AgOpenOS names | 1 | only if the tractor has no ISOBUS of its own |
+| CAN adapter for the tablet, one that the guide of AgOpenOS names | 1 | only if the tractor has no ISOBUS of its own, and no network cable takes its place |
 
 All valves together may take 12 A at the most, a single one 3 A. More than that needs a relay for cars behind each output.
 
@@ -30,6 +30,8 @@ All valves together may take 12 A at the most, a single one 3 A. More than that 
 ![The wires](drawings/bought.en.svg)
 
 - **CAN**: H to H, L to L. Swapped, nothing breaks, but nothing works either.
+- **A network cable in place of CAN**: from the board's network socket to the switch in the cab, then no CAN adapter is needed. All three ways to
+  the tablet are in [CONNECT.en.md](CONNECT.en.md).
 - **End of the cable**: a CAN cable needs 120 ohm at both of its ends, and nowhere else. The jumper beside the CAN terminals stands on
   *120R* on the last board, on *NC* on every other one.
 - **Without an ISOBUS socket** on the tractor: 12 V and ground come from the battery. Then the board's own + hangs behind the fuse, too,
