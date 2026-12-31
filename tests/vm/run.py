@@ -11,6 +11,7 @@ import argparse
 import base64
 import collections
 import contextlib
+import difflib
 import gzip
 import hashlib
 import itertools
@@ -4476,8 +4477,10 @@ def scenario_speak(a, out, ports):
             let was; setInterval(() => { const on = !!document.querySelector('#aoa-panel .aoa-mic.on'); if (on !== was) tell(was = on, 'listens'); }, 50); return 1; })()""")
         r = answered("order", "/run/order.wav", by_touch, yes, 24)
         print("     asked back:", asked, "done:", did, page.look("SEEN"), "the Yes itself:", hear("/run/yes.wav"), flush=True)
-        check("speak: a spoken order is done in the program, and told aloud", page.program(day) is True and did == ["Nappali nézetre váltottam."] and "nappali" in (r["heard"] or "").lower()
-              and all("nappali" in a for a in asked), (page.program(day), r, asked, did))
+        # The whole sentence, letter by letter: what listens to the loudspeaker may leave out one of two that sound as one ("napali"), "Éjszakai nézetre váltottam" is 0.8.
+        aloud = difflib.SequenceMatcher(None, "nappali nézetre váltottam", (r["heard"] or "").lower().strip(" .")).ratio()
+        check("speak: a spoken order is done in the program, and told aloud", page.program(day) is True and did == ["Nappali nézetre váltottam."] and aloud > 0.93
+              and all("nappali" in a for a in asked), (page.program(day), round(aloud, 2), r, asked, did))
     part(told_by_touch)
     page.touch(MARK)
     time.sleep(1)
