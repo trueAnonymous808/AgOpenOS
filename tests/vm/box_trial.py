@@ -156,6 +156,12 @@ def begun(run, a, out, ports, name):
         """Whether the driver reads this on the page."""
         return bool(soon(run, text, seconds, lambda: own() and text in shown(), 0.3))
 
+    def answers(number, text):
+        """How many seconds after a finger on a key the driver reads what it shall bring."""
+        t = time.monotonic()
+        key(number, held=0.1)
+        return round(time.monotonic() - t, 2) if soon(run, text, 8, lambda: own() and text in shown(), 0.05) else 99
+
     def put(**values):
         for name, value in values.items():
             number, least = FIELDS[name]
@@ -191,11 +197,11 @@ def begun(run, a, out, ports, name):
         tractor.gone = True
         vm.journal(6000)
         vm.off()
-    return vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended
+    return vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended
 
 
 def trial(run, a, out, ports, name="box"):
-    vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended = begun(run, a, out, ports, name)
+    vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended = begun(run, a, out, ports, name)
     check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
 
     # --- new: nothing is set
@@ -264,6 +270,9 @@ def trial(run, a, out, ports, name="box"):
     t = clock()
     it.start()
     check("box: without power for a while, it has kept what was set", reads(EN["off"], 60) and it.powered()["t"] > t and it.powered()["ready"] and it.powered()["places"] == now["places"], (it.log[-3:], shown()))
+    quick = answers(SETUP, EN["page_machine"])
+    check("box: a key is answered at once, also when its page has only just come", quick < 1, quick)
+    key(BACK)
     time.sleep(3)
     check("box: and opens nothing", not [on for _, on in it.changes(t) if on != NONE], it.changes(t))
 
@@ -328,7 +337,7 @@ def pictures(run, vm, page):
 
 def several(run, a, out, ports, name):
     """More sections than one board has relays for: a motor for each, and a main valve."""
-    vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended = begun(run, a, out, ports, name)
+    vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended = begun(run, a, out, ports, name)
     check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
     boards, n = SIZES[name]
     last = it.others[-1]
@@ -421,6 +430,9 @@ def several(run, a, out, ports, name):
     t = clock()
     it.start()
     check("box: with power again it is off, and has kept what was set", reads(EN["off"], 60) and it.powered()["t"] > t and it.powered()["places"] == now["places"], (it.log[-3:], shown()))
+    quick = answers(SETUP, EN["page_machine"])
+    check("box: a key is answered at once, also when its page has only just come", quick < 1, quick)
+    key(BACK)
     check("box: and all shut once more", shuts_all(t), went(t))
 
     # --- relays of another board that do not answer
@@ -439,7 +451,7 @@ def several(run, a, out, ports, name):
 
 
 def field(run, a, out, ports, name="boxfield"):
-    vm, tractor, seen, page, terminal, it, key, reads, put, saved, ended = begun(run, a, out, ports, name)
+    vm, tractor, seen, page, terminal, it, key, reads, answers, put, saved, ended = begun(run, a, out, ports, name)
     check, clock, shown, own = run.check, terminal.clock, terminal.shown, terminal.own
     boards, n = SIZES.get(name, (1, 6))
     wide = 12 / n

@@ -265,7 +265,8 @@ def sprayed(ticks, valves, places, east, north, width, height):
     """What the open valves went over, in the same way."""
     rows, k, lines = [0] * height, 0, []
     for middle, broad in places:
-        lines.append([middle / 1000 + (i + 0.5) * CELL - broad / 2000 for i in range(round(broad / 1000 / CELL))])
+        points = math.ceil(broad / 1000 / CELL)         # never further apart than a cell, also where a section is no whole number of them
+        lines.append([(middle - broad / 2 + (i + 0.5) * broad / points) / 1000 for i in range(points)])
     for a, b in itertools.pairwise(ticks):
         while k + 1 < len(valves) and valves[k + 1][0] <= a.t:
             k += 1

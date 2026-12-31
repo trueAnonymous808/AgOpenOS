@@ -145,20 +145,22 @@ namespace board
 
 	std::uint8_t number()
 	{
-		for (int i = 0; i < 100; i++)
+		// All that came over the bus while it began stands before the answer, and may be hundreds of frames
+		send('n', 0);
+		for (std::uint32_t asked_ms = now_ms();;)
 		{
 			isobus::CANMessageFrame frame;
 			std::uint32_t it = 1;
-			if (0 == i % 10)
-			{
-				send('n', 0);
-			}
 			if ('n' == reader.next(frame, it))
 			{
 				return static_cast<std::uint8_t>(it);
 			}
+			if (now_ms() - asked_ms > 1000)
+			{
+				asked_ms = now_ms();
+				send('n', 0);
+			}
 		}
-		return 1;
 	}
 
 	bool lowered()
