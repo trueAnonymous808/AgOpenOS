@@ -1325,7 +1325,8 @@ def scenario_update(a, out, ports):
     vm.unplug("bad0")
     vm.sh("systemctl start --no-block aow-health")
     rows = vm.api("report")["rows"]
-    check("report: a proper shutdown is no fault", "cut" not in [r["what"] for r in rows], rows)
+    # Two starts before this one: the first was shut down properly, from the second the power was taken.
+    check("report: the start that lost its power is a fault, a proper shutdown is not", [r["count"] for r in rows if r["what"] == "cut"] == [1], rows)
     vm.confirmed()
     fills(vm, 0.95)
     check("update: confirmed after a good start", "aow_trial" not in vm.out_of(env), vm.out_of(env))
@@ -3545,9 +3546,12 @@ def scenario_air(a, out, ports):
         vm.sh("sync")
         vm.off()
         vm = boot(out, disk, ports, name, units=units)
-        check(f"{name}: the routers are there before the networks", vm.out_of("systemctl is-active trial-air.service || true") == "active"
+        with contextlib.suppress(TimeoutError):         # the shell is there before the networks are
+            wait("the networks", 30, lambda: vm.out_of("systemctl is-active NetworkManager.service || true") == "active", 0.5)
+        when = vm.out_of("for u in trial-air.service=ActiveEnter NetworkManager.service=ExecMainStart; do systemctl show --value -p ${u#*=}TimestampMonotonic ${u%=*}; done").split()
+        check(f"{name}: the routers are there before the networks", len(when) == 2 and 0 < int(when[0]) < int(when[1])
               and "10.71.0.1" in vm.out_of("ip -n yard -4 -o addr show 2>&1 | cat") and "on" in vm.out_of("ls /run | grep ap1.on || true"),
-              vm.out_of("systemctl status trial-air.service --no-pager 2>&1 | cat; cat /run/ap1.log"))
+              (when, vm.out_of("systemctl status trial-air.service --no-pager 2>&1 | cat; cat /run/ap1.log")))
         return vm
     disk = install(out, prepare_stick(a.image, out), ports, False)
     vm = boot(out, disk, ports, "air")
