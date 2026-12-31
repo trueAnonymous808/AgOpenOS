@@ -19,7 +19,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from address import Address, Ears, own
-from common import DATA, RUN, SYSRUN, cables, external_power, load_settings, wifi_region, write_json
+from common import DATA, RUN, SYSRUN, cables, external_power, load_settings, monitor, wifi_region, write_json
 
 EVERY = 5
 LATER = 14          # seconds after the watch began: until then the machine belongs to the map, and only the WiFi is looked after
@@ -361,12 +361,6 @@ def reachable():
             return True
     except OSError:
         return False
-
-
-def monitor():
-    """False when no screen is plugged in or it is switched off: then the page rests, which is no fault."""
-    found = glob.glob("/sys/class/drm/card*-*/status")
-    return not found or any(open(p, encoding="ascii").read().strip() == "connected" for p in found)
 
 
 def look_after_screen(screen, state):

@@ -1606,6 +1606,8 @@ def scenario_bios(a, out, ports):
     gives_way("a system that has become damaged gives way to the other one by itself")
     gives_way("and at once when its kernel can not be read", "truncate -s 5000 /mnt/agopenos/B/vmlinuz")
     check("old BIOS: and that one stays", vm.confirmed() and "aow_slot=A" in vm.out_of(env), vm.out_of(env))
+    fell = vm.api("state")["fell"]
+    check("old BIOS: and it is told which version did not start", fell and (fell["of"], fell["version"]) == ("system", "test-3"), fell)
     vm.off()
     vm = boot(out, disk, ports, "uefi")       # the same disk in a newer machine
     vm.program_up()

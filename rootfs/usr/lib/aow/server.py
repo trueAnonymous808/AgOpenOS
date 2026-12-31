@@ -1152,7 +1152,9 @@ class Speech(Fetching):
             before += f["size"]
         # What an older version used, and nothing knows any more. Only now: until here it may have been the way back.
         about, known = read_json(self.ABOUT), read_json(f"{SHARE}/aoa/voices.json", {}).get("voices", {})
-        for top, keep in ((self.FOLDER, {os.path.basename(about["model"]), os.path.basename(about["voices"])}), (about["voices"], known)):
+        # A voice does not replace what it hears with: as long as that lies there the driver is told of the better one.
+        hearing = {about["model"]} if what == "hear" else self.heard_with()
+        for top, keep in ((self.FOLDER, {os.path.basename(p) for p in (*hearing, about["voices"])}), (about["voices"], known)):
             for name in set(os.listdir(top) if os.path.isdir(top) else ()) - set(keep):
                 old = f"{top}/{name}"
                 shutil.rmtree(old) if os.path.isdir(old) else os.unlink(old)

@@ -21,7 +21,7 @@ const PROGRAM = port => `<!doctype html><script>
   function hostText(msg) { return 'de: ' + msg; }
   function showHostToast(msg) { toastMsg = hostText(msg); }
   const AgronikaDeeds = { make: o => ({ now: () => (o.linked() ? { steer: !!o.tick().op.autoSteer, step: o.config().autosteer.nudgeDistance, flags: o.flags(), mine: o.mine() } : null),
-    act: async (id, more) => { asked.push([id, more]); if (id === 'flag') await new Promise(() => {}); o.send(id); showHostToast('No headland defined'); return { done: id === 'steer-on', why: 'failed', said: o.said().text }; } }) };
+    act: async (id, more) => { asked.push([id, more]); if (id === 'flag') await new Promise(() => {}); o.send(id); showHostToast('No headland defined'); return { done: id.startsWith('steer'), why: 'failed', said: o.said().text }; } }) };
 </script><script>${readFileSync('build/agopenweb-aow-language.js', 'utf8').replace('localhost:5180', 'localhost:' + port)}</script>`;
 
 async function screen(port, args, work) {
@@ -211,6 +211,8 @@ async function orders({ js, until, page }) {
   check('with the length and the time it is wanted until', JSON.stringify((await page('asked')).at(-1)) === '["headland-on",{"cm":5,"until":123}]', await page('asked'));
   await page(`tick = { op: { autoSteer: true }, tools: {} }`);
   check('a change is known at once', await until('how.steer === true', 1000), await js('how'));
+  const off = await js(`Promise.all([act('flag', { cm: null, until: Date.now() + 1500 }), act('steer-off', { cm: null, until: Date.now() + 1501 })])`);
+  check('"steering off" never waits for another order', off[1].done === true && off[0].why === 'failed' && (await page('asked')).at(-1)[0] === 'steer-off', off);
   const two = await js(`Promise.all([act('flag', { cm: null, until: Date.now() + 1500 }), act('night', { cm: null, until: Date.now() + 1500 })])`);
   check('a program that does not answer is no "done", and two orders at once are not mixed up', two[0].why === 'link' && !two[0].done && two[1].why === 'failed' && (await page('asked')).at(-1)[0] === 'flag', two);
   await page(`connState = 'lost'`);

@@ -317,6 +317,12 @@ def supplies():
     return out
 
 
+def monitor():
+    """False when no screen is plugged in or it is switched off: then the page rests, which is no fault."""
+    found = glob.glob("/sys/class/drm/card*-*/status")
+    return not found or any(open(p, encoding="ascii").read().strip() == "connected" for p in found)
+
+
 def external_power():
     """(has a battery, is powered from outside)"""
     found = supplies()

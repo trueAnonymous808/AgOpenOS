@@ -34,7 +34,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (APP_DATA, BadRequest, built_in, cables, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
-                    LSBLK, ZONEINFO, charge_limits, clean_settings, is_live, level_now, load_settings, parent_disk, pin_hash, read_json,
+                    LSBLK, ZONEINFO, charge_limits, clean_settings, is_live, level_now, load_settings, monitor, parent_disk, pin_hash, read_json,
                     running_program, SYS_BLOCK, valid_wired, version_key, wifi_region, wired_command, write_file, write_json)
 
 ESP = "/run/aow/esp"
@@ -908,16 +908,17 @@ def try_slot(slot, env):
         grubenv_write(f"{ESP}/agopenos/grubenv", {**{k: v for k, v in env.items() if k not in ("aow_tried", "aow_again", "aow_starts", "aow_failed")}, "aow_slot": slot, "aow_trial": "1"})
 
 
-def once_more():
-    """The map is there. Switched off before its start is confirmed a new version would pass for one that does not start, and GRUB
-    would go back at the next one: so it has one more try, but only one. One that is not new has all of its tries again."""
+def once_more(seen):
+    """The map is there (seen), or the program answers and there is no monitor to show it. Switched off before its start is
+    confirmed a new version would pass for one that does not start, and GRUB would go back at the next one: so it has one more
+    try once its map was seen, but only one. One that is not new has all of its tries again."""
     with mounted(own_disk()[1]["AOW-ESP"], ESP), next_start() as chosen:
         env = grubenv_read(f"{ESP}/agopenos/grubenv")
-        if env.get("aow_trial") == env.get("aow_tried") == "1" and "aow_again" not in env and env.get("aow_slot", "A") == cmdline("aow.slot") \
+        if seen and env.get("aow_trial") == env.get("aow_tried") == "1" and "aow_again" not in env and env.get("aow_slot", "A") == cmdline("aow.slot") \
                 and not os.path.exists(chosen):
             grubenv_write(f"{ESP}/agopenos/grubenv", {**{k: v for k, v in env.items() if k != "aow_tried"}, "aow_again": "1"})
             print("the new version shows its map: it has one more try, should it be switched off now", flush=True)
-        elif env.get("aow_starts") == "3" and env.get("aow_trial") != "1" and not os.path.exists(chosen):
+        elif env.get("aow_starts") == "3" and env.get("aow_trial") != "1" and env.get("aow_slot", "A") == cmdline("aow.slot") and not os.path.exists(chosen):
             grubenv_write(f"{ESP}/agopenos/grubenv", {**env, "aow_starts": "1"})
 
 
@@ -936,19 +937,21 @@ def proven():
 def health():
     """Good = the program answers and the page is alive for a while. Then the start is confirmed."""
     good, shown = 0, is_live()
+    kept = shown
     for _ in range(100):
         time.sleep(3)
-        ok = True
+        ok = answers = False
         try:
             urlrequest.urlopen("http://127.0.0.1:5174/", timeout=2).read(64)
+            answers = True
             ok = time.time() - os.path.getmtime(f"{SYSRUN}/page-alive") < 30
         except OSError:
-            ok = False
+            pass
         good = good + 1 if ok else 0
-        if good and not shown:
-            shown = True
+        if good and not shown or answers and not kept and not monitor():
+            shown, kept = bool(good), True
             try:
-                once_more()
+                once_more(shown)
             except Exception as e:      # the start can be confirmed all the same
                 print(f"one more try: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         if good >= 6:
@@ -969,6 +972,8 @@ def health():
         want = {k: v for k, v in env.items() if k not in ("aow_trial", "aow_tried", "aow_again", "aow_starts")}
         if env.get("aow_slot", "A") != slot:        # chosen by hand out of the menu: it does start
             want.pop("aow_failed", None)
+            if env.get("aow_starts") == "1":        # but that comes at the third start only: GRUB could not read the kernel of the other one
+                want["aow_failed"] = "1"
         want["aow_slot"] = slot
         if want.get("aow_failed"):
             tell_fallen(slot)

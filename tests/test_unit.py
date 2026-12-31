@@ -354,7 +354,10 @@ class Fetch(unittest.TestCase):
             self.assertTrue(os.path.exists(f"{self.folder.name}/voices/gone"))       # looking changes nothing
             s.do({"do": "fetch", "what": "voice"})
             self.assertEqual(self.finish(s)["state"], "done")
-        self.assertEqual(sorted(os.listdir(self.folder.name)), ["voices"])
+            self.assertTrue(s.better())     # a voice is no hearing: the driver goes on being told of the better one
+            s.do({"do": "fetch", "what": "hear"})
+            self.assertEqual(self.finish(s)["state"], "done")
+        self.assertEqual(sorted(os.listdir(self.folder.name)), ["model.bin", "voices"])
         self.assertEqual(sorted(os.listdir(f"{self.folder.name}/voices")), ["berta", "other"])      # another language's stays
 
     def test_what_it_heard_with_before_is_not_taken_for_the_new_one(self):
@@ -2493,6 +2496,14 @@ class Helper(unittest.TestCase):
         with self.slots("A", aow_starts="3") as at:     # it does start: switched off early again it must not give way to the other one
             cut_short(at, 2)
             self.assertEqual(at.env(), {"aow_slot": "A", "aow_starts": "1"})
+        # Without a monitor the page rests, and nobody can say whether there would be a map. The program answers, for a phone:
+        # no reason to give way. A new version proves nothing by that, its graphics may be what is broken.
+        for running, env, monitor, after in (("A", {"aow_starts": "3"}, False, "1"), ("A", {"aow_starts": "3"}, True, "3"),
+                                             ("B", {"aow_trial": "1", "aow_tried": "1", "aow_starts": "1"}, False, "1")):
+            with self.subTest(env=env, monitor=monitor), self.slots(running, **env) as at, mock.patch.object(helper, "monitor", return_value=monitor), \
+                    mock.patch.object(helper.os.path, "getmtime", side_effect=OSError("no page")):
+                cut_short(at, 9)
+                self.assertEqual(at.env(), {"aow_slot": running, **env, "aow_starts": after})
         with self.slots("A", aow_starts="1") as at:     # an ordinary start: nothing is written for it
             with mock.patch.object(helper, "grubenv_write") as write:
                 cut_short(at, 3)
@@ -2584,10 +2595,16 @@ class Helper(unittest.TestCase):
             pathlib.Path(f"{at.top}/run/good-start").touch()
             helper.job_rollback({}, None)       # tried again: until then nothing is known of it
             self.assertNotIn("aow_failed", at.env())
-        with self.slots("A", aow_slot="B", aow_failed="1") as at:       # the other one was chosen by hand, and it does start
-            self.confirm(at)
-            self.assertIsNone(server_fell(at))
-            self.assertNotIn("aow_failed", at.env())
+        for starts in ({}, {"aow_starts": "2"}, {"aow_starts": "3"}):       # the menu comes at the third start, and leaves a 2 with an older GRUB file
+            with self.slots("A", aow_slot="B", aow_failed="1", **starts) as at:     # the other one was chosen by hand, and it does start
+                self.confirm(at)
+                self.assertIsNone(server_fell(at))
+                self.assertNotIn("aow_failed", at.env())
+        with self.slots("A", aow_slot="B", aow_starts="1") as at:       # no menu yet: GRUB could not read the kernel of the other one
+            common.write_json(f"{at.esp}/B/version.json", {"version": "v9"})
+            for fresh in (True, False):
+                self.confirm(at)
+                self.assertEqual((server_fell(at), at.env()), ({"version": "v9", "fresh": fresh, "of": "system"}, {"aow_slot": "A", "aow_failed": "1"}))
 
     def test_the_program_of_the_system_before(self):
         with self.slots("A") as at:         # the storage is full: nothing is switched over

@@ -216,12 +216,15 @@ const apply = all => new Promise((yes, no) => {
 });
 /* The driver told the helper to do something in the program. The program's page does it and says what came of it, a turn at the headland
    after four seconds at most. how: how everything is there now; an older program does not tell it, and can not be told anything. */
-let how = null, howAt = 0, acting = null;
+let how = null, howAt = 0, acting = null;       // acting: the order under way; its .until says which one it is
 const now = () => (performance.now() - howAt < 5000 ? how : null);
 const act = (id, { cm, until }) => new Promise(yes => {
-  if (!frame || !now() || acting) return yes({ done: false, why: acting ? 'failed' : 'link' });
-  acting = (came, of) => { if (of !== until) return; acting = null; clearTimeout(late); yes(came); };
+  if (!frame || !now()) return yes({ done: false, why: 'link' });
+  if (acting && id !== 'steer-off') return yes({ done: false, why: 'failed' });
+  acting?.({ done: false, why: 'failed' }, acting.until);       // switching off never waits for another order
   const late = setTimeout(() => acting && acting({ done: false, why: 'link' }, until), 7000);
+  acting = (came, of) => { if (of !== until) return; acting = null; clearTimeout(late); yes(came); };
+  acting.until = until;
   frame.contentWindow.postMessage({ act: id, cm, until }, new URL(PROGRAM).origin);
 });
 const minutes = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -756,10 +759,10 @@ async function speechPart(box) {
   const ask = async (what, order) => { try { await api('speech', { do: order, what }); } catch (e) { message(errText(e), true); } await draw(); };
   const row = (s, what) => {
     const it = s[what], mine = s.state.what === what, runs = mine && s.state.state === 'running';
-    const why = !it ? 'sp-no-lang' : it.there || what === 'voice' ? '' : !s.strong ? 'sp-weak' : !mic ? 'sp-no-mic' : '';
+    const why = !it ? 'sp-no-lang' : it.there || it.better || what === 'voice' ? '' : !s.strong ? 'sp-weak' : !mic ? 'sp-no-mic' : '';
     const button = (label, act, cls) => h('button.btn' + (cls || ''), { onclick: act, disabled: !runs && s.state.state === 'running' }, label);
     return field(t('sp-' + what), [t(why || `sp-${what}-hint`), it ? h('small', null, own(it.credit), ' · ', own(it.licence)) : '',
-      mine && s.state.state === 'failed' ? h('div.note.bad', null, errText(s.state.error)) : '', runs && s.state.waiting ? h('div.told', null, t('up-wait')) : '', it?.better && !why ? h('div.told', null, t('sp-better')) : ''],
+      mine && s.state.state === 'failed' ? h('div.note.bad', null, errText(s.state.error)) : '', runs && s.state.waiting ? h('div.told', null, t('up-wait')) : '', it?.better ? h('div.told', null, t('sp-better')) : ''],
     why ? '' : runs ? h('span.fetch', null, h('span.bar', null, h('i', { style: `width:${Math.round(s.state.progress * 100)}%` })), button(t('cancel'), () => ask(what, 'stop')))
       : h('span', null, it.there || it.better ? button(t('fi-del'), () => confirmDialog(t('sp-' + what), t('sp-del-q'), t('fi-del'), true, () => ask(what, 'remove'))) : '', ' ',
         it.there ? '' : button(t('sp-get', { mb: Math.round(it.size / 1e6) }), () => ask(what, 'fetch'), '.main')));
