@@ -4188,7 +4188,7 @@ def scenario_deeds(a, out, ports):
     do("steer-off")
     do("day")
     # The program says nothing for 1.3 s, as on a machine that is out of breath: after 0.8 s its page calls the link quiet, but it is not gone.
-    vm.sh("(sleep 3; systemctl kill --kill-whom=main -s STOP agopenweb; sleep 1.3; systemctl kill --kill-whom=main -s CONT agopenweb) > /dev/null 2>&1 &")
+    vm.sh("systemd-run -q --collect --unit=silence sh -c 'sleep 3; systemctl kill --kill-whom=main -s STOP agopenweb; sleep 1.3; systemctl kill --kill-whom=main -s CONT agopenweb'")
     came = page.look("(async () => { for (let n = 0; n < 500 && now(); n++) await sleep(20); const quiet = !now(), r = await act('night', { cm: null, until: Date.now() + 1500 }); return { quiet, ...r }; })()")
     check("deeds: an order in a short silence of the program waits for it and is done", came.get("quiet") is True and came.get("done") is True and told("day") is False, came)
     do("day")
