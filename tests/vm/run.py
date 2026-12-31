@@ -1499,19 +1499,17 @@ def scenario_repair(a, out, ports):
     vm.program_up()
     vm.confirmed()
     fills(vm, 0.75)
-    # The monitor's plug is loose for a moment: the compositor drops the screen, and makes it anew as if it had never been set.
-    look = "runuser -u kiosk -- env XDG_RUNTIME_DIR=/run/user/901 WAYLAND_DISPLAY=wayland-0 wlr-randr 2>&1 | grep -e Scale -e current || true"
-    plug, seen = "$(ls /sys/class/drm/card*-*/status | head -n 1)", [vm.out_of(look)]
-    vm.sh(f"echo off >{plug}")
-    time.sleep(4)
+    # A monitor that was unplugged is a new one for the compositor, with no scale of its own. No plug can be pulled here: the scale is taken away.
+    randr = "runuser -u kiosk -- env XDG_RUNTIME_DIR=/run/user/901 WAYLAND_DISPLAY=wayland-0 wlr-randr"
+    look = randr + " 2>&1 | grep -e Scale || true"
+    seen = [vm.out_of(look)]
+    vm.sh(f"{randr} --output $({randr} | sed -n '1s/ .*//p') --scale 1")
     seen.append(vm.out_of(look))
-    vm.sh(f"echo detect >{plug}")
-    for _ in range(20):
-        time.sleep(1)
-        if (now := vm.out_of(look)) != seen[-1]:
-            seen.append(now)
+    with contextlib.suppress(TimeoutError):
+        wait("the scale", 20, lambda: vm.out_of(look) == seen[0], 0.5)
+    seen.append(vm.out_of(look))
     print("     the monitor:", seen, flush=True)
-    check("a monitor that was unplugged comes back as it was set", seen[1] != seen[0] == seen[-1] and vm.map_drawn(), seen)
+    check("a monitor that has lost its scale gets it again", seen[1] != seen[0] == seen[2] and vm.map_drawn(), seen)
     fills(vm, 0.75)
     vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && echo '{\"current\": \"1.0\"}' >/data/apps/state.json && echo '{}' >/data/system/pin.json && sync")
     check("shuts down by itself", vm.off())
@@ -4134,6 +4132,7 @@ def scenario_deeds(a, out, ports):
         wait("the end of the turn", 90, lambda: told("turning") is False, 1)
         time.sleep(8)
         check(f"deed turn-{side}: and it steers on after it", told("steer") is True)
+    send(*["sim.speedDown"] * 8)        # there is enough field for the rest then
     came = do("line-next")
     check("deed line-next: that the steering went off with it is told", came.get("done") is True and came.get("stopped") is True and told("steer") is False, came)
     do("line-before")
@@ -4367,14 +4366,16 @@ def scenario_speak(a, out, ports):
     check("speak: the microphone of the trial is the one in use", '"ear"' in session("wpctl inspect @DEFAULT_AUDIO_SOURCE@"), session("wpctl inspect @DEFAULT_AUDIO_SOURCE@ | head -n 30"))
     say(question)
     say("Hé, Agronika! Miért nem kormányoz?", "/run/called.wav")
+    say("Válts át nappali nézetre!", "/run/order.wav")
     # No real microphone gives nothing at all between two words, and what listens for the name was taught with real ones: a still room, five minutes long.
     vm.sh("python3 -c 'import array, random, wave; w = wave.open(\"/run/room.wav\", \"wb\"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); "
           "s = array.array(\"h\", (random.randint(-60, 60) for _ in range(160000))); w.writeframes(s.tobytes() * 30)'", 60)
     vm.sh("chmod a+r /run/*.wav; install -d -o kiosk /run/loud")
     session("pw-play --target mouth /run/room.wav", "room")
     wait("the page", 90, vm.map_drawn)
+    page = Inside(vm)
     time.sleep(10)
-    mark = (29, 628)
+    MARK, MIC = "#st-ask", "#aoa-panel .aoa-mic"
 
     def answered(name, play, before=lambda: None):
         """What the loudspeaker says after this was played."""
@@ -4393,10 +4394,10 @@ def scenario_speak(a, out, ports):
         return r
 
     def by_touch():
-        vm.touch(*mark)
-        time.sleep(3)
+        page.touch(MARK)
+        time.sleep(2)
         vm.shot("panel")
-        vm.touch(278, 121)
+        page.touch(MIC)
         time.sleep(1.5)
         vm.shot("listens")
 
@@ -4404,18 +4405,29 @@ def scenario_speak(a, out, ports):
         r = answered("touch", "/run/said.wav", by_touch)
         check("speak: a spoken question is answered aloud", len(r["heard"] or "") > 15, r)
     part(asked_by_touch)
-    vm.touch(*mark)
+    page.touch(MARK)
+    time.sleep(1)
+
+    def told_by_touch():
+        """An order: up to what the program has after it, and the word that it is done."""
+        day = "config.display.isDayMode"
+        if page.program(day):
+            page.program("transport.send('display.toggleTheme')")
+            wait("the night", 10, lambda: page.program(day) is False, 0.3)
+        r = answered("order", "/run/order.wav", by_touch)
+        check("speak: a spoken order is done in the program, and told aloud", page.program(day) is True and len(r["heard"] or "") > 5, (page.program(day), r))
+    part(told_by_touch)
+    page.touch(MARK)
     time.sleep(1)
 
     def by_name():
-        vm.touch(*mark)
-        time.sleep(3)
-        vm.touch(278, 193)
+        page.touch(MARK)
+        page.touch("#aoa-panel .aoa-calls")
         time.sleep(1.5)
         vm.shot("name-asked")
-        vm.touch(128, 443)
+        page.touch("#aoa-panel .aoa-body .aoa-main:not(.aoa-no)")
         time.sleep(2)
-        vm.touch(*mark)
+        page.touch(MARK)
         time.sleep(3)
         vm.shot("name-waits")
 
@@ -4522,7 +4534,7 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+PORTS = {"ask": 33100, "deeds": 33900, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "air": 34000, "day": 31000, "evening": 32000, "older": 33000}
 
 

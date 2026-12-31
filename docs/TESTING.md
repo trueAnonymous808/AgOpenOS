@@ -46,7 +46,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **deeds**: what the driver tells Agronika to do, in the program itself with its simulator: each of the twenty deeds and what the program has after it, asked for twice, without a line, too late, from
   a screen without control; the tiles by finger, and two orders in typed words.
 - **speak**: the helper's voice and what it hears with are fetched over the page; it understands a question said by its own voice; by touch and by its name, through a
-  made-up microphone, up to the answer that the loudspeaker gives; and how evenly the steering commands come while it speaks and hears, also on a weak machine.
+  made-up microphone, up to the answer that the loudspeaker gives, and an order up to what the program has after it; and how evenly the steering commands come while it speaks and hears, also on a weak machine.
 - **implement**: an imitation sprayer of eight sections on the ISOBUS and a field of six passes: it joins the task controller, its sections
   go by the map (fresh and worked ground, the boundary), the ISOBUS button and its own switch, a valve that does not open, its cable, the task
   controller, the adapter and the program gone and back. At the end the painted ground is laid over what its valves really sprayed.
@@ -64,7 +64,7 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **day** (by hand only): hours of work with a moving receiver on a machine with 2 GB of memory; memory, processor,
   threads, and how evenly the steering commands come. Its second half runs on another computer.
 - **repair**: the first steps after the installation; start partition and system overwritten, repaired with the data kept and a forgotten PIN removed, 2 GB of memory,
-  safe graphics; 1024x600 and 2880x1920 screens, and a monitor that is unplugged and comes back.
+  safe graphics; 1024x600 and 2880x1920 screens, and a monitor that has lost its scale.
 
 ## Not tested
 
@@ -74,6 +74,7 @@ No virtual machine can show these. They need a real machine:
 - what Agronika does in the program on a tractor that really drives
 - remote help through the internet, and reading the picture from a real graphics chip
 - any real tablet or mini PC: its WiFi chip, touch screen, sound, brightness, battery, power button
+- a monitor whose plug is pulled out and put in again
 - tablets with 32-bit firmware (`BOOTIA32.EFI`)
 - drawing on a real 3D chip: the virtual machine has none, so there the map is drawn in software
 - how the battery and the plug of a real tablet report themselves, and its temperature
