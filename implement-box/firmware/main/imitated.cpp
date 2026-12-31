@@ -1,7 +1,7 @@
 // Instead of the board, for the trials in an imitation of the processor, which has no CAN bus and no relays: its second serial port
 // carries all of it to tests/vm/box_link.py. A record is 0xA5, a letter, a number of 4 bytes, how much there is, 8 bytes, and their sum.
-//   From here:   c a frame, r the relays, p it begins (whether it is set up, how many sections), s a section (its middle, its width, in mm)
-//   To here:     c a frame, o the switch for "lowered", x its relays do not answer, b whether the cable is plugged in
+//   From here:   c a frame, r the relays, n which board of a box it is, p it begins (whether it is set up, how many sections), s a section (its middle, its width, in mm)
+//   To here:     c a frame, n the number of the board, o the switch for "lowered", x its relays do not answer, b whether the cable is plugged in
 #include "board.hpp"
 
 #include "driver/uart.h"
@@ -39,29 +39,25 @@ namespace
 		uart_write_bytes(LINK, record, RECORD);
 	}
 
-	class Bus : public isobus::CANHardwarePlugin
+	/// Takes the next record from the cable, and the orders among them
+	/// @returns whether it is a frame, or the number of the board
+	class Reader
 	{
 	public:
-		std::string get_name() const override { return "Imitated"; }
-		bool get_is_valid() const override { return true; }
-		void open() override {}
-		void close() override {}
-
-		bool read_frame(isobus::CANMessageFrame &frame) override
+		char next(isobus::CANMessageFrame &frame, std::uint32_t &number)
 		{
 			const int got = uart_read_bytes(LINK, record + have, RECORD - have, pdMS_TO_TICKS(100));
 			have += (got > 0) ? static_cast<std::size_t>(got) : 0;
 			if (have < RECORD)
 			{
-				return false;
+				return 0;
 			}
 			if ((0xA5 != record[0]) || (sum(record) != record[RECORD - 1]) || (record[6] > 8))
 			{
 				std::memmove(record, record + 1, --have); // a piece was lost while it began anew
-				return false;
+				return 0;
 			}
 			have = 0;
-			std::uint32_t number = 0;
 			std::memcpy(&number, record + 2, 4);
 			switch (record[1])
 			{
@@ -71,7 +67,9 @@ namespace
 					frame.dataLength = record[6];
 					std::memset(frame.data, 0, sizeof(frame.data));
 					std::memcpy(frame.data, record + 7, record[6]);
-					return true;
+					return 'c';
+				case 'n':
+					return 'n';
 				case 'o':
 					closed = (0 != number);
 					break;
@@ -82,7 +80,27 @@ namespace
 					plugged = (0 != number);
 					break;
 			}
-			return false;
+			return 0;
+		}
+
+	private:
+		std::uint8_t record[RECORD] = {};
+		std::size_t have = 0;
+	};
+	Reader reader; ///< Of one thread at a time: the first question is over when the bus begins
+
+	class Bus : public isobus::CANHardwarePlugin
+	{
+	public:
+		std::string get_name() const override { return "Imitated"; }
+		bool get_is_valid() const override { return true; }
+		void open() override {}
+		void close() override {}
+
+		bool read_frame(isobus::CANMessageFrame &frame) override
+		{
+			std::uint32_t number = 0;
+			return 'c' == reader.next(frame, number);
 		}
 
 		bool write_frame(const isobus::CANMessageFrame &frame) override
@@ -95,10 +113,6 @@ namespace
 			send('c', frame.identifier, frame.data, frame.dataLength);
 			return true;
 		}
-
-	private:
-		std::uint8_t record[RECORD] = {};
-		std::size_t have = 0;
 	};
 }
 
@@ -127,6 +141,24 @@ namespace board
 			send('r', on);
 		}
 		return !broken;
+	}
+
+	std::uint8_t number()
+	{
+		for (int i = 0; i < 100; i++)
+		{
+			isobus::CANMessageFrame frame;
+			std::uint32_t it = 1;
+			if (0 == i % 10)
+			{
+				send('n', 0);
+			}
+			if ('n' == reader.next(frame, it))
+			{
+				return static_cast<std::uint8_t>(it);
+			}
+		}
+		return 1;
 	}
 
 	bool lowered()

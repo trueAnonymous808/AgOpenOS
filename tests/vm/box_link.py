@@ -2,7 +2,7 @@
 
 It writes down what the relays do, and takes orders, in the same files as the program for Linux.
 
-    python3 box_link.py <host> <port> <CAN card> <dir>
+    python3 box_link.py <host> <port> <CAN card> <dir> [<which board of a box it is>]
 """
 import contextlib
 import json
@@ -55,7 +55,7 @@ class Card:
         self.s = None
 
 
-def main(host, port, card, place):
+def main(host, port, card, place, number=1):
     place = pathlib.Path(place)
     with contextlib.suppress(FileExistsError):
         os.mkfifo(place / "orders")
@@ -80,21 +80,25 @@ def main(host, port, card, place):
             if not got:
                 return
             buffer += got
-            for what, number, data in records(buffer):
+            for what, value, data in records(buffer):
                 if what == "c" and card.s:
                     try:
-                        card.s.send(struct.pack("=IB3x8s", number | EXTENDED, len(data), data))
+                        card.s.send(struct.pack("=IB3x8s", value | EXTENDED, len(data), data))
                     except BlockingIOError:
                         print("a frame was lost", flush=True)
                     except OSError:
                         card.lost()
                 elif what == "r":
-                    write("relays", on="".join("01"[number >> i & 1] for i in range(8)))
+                    write("relays", on="".join("01"[value >> i & 1] for i in range(8)))
+                elif what == "n":
+                    box.sendall(record("n", int(number)))
+                    if int(number) > 1:
+                        write("power on", board=int(number))
                 elif what == "p":
-                    new = {"ready": bool(number), "places": []}, data[0]
+                    new = {"ready": bool(value), "places": []}, data[0]
                     box.sendall(record("b", up))        # it has forgotten that
                 elif what == "s" and new:
-                    new[0]["places"].append([struct.unpack("<i", struct.pack("<I", number))[0], struct.unpack("<i", data)[0]])
+                    new[0]["places"].append([struct.unpack("<i", struct.pack("<I", value))[0], struct.unpack("<i", data)[0]])
                 if new and len(new[0]["places"]) == new[1]:
                     write("power on", **new[0])
                     new = None
@@ -105,9 +109,9 @@ def main(host, port, card, place):
         if card.s and card.s in ready:
             try:
                 while True:
-                    number, size, data = struct.unpack("=IB3x8s", card.s.recv(16))
-                    if number & EXTENDED:
-                        box.sendall(record("c", number & 0x1FFFFFFF, data[:size]))
+                    frame, size, data = struct.unpack("=IB3x8s", card.s.recv(16))
+                    if frame & EXTENDED:
+                        box.sendall(record("c", frame & 0x1FFFFFFF, data[:size]))
             except BlockingIOError:
                 pass
             except OSError:

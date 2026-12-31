@@ -11,7 +11,7 @@
 "valve": "A valve has", "one_relay": "One relay", "motor": "A motor, two relays", "travel": "Time the motor runs",
 "main_valve": "Main valve", "no": "No", "yes": "Yes", "opens_after": "Opens after", "shuts_after": "Shuts after",
 "work_switch": "Switch for lowered", "switch_none": "None", "switch_closed": "Closed when lowered", "switch_open": "Open when lowered",
-"unsaved": "Not saved yet: touch the tick", "relays": "More than 8 relays: fewer sections, or no main valve", "not_kept": "It could not be saved",
+"unsaved": "Not saved yet: touch the tick", "relays": "Not enough relays: fewer sections, or one more relay board", "not_kept": "It could not be saved",
 "test": "Standing still: hold a number, and its valve is open", "lowered": "Lowered now"
 },
 "hu": {
@@ -26,7 +26,7 @@
 "valve": "Egy szelepnek van", "one_relay": "Egy reléje", "motor": "Motorja, két relével", "travel": "Ennyi ideig jár a motor",
 "main_valve": "Van főszelep", "no": "Nem", "yes": "Igen", "opens_after": "Ennyi idő múlva nyit", "shuts_after": "Ennyi idő múlva zár",
 "work_switch": "Leengedés-kapcsoló", "switch_none": "Nincs", "switch_closed": "Leengedve zár", "switch_open": "Leengedve bont",
-"unsaved": "Még nincs elmentve: érintsd meg a pipát", "relays": "8-nál több relé kell: legyen kevesebb szakasz, vagy ne legyen főszelep", "not_kept": "Nem sikerült elmenteni",
+"unsaved": "Még nincs elmentve: érintsd meg a pipát", "relays": "Kevés a relé: legyen kevesebb szakasz, vagy még egy panel", "not_kept": "Nem sikerült elmenteni",
 "test": "Álló helyzetben: tarts nyomva egy számot, és a szelepe nyitva van", "lowered": "Most le van engedve"
 },
 "de": {
@@ -41,7 +41,7 @@
 "valve": "Ein Ventil hat", "one_relay": "Ein Relais", "motor": "Motor, zwei Relais", "travel": "Laufzeit des Motors",
 "main_valve": "Hauptventil", "no": "Nein", "yes": "Ja", "opens_after": "Öffnet nach", "shuts_after": "Schließt nach",
 "work_switch": "Schalter für abgesenkt", "switch_none": "Keiner", "switch_closed": "Abgesenkt geschlossen", "switch_open": "Abgesenkt offen",
-"unsaved": "Noch nicht gespeichert: Haken berühren", "relays": "Mehr als 8 Relais: weniger Teilbreiten oder kein Hauptventil", "not_kept": "Speichern nicht möglich",
+"unsaved": "Noch nicht gespeichert: Haken berühren", "relays": "Zu wenige Relais: weniger Teilbreiten oder ein weiteres Relaismodul", "not_kept": "Speichern nicht möglich",
 "test": "Im Stand: Zahl gedrückt halten, dann ist ihr Ventil offen", "lowered": "Jetzt abgesenkt"
 },
 "fr": {
@@ -56,7 +56,7 @@
 "valve": "Une vanne a", "one_relay": "Un relais", "motor": "Un moteur, deux relais", "travel": "Durée de marche du moteur",
 "main_valve": "Vanne principale", "no": "Non", "yes": "Oui", "opens_after": "S'ouvre après", "shuts_after": "Se ferme après",
 "work_switch": "Capteur position basse", "switch_none": "Aucun", "switch_closed": "Fermé en position basse", "switch_open": "Ouvert en position basse",
-"unsaved": "Pas encore enregistré : touchez la coche", "relays": "Plus de 8 relais : moins de tronçons, ou pas de vanne principale", "not_kept": "Enregistrement impossible",
+"unsaved": "Pas encore enregistré : touchez la coche", "relays": "Pas assez de relais : moins de tronçons, ou un module de plus", "not_kept": "Enregistrement impossible",
 "test": "À l'arrêt : maintenez un chiffre et sa vanne est ouverte", "lowered": "Abaissé maintenant"
 },
 "es": {
@@ -71,7 +71,7 @@
 "valve": "Cada válvula tiene", "one_relay": "Un relé", "motor": "Un motor, dos relés", "travel": "Tiempo que funciona el motor",
 "main_valve": "Válvula principal", "no": "No", "yes": "Sí", "opens_after": "Abre después de", "shuts_after": "Cierra después de",
 "work_switch": "Interruptor de bajado", "switch_none": "Ninguno", "switch_closed": "Cerrado al bajar", "switch_open": "Abierto al bajar",
-"unsaved": "Sin guardar: toque la marca de verificación", "relays": "Más de 8 relés: menos secciones, o sin válvula principal", "not_kept": "No se pudo guardar",
+"unsaved": "Sin guardar: toque la marca de verificación", "relays": "Faltan relés: menos secciones, u otro módulo", "not_kept": "No se pudo guardar",
 "test": "Parado: mantenga pulsado un número y su válvula se abre", "lowered": "Bajado ahora"
 },
 "it": {
@@ -86,7 +86,7 @@
 "valve": "Una valvola ha", "one_relay": "Un relè", "motor": "Un motore, due relè", "travel": "Tempo di corsa del motore",
 "main_valve": "Valvola principale", "no": "No", "yes": "Sì", "opens_after": "Si apre dopo", "shuts_after": "Si chiude dopo",
 "work_switch": "Interruttore di abbassato", "switch_none": "Nessuno", "switch_closed": "Chiuso da abbassato", "switch_open": "Aperto da abbassato",
-"unsaved": "Non ancora salvato: tocca la spunta", "relays": "Più di 8 relè: meno sezioni, o niente valvola principale", "not_kept": "Impossibile salvare",
+"unsaved": "Non ancora salvato: tocca la spunta", "relays": "Mancano relè: meno sezioni, o un altro modulo", "not_kept": "Impossibile salvare",
 "test": "Da fermo: tieni premuto un numero e la sua valvola è aperta", "lowered": "Abbassato adesso"
 },
 "nl": {
@@ -101,7 +101,7 @@
 "valve": "Een klep heeft", "one_relay": "Eén relais", "motor": "Een motor, twee relais", "travel": "Looptijd van de motor",
 "main_valve": "Hoofdklep", "no": "Nee", "yes": "Ja", "opens_after": "Opent na", "shuts_after": "Sluit na",
 "work_switch": "Schakelaar voor gezakt", "switch_none": "Geen", "switch_closed": "Gezakt: gesloten", "switch_open": "Gezakt: open",
-"unsaved": "Nog niet opgeslagen: tik op het vinkje", "relays": "Meer dan 8 relais: minder secties, of geen hoofdklep", "not_kept": "Opslaan is niet gelukt",
+"unsaved": "Nog niet opgeslagen: tik op het vinkje", "relays": "Te weinig relais: minder secties, of een extra module", "not_kept": "Opslaan is niet gelukt",
 "test": "Bij stilstand: houd een cijfer vast en die klep is open", "lowered": "Nu gezakt"
 },
 "pl": {
@@ -116,7 +116,7 @@
 "valve": "Zawór ma", "one_relay": "Jeden przekaźnik", "motor": "Silnik, dwa przekaźniki", "travel": "Czas pracy silnika",
 "main_valve": "Zawór główny", "no": "Nie", "yes": "Tak", "opens_after": "Otwiera po", "shuts_after": "Zamyka po",
 "work_switch": "Czujnik opuszczenia", "switch_none": "Brak", "switch_closed": "Zwarty po opuszczeniu", "switch_open": "Rozwarty po opuszczeniu",
-"unsaved": "Jeszcze niezapisane: dotknij ptaszka", "relays": "Ponad 8 przekaźników: mniej sekcji lub bez zaworu głównego", "not_kept": "Nie udało się zapisać",
+"unsaved": "Jeszcze niezapisane: dotknij ptaszka", "relays": "Za mało przekaźników: mniej sekcji lub jeszcze jeden moduł", "not_kept": "Nie udało się zapisać",
 "test": "Na postoju: przytrzymaj numer, a jego zawór jest otwarty", "lowered": "Teraz opuszczona"
 },
 "cs": {
@@ -131,7 +131,7 @@
 "valve": "Ventil má", "one_relay": "Jedno relé", "motor": "Motor, dvě relé", "travel": "Doba chodu motoru",
 "main_valve": "Hlavní ventil", "no": "Ne", "yes": "Ano", "opens_after": "Otevře po", "shuts_after": "Zavře po",
 "work_switch": "Spínač spuštění", "switch_none": "Žádný", "switch_closed": "Spuštěno: sepnuto", "switch_open": "Spuštěno: rozepnuto",
-"unsaved": "Zatím neuloženo: dotkněte se fajfky", "relays": "Více než 8 relé: méně sekcí, nebo bez hlavního ventilu", "not_kept": "Uložení se nezdařilo",
+"unsaved": "Zatím neuloženo: dotkněte se fajfky", "relays": "Málo relé: méně sekcí, nebo další modul", "not_kept": "Uložení se nezdařilo",
 "test": "Za stání: držte číslo a jeho ventil je otevřený", "lowered": "Teď spuštěno"
 },
 "sk": {
@@ -146,7 +146,7 @@
 "valve": "Ventil má", "one_relay": "Jedno relé", "motor": "Motor, dve relé", "travel": "Čas chodu motora",
 "main_valve": "Hlavný ventil", "no": "Nie", "yes": "Áno", "opens_after": "Otvorí po", "shuts_after": "Zatvorí po",
 "work_switch": "Spínač spustenia", "switch_none": "Žiadny", "switch_closed": "Spustené: zopnutý", "switch_open": "Spustené: rozopnutý",
-"unsaved": "Ešte neuložené: ťuknite na fajku", "relays": "Viac ako 8 relé: menej sekcií, alebo bez hlavného ventilu", "not_kept": "Nepodarilo sa uložiť",
+"unsaved": "Ešte neuložené: ťuknite na fajku", "relays": "Málo relé: menej sekcií, alebo ďalší modul", "not_kept": "Nepodarilo sa uložiť",
 "test": "Pri státí: podržte číslo a jeho ventil je otvorený", "lowered": "Teraz spustené"
 },
 "sl": {
@@ -161,7 +161,7 @@
 "valve": "Ventil ima", "one_relay": "En rele", "motor": "Motor, dva releja", "travel": "Čas delovanja motorja",
 "main_valve": "Glavni ventil", "no": "Ne", "yes": "Da", "opens_after": "Odpre po", "shuts_after": "Zapre po",
 "work_switch": "Stikalo za spuščeno", "switch_none": "Brez", "switch_closed": "Spuščeno: sklenjeno", "switch_open": "Spuščeno: razklenjeno",
-"unsaved": "Še ni shranjeno: dotaknite se kljukice", "relays": "Več kot 8 relejev: manj sekcij ali brez glavnega ventila", "not_kept": "Shranjevanje ni uspelo",
+"unsaved": "Še ni shranjeno: dotaknite se kljukice", "relays": "Premalo relejev: manj sekcij ali še en modul", "not_kept": "Shranjevanje ni uspelo",
 "test": "Med mirovanjem: držite številko in njen ventil je odprt", "lowered": "Zdaj spuščeno"
 },
 "hr": {
@@ -176,7 +176,7 @@
 "valve": "Ventil ima", "one_relay": "Jedan relej", "motor": "Motor, dva releja", "travel": "Vrijeme rada motora",
 "main_valve": "Glavni ventil", "no": "Ne", "yes": "Da", "opens_after": "Otvara nakon", "shuts_after": "Zatvara nakon",
 "work_switch": "Sklopka za spušteno", "switch_none": "Nema", "switch_closed": "Spušteno: zatvorena", "switch_open": "Spušteno: otvorena",
-"unsaved": "Još nije spremljeno: dodirnite kvačicu", "relays": "Više od 8 releja: manje sekcija ili bez glavnog ventila", "not_kept": "Spremanje nije uspjelo",
+"unsaved": "Još nije spremljeno: dodirnite kvačicu", "relays": "Premalo releja: manje sekcija ili još jedan modul", "not_kept": "Spremanje nije uspjelo",
 "test": "U mirovanju: držite broj i njegov ventil je otvoren", "lowered": "Sada spušteno"
 },
 "sr": {
@@ -191,7 +191,7 @@
 "valve": "Ventil ima", "one_relay": "Jedan relej", "motor": "Motor, dva releja", "travel": "Vreme rada motora",
 "main_valve": "Glavni ventil", "no": "Ne", "yes": "Da", "opens_after": "Otvara posle", "shuts_after": "Zatvara posle",
 "work_switch": "Prekidač za spušteno", "switch_none": "Nema", "switch_closed": "Spušteno: zatvoren", "switch_open": "Spušteno: otvoren",
-"unsaved": "Još nije sačuvano: dodirnite kvačicu", "relays": "Više od 8 releja: manje sekcija ili bez glavnog ventila", "not_kept": "Čuvanje nije uspelo",
+"unsaved": "Još nije sačuvano: dodirnite kvačicu", "relays": "Premalo releja: manje sekcija ili još jedan modul", "not_kept": "Čuvanje nije uspelo",
 "test": "U mestu: držite broj i njegov ventil je otvoren", "lowered": "Sada spušteno"
 },
 "ro": {
@@ -206,7 +206,7 @@
 "valve": "O supapă are", "one_relay": "Un releu", "motor": "Un motor, două relee", "travel": "Timpul de mers al motorului",
 "main_valve": "Supapă principală", "no": "Nu", "yes": "Da", "opens_after": "Deschide după", "shuts_after": "Închide după",
 "work_switch": "Întrerupător de coborât", "switch_none": "Niciunul", "switch_closed": "Închis când e coborât", "switch_open": "Deschis când e coborât",
-"unsaved": "Încă nesalvat: atingeți bifa", "relays": "Peste 8 relee: mai puține secțiuni sau fără supapă principală", "not_kept": "Nu s-a putut salva",
+"unsaved": "Încă nesalvat: atingeți bifa", "relays": "Prea puține relee: mai puține secțiuni sau încă un modul", "not_kept": "Nu s-a putut salva",
 "test": "Pe loc: țineți apăsat un număr și supapa lui e deschisă", "lowered": "Coborât acum"
 },
 "bg": {
@@ -221,7 +221,7 @@
 "valve": "Един клапан има", "one_relay": "Едно реле", "motor": "Мотор, две релета", "travel": "Време на работа на мотора",
 "main_valve": "Главен клапан", "no": "Не", "yes": "Да", "opens_after": "Отваря след", "shuts_after": "Затваря след",
 "work_switch": "Датчик за спуснато", "switch_none": "Няма", "switch_closed": "Затворен при спуснато", "switch_open": "Отворен при спуснато",
-"unsaved": "Още не е запазено: докоснете отметката", "relays": "Над 8 релета: по-малко секции или без главен клапан", "not_kept": "Не можа да се запази",
+"unsaved": "Още не е запазено: докоснете отметката", "relays": "Малко релета: по-малко секции или още един модул", "not_kept": "Не можа да се запази",
 "test": "На място: задръжте число и неговият клапан е отворен", "lowered": "Сега е спуснато"
 },
 "ru": {
@@ -236,7 +236,7 @@
 "valve": "У клапана есть", "one_relay": "Одно реле", "motor": "Мотор, два реле", "travel": "Время работы мотора",
 "main_valve": "Главный клапан", "no": "Нет", "yes": "Да", "opens_after": "Открывает через", "shuts_after": "Закрывает через",
 "work_switch": "Датчик опускания", "switch_none": "Нет", "switch_closed": "Замкнут при опускании", "switch_open": "Разомкнут при опускании",
-"unsaved": "Ещё не сохранено: коснитесь галочки", "relays": "Больше 8 реле: меньше секций или без главного клапана", "not_kept": "Не удалось сохранить",
+"unsaved": "Ещё не сохранено: коснитесь галочки", "relays": "Не хватает реле: меньше секций или ещё один модуль", "not_kept": "Не удалось сохранить",
 "test": "Стоя на месте: держите цифру, и её клапан открыт", "lowered": "Сейчас опущено"
 },
 "uk": {
@@ -251,7 +251,7 @@
 "valve": "Клапан має", "one_relay": "Одне реле", "motor": "Мотор, два реле", "travel": "Час роботи мотора",
 "main_valve": "Головний клапан", "no": "Ні", "yes": "Так", "opens_after": "Відкриває через", "shuts_after": "Закриває через",
 "work_switch": "Датчик опускання", "switch_none": "Немає", "switch_closed": "Замкнений в опущеному", "switch_open": "Розімкнений в опущеному",
-"unsaved": "Ще не збережено: торкніться галочки", "relays": "Понад 8 реле: менше секцій або без головного клапана", "not_kept": "Не вдалося зберегти",
+"unsaved": "Ще не збережено: торкніться галочки", "relays": "Бракує реле: менше секцій або ще один модуль", "not_kept": "Не вдалося зберегти",
 "test": "Стоячи на місці: тримайте цифру, і її клапан відкритий", "lowered": "Зараз опущено"
 },
 "da": {
@@ -266,7 +266,7 @@
 "valve": "En ventil har", "one_relay": "Ét relæ", "motor": "En motor, to relæer", "travel": "Motorens løbetid",
 "main_valve": "Hovedventil", "no": "Nej", "yes": "Ja", "opens_after": "Åbner efter", "shuts_after": "Lukker efter",
 "work_switch": "Kontakt for sænket", "switch_none": "Ingen", "switch_closed": "Sluttet når sænket", "switch_open": "Åben når sænket",
-"unsaved": "Ikke gemt endnu: tryk på fluebenet", "relays": "Mere end 8 relæer: færre sektioner eller ingen hovedventil", "not_kept": "Det kunne ikke gemmes",
+"unsaved": "Ikke gemt endnu: tryk på fluebenet", "relays": "For få relæer: færre sektioner eller et modul mere", "not_kept": "Det kunne ikke gemmes",
 "test": "Holder stille: hold et tal nede, så er dets ventil åben", "lowered": "Sænket nu"
 },
 "sv": {
@@ -281,7 +281,7 @@
 "valve": "En ventil har", "one_relay": "Ett relä", "motor": "En motor, två reläer", "travel": "Motorns gångtid",
 "main_valve": "Huvudventil", "no": "Nej", "yes": "Ja", "opens_after": "Öppnar efter", "shuts_after": "Stänger efter",
 "work_switch": "Brytare för nedsänkt", "switch_none": "Ingen", "switch_closed": "Sluten när nedsänkt", "switch_open": "Öppen när nedsänkt",
-"unsaved": "Inte sparat än: tryck på bocken", "relays": "Fler än 8 reläer: färre sektioner eller ingen huvudventil", "not_kept": "Det gick inte att spara",
+"unsaved": "Inte sparat än: tryck på bocken", "relays": "För få reläer: färre sektioner eller en modul till", "not_kept": "Det gick inte att spara",
 "test": "Stillastående: håll in en siffra så är dess ventil öppen", "lowered": "Nedsänkt nu"
 },
 "no": {
@@ -296,7 +296,7 @@
 "valve": "En ventil har", "one_relay": "Ett relé", "motor": "En motor, to releer", "travel": "Motorens gangtid",
 "main_valve": "Hovedventil", "no": "Nei", "yes": "Ja", "opens_after": "Åpner etter", "shuts_after": "Lukker etter",
 "work_switch": "Bryter for senket", "switch_none": "Ingen", "switch_closed": "Sluttet når senket", "switch_open": "Åpen når senket",
-"unsaved": "Ikke lagret ennå: trykk på haken", "relays": "Mer enn 8 releer: færre seksjoner eller ingen hovedventil", "not_kept": "Kunne ikke lagre",
+"unsaved": "Ikke lagret ennå: trykk på haken", "relays": "For få releer: færre seksjoner eller en modul til", "not_kept": "Kunne ikke lagre",
 "test": "Står stille: hold inne et tall, så er ventilen åpen", "lowered": "Senket nå"
 },
 "fi": {
@@ -311,7 +311,7 @@
 "valve": "Venttiilissä on", "one_relay": "Yksi rele", "motor": "Moottori, kaksi relettä", "travel": "Moottorin käyntiaika",
 "main_valve": "Pääventtiili", "no": "Ei", "yes": "Kyllä", "opens_after": "Avautuu viiveellä", "shuts_after": "Sulkeutuu viiveellä",
 "work_switch": "Alaslaskun kytkin", "switch_none": "Ei ole", "switch_closed": "Alhaalla kiinni", "switch_open": "Alhaalla auki",
-"unsaved": "Ei vielä tallennettu: kosketa väkästä", "relays": "Yli 8 relettä: vähemmän lohkoja tai ei pääventtiiliä", "not_kept": "Tallennus ei onnistunut",
+"unsaved": "Ei vielä tallennettu: kosketa väkästä", "relays": "Liian vähän releitä: vähemmän lohkoja tai yksi moduuli lisää", "not_kept": "Tallennus ei onnistunut",
 "test": "Paikallaan: pidä numeroa painettuna, sen venttiili on auki", "lowered": "Nyt laskettuna"
 },
 "et": {
@@ -326,7 +326,7 @@
 "valve": "Klapil on", "one_relay": "Üks relee", "motor": "Mootor, kaks releed", "travel": "Mootori tööaeg",
 "main_valve": "Peaklapp", "no": "Ei", "yes": "Jah", "opens_after": "Avaneb pärast", "shuts_after": "Sulgub pärast",
 "work_switch": "Allalaskmise lüliti", "switch_none": "Puudub", "switch_closed": "All olles suletud", "switch_open": "All olles avatud",
-"unsaved": "Pole veel salvestatud: puuduta linnukest", "relays": "Üle 8 relee: vähem sektsioone või ilma peaklapita", "not_kept": "Salvestamine ei õnnestunud",
+"unsaved": "Pole veel salvestatud: puuduta linnukest", "relays": "Releesid on vähe: vähem sektsioone või veel üks moodul", "not_kept": "Salvestamine ei õnnestunud",
 "test": "Paigal seistes: hoia numbrit all ja selle klapp on avatud", "lowered": "Praegu alla lastud"
 },
 "lv": {
@@ -341,7 +341,7 @@
 "valve": "Vārstam ir", "one_relay": "Viens relejs", "motor": "Motors, divi releji", "travel": "Motora darbības laiks",
 "main_valve": "Galvenais vārsts", "no": "Nē", "yes": "Jā", "opens_after": "Atveras pēc", "shuts_after": "Aizveras pēc",
 "work_switch": "Nolaišanas slēdzis", "switch_none": "Nav", "switch_closed": "Nolaists: saslēgts", "switch_open": "Nolaists: atslēgts",
-"unsaved": "Vēl nav saglabāts: pieskarieties ķeksim", "relays": "Vairāk par 8 relejiem: mazāk sekciju vai bez galvenā vārsta", "not_kept": "Neizdevās saglabāt",
+"unsaved": "Vēl nav saglabāts: pieskarieties ķeksim", "relays": "Par maz releju: mazāk sekciju vai vēl viens modulis", "not_kept": "Neizdevās saglabāt",
 "test": "Stāvot uz vietas: turiet ciparu, un tā vārsts ir atvērts", "lowered": "Tagad nolaists"
 },
 "lt": {
@@ -356,7 +356,7 @@
 "valve": "Vožtuvas turi", "one_relay": "Vieną relę", "motor": "Variklį, dvi reles", "travel": "Variklio veikimo laikas",
 "main_valve": "Pagrindinis vožtuvas", "no": "Ne", "yes": "Taip", "opens_after": "Atsidaro po", "shuts_after": "Užsidaro po",
 "work_switch": "Nuleidimo jungiklis", "switch_none": "Nėra", "switch_closed": "Nuleidus sujungtas", "switch_open": "Nuleidus išjungtas",
-"unsaved": "Dar neįrašyta: palieskite varnelę", "relays": "Daugiau nei 8 relės: mažiau sekcijų arba be pagrindinio vožtuvo", "not_kept": "Įrašyti nepavyko",
+"unsaved": "Dar neįrašyta: palieskite varnelę", "relays": "Per mažai relių: mažiau sekcijų arba dar vienas modulis", "not_kept": "Įrašyti nepavyko",
 "test": "Stovint: laikykite skaičių, ir jo vožtuvas atidarytas", "lowered": "Dabar nuleista"
 },
 "pt": {
@@ -371,7 +371,7 @@
 "valve": "Uma válvula tem", "one_relay": "Um relé", "motor": "Um motor, dois relés", "travel": "Tempo de funcionamento do motor",
 "main_valve": "Válvula principal", "no": "Não", "yes": "Sim", "opens_after": "Abre após", "shuts_after": "Fecha após",
 "work_switch": "Interruptor de baixado", "switch_none": "Nenhum", "switch_closed": "Fechado quando baixado", "switch_open": "Aberto quando baixado",
-"unsaved": "Ainda não gravado: toque no visto", "relays": "Mais de 8 relés: menos seções ou sem válvula principal", "not_kept": "Não foi possível gravar",
+"unsaved": "Ainda não gravado: toque no visto", "relays": "Faltam relés: menos seções ou mais um módulo", "not_kept": "Não foi possível gravar",
 "test": "Parado: segure um número e a válvula dele fica aberta", "lowered": "Baixado agora"
 },
 "tr": {
@@ -386,7 +386,7 @@
 "valve": "Bir vanada", "one_relay": "Bir röle", "motor": "Bir motor, iki röle", "travel": "Motorun çalışma süresi",
 "main_valve": "Ana vana", "no": "Hayır", "yes": "Evet", "opens_after": "Açma gecikmesi", "shuts_after": "Kapama gecikmesi",
 "work_switch": "İndirme anahtarı", "switch_none": "Yok", "switch_closed": "İnikken devre kapalı", "switch_open": "İnikken devre açık",
-"unsaved": "Henüz kaydedilmedi: onay işaretine dokunun", "relays": "8'den fazla röle: daha az bölüm veya ana vanasız", "not_kept": "Kaydedilemedi",
+"unsaved": "Henüz kaydedilmedi: onay işaretine dokunun", "relays": "Röle yetmiyor: daha az bölüm veya bir modül daha", "not_kept": "Kaydedilemedi",
 "test": "Dururken: bir sayıyı basılı tutun, o vana açık kalır", "lowered": "Şu an inik"
 },
 "vi": {
@@ -401,7 +401,7 @@
 "valve": "Mỗi van có", "one_relay": "Một rơ le", "motor": "Mô tơ, hai rơ le", "travel": "Thời gian mô tơ chạy",
 "main_valve": "Van chính", "no": "Không", "yes": "Có", "opens_after": "Mở sau", "shuts_after": "Đóng sau",
 "work_switch": "Công tắc hạ xuống", "switch_none": "Không có", "switch_closed": "Đóng mạch khi hạ", "switch_open": "Hở mạch khi hạ",
-"unsaved": "Chưa lưu: chạm vào dấu tích", "relays": "Hơn 8 rơ le: giảm số đoạn, hoặc không dùng van chính", "not_kept": "Không lưu được",
+"unsaved": "Chưa lưu: chạm vào dấu tích", "relays": "Thiếu rơ le: giảm số đoạn, hoặc thêm một mô-đun", "not_kept": "Không lưu được",
 "test": "Khi đứng yên: giữ một số thì van của số đó mở", "lowered": "Hiện đang hạ"
 },
 "zh": {
@@ -416,7 +416,7 @@
 "valve": "每个阀门使用", "one_relay": "一个继电器", "motor": "电机，两个继电器", "travel": "电机运行时间",
 "main_valve": "主阀", "no": "否", "yes": "是", "opens_after": "打开延迟", "shuts_after": "关闭延迟",
 "work_switch": "下降检测开关", "switch_none": "无", "switch_closed": "下降时闭合", "switch_open": "下降时断开",
-"unsaved": "尚未保存：请点击对勾", "relays": "继电器超过8个：请减少分段，或不用主阀", "not_kept": "无法保存",
+"unsaved": "尚未保存：请点击对勾", "relays": "继电器不够：请减少分段，或再加一个模块", "not_kept": "无法保存",
 "test": "停车时：按住数字，对应阀门打开", "lowered": "现在已下降"
 },
 "ja": {
@@ -431,7 +431,7 @@
 "valve": "バルブ1個につき", "one_relay": "リレー1個", "motor": "モーター、リレー2個", "travel": "モーターの作動時間",
 "main_valve": "メインバルブ", "no": "いいえ", "yes": "はい", "opens_after": "開くまでの時間", "shuts_after": "閉じるまでの時間",
 "work_switch": "下降検知スイッチ", "switch_none": "なし", "switch_closed": "下降時に閉", "switch_open": "下降時に開",
-"unsaved": "未保存です：チェックマークを押してください", "relays": "リレーが8個を超えます：区間を減らすかメインバルブなしに", "not_kept": "保存できませんでした",
+"unsaved": "未保存です：チェックマークを押してください", "relays": "リレー不足：区間を減らすかモジュールを追加", "not_kept": "保存できませんでした",
 "test": "停車中：番号を押し続けると、そのバルブが開きます", "lowered": "現在下降中"
 },
 "gu": {
@@ -446,7 +446,7 @@
 "valve": "એક વાલ્વમાં", "one_relay": "એક રિલે", "motor": "એક મોટર, બે રિલે", "travel": "મોટર ચાલવાનો સમય",
 "main_valve": "મુખ્ય વાલ્વ", "no": "ના", "yes": "હા", "opens_after": "આટલા સમય પછી ખૂલે", "shuts_after": "આટલા સમય પછી બંધ થાય",
 "work_switch": "નીચે ઉતાર્યાની સ્વિચ", "switch_none": "નથી", "switch_closed": "નીચે હોય ત્યારે બંધ", "switch_open": "નીચે હોય ત્યારે ખુલ્લી",
-"unsaved": "હજી સાચવ્યું નથી: ટિક પર અડો", "relays": "8 થી વધુ રિલે: ઓછા વિભાગ રાખો, અથવા મુખ્ય વાલ્વ નહીં", "not_kept": "સાચવી શકાયું નહીં",
+"unsaved": "હજી સાચવ્યું નથી: ટિક પર અડો", "relays": "રિલે ઓછા છે: ઓછા વિભાગ રાખો, અથવા એક મોડ્યુલ ઉમેરો", "not_kept": "સાચવી શકાયું નહીં",
 "test": "ઊભા હો ત્યારે: નંબર દબાવી રાખો, તેનો વાલ્વ ખુલ્લો રહેશે", "lowered": "હમણાં નીચે છે"
 },
 "ta": {
@@ -461,7 +461,7 @@
 "valve": "ஒரு வால்வில்", "one_relay": "ஒரு ரிலே", "motor": "மோட்டார், இரு ரிலே", "travel": "மோட்டார் ஓடும் நேரம்",
 "main_valve": "முதன்மை வால்வு", "no": "இல்லை", "yes": "ஆம்", "opens_after": "இதன் பின் திறக்கும்", "shuts_after": "இதன் பின் மூடும்",
 "work_switch": "இறக்கியதைக் காட்டும் சுவிட்ச்", "switch_none": "இல்லை", "switch_closed": "இறக்கினால் இணையும்", "switch_open": "இறக்கினால் துண்டிக்கும்",
-"unsaved": "இன்னும் சேமிக்கவில்லை: டிக் குறியைத் தொடவும்", "relays": "8-க்கு மேல் ரிலே: பகுதிகளைக் குறைக்கவும், அல்லது முதன்மை வால்வு வேண்டாம்", "not_kept": "சேமிக்க முடியவில்லை",
+"unsaved": "இன்னும் சேமிக்கவில்லை: டிக் குறியைத் தொடவும்", "relays": "ரிலே போதவில்லை: பகுதிகளைக் குறைக்கவும், அல்லது ஒரு தொகுதி சேர்க்கவும்", "not_kept": "சேமிக்க முடியவில்லை",
 "test": "நிற்கும்போது: எண்ணை அழுத்திப் பிடித்தால் அதன் வால்வு திறந்திருக்கும்", "lowered": "இப்போது இறக்கப்பட்டுள்ளது"
 },
 "ur": {
@@ -476,7 +476,7 @@
 "valve": "ایک والو میں", "one_relay": "ایک ریلے", "motor": "ایک موٹر، دو ریلے", "travel": "موٹر چلنے کا وقت",
 "main_valve": "مین والو", "no": "نہیں", "yes": "ہاں", "opens_after": "اتنی دیر بعد کھلے", "shuts_after": "اتنی دیر بعد بند ہو",
 "work_switch": "نیچے ہونے کا سوئچ", "switch_none": "کوئی نہیں", "switch_closed": "نیچے ہو تو سرکٹ بند", "switch_open": "نیچے ہو تو سرکٹ کھلا",
-"unsaved": "ابھی محفوظ نہیں: ٹک کا نشان دبائیں", "relays": "8 سے زیادہ ریلے: حصے کم کریں، یا مین والو نہ رکھیں", "not_kept": "محفوظ نہیں ہو سکا",
+"unsaved": "ابھی محفوظ نہیں: ٹک کا نشان دبائیں", "relays": "ریلے کم ہیں: حصے کم کریں، یا ایک ماڈیول اور لگائیں", "not_kept": "محفوظ نہیں ہو سکا",
 "test": "کھڑی حالت میں: نمبر دبائے رکھیں، اس کا والو کھلا رہے گا", "lowered": "ابھی نیچے ہے"
 },
 "ko": {
@@ -491,7 +491,7 @@
 "valve": "밸브 하나에", "one_relay": "릴레이 1개", "motor": "모터, 릴레이 2개", "travel": "모터 작동 시간",
 "main_valve": "메인 밸브", "no": "아니요", "yes": "예", "opens_after": "열리는 시간", "shuts_after": "닫히는 시간",
 "work_switch": "하강 감지 스위치", "switch_none": "없음", "switch_closed": "하강 시 닫힘", "switch_open": "하강 시 열림",
-"unsaved": "아직 저장 안 됨: 체크 표시를 누르세요", "relays": "릴레이 8개 초과: 섹션을 줄이거나 메인 밸브를 빼세요", "not_kept": "저장할 수 없었습니다",
+"unsaved": "아직 저장 안 됨: 체크 표시를 누르세요", "relays": "릴레이 부족: 섹션을 줄이거나 모듈을 하나 더 다세요", "not_kept": "저장할 수 없었습니다",
 "test": "정지 상태에서 번호를 누르고 있으면 그 밸브가 열립니다", "lowered": "지금 내려와 있음"
 }
 }

@@ -17,8 +17,9 @@ namespace box
 	};
 
 	constexpr std::size_t FIELDS = static_cast<std::size_t>(Field::Count);
-	constexpr std::size_t MOST_SECTIONS = 8;
-	constexpr std::size_t RELAYS = 8; ///< On the board
+	constexpr std::size_t MOST_SECTIONS = 16;
+	constexpr std::size_t RELAYS_OF_ONE = 8; ///< On one board
+	constexpr std::size_t RELAYS = 32; ///< With the most boards that a box can have: panels.hpp
 
 	struct Limits
 	{
@@ -39,9 +40,9 @@ namespace box
 		/// @returns false if the value is out of its limits. The old one stays then
 		bool set(Field field, std::int64_t value);
 
-		/// How many relays the valves need, and whether the board has them
+		/// How many relays the valves need, and whether so many are enough
 		std::size_t relays() const;
-		bool possible() const { return relays() <= RELAYS; }
+		bool possible(std::size_t thereAre = RELAYS) const { return relays() <= thereAre; }
 
 		bool operator==(const Settings &other) const { return values == other.values; }
 		bool operator!=(const Settings &other) const { return !(*this == other); }

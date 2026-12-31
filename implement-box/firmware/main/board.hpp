@@ -14,6 +14,8 @@ namespace board
 	/// Bit 0 is the first. It asks them how they stand
 	/// @returns whether they have done it
 	bool relays(std::uint8_t on);
+	/// Which board of the box this is, 1 to 4: bridges on its inputs say so
+	std::uint8_t number();
 	/// Whether the switch for "lowered" is closed, bouncing and all
 	bool lowered();
 	std::shared_ptr<isobus::CANHardwarePlugin> bus();

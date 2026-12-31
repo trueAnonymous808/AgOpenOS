@@ -23,6 +23,11 @@ namespace box
 		/// not be turned round without a pause.
 		std::uint32_t shut();
 
+		/// The relays that shut everything without us, and for how long: for a board that hears nothing any more. With one relay for
+		/// a valve there are none, as it shuts when its relay goes off.
+		std::uint32_t alone() const;
+		std::uint32_t alone_ms() const { return motors ? static_cast<std::uint32_t>(travel_s * 1000) : 0; }
+
 		/// Whether a motor still runs. Before that the valves are not what the sections want
 		bool moving() const;
 

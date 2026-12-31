@@ -1,14 +1,43 @@
 # The implement box
 
 One program that makes an ISOBUS implement of a plain one: a sprayer, a spreader, a seeder, a slurry tanker. It switches the valves
-of up to 8 sections and has its own pages on the terminal in the cab, where all of it is set up. It works with AgOpenWeb and with any
+of up to 16 sections and has its own pages on the terminal in the cab, where all of it is set up. It works with AgOpenWeb and with any
 other terminal and task controller of the standard.
 
 **It is an experiment.** It has been tried in a virtual machine only: not on a board, not on a factory terminal, not on an implement.
 
+## Three sizes of it
+
+It is the same board and the same program every time. A larger box has more of them, side by side in one case or far apart, all on the
+same ISOBUS cable. A small one becomes a larger one later: the first board finds the others by itself, and nothing else has to be set.
+
+| | Boards | Relays | Valves with one relay | Valves with a motor (two relays) |
+|---|---|---|---|---|
+| small | 1 | 8 | 8 sections | 4 sections |
+| medium | 2 | 16 | 16 sections | 8 sections |
+| large | 3 or 4 | 24 or 32 | 16 sections | 12 or 16 sections |
+
+A main valve needs one relay more. The relays are counted on from board to board: with one relay for a valve, section 9 is the first
+relay of the second board.
+
+Which board it is a bridge says, between an input and DGND. It is read once, when the board begins:
+
+| | Input 7 | Input 8 |
+|---|---|---|
+| first: the box itself, with the switch for "lowered" at its input 1 | open | open |
+| second | bridge | open |
+| third | open | bridge |
+| fourth | bridge | bridge |
+
+The first board tells the others ten times a second what to do (`src/panels.hpp`). One that hears nothing for half a second shuts its
+valves by itself, those with motors too; and when one does not answer, or two have the same bridges, the box shuts everything and says so.
+
+## What is where
+
 - `src/` the box itself, the same everywhere: what it is on the bus, its pages, its settings, its valves
 - `pages/` its pages, in 33 languages
 - `src/main_linux.cpp` it on Linux, with files in place of relays: for the trials
+- `src/helper.cpp` what the second, third and fourth board of a box do
 - `firmware/` it on the board Waveshare ESP32-S3-ETH-8DI-8RO-**C** (the one with a CAN bus), built with ESP-IDF 5.4. `board.cpp` drives the board;
   `imitated.cpp` takes its place in the trials, where the same firmware runs in an imitation of the processor
 

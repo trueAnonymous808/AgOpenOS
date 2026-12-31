@@ -22,9 +22,9 @@ KINDS = ("sprayer", "spreader", "seeder", "slurry", "other")
 STATES = ("off", "working", "lifted", "stopped", "no_speed", "set_up", "no_relays")
 CHOICES = ("as_terminal", "no", "yes", "mounted", "trailed", "one_relay", "motor", "switch_none", "switch_closed", "switch_open")
 NOTES = ("unsaved", "relays", "not_kept")
-SECTIONS = 8
+SECTIONS = FIELDS["Sections"][1]
 
-# The objects that the box speaks of. Where there are eight of them, or one for each text, the first one stands here.
+# The objects that the box speaks of. Where there is one for each section, or for each text, the first one stands here.
 MAIN, MACHINE, WIDTHS, VALVES, TEST = range(1000, 1005)
 MAIN_KEYS, SETUP_KEYS = 2000, 2001
 SOFT_KEY = 5000
@@ -34,6 +34,7 @@ SECTION, SECTION_ROW, TEST_ROW, WIDTH_ROW = 6100, 6200, 6300, 6400     # a point
 SECTION_BUTTON, TEST_BUTTON = 6500, 6600
 FIELD, TEXT = 7000, 8000
 SHUT, OPEN, SWITCHED_OFF = 9000, 9001, 9002
+KEY_SECTION, KEY_TEST = 11, 41      # the numbers that their buttons send
 
 
 SIZES = ((vt.F16x24, 16, 24), (vt.F12x16, 12, 16), (vt.F8x12, 8, 12))
@@ -133,16 +134,16 @@ def pages(language, languages, keys):
 
     # The page for work
     for number, colour in ((SHUT, vt.SILVER), (OPEN, vt.LIME), (SWITCHED_OFF, vt.RED)):
-        p.rect(44, 70, colour, vt.BLACK, 2, object_id=number)
+        p.rect(44, 32, colour, vt.BLACK, 2, object_id=number)
     p.pointer(KIND, text("sprayer"))
     p.pointer(STATE, text("off"))
     p.pointer(MODE, text("by_hand"))
     boom = []
     for i in range(SECTIONS):
         p.pointer(SECTION + i, SHUT)
-        p.button(SECTION_BUTTON + i, 54, 110, 11 + i, [(SECTION + i, 1, 2), (p.text(44, 24, str(i + 1), just=vt.CENTER | vt.MIDDLE), 1, 75)], vt.PANEL)
-        p.row(SECTION_ROW + i, 54, 110, [(SECTION_BUTTON + i, 0, 0)])
-        boom.append((SECTION_ROW + i, 10 + 58 * i, 190))
+        p.button(SECTION_BUTTON + i, 54, 68, KEY_SECTION + i, [(SECTION + i, 1, 2), (p.text(44, 24, str(i + 1), just=vt.CENTER | vt.MIDDLE), 1, 35)], vt.PANEL)
+        p.row(SECTION_ROW + i, 54, 68, [(SECTION_BUTTON + i, 0, 0)])
+        boom.append((SECTION_ROW + i, 10 + 58 * (i % 8), 166 + 74 * (i // 8)))        # the ninth is under the first
     p.number(SPEED, 100, 36, 0, 0.1, 1)
     p.data_mask(MAIN, MAIN_KEYS, [
         (KIND, 10, 10), (STATE, 10, 60), (MODE, 10, 110), *boom,
@@ -201,14 +202,14 @@ def pages(language, languages, keys):
         ("work_switch", choice("WorkSwitch", "switch_none", "switch_closed", "switch_open"), None)])
     rows = [title("page_widths")]
     for i in range(SECTIONS):
-        p.row(WIDTH_ROW + i, 226, 40, [(p.text(30, 36, str(i + 1), vt.F16x24), 0, 0), (number(f"Width{i + 1}"), 40, 0), (p.text(60, 36, "cm"), 160, 0)])
-        rows.append((WIDTH_ROW + i, 10 + 234 * (i // 4), 60 + 64 * (i % 4)))
+        p.row(WIDTH_ROW + i, 226, 40, [(p.text(34, 36, str(i + 1), vt.F16x24), 0, 0), (number(f"Width{i + 1}"), 40, 0), (p.text(60, 36, "cm"), 160, 0)])
+        rows.append((WIDTH_ROW + i, 10 + 234 * (i // 8), 46 + 48 * (i % 8)))
     p.data_mask(WIDTHS, SETUP_KEYS, [*rows, (NOTE, 10, 436)])
     rows = [title("page_test"), (text("test"), 10, 46)]
     for i in range(SECTIONS):
-        p.button(TEST_BUTTON + i, 106, 80, 21 + i, [(p.text(96, 70, str(i + 1), vt.F24x32, vt.CENTER | vt.MIDDLE), 1, 1)])
-        p.row(TEST_ROW + i, 106, 80, [(TEST_BUTTON + i, 0, 0)])
-        rows.append((TEST_ROW + i, 10 + 116 * (i % 4), 100 + 96 * (i // 4)))
+        p.button(TEST_BUTTON + i, 54, 96, KEY_TEST + i, [(p.text(44, 86, str(i + 1), vt.F16x24, vt.CENTER | vt.MIDDLE), 1, 1)])
+        p.row(TEST_ROW + i, 54, 96, [(TEST_BUTTON + i, 0, 0)])
+        rows.append((TEST_ROW + i, 10 + 58 * (i % 8), 98 + 102 * (i // 8)))
     p.data_mask(TEST, SETUP_KEYS, [*rows, (text("lowered"), 10, 310), (LOWERED, 268, 310), (NOTE, 10, 436)])
 
     # What the terminal shows of the box beside others: a boom with its nozzles
@@ -226,7 +227,7 @@ def main():
                  "SHUT OPEN SWITCHED_OFF").split():
         out.append(f"\tconstexpr std::uint16_t {name} = {globals()[name]};")
     out.append(f"\tconstexpr std::uint16_t NOTHING = {vt.NONE};")
-    out.append("\tenum Key : std::uint8_t { KEY_START = 1, KEY_STOP, KEY_SETUP, KEY_NEXT, KEY_SAVE, KEY_BACK, KEY_SECTION = 11, KEY_TEST = 21 };")
+    out.append("\tenum Key : std::uint8_t { KEY_START = 1, KEY_STOP, KEY_SETUP, KEY_NEXT, KEY_SAVE, KEY_BACK, " + f"KEY_SECTION = {KEY_SECTION}, KEY_TEST = {KEY_TEST} }};")
     out += [f"\tconstexpr std::uint16_t TEXT_{k.upper()} = {TEXT + i};" for i, k in enumerate(keys)]
     out.append("\tconstexpr std::uint16_t KINDS[] = { " + ", ".join(f"TEXT_{s.upper()}" for s in KINDS) + " };")
     table = []

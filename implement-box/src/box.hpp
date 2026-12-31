@@ -1,7 +1,9 @@
 // The box: an implement on the ISOBUS whose shape and valves are set on its own pages.
 #pragma once
+#include "hardware.hpp"
 #include "settings.hpp"
 #include "valves.hpp"
+#include "wire.hpp"
 
 #include "agiso_implement/implement.hpp"
 
@@ -9,22 +11,6 @@
 
 namespace box
 {
-	/// What the box needs of the thing that it runs on
-	class Board
-	{
-	public:
-		virtual ~Board() = default;
-		virtual std::uint32_t serial() const = 0; ///< Another one on every board
-		/// Bit 0 is the first. At once, it must not wait
-		/// @returns whether they have done it. If not, nobody knows how the valves stand
-		virtual bool relays(std::uint32_t on) = 0;
-		virtual bool contact() = 0; ///< The switch for "lowered": whether its contact is closed
-		virtual std::string kept() = 0; ///< The settings, empty if there are none
-		virtual bool keep(const std::string &settings) = 0;
-		/// The box begins anew after this update(), with the settings that were kept. All relays are off then
-		virtual void restart() = 0;
-	};
-
 	class Box : public agiso::Implement
 	{
 	public:
@@ -48,6 +34,10 @@ namespace box
 		bool ready() const { return isSetUp; }
 
 	private:
+		/// @param[in] on Those of all boards, the first one is bit 0
+		/// @returns whether they have done it
+		bool relays(std::uint32_t on);
+		std::size_t relays_there() const;
 		void key(std::uint8_t number);
 		void save();
 		void show(const agiso::Inputs &in);
@@ -62,6 +52,8 @@ namespace box
 		const Settings now;
 		Settings draft; ///< What stands on the pages
 		Valves valves;
+		Ear ear{ ANSWER };
+		Panels others; ///< The boards after this one
 		agiso::ImplementRuntime *runtime = nullptr;
 		std::optional<std::size_t> tried; ///< The section whose number is held on the page for trying them
 		std::optional<std::size_t> touched; ///< The one that a finger has just come down on

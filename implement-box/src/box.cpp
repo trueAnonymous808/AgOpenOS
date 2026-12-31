@@ -3,6 +3,7 @@
 #include "pages.hpp"
 
 #include "agiso_implement/implement_runtime.hpp"
+#include "isobus/utility/system_timing.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -47,7 +48,7 @@ namespace box
 		id.serialNumber = std::to_string(board.serial());
 		id.manufacturerName = "Built by its owner";
 		id.hardwareId = "IMPLEMENT-BOX-1";
-		id.softwareVersion = "0.1.0";
+		id.softwareVersion = VERSION;
 		id.productCode = "IMPLEMENT-BOX";
 		id.productBrand = "Implement box";
 		id.productModel = "Implement box";
@@ -89,7 +90,38 @@ namespace box
 	{
 		tried.reset();
 		touched.reset();
-		relaysObey = board.relays(valves.shut());
+		relaysObey = relays(valves.shut());
+	}
+
+	bool Box::relays(std::uint32_t on)
+	{
+		const bool own = board.relays(static_cast<std::uint8_t>(on));
+		if (nullptr == runtime)
+		{
+			return own;
+		}
+		const std::vector<Ear::Heard> heard = ear.take();
+		const std::uint32_t now_ms = isobus::SystemTiming::get_timestamp_ms(); // after that, so nothing was heard later than now
+		const auto self = runtime->get_control_function();
+		for (const Ear::Heard &answer : heard)
+		{
+			others.heard(answer.frame, answer.from, self->get_address(), now_ms);
+		}
+		bool sent = true;
+		for (const Frame &order : others.orders(on, valves.alone(), valves.alone_ms(), now_ms))
+		{
+			sent = say(ORDER, order, self) && sent;
+		}
+		if (!sent)
+		{
+			others.again();
+		}
+		return own && others.obey(now.relays(), now_ms);
+	}
+
+	std::size_t Box::relays_there() const
+	{
+		return others.relays(isobus::SystemTiming::get_timestamp_ms());
 	}
 
 	void Box::on_start(agiso::ImplementRuntime &runtimeToUse)
@@ -113,7 +145,12 @@ namespace box
 			open.assign(now.sections(), false);
 			open[tried.value()] = true;
 		}
-		relaysObey = board.relays(valves.update(open, in.elapsed_s));
+		const bool obeyed = relaysObey;
+		relaysObey = relays(valves.update(open, in.elapsed_s));
+		if (relaysObey && !obeyed)
+		{
+			relaysObey = relays(valves.shut()); // what they missed nobody knows: a motor shuts its valve all the way again
+		}
 		if (!relaysObey)
 		{
 			runtime->request_operation(false); // it goes on asking them to shut, and works again only when somebody starts it
@@ -253,7 +290,7 @@ namespace box
 
 	void Box::save()
 	{
-		if (runtime->get_operating() || !draft.possible())
+		if (runtime->get_operating() || !draft.possible(relays_there()))
 		{
 			return;
 		}
@@ -276,7 +313,7 @@ namespace box
 		{
 			return pages::TEXT_NOT_KEPT;
 		}
-		if (!draft.possible())
+		if (!draft.possible(relays_there()))
 		{
 			return pages::TEXT_RELAYS;
 		}

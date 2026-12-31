@@ -12,6 +12,9 @@ namespace box
 #undef FIELD
 		};
 
+		static_assert(LIMITS[static_cast<std::size_t>(Field::Sections)].most == static_cast<std::int32_t>(MOST_SECTIONS), "settings.def");
+		static_assert(static_cast<std::size_t>(Field::Width1) + MOST_SECTIONS == static_cast<std::size_t>(Field::Motor), "a section without a width");
+
 		std::uint32_t sum(const std::string &text)
 		{
 			std::uint32_t hash = 2166136261U; // FNV-1a

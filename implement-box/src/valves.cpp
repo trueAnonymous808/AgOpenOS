@@ -73,6 +73,16 @@ namespace box
 		return on | ((mainValve && any) ? (1U << (count * (motors ? 2 : 1))) : 0U);
 	}
 
+	std::uint32_t Valves::alone() const
+	{
+		std::uint32_t on = 0;
+		for (std::size_t i = 0; i < motor.size(); i++)
+		{
+			on |= 1U << (2 * i + 1);
+		}
+		return on;
+	}
+
 	bool Valves::moving() const
 	{
 		return std::any_of(motor.begin(), motor.end(), [](const Motor &m) { return m.left_s > 0; });

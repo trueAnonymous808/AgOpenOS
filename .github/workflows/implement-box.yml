@@ -18,7 +18,7 @@ jobs:
         working-directory: implement-box
     steps:
       - uses: actions/checkout@v4
-      - run: g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -o /tmp/parts tests/parts_tests.cpp src/settings.cpp src/valves.cpp && /tmp/parts
+      - run: g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -o /tmp/parts tests/parts_tests.cpp src/panels.cpp src/settings.cpp src/valves.cpp && /tmp/parts
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
       - run: cmake -S . -B build -G Ninja -Wno-dev
       - run: cmake --build build -- -k 0
@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { scenario: [box, boxfield] }
+      matrix: { scenario: [box, boxfield, boxes, boxesfield] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

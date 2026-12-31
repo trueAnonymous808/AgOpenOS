@@ -21,7 +21,7 @@ add_custom_command(
   COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/pages/make_pages.py ${base_SOURCE_DIR}/template/tools ${PAGES}/pages.hpp ${PAGES}
   DEPENDS pages/make_pages.py pages/texts.json src/settings.def)
 
-add_library(box STATIC src/box.cpp src/settings.cpp src/valves.cpp ${PAGES}/pages.hpp)
+add_library(box STATIC src/box.cpp src/helper.cpp src/panels.cpp src/settings.cpp src/valves.cpp src/wire.cpp ${PAGES}/pages.hpp)
 target_include_directories(box PUBLIC src ${PAGES})
 target_link_libraries(box PUBLIC AgIsoImplementBase)
 target_compile_options(box PRIVATE -Wall -Wextra -fno-rtti) # as a board builds it
@@ -32,7 +32,7 @@ target_link_libraries(implement-box PRIVATE box)
 target_link_options(implement-box PRIVATE -static -s)
 
 enable_testing()
-add_executable(parts_tests tests/parts_tests.cpp src/settings.cpp src/valves.cpp)
+add_executable(parts_tests tests/parts_tests.cpp src/panels.cpp src/settings.cpp src/valves.cpp)
 target_include_directories(parts_tests PRIVATE src)
 add_test(NAME box_parts COMMAND parts_tests)
 add_executable(box_tests tests/box_tests.cpp)

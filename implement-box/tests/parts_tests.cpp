@@ -1,4 +1,6 @@
-// The settings and the valves, without a bus. No library: g++ -std=c++17 -Isrc tests/parts_tests.cpp src/settings.cpp src/valves.cpp
+// The settings, the valves and the boards of a box, without a bus. No library:
+//   g++ -std=c++17 -Isrc tests/parts_tests.cpp src/panels.cpp src/settings.cpp src/valves.cpp
+#include "panels.hpp"
 #include "settings.hpp"
 #include "steady.hpp"
 #include "valves.hpp"
@@ -34,7 +36,7 @@ static void settings()
 	Settings s;
 	CHECK(s.possible());
 	CHECK(4 == s.sections());
-	CHECK(!s.set(Field::Sections, 0) && !s.set(Field::Sections, 9) && (4 == s.sections()));
+	CHECK(!s.set(Field::Sections, 0) && !s.set(Field::Sections, 17) && (4 == s.sections()));
 	CHECK(!s.set(Field::Sections, 4294967300LL) && (4 == s.sections())); // 4 in its low half
 	CHECK(s.set(Field::Behind, -500) && !s.set(Field::Behind, -501));
 
@@ -55,11 +57,14 @@ static void settings()
 		}
 	}
 
-	CHECK((8 == s.relays()) && s.possible());
-	CHECK(s.set(Field::MainValve, 1) && (9 == s.relays()) && !s.possible());
-	CHECK(!Settings::read(s.write()).has_value()); // more relays than there are
+	CHECK((8 == s.relays()) && s.possible(8));
+	CHECK(s.set(Field::MainValve, 1) && (9 == s.relays()) && !s.possible(8) && s.possible(16));
 	CHECK((8 == with({ { Field::Sections, 4 }, { Field::Motor, 1 } }).relays()));
-	CHECK(!with({ { Field::Sections, 5 }, { Field::Motor, 1 } }).possible());
+	const Settings most = with({ { Field::Sections, 16 }, { Field::Motor, 1 } });
+	CHECK((32 == most.relays()) && most.possible() && !most.possible(24) && Settings::read(most.write()).has_value());
+	const Settings tooMuch = with({ { Field::Sections, 16 }, { Field::Motor, 1 }, { Field::MainValve, 1 } });
+	CHECK((33 == tooMuch.relays()) && !tooMuch.possible());
+	CHECK(!Settings::read(tooMuch.write()).has_value()); // more relays than a box can have
 }
 
 static void one_wire()
@@ -99,6 +104,19 @@ static void motors()
 	CHECK(0 == v.update(none, 0.02)); // no turning round without a pause
 	CHECK((run(none, 0.3) & 0b10) != 0);
 	CHECK(0 == run(none, 1.2) && !v.moving());
+	CHECK((0b1010 == v.alone()) && (1000 == v.alone_ms())); // the main valve is none of them: it shuts without a relay
+
+	Valves all(with({ { Field::Sections, 16 }, { Field::Motor, 1 } }));
+	CHECK(0xAAAAAAAA == all.alone());
+	for (int i = 0; i < 60; i++)
+	{
+		all.update(std::vector<bool>(16, false), 0.1);
+	}
+	all.update(std::vector<bool>(16, true), 0.1);
+	all.update(std::vector<bool>(16, true), 0.2);
+	CHECK(0x55555555 == all.update(std::vector<bool>(16, true), 0.1));
+	Valves single(with({ { Field::Sections, 16 }, { Field::MainValve, 1 } }));
+	CHECK((0x1FFFF == single.update(std::vector<bool>(16, true), 0.1)) && (0 == single.alone()) && (0 == single.alone_ms()));
 }
 
 /// Whatever is wanted, and however late the calls are: never both ways of one motor, never turned round without a pause, and in
@@ -163,6 +181,188 @@ static void a_contact()
 	CHECK(!stays(false, 300) && stays(true, 60));
 }
 
+/// A box of four boards on a cable that loses what it is told to
+struct Cable
+{
+	static constexpr std::uint8_t HEAD = 0x80;
+	Panels head;
+	std::vector<Panel> others{ Panel(1), Panel(2), Panel(3) };
+	std::uint32_t now = 0xFFFFFFFF - 3000; ///< The clock begins again meanwhile
+	std::uint32_t on = 0, alone = 0, alone_ms = 0;
+	bool plugged[3] = { true, true, true }, answers[3] = { true, true, true };
+	unsigned lost_percent = 0;
+	std::mt19937 random{ 7 };
+
+	bool arrives() { return random() % 100 >= lost_percent; }
+
+	/// @returns the relays of all boards after so many ms
+	std::uint32_t run(int ms)
+	{
+		std::uint32_t are = 0;
+		for (int i = 0; i < ms; i += 10, now += 10)
+		{
+			for (const Frame &order : head.orders(on, alone, alone_ms, now))
+			{
+				for (std::size_t p = 0; p < 3; p++)
+				{
+					if (plugged[p] && arrives())
+					{
+						others[p].heard(order, HEAD, now);
+					}
+				}
+			}
+			are = on & 0xFF;
+			for (std::size_t p = 0; p < 3; p++)
+			{
+				const std::uint32_t its = others[p].relays(now);
+				are |= its << (8 * (p + 1));
+				const auto answer = others[p].answer(answers[p], now);
+				if (answer.has_value() && plugged[p] && arrives())
+				{
+					head.heard(answer.value(), static_cast<std::uint8_t>(0x90 + p), HEAD, now);
+				}
+			}
+		}
+		return are;
+	}
+};
+
+static void several_boards()
+{
+	Cable c;
+	CHECK((8 == c.head.relays(c.now)) && c.head.obey(8, c.now) && !c.head.obey(9, c.now));
+	c.run(600);
+	CHECK((32 == c.head.relays(c.now)) && c.head.obey(32, c.now)); // they are found by themselves
+	c.on = 0x81420F3C;
+	CHECK(0x81420F3C == c.run(20)); // at once, not with the next beat
+	CHECK((0x81420F3C == c.run(5000)) && c.head.obey(32, c.now));
+	c.on = 0;
+	CHECK(0 == c.run(10));
+
+	// One is pulled off: what it holds open shuts by itself, and the box knows it
+	c.on = 0xFFFFFFFF;
+	c.run(300);
+	c.plugged[1] = false;
+	CHECK(0xFFFFFFFF == c.run(300));
+	CHECK((0xFF00FFFF == c.run(300)) && !c.head.obey(17, c.now) && c.head.obey(16, c.now));
+	c.run(1500);
+	CHECK(16 == c.head.relays(c.now)); // the one behind the gap has the wrong number
+	c.on = 0;
+	c.plugged[1] = true;
+	CHECK((0 == c.run(700)) && c.head.obey(32, c.now) && (32 == c.head.relays(c.now)));
+
+	// Its relays do not answer
+	c.answers[2] = false;
+	c.run(600);
+	CHECK(!c.head.obey(25, c.now) && c.head.obey(24, c.now));
+	c.answers[2] = true;
+	c.run(200);
+	CHECK(c.head.obey(25, c.now));
+}
+
+static void alone_with_motors()
+{
+	Cable c;
+	c.alone = 0xAAAAAAAA;
+	c.alone_ms = 3000;
+	c.run(600);
+	c.on = 0x55555555;
+	c.run(300);
+	for (bool &p : c.plugged)
+	{
+		p = false;
+	}
+	c.run(450);
+	c.on = 0;
+	CHECK(0 == c.run(100)); // a pause, before the motors are turned round
+	CHECK(0xAAAAAA00 == c.run(200));
+	CHECK(0xAAAAAA00 == c.run(2800));
+	CHECK(0 == c.run(300)); // and not for ever
+	CHECK(0 == c.run(9000));
+}
+
+static void wrong_boards()
+{
+	const Frame order = { 0xB1, 0xFF, 0, 0, 1, 0xFF, 'I', 'B' };
+	const auto after = [&order](std::size_t place, std::uint8_t value) {
+		Panel p(1);
+		Frame f = order;
+		f[place] = value;
+		p.heard(f, 0x80, 1000);
+		return p.relays(1010);
+	};
+	CHECK(0xFF == after(4, 1));
+	CHECK((0 == after(0, 0xB2)) && (0 == after(0, 0xA1)) && (0 == after(0, 0xB0)) && (0 == after(6, 'X')) && (0 == after(7, 0xFF))); // not for it, or none of ours
+
+	// Two boxes on one cable: it obeys the one that it heard first, until that is gone
+	Panel p(1);
+	p.heard(order, 0x80, 1000);
+	Frame none = order;
+	none[1] = 0;
+	p.heard(none, 0x81, 1100);
+	CHECK(0xFF == p.relays(1110));
+	const Frame says = p.answer(true, 1110).value();
+	CHECK((0xA1 == says[0]) && (0xFF == says[1]) && (0x80 == says[2]) && (1 == says[4]));
+	Panels second;
+	second.heard(says, 0x90, 0x81, 1110);
+	second.orders(0xFF00, 0, 0, 1110);
+	second.heard(says, 0x90, 0x81, 1120);
+	CHECK(!second.obey(16, 1120)); // it does what somebody else wants
+	p.heard(none, 0x81, 1600);
+	CHECK(0 == p.relays(1610));
+
+	// Two boards with the same bridges
+	Panels head;
+	Frame a = { 0xA1, 0, 0x80, 1, 1, 0xFF, 'I', 'B' };
+	head.heard(a, 0x90, 0x80, 1000);
+	CHECK(head.obey(16, 1010) && (16 == head.relays(1010)));
+	head.heard(a, 0x91, 0x80, 1100);
+	CHECK(!head.obey(16, 1110) && (8 == head.relays(1110)) && head.obey(8, 1110));
+}
+
+/// Whatever is lost on the cable: no relay is on for longer than the patience after it was last wanted, and a cable that loses a
+/// little does not stop the work.
+static void a_bad_cable()
+{
+	Cable c;
+	c.lost_percent = 30;
+	c.run(3000);
+	std::uint32_t wanted_ms[32] = {};
+	bool ever[32] = {};
+	int refused = 0;
+	for (int step = 0; step < 60000; step++)
+	{
+		if (0 == c.random() % 50)
+		{
+			c.on ^= 1U << (c.random() % 32);
+		}
+		for (int i = 0; i < 32; i++)
+		{
+			if ((c.on >> i) & 1U)
+			{
+				wanted_ms[i] = c.now;
+				ever[i] = true;
+			}
+		}
+		const std::uint32_t are = c.run(10);
+		refused += c.head.obey(32, c.now) ? 0 : 1;
+		for (int i = 0; i < 32; i++)
+		{
+			CHECK((0 == ((are >> i) & 1U)) || (ever[i] && (c.now - wanted_ms[i] <= PATIENCE_MS + 20)));
+		}
+	}
+	CHECK(refused > 0); // half of all rounds fail: it does notice that
+	c.lost_percent = 2;
+	c.run(3000);
+	refused = 0;
+	for (int step = 0; step < 60000; step++)
+	{
+		c.run(10);
+		refused += c.head.obey(32, c.now) ? 0 : 1;
+	}
+	CHECK(0 == refused);
+}
+
 int main()
 {
 	settings();
@@ -170,6 +370,10 @@ int main()
 	one_wire();
 	motors();
 	anything();
+	several_boards();
+	alone_with_motors();
+	wrong_boards();
+	a_bad_cable();
 	std::cout << (failed ? "FAILED" : "all right") << std::endl;
 	return failed ? 1 : 0;
 }

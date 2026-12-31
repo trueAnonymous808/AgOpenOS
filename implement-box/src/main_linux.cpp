@@ -1,12 +1,13 @@
 // The box as a program under Linux, on a CAN card: for trials without a board. What its relays do stands in a file.
 //
-//   implement-box can1 [--dir /run/box] [--serial 1]
+//   implement-box can1 [--dir /run/box] [--serial 1] [--board 1]       a box of several boards: the others run beside it, as 2 to 4
 //
 // <dir>/log       a JSON object in a line, with the seconds of CLOCK_MONOTONIC: "power on" with the sections from left to right
 //                 as [middle, width] in mm, and "relays", the first one on the left
 // <dir>/orders    a pipe: "contact 0|1", the switch for "lowered"; "broken 0|1", its relays do not answer
 // <dir>/settings  its memory
 #include "box.hpp"
+#include "helper.hpp"
 
 #include "agiso_implement/implement_runtime.hpp"
 #include "isobus/hardware_integration/can_hardware_interface.hpp"
@@ -102,13 +103,13 @@ namespace
 
 		std::uint32_t serial() const override { return number; }
 
-		bool relays(std::uint32_t on) override
+		bool relays(std::uint8_t on) override
 		{
 			if (!broken && (on != last))
 			{
 				last = on;
 				std::string text;
-				for (std::size_t i = 0; i < box::RELAYS; i++)
+				for (std::size_t i = 0; i < box::RELAYS_OF_ONE; i++)
 				{
 					text += ((on >> i) & 1U) ? '1' : '0';
 				}
@@ -157,7 +158,7 @@ namespace
 		const std::uint32_t number;
 		std::ofstream log;
 		int orders = -1;
-		std::uint32_t last = 0;
+		std::uint8_t last = 0;
 		bool closed = false;
 		bool broken = false;
 	};
@@ -166,7 +167,7 @@ namespace
 int main(int argc, char **argv)
 {
 	std::string card, dir = "/run/box";
-	unsigned long serial = 1;
+	unsigned long serial = 1, number = 1;
 	for (int i = 1; i < argc; i++)
 	{
 		const std::string word = argv[i];
@@ -178,14 +179,18 @@ int main(int argc, char **argv)
 		{
 			serial = std::strtoul(argv[++i], nullptr, 10);
 		}
+		else if (("--board" == word) && (i + 1 < argc))
+		{
+			number = std::strtoul(argv[++i], nullptr, 10);
+		}
 		else
 		{
 			card = word;
 		}
 	}
-	if (card.empty() || ('-' == card[0]))
+	if (card.empty() || ('-' == card[0]) || (number < 1) || (number > 1 + box::OTHERS))
 	{
-		std::cerr << "implement-box <CAN card> [--dir /run/box] [--serial 1]" << std::endl;
+		std::cerr << "implement-box <CAN card> [--dir /run/box] [--serial 1] [--board 1]" << std::endl;
 		return 1;
 	}
 	for (const int signal : { SIGINT, SIGTERM })
@@ -203,6 +208,18 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	int result = 0;
+	if (number > 1)
+	{
+		box::Helper helper(board, static_cast<std::uint8_t>(number));
+		board.write("power on", "\"board\": " + std::to_string(number));
+		while (running)
+		{
+			board.contact(); // no switch here, but it takes orders
+			helper.update();
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+	}
+	else
 	{
 		box::Box implement(board);
 		std::string places;

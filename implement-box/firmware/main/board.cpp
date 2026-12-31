@@ -4,6 +4,7 @@
 // where SDA and SCL were found to be the other way round than in the maker's drawing.
 //   Relays 1 to 8    on a TCA9554 at the I2C address 0x20, SCL 41, SDA 42
 //   Input 1          4, low when something flows: the switch for "lowered"
+//   Input 7, 8       10, 11: a bridge to DGND at 7 makes it the second board of a box, at 8 the third, at both the fourth
 //   CAN              TX 17, RX 18
 #include "board.hpp"
 
@@ -19,7 +20,7 @@
 
 namespace
 {
-	constexpr gpio_num_t LOWERED = GPIO_NUM_4;
+	constexpr gpio_num_t LOWERED = GPIO_NUM_4, ONE_MORE = GPIO_NUM_10, TWO_MORE = GPIO_NUM_11;
 
 	constexpr std::uint8_t PINS = 0, OUTPUT = 1, DIRECTION = 3; // registers of the TCA9554
 	constexpr int PATIENCE_MS = 5;
@@ -125,7 +126,7 @@ namespace board
 		const bool off = relays(0);
 
 		gpio_config_t input = {};
-		input.pin_bit_mask = 1ULL << LOWERED;
+		input.pin_bit_mask = (1ULL << LOWERED) | (1ULL << ONE_MORE) | (1ULL << TWO_MORE);
 		input.mode = GPIO_MODE_INPUT;
 		input.pull_up_en = GPIO_PULLUP_ENABLE;
 		ESP_ERROR_CHECK(gpio_config(&input));
@@ -147,6 +148,19 @@ namespace board
 			told_ms = now_ms();
 		}
 		return obey;
+	}
+
+	std::uint8_t number()
+	{
+		std::uint8_t before = 0;
+		for (int same = 0; same < 10;) // a tenth of a second long the same
+		{
+			const std::uint8_t it = static_cast<std::uint8_t>(1 + ((0 == gpio_get_level(ONE_MORE)) ? 1 : 0) + ((0 == gpio_get_level(TWO_MORE)) ? 2 : 0));
+			same = (it == before) ? (same + 1) : 0;
+			before = it;
+			vTaskDelay(pdMS_TO_TICKS(10));
+		}
+		return before;
 	}
 
 	bool lowered()

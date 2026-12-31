@@ -5,7 +5,8 @@ else()
   set(HANGS_ON_IT board.cpp)
 endif()
 idf_component_register(
-  SRCS app_main.cpp ${HANGS_ON_IT} ${BOX}/src/box.cpp ${BOX}/src/settings.cpp ${BOX}/src/valves.cpp
+  SRCS app_main.cpp ${HANGS_ON_IT} ${BOX}/src/box.cpp ${BOX}/src/helper.cpp ${BOX}/src/panels.cpp
+       ${BOX}/src/settings.cpp ${BOX}/src/valves.cpp ${BOX}/src/wire.cpp
   INCLUDE_DIRS . ${BOX}/src
   PRIV_REQUIRES driver esp_driver_gpio esp_driver_i2c esp_driver_uart esp_hw_support esp_timer nvs_flash pthread)
 
