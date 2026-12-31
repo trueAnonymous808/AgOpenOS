@@ -52,6 +52,7 @@ adapter. Two things are missing:
 - **Mind an old drawing of the plug.** One that shows CanH2 on contact 18 and CanL2 on 19 belongs to the AiO 2.5. On the
   [4.5](https://github.com/AgOpenGPS-Official/Boards/tree/HEAD/TeensyModules/AIO%20Standard%20v4/PCB%20Build/AIO%20v4.5%20Std) 18 is the
   power for the Cytron motor driver and 19 is joined to nothing. A CAN wire on 18 could get 12 V there.
+  All 23 contacts of the 4.5: [aio45.en.svg](drawings/aio45.en.svg).
 
 Until then the CAN adapter does the same, and the socket and its wires stay as they are when the AiO takes over.
 
