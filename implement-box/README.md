@@ -30,7 +30,8 @@ Which board it is a bridge says, between an input and DGND. It is read once, whe
 | fourth | bridge | bridge |
 
 The first board tells the others ten times a second what to do (`src/panels.hpp`). One that hears nothing for half a second shuts its
-valves by itself, those with motors too; and when one does not answer, or two have the same bridges, the box shuts everything and says so.
+valves by itself, those with motors too. An order that waited somewhere because the cable was out is not obeyed any more. When one
+does not answer, or two have the same bridges, the box shuts everything and says so.
 
 ## What is where
 

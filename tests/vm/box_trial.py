@@ -394,9 +394,11 @@ def several(run, a, out, ports, name):
     key(BACK)
 
     # --- all together, by hand
-    soon(run, "the map to have it", 20, lambda: seen.now.automatic == 1)
-    page.send("isobus.sectionControl")
-    check("box: by hand", reads(EN["by_hand"], 20) and seen.now.automatic == 0, (shown(), seen.now))
+    def by_hand():
+        if soon(run, "the map to have it", 20, lambda: seen.now.automatic == 1):
+            page.send("isobus.sectionControl")
+        return reads(EN["by_hand"], 20) and soon(run, "the map to have let go", 5, lambda: seen.now.automatic == 0), (shown(), seen.now)
+    check("box: by hand", *by_hand())
 
     def opens():
         t = clock()
@@ -404,6 +406,19 @@ def several(run, a, out, ports, name):
         return bool(soon(run, "all to be open", 10, lambda: went(t) == [main, all_open, main], 0.5)), went(t)
     check("box: started, all its valves open, on every board", *opens())
     check("box: it says that it works", reads(EN["working"]), shown())
+
+    # --- the cable is out for a while, with all open. What the boards told each other until then waits in their queues
+    vm.sh("ip link set can1 down")
+    time.sleep(5)
+    check("box: pulled off the bus, all its boards shut", it.relays() == it.none, it.relays())
+    t = clock()
+    vm.sh("ip link set can1 up")
+    check("box: plugged in again it is off", reads(EN["off"], 60), (shown(), terminal.told()))
+    check("box: and all shut once more, after the cable", shuts_all(t), went(t))
+    wrong = [(when, x) for when, x in it.changes(t) if "1" in x[:2 * n:2] + x[2 * n]]
+    check("box: no board opened anything, not for a moment", not wrong, wrong)
+    check("box: by hand again", *by_hand())
+    check("box: it opens again when it is started", *opens())
 
     # --- a board loses its power, and gets it back
     t = clock()

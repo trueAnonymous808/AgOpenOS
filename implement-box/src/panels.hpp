@@ -10,13 +10,29 @@ namespace box
 {
 	/// @details The first board is the box. It tells every other one ten times a second which of its relays shall be on, and that one
 	/// answers how they stand. Both are messages of our own (Proprietary B of ISO 11783-3), which no other device needs to know:
-	///   order    B0h + number, relays on, relays on when the first board falls silent, for how long (0.2 s), counter, FFh, 'I', 'B'
-	///   answer   A0h + number, relays on, address of the board that it obeys, counter, whether the relays answer, FFh, 'I', 'B'
-	/// The number is 1 to 3 for the second to the fourth board.
+	///   order    B0h + number, relays on, relays on when the first board falls silent, for how long (0.2 s), mark, mark of the last answer, 'I', 'B'
+	///   answer   A0h + number, relays on, address of the board that it obeys, mark of the last order, whether the relays answer, mark, 'I', 'B'
+	/// The number is 1 to 3 for the second to the fourth board. Each side believes only what has a mark that it gave out itself a
+	/// moment ago: while the cable is out, orders wait in the queues, and an old one would open valves when it is plugged in again.
 	using Frame = std::array<std::uint8_t, 8>;
 	constexpr std::uint32_t ORDER = 0xFFB0, ANSWER = 0xFFB1; ///< Their parameter groups
 	constexpr std::size_t OTHERS = RELAYS / RELAYS_OF_ONE - 1;
 	constexpr std::uint32_t REPEAT_MS = 100, PATIENCE_MS = 500, PAUSE_MS = 200;
+
+	/// The marks that one side gave out
+	class Marks
+	{
+	public:
+		std::uint8_t next(std::uint32_t now_ms);
+		/// The same as the last time
+		std::uint8_t again(std::uint32_t now_ms);
+		/// @returns whether it was given out no longer ago than the patience
+		bool isFresh(std::uint8_t mark, std::uint32_t now_ms) const;
+
+	private:
+		std::array<std::optional<std::uint32_t>, 256> given_ms;
+		std::uint8_t last = 0;
+	};
 
 	/// What the first board knows of the others
 	class Panels
@@ -41,13 +57,13 @@ namespace box
 	private:
 		struct Other
 		{
-			std::uint8_t on = 0, from = 0;
+			std::uint8_t on = 0, from = 0, mark = 0;
 			bool isThere(std::uint32_t now_ms) const;
 			bool isTwice(std::uint32_t now_ms) const;
 			std::optional<std::uint32_t> heard_ms, did_ms, twice_ms, told_ms;
 		};
 		std::array<Other, OTHERS> others;
-		std::uint8_t counter = 0;
+		Marks marks;
 	};
 
 	/// What another board does. It has no settings and no page: the first one tells it everything
@@ -65,10 +81,11 @@ namespace box
 
 	private:
 		const std::uint8_t number;
-		std::uint8_t on = 0, alone = 0, head = NOBODY, counter = 0;
+		std::uint8_t on = 0, alone = 0, head = NOBODY, mark = 0;
 		std::uint32_t alone_ms = 0, heard_ms = 0;
 		std::optional<std::uint32_t> said_ms;
-		bool asked = false;
+		Marks marks;
+		bool asked = false, isAlone = false;
 		static constexpr std::uint8_t NOBODY = 0xFE;
 	};
 }

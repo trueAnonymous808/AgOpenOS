@@ -27,6 +27,23 @@ namespace box
 		}
 	}
 
+	std::uint8_t Marks::next(std::uint32_t now_ms)
+	{
+		last++;
+		return again(now_ms);
+	}
+
+	std::uint8_t Marks::again(std::uint32_t now_ms)
+	{
+		given_ms[last] = now_ms;
+		return last;
+	}
+
+	bool Marks::isFresh(std::uint8_t mark, std::uint32_t now_ms) const
+	{
+		return within(given_ms[mark], now_ms, PATIENCE_MS);
+	}
+
 	// --- The first board ---------------------------------------------------------------------------
 
 	bool Panels::Other::isThere(std::uint32_t now_ms) const
@@ -53,7 +70,8 @@ namespace box
 		}
 		it.from = from;
 		it.heard_ms = now_ms;
-		if ((self == answer[2]) && (it.on == answer[1]) && (1 == answer[4]))
+		it.mark = answer[5];
+		if ((self == answer[2]) && (it.on == answer[1]) && (1 == answer[4]) && marks.isFresh(answer[3], now_ms))
 		{
 			it.did_ms = now_ms;
 		}
@@ -71,8 +89,8 @@ namespace box
 			{
 				it.told_ms = now_ms;
 				const std::uint32_t units = std::min<std::uint32_t>((alone_ms + UNIT_MS - 1) / UNIT_MS, 0xFF);
-				counter++;
-				result.push_back(Frame{ static_cast<std::uint8_t>(IS_ORDER + i + 1), it.on, of(alone, i), static_cast<std::uint8_t>(units), counter, 0xFF, 'I', 'B' });
+				const std::uint8_t mark = marks.next(now_ms);
+				result.push_back(Frame{ static_cast<std::uint8_t>(IS_ORDER + i + 1), it.on, of(alone, i), static_cast<std::uint8_t>(units), mark, it.mark, 'I', 'B' });
 			}
 		}
 		return result;
@@ -129,13 +147,17 @@ namespace box
 		{
 			return; // another box on the same cable. It hears whom this board obeys
 		}
+		asked = true;
+		if (!marks.isFresh(order[5], now_ms))
+		{
+			return; // it waited somewhere, and what it wants may be long over
+		}
 		head = from;
 		heard_ms = now_ms;
 		on = order[1];
 		alone = order[2];
 		alone_ms = order[3] * UNIT_MS;
-		counter = order[4];
-		asked = true;
+		mark = order[4];
 	}
 
 	std::uint8_t Panel::relays(std::uint32_t now_ms)
@@ -170,6 +192,9 @@ namespace box
 		}
 		asked = false;
 		said_ms = now_ms;
-		return Frame{ static_cast<std::uint8_t>(IS_ANSWER + number), relays(now_ms), head, counter, static_cast<std::uint8_t>(obey ? 1 : 0), 0xFF, 'I', 'B' };
+		// As long as it is alone it stays with one mark, a new one: after hours, too, no order from before has it
+		const std::uint8_t its = (isAlone && (NOBODY == head)) ? marks.again(now_ms) : marks.next(now_ms);
+		isAlone = NOBODY == head;
+		return Frame{ static_cast<std::uint8_t>(IS_ANSWER + number), relays(now_ms), head, mark, static_cast<std::uint8_t>(obey ? 1 : 0), its, 'I', 'B' };
 	}
 }

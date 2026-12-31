@@ -191,6 +191,8 @@ struct Cable
 	std::uint32_t on = 0, alone = 0, alone_ms = 0;
 	bool plugged[3] = { true, true, true }, answers[3] = { true, true, true };
 	unsigned lost_percent = 0;
+	bool keeps = false; ///< What the head says while a board is pulled off waits in a queue, and comes when it is there again
+	std::vector<Frame> waiting[3];
 	std::mt19937 random{ 7 };
 
 	bool arrives() { return random() % 100 >= lost_percent; }
@@ -201,10 +203,22 @@ struct Cable
 		std::uint32_t are = 0;
 		for (int i = 0; i < ms; i += 10, now += 10)
 		{
+			for (std::size_t p = 0; p < 3; p++)
+			{
+				if (plugged[p] && !waiting[p].empty())
+				{
+					others[p].heard(waiting[p].front(), HEAD, now);
+					waiting[p].erase(waiting[p].begin());
+				}
+			}
 			for (const Frame &order : head.orders(on, alone, alone_ms, now))
 			{
 				for (std::size_t p = 0; p < 3; p++)
 				{
+					if (keeps && !plugged[p])
+					{
+						waiting[p].push_back(order);
+					}
 					if (plugged[p] && arrives())
 					{
 						others[p].heard(order, HEAD, now);
@@ -260,6 +274,37 @@ static void several_boards()
 	CHECK(c.head.obey(25, c.now));
 }
 
+/// The cable is pulled out while all is open, and plugged in again: what was said before must not open anything
+static void old_orders()
+{
+	for (const int out_ms : { 700, 1400, 5000, 127000, 128000, 129000, 256000 }) // the marks begin anew after a while
+	{
+		Cable c;
+		c.keeps = true;
+		c.run(600);
+		c.on = 0xFFFFFFFF;
+		CHECK(0xFFFFFFFF == c.run(300));
+		for (bool &p : c.plugged)
+		{
+			p = false;
+		}
+		c.run(400);
+		c.on = 0; // the head has noticed it, too
+		CHECK((0 == c.run(out_ms - 400)) && !c.waiting[0].empty());
+		for (bool &p : c.plugged)
+		{
+			p = true;
+		}
+		for (int i = 0; i < 300; i++)
+		{
+			CHECK(0 == c.run(10));
+		}
+		CHECK(c.waiting[0].empty() && c.head.obey(32, c.now));
+		c.on = 0xFFFFFFFF;
+		CHECK(0xFFFFFFFF == c.run(20));
+	}
+}
+
 static void alone_with_motors()
 {
 	Cable c;
@@ -283,9 +328,10 @@ static void alone_with_motors()
 
 static void wrong_boards()
 {
-	const Frame order = { 0xB1, 0xFF, 0, 0, 1, 0xFF, 'I', 'B' };
+	const Frame order = { 0xB1, 0xFF, 0, 0, 1, 1, 'I', 'B' };
 	const auto after = [&order](std::size_t place, std::uint8_t value) {
 		Panel p(1);
+		CHECK(order[5] == p.answer(true, 990).value()[5]);
 		Frame f = order;
 		f[place] = value;
 		p.heard(f, 0x80, 1000);
@@ -293,9 +339,11 @@ static void wrong_boards()
 	};
 	CHECK(0xFF == after(4, 1));
 	CHECK((0 == after(0, 0xB2)) && (0 == after(0, 0xA1)) && (0 == after(0, 0xB0)) && (0 == after(6, 'X')) && (0 == after(7, 0xFF))); // not for it, or none of ours
+	CHECK((0 == after(5, 0)) && (0 == after(5, 2))); // marks that it did not give out
 
 	// Two boxes on one cable: it obeys the one that it heard first, until that is gone
 	Panel p(1);
+	p.answer(true, 990);
 	p.heard(order, 0x80, 1000);
 	Frame none = order;
 	none[1] = 0;
@@ -308,12 +356,19 @@ static void wrong_boards()
 	second.orders(0xFF00, 0, 0, 1110);
 	second.heard(says, 0x90, 0x81, 1120);
 	CHECK(!second.obey(16, 1120)); // it does what somebody else wants
+	CHECK(0xFF == p.relays(1490));
+	none[5] = p.answer(true, 1495).value()[5];
+	none[1] = 0x0F;
 	p.heard(none, 0x81, 1600);
-	CHECK(0 == p.relays(1610));
+	CHECK(0x0F == p.relays(1610));
 
 	// Two boards with the same bridges
 	Panels head;
-	Frame a = { 0xA1, 0, 0x80, 1, 1, 0xFF, 'I', 'B' };
+	Frame a = { 0xA1, 0, 0x80, 0, 1, 7, 'I', 'B' };
+	head.heard(a, 0x90, 0x80, 990);
+	const std::vector<Frame> first = head.orders(0, 0, 0, 995);
+	CHECK((1 == first.size()) && (7 == first[0][5]) && !head.obey(16, 995));
+	a[3] = first[0][4];
 	head.heard(a, 0x90, 0x80, 1000);
 	CHECK(head.obey(16, 1010) && (16 == head.relays(1010)));
 	head.heard(a, 0x91, 0x80, 1100);
@@ -371,6 +426,7 @@ int main()
 	motors();
 	anything();
 	several_boards();
+	old_orders();
 	alone_with_motors();
 	wrong_boards();
 	a_bad_cable();

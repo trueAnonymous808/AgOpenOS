@@ -96,8 +96,8 @@ class Pool(vt.Pool):
                         + vt.u8(len(items)) + vt.u8(0) + vt.children(items), refs=[i for i, _, _ in items])
 
     def row(self, object_id, w, h, items):
-        """A container with a number of ours, so that it can be hidden."""
-        return self.add(object_id, vt.u8(3) + vt.u16(w) + vt.u16(h) + vt.u8(0) + vt.u8(len(items)) + vt.u8(0) + vt.children(items),
+        """A container with a number of ours. It is hidden until the box shows it: nobody sees a section that is not there."""
+        return self.add(object_id, vt.u8(3) + vt.u16(w) + vt.u16(h) + vt.u8(1) + vt.u8(len(items)) + vt.u8(0) + vt.children(items),
                         refs=[i for i, _, _ in items])
 
 
