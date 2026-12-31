@@ -1502,14 +1502,15 @@ def scenario_repair(a, out, ports):
     # A monitor that was unplugged is a new one for the compositor, with no scale of its own. No plug can be pulled here: the scale is taken away.
     randr = "runuser -u kiosk -- env XDG_RUNTIME_DIR=/run/user/901 WAYLAND_DISPLAY=wayland-0 wlr-randr"
     look = randr + " 2>&1 | grep -e Scale || true"
-    seen = [vm.out_of(look)]
+    # The watch looks every 5 s and may be quicker than a second look of ours at the lost scale. That it set the monitor again stands in the journal.
+    times = lambda: int(vm.out_of("journalctl -b --no-pager -o cat -t aow-kiosk | grep -c '^output=' || true"))     # noqa: E731
+    seen, was = [vm.out_of(look)], times()
     vm.sh(f"{randr} --output $({randr} | sed -n '1s/ .*//p') --scale 1")
-    seen.append(vm.out_of(look))
     with contextlib.suppress(TimeoutError):
-        wait("the scale", 20, lambda: vm.out_of(look) == seen[0], 0.5)
-    seen.append(vm.out_of(look))
+        wait("the scale", 20, lambda: times() > was and vm.out_of(look) == seen[0], 0.5)
+    seen += [vm.out_of(look), was, times()]
     print("     the monitor:", seen, flush=True)
-    check("a monitor that has lost its scale gets it again", seen[1] != seen[0] == seen[2] and vm.map_drawn(), seen)
+    check("a monitor that has lost its scale gets it again", "0.75" in seen[0] and seen[0] == seen[1] and seen[3] == seen[2] + 1 and vm.map_drawn(), seen)
     fills(vm, 0.75)
     vm.sh("runuser -u agopenweb -- sh -c 'echo kept >/data/agopenweb/AgOpenWeb/mine' && echo '{\"current\": \"1.0\"}' >/data/apps/state.json && echo '{}' >/data/system/pin.json && sync")
     check("shuts down by itself", vm.off())
