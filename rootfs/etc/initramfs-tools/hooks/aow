@@ -8,9 +8,11 @@ copy_exec /sbin/e2fsck
 copy_exec /sbin/blkid
 copy_exec /usr/lib/aow/splash
 copy_file logo /usr/share/aow/logo.ppm
+# vmd: the storage of many newer Intel machines hides behind it (RST, "RAID"). The stick finds it there, so the installed system has
+# to, as well. ufshcd-pci: the soldered memory of some newer tablets.
 auto_add_modules base mmc block ata usb_storage
 manual_add_modules squashfs overlay loop ext4 vfat nls_cp437 nls_ascii nls_iso8859-1 nls_utf8 \
-	usb-storage uas sd_mod sdhci-pci sdhci-acpi mmc_block nvme ahci \
+	usb-storage uas sd_mod sdhci-pci sdhci-acpi mmc_block nvme vmd ahci ufshcd-pci \
 	virtio_scsi virtio_blk vmw_pvscsi mptspi hv_storvsc hv_vmbus
 # Names of devices, only for people to read.
 rm -f "$DESTDIR/usr/lib/udev/hwdb.bin" "$DESTDIR/lib/udev/hwdb.bin"

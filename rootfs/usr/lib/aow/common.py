@@ -271,6 +271,18 @@ def version_key(text):
     return m and ([int(n) for n in m.group(1).split(".")], not m.group(2))
 
 
+SYS_BLOCK = "/sys/class/block"
+
+
+def built_in(path, blocks=None):
+    """Memory soldered into a tablet (eMMC). lsblk calls it "hotplug", like a card one can take out."""
+    try:
+        with open(f"{blocks or SYS_BLOCK}/{os.path.basename(path)}/device/type", encoding="ascii") as f:
+            return f.read().strip() == "MMC"
+    except (OSError, ValueError):
+        return False
+
+
 def running_program():
     """The program copy app-select chose: {"version": the release it came with, "program": its own version}."""
     image = read_json(f"{SHARE}/version.json", {})

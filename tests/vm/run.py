@@ -1306,10 +1306,14 @@ def scenario_update(a, out, ports):
     if not check("update: installs from a stick", r["state"] == "done", r):
         print(vm.out_of("journalctl -b --no-pager -u 'aow-do@*' | tail -40"))
     vm.off()
+    # The driver switches off as soon as the map is there, before the new version has proven itself: that is no failed start.
+    vm = boot(out, disk, ports, "v2-early", screen=(1366, 768))
+    wait("the map of the new version", 90, lambda: "one more try" in vm.out_of("journalctl -b --no-pager -o cat -u aow-health | cat"), 1)
+    vm.kill()
     vm = boot(out, disk, ports, "v2", screen=(1366, 768))
     vm.sh("systemctl stop aow-health")      # as if its program did not come up well
     vm.program_up()
-    check("update: the new slot runs", vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=B")
+    check("update: the new slot runs, also after it was switched off early", vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=B")
     env = f"mkdir -p /mnt; mount -o ro {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
     bad = signed(out, "bad.aowup", a.key, "system", "test-3", {**f, "rootfs.squashfs": junk})
     s = make_stick(out, "bad", 400, [bad])

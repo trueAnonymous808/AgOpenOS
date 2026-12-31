@@ -188,13 +188,14 @@ def look_after_wifi(wifi, _):
             continue
         if busy and not silent and not wifi.asked[card]:        # the first look after the start: it is just at it
             continue
-        known = {}
-        for ln in out("nmcli", "-t", "-f", "UUID,TYPE,AUTOCONNECT,ACTIVE", "connection", "show").splitlines():
-            uuid, kind, auto, active = (ln.split(":") + [""] * 4)[:4]
-            if kind == "802-11-wireless" and auto == "yes" and (busy and not silent or active == "no"):
+        known, here = {}, set()     # here: what NetworkManager is trying on this card. What is on another card is left to that one.
+        for ln in out("nmcli", "-t", "-f", "UUID,TYPE,AUTOCONNECT,ACTIVE,DEVICE", "connection", "show").splitlines():
+            uuid, kind, auto, active, on = (ln.split(":") + [""] * 5)[:5]
+            if kind == "802-11-wireless" and auto == "yes" and (active == "no" or busy and not silent and on == card):
                 ssid, mode = (out("nmcli", "-e", "no", "-g", f"802-11-wireless.{k}", "connection", "show", uuid).rstrip("\n") for k in ("ssid", "mode"))
                 if mode != "ap":
                     known[ssid] = uuid
+                    here |= {uuid} if active == "yes" else set()
         if not known:
             continue
         heard = [known[ssid] for ssid in out("nmcli", "-e", "no", "-g", "SSID", "device", "wifi", "list", "ifname", card,
@@ -204,8 +205,11 @@ def look_after_wifi(wifi, _):
         # The search takes up to 20 s, and makes NetworkManager begin by itself. What came of that meanwhile is not broken off.
         if silent and own(card) or not busy and card_states().get(card) != "disconnected":
             continue
-        # NetworkManager is trying by itself, again and again: its next try is with this. It is left alone, but not for ever.
-        order = silent or not busy or wifi.asked[card] % 4 == 0
+        # NetworkManager is trying one by itself, again and again: its next try is with this. It is left alone, but not for ever, and
+        # not for long when we know another one that is here, too.
+        others = [u for u in heard if u not in here]
+        order = silent or not busy or wifi.asked[card] % (2 if here and others else 4) == 0
+        heard = others if order and others else [u for u in heard if u in here] or heard
         turns = wifi.tried.setdefault(card, {})
         tried = turns.setdefault(order, {})
         uuid = min(heard, key=lambda u: tried.get(u, -1))       # each has its turn, and of two the stronger one goes first

@@ -36,7 +36,8 @@ compiled when the image is built (`start.py`). The screen's session does not wai
 The saved logs tell how long the machine took to start and with what.
 
 GRUB reads `aow_slot`. After a system update the new slot is on trial: when it does not report a
-good start (`aow-health`), the next start goes back to the old slot by itself. After three starts
+good start (`aow-health`), the next start goes back to the old slot by itself. One that showed its map and was switched off before
+it was confirmed has one more try. After three starts
 in a row without a good one, the start menu is shown.
 
 `aow-watch` (root) begins 6 s after the networks, with the WiFi alone and only with what the map leaves of the processor: a known

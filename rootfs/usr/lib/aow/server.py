@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import report
 import light
-from common import (BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, LIGHT, PIN, RUN, SHARE, SYSRUN, ZONEINFO, charge_limits, clean_settings,
+from common import (BadRequest, built_in, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, LIGHT, PIN, RUN, SHARE, SYSRUN, ZONEINFO, charge_limits, clean_settings,
                     LSBLK, external_power, is_live, load_settings, mobile_card, mobile_command, MOBILE_UUID, parent_disk, pin_fits, read_json, running_program,
                     SUPPLIES, supplies, valid_wired, version_key, wired_command,
                     write_json)
@@ -863,7 +863,7 @@ def disks(_):
         parts = d.get("children", [])
         labels = {p.get("partlabel") for p in parts}
         out.append({"disk": d["path"], "size": d["size"], "serial": d["serial"] or "",
-                    "model": (d["model"] or "").strip(), "usb": d["tran"] == "usb" or bool(d["hotplug"]),
+                    "model": (d["model"] or "").strip(), "usb": d["tran"] == "usb" or bool(d["hotplug"]) and not built_in(d["path"]),
                     "small": d["size"] < MIN_DISK, "parts": len(parts),
                     "windows": any(p.get("fstype") in ("ntfs", "BitLocker") for p in parts),
                     "agopenos": {"AOW-ESP", "AOW-A", "AOW-B", "AOW-DATA"} <= labels})
@@ -1052,12 +1052,18 @@ class Download(Fetching):
         return {}
 
     def bring(self, item):
-        part, note = f"{DOWNLOAD}/update.part", f"{DOWNLOAD}/part.json"
+        part, note, ready = f"{DOWNLOAD}/update.part", f"{DOWNLOAD}/part.json", f"{DOWNLOAD}/update.bin"
+        if os.path.exists(ready):       # the power went while it was being installed
+            if os.path.getsize(ready) == item["size"]:
+                write_json(note, {"url": item["url"], "size": item["size"]})
+                os.replace(ready, part)
+            else:
+                os.unlink(ready)
 
         def tell(done, waiting):
             self.state = {"state": "running", "progress": done / item["size"], "waiting": waiting}
         self.whole(item, part, note, tell)
-        os.replace(part, f"{DOWNLOAD}/update.bin")
+        os.replace(part, ready)
         os.unlink(note)
 
 

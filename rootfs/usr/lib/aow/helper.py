@@ -33,9 +33,9 @@ import time
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import (APP_DATA, BadRequest, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
+from common import (APP_DATA, BadRequest, built_in, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, PIN, RUN, SETTINGS, SHARE, SYSRUN,
                     LSBLK, ZONEINFO, charge_limits, clean_settings, is_live, level_now, load_settings, parent_disk, pin_hash, read_json,
-                    valid_wired, wifi_region, wired_command, write_file, write_json)
+                    running_program, SYS_BLOCK, valid_wired, version_key, wifi_region, wired_command, write_file, write_json)
 
 ESP = "/run/aow/esp"
 USB = "/run/aow/usb"
@@ -905,7 +905,18 @@ def try_slot(slot, env):
         os.unlink(f"{DATA}/system/fell.json")
     with next_start() as chosen:
         open(chosen, "w").close()
-        grubenv_write(f"{ESP}/agopenos/grubenv", {**{k: v for k, v in env.items() if k not in ("aow_tried", "aow_starts", "aow_failed")}, "aow_slot": slot, "aow_trial": "1"})
+        grubenv_write(f"{ESP}/agopenos/grubenv", {**{k: v for k, v in env.items() if k not in ("aow_tried", "aow_again", "aow_starts", "aow_failed")}, "aow_slot": slot, "aow_trial": "1"})
+
+
+def once_more():
+    """A new version shows its map. Switched off before its start is confirmed it would pass for one that does not start, and GRUB
+    would go back at the next one: so it has one more try, but only one."""
+    with mounted(own_disk()[1]["AOW-ESP"], ESP), next_start() as chosen:
+        env = grubenv_read(f"{ESP}/agopenos/grubenv")
+        if env.get("aow_trial") == env.get("aow_tried") == "1" and "aow_again" not in env and env.get("aow_slot", "A") == cmdline("aow.slot") \
+                and not os.path.exists(chosen):
+            grubenv_write(f"{ESP}/agopenos/grubenv", {**{k: v for k, v in env.items() if k != "aow_tried"}, "aow_again": "1"})
+            print("the new version shows its map: it has one more try, should it be switched off now", flush=True)
 
 
 def proven():
@@ -914,7 +925,7 @@ def proven():
     with mounted(own_disk()[1]["AOW-ESP"], ESP):
         for _ in range(60):     # a good start is confirmed within a minute
             env = grubenv_read(f"{ESP}/agopenos/grubenv")
-            if os.path.exists(f"{RUN}/good-start") or env.get("aow_slot", "A") == cmdline("aow.slot") and not env.get("aow_trial"):
+            if os.path.exists(f"{RUN}/good-start") or env.get("aow_slot", "A") == cmdline("aow.slot") and env.get("aow_trial") != "1":       # GRUB leaves a 0
                 return
             time.sleep(1)
     raise BadRequest("not-proven")
@@ -922,7 +933,7 @@ def proven():
 
 def health():
     """Good = the program answers and the page is alive for a while. Then the start is confirmed."""
-    good = 0
+    good, shown = 0, is_live()
     for _ in range(100):
         time.sleep(3)
         ok = True
@@ -932,6 +943,12 @@ def health():
         except OSError:
             ok = False
         good = good + 1 if ok else 0
+        if good and not shown:
+            shown = True
+            try:
+                once_more()
+            except Exception as e:      # the start can be confirmed all the same
+                print(f"one more try: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         if good >= 6:
             break
     else:
@@ -947,7 +964,7 @@ def health():
     slot = cmdline("aow.slot")
     with mounted(own_disk()[1]["AOW-ESP"], ESP), next_start() as chosen:
         env = grubenv_read(f"{ESP}/agopenos/grubenv")
-        want = {k: v for k, v in env.items() if k not in ("aow_trial", "aow_tried", "aow_starts")}
+        want = {k: v for k, v in env.items() if k not in ("aow_trial", "aow_tried", "aow_again", "aow_starts")}
         if env.get("aow_slot", "A") != slot:        # chosen by hand out of the menu: it does start
             want.pop("aow_failed", None)
         want["aow_slot"] = slot
@@ -1211,7 +1228,7 @@ def job_install(req, report):
             if m := re.match(r"Boot([0-9A-Fa-f]{4})\*? AgOpenOS\b", line):
                 quiet("efibootmgr", "-q", "-b", m.group(1), "-B")
         quiet("efibootmgr", "-q", "-c", "-d", path, "-p", "1", "-L", "AgOpenOS",
-              "-l", "\\EFI\\agopenos\\shimx64.efi")
+              "-l", loader())
     run("sync")
     # Last: when the disk is closed after writing, the system reads its table again, and for a moment no partition is there.
     try:
@@ -1224,19 +1241,20 @@ def job_install(req, report):
     return {"data": good}
 
 
-# ---------------------------------------------------------------- USB stick
-
-SYS_BLOCK = "/sys/class/block"
+FIRMWARE = "/sys/firmware/efi"
 
 
-def built_in(path):
-    """Memory soldered into a tablet (eMMC). lsblk calls it "hotplug", like a card one can take out."""
+def loader():
+    """What the firmware starts. That of old Atom tablets takes programs of 32 bits only, whatever the processor is."""
     try:
-        with open(f"{SYS_BLOCK}/{os.path.basename(path)}/device/type", encoding="ascii") as f:
-            return f.read().strip() == "MMC"
-    except (OSError, ValueError):
-        return False
+        with open(f"{FIRMWARE}/fw_platform_size", encoding="ascii") as f:
+            small = f.read().strip() == "32"
+    except OSError:
+        small = False
+    return "\\EFI\\BOOT\\BOOTIA32.EFI" if small else "\\EFI\\agopenos\\shimx64.efi"
 
+
+# ---------------------------------------------------------------- USB stick
 
 def usb_partitions():
     """Mountable partitions on removable drives, never the system's own disk."""
@@ -1246,7 +1264,7 @@ def usb_partitions():
         if any(m for m in d["mountpoints"] or [] if m) or d.get("partuuid") == (cmdline("aow.root") or "-"):
             busy.add(parent_disk(d["path"], tree))
     for disk in tree:
-        if disk["path"] in busy or not (disk["tran"] == "usb" or disk["rm"] or disk["hotplug"]) or built_in(disk["path"]):
+        if disk["path"] in busy or not (disk["tran"] == "usb" or disk["rm"] or disk["hotplug"]) or built_in(disk["path"], SYS_BLOCK):
             continue
         out += [{**p, "disk": disk["path"], "usb": disk["tran"] == "usb"} for p in walk([disk]) if p["fstype"] in ("vfat", "exfat", "ntfs", "ext4")]
     return out
@@ -1901,6 +1919,16 @@ def settings_in():
     """Puts the settings of a full backup in place of those that are here. Once begun it is done to the end, if need be at the next
     start: a vehicle of one machine with the steering of another would drive wrong."""
     aside = restoring()
+    # Of a vehicle that is brought back nothing of ours may stay: not its steering, nor a .bak, which the program reads when the file
+    # itself is missing. After that its own .json goes first: while that one is still here, nothing of the vehicle was brought yet.
+    for kind, (folder, endings) in PROFILES.items():
+        for n in profile_names(aside, kind):
+            for e in (*endings[1:], *(f"{e}.bak" for e in endings)):
+                if not os.path.lexists(f"{aside}/{folder}/{n}{e}"):
+                    with contextlib.suppress(FileNotFoundError):
+                        os.unlink(f"{APP_DATA}/{folder}/{n}{e}")
+            os.makedirs(f"{APP_DATA}/{folder}", exist_ok=True)
+            os.replace(f"{aside}/{folder}/{n}.json", f"{APP_DATA}/{folder}/{n}.json")
     for rel in list(plain_files(aside)):
         os.makedirs(os.path.dirname(f"{APP_DATA}/{rel}"), exist_ok=True)
         os.replace(f"{aside}/{rel}", f"{APP_DATA}/{rel}")
@@ -1955,13 +1983,16 @@ def import_all_as_program(spec):
 def newest(found):
     """What is meant when nothing was chosen: the newest export. Is that a copy some machine made by itself, then those of all
     the other machines; a field that is here already stays as it is. What this machine copied by itself comes last: it does
-    so a few seconds after the stick was plugged in, and nobody wants that back."""
+    so a few seconds after the stick was plugged in, and nobody wants that back. Only beside the one folder for all machines of
+    before 26.12.29 it counts, too: that one can have been its own."""
     def auto(e):
         return os.path.basename(e).startswith("auto")
     others = [e for e in found if os.path.basename(e) != own_auto()]
     if not others:
         return found[:1]
-    return [e for e in others if auto(e)] if auto(others[0]) else others[:1]
+    if not auto(others[0]):
+        return others[:1]
+    return [e for e in found if auto(e)] if any(os.path.basename(e) == "auto" for e in others) else [e for e in others if auto(e)]
 
 
 def job_usb_import(req, report):
@@ -2143,10 +2174,21 @@ def job_update(req, report):
     with usb_mounted(False) as usb:
         if os.path.isfile(f"{usb}/agopenos/manifest.json"):
             return apply_update(f"{usb}/agopenos", report)
-        names = [n for n in os.listdir(usb) if n.endswith((".aowup", ".aowapp")) and os.path.isfile(f"{usb}/{n}")]
+        names = [n for n in os.listdir(usb) if n.endswith((".aowup", ".aowapp")) and not n.startswith(".") and os.path.isfile(f"{usb}/{n}")]
         if not names:
             raise BadRequest("no-update")
-        return apply_update(f"{usb}/{max(names, key=lambda n: os.path.getmtime(f'{usb}/{n}'))}", report)
+        return apply_update(f"{usb}/{which_update(names, lambda n: os.path.getmtime(f'{usb}/{n}'))}", report)
+
+
+def which_update(names, copied):
+    """Of several the newest system, if it is newer than this one: it brings its program along. Then the newest program, if that is
+    newer. Else the one that was copied last: somebody wants to go back, or the name says nothing."""
+    for ending, here in ((".aowup", read_json(f"{SHARE}/version.json", {}).get("version")), (".aowapp", running_program().get("version"))):
+        newer = {n: v for n in names if n.endswith(ending) and (v := version_key(re.sub(r"^agopenos-(program-)?", "", n.removesuffix(ending))))}
+        best = max(newer, key=newer.get, default=None)
+        if best and newer[best] > (version_key(here) or ([0], False)):
+            return best
+    return max(names, key=copied)
 
 
 def apply_update(path, report):

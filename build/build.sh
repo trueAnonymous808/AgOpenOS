@@ -200,6 +200,11 @@ S
 
 echo "==> Checks"
 in_root visudo -cq
+# Whatever the stick can install to has to be found by the installed system, too.
+in_root sh -c 'lsinitramfs /boot/initrd.img-*' >"$WORK/initrd.txt"
+for m in ahci mmc_block nvme sd_mod sdhci-acpi sdhci-pci uas ufshcd-pci usb-storage vmd; do
+	grep -q "/$m\.ko" "$WORK/initrd.txt" || { echo "the start has no driver $m"; exit 1; }
+done
 test "$(in_root /usr/lib/aow/aow-linkd --version)" = "aow-linkd $link"
 in_root python3 -B -c 'import sys; sys.path.insert(0, "/usr/lib/aow"); import address, bios, buttons, canserial, common, helper, records, send, server, watch, dbus'
 # Compiled here once, not on the tablet at every start. The root is read-only: nobody has to compare them with the source.
