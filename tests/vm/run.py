@@ -4421,16 +4421,21 @@ def scenario_speak(a, out, ports):
             seen = page.look("(q => [q('.aoa-shall b')?.innerText, q('.aoa-did b')?.innerText, !!q('.aoa-mic.on')])(s => document.querySelector('#aoa-panel ' + s))")
             if not asked and seen[0] and seen[2]:
                 asked.append(seen[0])
-                record()        # what comes after the question is what counts
-                session("pw-play --target mouth /run/yes.wav")
+                session("pw-play --target mouth /run/yes.wav")      # at once: she waits six seconds
+                record()        # what comes after it is what counts
             if seen[1] and not did:
                 did.append(seen[1])
         day = "config.display.isDayMode"
         if page.program(day):
             page.program("transport.send('display.toggleTheme')")
             wait("the night", 10, lambda: page.program(day) is False, 0.3)
-        r = answered("order", "/run/order.wav", by_touch, yes, 16)
-        print("     asked back:", asked, "done:", did, flush=True)
+        # What she heard and when she listened, in seconds.
+        page.look("""(() => { const real = fetch, begun = performance.now(), tell = (...what) => SEEN.push([+((performance.now() - begun) / 1000).toFixed(1), ...what]); window.SEEN = [];
+            window.fetch = async (to, how) => { const r = await real(to, how), sent = String(how?.body || '');
+              if (sent.includes('"do":"hear"')) r.clone().json().then(a => tell('heard', a.heard ?? null, a.deed?.id ?? null, a.error ?? a.sorry ?? null, a.yes ?? null), () => {}); return r; };
+            let was; setInterval(() => { const on = !!document.querySelector('#aoa-panel .aoa-mic.on'); if (on !== was) tell(was = on, 'listens'); }, 50); return 1; })()""")
+        r = answered("order", "/run/order.wav", by_touch, yes, 24)
+        print("     asked back:", asked, "done:", did, page.look("SEEN"), "the Yes itself:", hear("/run/yes.wav"), flush=True)
         check("speak: a spoken order is done in the program, and told aloud", page.program(day) is True and did == ["Nappali nézetre váltottam."] and "nappali" in (r["heard"] or "").lower()
               and all("nappali" in a for a in asked), (page.program(day), r, asked, did))
     part(told_by_touch)
