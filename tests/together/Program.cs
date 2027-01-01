@@ -136,10 +136,11 @@ Check("strips: what was done before arrives", await Until(() => blue.Covered(0, 
 Check("strips: all of it, and nothing beside it", await Until(() => blue.Covered(-2.9, 2 - north) && blue.Covered(2.9, 98 - north)) && !blue.Covered(-3.3, 50 - north) && !blue.Covered(3.3, 50 - north) && !blue.Covered(0, 101 - north) && !blue.Covered(0, -1.5 - north));
 blue.Drive(20, 60, 5);
 Check("strips: the other way too", await Until(() => red.Covered(20, 30 + north)));
-var (_, on, _) = ((ICoverageMapService)blue.Ground).GetSegmentCoverageMulti(new Vec2(0, 40 - north), 0, 1.4, 1, 1);
+(Vec2, double) Ahead(double e) => (new Vec2(e, 41 - north), 0);      // a metre on, straight ahead
+var (_, on, _) = ((ICoverageMapService)blue.Ground).GetSegmentCoverageMulti(new Vec2(0, 40 - north), 0, 1.4, Ahead(0), Ahead(0));
 Check("sections: section control finds the ground worked", on.CoveragePercent > 0.99, on);
 // To its very edge, as sure as ground of its own: a section that fits it exactly has to go off there, and stay off.
-double Worked(double e, double half) => ((ICoverageMapService)blue.Ground).GetSegmentCoverageMulti(new Vec2(e, 40 - north), 0, half, 1, 1).LookOff.CoveragePercent;
+double Worked(double e, double half) => ((ICoverageMapService)blue.Ground).GetSegmentCoverageMulti(new Vec2(e, 40 - north), 0, half, Ahead(e), Ahead(e)).LookOff.CoveragePercent;
 foreach (var (what, at, half) in new[] { ("the left section", -1.5, 1.5), ("the right section", 1.5, 1.5), ("a tool of one section", 0.0, 3.0) })
     Check($"sections: {what} over the same ground as the other's", Worked(at, half) >= 0.999 && Worked(20 + at, half) >= 0.999, $"the other's {Worked(at, half)}, its own {Worked(20 + at, half)}");
 Check("area: another's work is not counted as ours", Math.Abs(((ICoverageMapService)blue.Ground).TotalWorkedArea - 60 * 6) < 12, ((ICoverageMapService)blue.Ground).TotalWorkedArea);
