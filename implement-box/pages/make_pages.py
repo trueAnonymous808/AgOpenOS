@@ -179,7 +179,7 @@ def pages(language, languages, keys):
         p.add(mask, vt.u8(4) + vt.u8(INK) + vt.u8(len(its)) + vt.u8(0) + b"".join(vt.u16(SOFT_KEY + n) for n in its), refs=[SOFT_KEY + n for n in its])
 
     order = list(FIELDS)
-    frame, list_frame = p.rect(114, 40, vt.WHITE, RESTS, 2), p.rect(210, 40, vt.WHITE, RESTS, 2)        # the page is white, too: without it nobody would see a field
+    frame, list_frame = p.rect(114, 40, vt.WHITE, RESTS, 2), p.rect(202, 40, vt.WHITE, RESTS, 2)        # the page is white, too: without it nobody would see a field
     opens = p.polygon(16, 10, [(0, 0), (15, 0), (8, 9)], RESTS, RESTS)
 
     def number(name, scale=1, decimals=0):
@@ -272,8 +272,8 @@ def pages(language, languages, keys):
         items = title(key)
         for i, (label, field, unit) in enumerate(rows):
             y = 42 + pitch * i + (pitch - 40) // 2
-            items += [(text(label), 10, y), (list_frame if unit is None else frame, 262, y - 1), (field, 268 if unit is None else 264, y + 1)]
-            items += [(opens, 450, y + 15)] if unit is None else [(p.text(70, 36, unit), 384, y + 1)] if unit else []
+            items += [(text(label), 10, y), (list_frame if unit is None else frame, 268, y - 1), (field, 272 if unit is None else 270, y + 1)]
+            items += [(opens, 450, y + 15)] if unit is None else [(p.text(70, 36, unit), 390, y + 1)] if unit else []
             items += [(between, 10, 42 + pitch * (i + 1))] if i < len(rows) - 1 else []
         p.data_mask(object_id, SETUP_KEYS, [*items, (NOTE, 10, 436)], bg=vt.WHITE)
     setup(MACHINE, "page_machine", [

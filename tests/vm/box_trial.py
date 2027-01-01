@@ -529,11 +529,20 @@ def dose(run, a, out, ports, name="boxdose"):
     soon(run, "it to be gone", 20, lambda: not own())
     it.start()
     check("dose: without power for a while, it has kept the litres", reads(EN["off"], 60) and bool(soon(run, "170", 8, lambda: "170" in shown(), 0.3)), shown())
+
+    # --- what the driver sees while it works
+    it.order("regulator 7")
+    finger = on_screen(run, vm, page)
+    soft(finger, 0)
+    check("dose: started with a finger on the screen", soon(run, "all to be open", 10, lambda: it.relays().startswith("11111"), 0.2), (finger.wrong, it.relays()))
+    time.sleep(12)
+    vm.shot("work")
     check("dose: every message of the program could be read", not seen.wrong, seen.wrong[:3])
     ended()
 
 
-def pictures(run, vm, page):
+def on_screen(run, vm, page):
+    """The page of the box on the screen of the machine, and a finger for it."""
     page.close()
     finger = Finger(vm)
     vm.sh("systemctl restart aow-kiosk", 60)         # it runs already, but without the way in for the finger
@@ -542,16 +551,22 @@ def pictures(run, vm, page):
     if not finger.place(".vt-card"):
         finger.touch("#ln-vt")
         time.sleep(3)
+    return finger
 
-    def soft(n):
-        finger.touch(f"[...document.querySelectorAll('.vt-keys canvas')][{n}]")
-        time.sleep(1.5)
+
+def soft(finger, n):
+    finger.touch(f"[...document.querySelectorAll('.vt-keys canvas')][{n}]")
+    time.sleep(1.5)
+
+
+def pictures(run, vm, page):
+    finger = on_screen(run, vm, page)
     vm.shot("main")
-    soft(2)
+    soft(finger, 2)
     for name in ("machine", "widths", "valves", "dose", "test"):
         vm.shot(name)
-        soft(0)
-    soft(2)
+        soft(finger, 0)
+    soft(finger, 2)
     return finger
 
 
