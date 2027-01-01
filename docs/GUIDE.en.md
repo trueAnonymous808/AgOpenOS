@@ -111,7 +111,7 @@ needed once; from then on it connects at every start. The first time the pages c
 
 - **System > Before work** shows on one page whether GPS, the correction (NTRIP), the modules, the internet and the power
   are all right. Touch a line that is not green: it opens the page that helps. The clock leads there too.
-- **?** in the strip answers questions beside the map: touch one, or type your own. "Why does it not steer?" looks at what
+- **Agronika's button** in the strip, the one with the rows of a field, answers questions beside the map: touch one, or type your own. "Why does it not steer?" looks at what
   the program says at that moment. It works without internet and sends nothing. It never steers or changes a setting: that
   stays with you.
 - Shut down with **System > Restart, shut down**, or a short press of the power button.

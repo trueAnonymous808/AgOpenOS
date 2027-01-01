@@ -111,7 +111,7 @@ Ezt csak egyszer kell, utána minden induláskor magától kapcsolódik. Az els�
 
 - **Rendszer → Munka előtt**: egy oldalon látszik, rendben van-e a GPS, a korrekció (NTRIP), a modulok, az internet és
   az áram. Ami nem zöld, arra koppints: megnyílik az az oldal, ahol segíthetsz rajta. Az órától is eljutsz ide.
-- A szélső sávon a **?** válaszol a kérdésekre, a térkép mellett: koppints egy kérdésre, vagy írd be a sajátodat. A „Miért
+- A szélső sávon **Agronika gombja**, amelyikre szántóföld sorai vannak rajzolva, válaszol a kérdésekre, a térkép mellett: koppints egy kérdésre, vagy írd be a sajátodat. A „Miért
   nem kormányoz?” azt nézi, mit jelez éppen a program. Internet nélkül is működik, és semmit nem küld el. Nem kormányoz, és
   beállítást sem módosít: az a te dolgod marad.
 - Kikapcsolás: **Rendszer → Újraindítás, kikapcsolás**, vagy a bekapcsoló gomb röviden.
