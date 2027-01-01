@@ -728,6 +728,10 @@ def kilos(run, a, out, ports, name="boxkilos"):
     vm.shot("work")
     soft(finger, 1)
     check("kilos: stopped, the gate shuts", bool(soon(run, "it to be shut", 12, lambda: grains()["open"] < 0.015, 0.3)) and it.relays() == NONE, (grains(), it.relays()))
+    for name, pages in (("dose", (2, 0, 0, 0)), ("weigh", (0, 0))):
+        for n in pages:
+            soft(finger, n)
+        vm.shot(name)
     check("kilos: every message of the program could be read", not seen.wrong, seen.wrong[:3])
     ended()
 
@@ -924,7 +928,9 @@ def field(run, a, out, ports, name="boxfield"):
     put(Sections=n)
     key(NEXT)
     reads(EN["page_widths"])
+    lines(n)        # into a line that is not there yet nobody can type, and the first number would be lost
     put(**{f"Width{i + 1}": 1200 // n for i in range(n)})
+    check("box: the widths stand on its page as they were typed in", soon(run, "the widths", 5, lambda: shown().count(str(1200 // n)) == n, 0.2), shown())
     key(NEXT)
     reads(EN["page_valves"])
     put(MainValve=1, OpensAfter=5, ShutsAfter=4, WorkSwitch=1)
