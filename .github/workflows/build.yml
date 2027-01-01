@@ -274,7 +274,7 @@ jobs:
           **New install:** write \`agopenos-$V.img.gz\` to a USB stick with balenaEtcher and start with "Only try it". Installing erases the whole disk, Windows included.
           **Installed already:** System > Updates > Look for updates.
 
-          Every test in the virtual machines passed. What they can not show: [TESTING.md]($site/TESTING.md). Guides: [English]($site/GUIDE.en.md) · [Magyar]($site/GUIDE.hu.md)
+          Every test in the virtual machines passed. What they can not show: [TESTING.md]($site/TESTING.md). Guides: [English]($site/GUIDE.en.md) · [Magyar]($site/GUIDE.hu.md) · [Русский]($site/GUIDE.ru.md)
 
           Guidance program: https://github.com/$APP_REPO/commit/$SHA
           Helper behind the "?": https://github.com/$ASK_REPO/commit/$ASK_REF
