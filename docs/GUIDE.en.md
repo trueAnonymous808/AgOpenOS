@@ -161,9 +161,13 @@ Agronika sits behind the button with the rows of a field in the strip. She answe
 
 - **Tell her what to do:** "Switch the steering on", "Five centimetres to the right", "Turn left", "Put a flag here". Type it, say it, or touch its tile in her panel; the tiles show how everything is just now. She can switch the steering, the
   sections, the automatic turns, contour following and the headland on and off, turn the tractor round, shift the line, choose the next one, put it under the tractor, place a flag, and change between day and night.
+  Also one section by its number, the rows skipped in a turn, the tram lines, always the nearest line, the line back to where it was made, the map nearer, farther, tilted or from above, and the simulator.
   She does it only when you ask for it, and only on the screen that has control. The program's own rules hold, as if you had pressed its button: without a line the steering stays off, and she says why. **Undo** stands below where there is a way back.
   **She is no emergency stop:** to stop, use the steering wheel, the pedals or the steering switch.
 - **Type your question in your own words**, or choose one from the list. **Show me** marks the button on the screen that the answer is about. When it is not sure what you mean, it asks which one; when it does not know, it says so.
+- **Ask about farming as well:** there are 765 subjects, from the equipment, RTK and ISOBUS to soil, crops, weather, animals and safety. What she does not know she says.
+- **Fitting it to your tractor:** tell her what you have. She says where the wheel angle sensor, the box, the antenna and the motor or valve belong, and why, what is on each pin of the box's plug, and what the box says at this moment.
+- **Working it out:** seed, spray mix, slurry, bales, fuel, areas and units. Say it in your own words with the numbers. She shows what she reckons with, and each number can be touched and changed.
 - **"Why does it not steer?"** It looks at what the machine knows at this moment and names what is missing.
 - **"Why does the tractor weave?"** It judges from how the tractor drove in the last five minutes with AutoSteer on. Drive along a line first, then ask. Only a few numbers worked out from that are used, no positions.
 - **Set it:** when other steering settings would be better, it shows the old and the new values. Nothing changes until you touch **Set it**, and only the screen that has control can do it. **Put the old values back** undoes it. Drive slowly at first, with the manual stop within reach, and ask again after a few minutes: then it tells whether it got better.
