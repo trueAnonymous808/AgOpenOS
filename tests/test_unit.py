@@ -2912,6 +2912,7 @@ const drives = [], taken = []; let look = null;
 const signs = [], opened = [], links = [], location = { href: 'http://localhost:5174/' }, heard = {}, document = { addEventListener: (type, f, early) => { if (early) (heard[type] ||= []).push(f); } }; let alive, statusBar = null, connState = 'connecting';
 let appInfo = { currentLanguage: 'en' }, now = 0;
 let config = null, metric = true; const isMetric = () => metric;
+let made = null, scene = null, pxPerM = 4, pitch = 0; const MAX_PITCH = 1.1, AgronikaDeeds = process.argv[2] === 'deeds' ? { make: o => { made = o; return { now: () => null, act: async () => ({}) }; } } : undefined;
 let steering, iHoldControl = true, tick = { op: { autoSteer: true, autoSteerAvail: true, moduleNotSteering: true } }, hostText = m => `<${m}>`; const performance = { now: () => now, getEntriesByType: () => [{ responseStart: 0 }] }, shown = [];
 const transport = { send: c => sent.push(c) }, window = {};
 const setInterval = (f, ms) => { if (ms === 300) timers.push(f); else if (ms === 200) steering = f; else if (ms === 100) look = f; else if (ms === 50) polls.push(f); else alive = f; return f; }, polls = [], clearInterval = f => polls.splice(polls.indexOf(f), 1), addEventListener = (_, f) => { onMessage = f; };
@@ -2960,6 +2961,16 @@ const sets = () => { sent.length = 0;
   wish({ 'tool.offset': -0.04 }); pass(300); taken.push('waits'); config = { autosteer: {}, tool: { offset: -0.04 } }; pass(300);
   wish({ minPwm: 30 }, 'http://evil.example'); iHoldControl = false; wish({ minPwm: 30 }); wish({ 'tool.offset': 0.1 });
   return [sent, taken, polls.length]; };
+// What Agronika's hand in the program is given beside the program's state: the simulator, how the map lies, and whether the field has a boundary.
+const deedsGet = () => {
+  statusBar = null; const out = [made.sim()]; statusBar = { simEnabled: true, simSpeedKph: 7.5, sim10x: false }; out.push(made.sim()); statusBar = { simEnabled: false }; out.push(made.sim());
+  out.push(made.view.get()); made.view.set({ scale: 8, tilt: 0.5 }); out.push([pxPerM, pitch]);
+  out.push(made.bounded()); scene = { boundaries: [] }; out.push(made.bounded()); scene = { boundaries: [[0, 0]] }; out.push(made.bounded()); return out; };
+// What the control box says: a roll that was never anything but 0 comes from no tilt sensor, a sensor that says 0 is none.
+const box = () => {
+  const at = (roll, load) => { tick.roll = roll; tick.chartPwm = -40; statusBar = { ...statusBar, actualSteerAngle: -3.5, sensorPercent: load }; alive(); return signs.at(-1).box; };
+  connState = 'connected'; return [at(0, 0), at(1.5, 20), at(0, 20), (tick = null, alive(), 'box' in signs.at(-1))]; };
+if (process.argv[2] === 'deeds' || process.argv[2] === 'box') { console.log(JSON.stringify(process.argv[2] === 'box' ? box() : deedsGet())); process.exit(); }
 if (process.argv[2] === 'drove' || process.argv[2] === 'sets') { console.log(JSON.stringify(process.argv[2] === 'sets' ? sets() : drove())); process.exit(); }
 for (const f of heard.click) f({ type: 'click', target: { closest: s => s === 'a[target=_blank][href]' && { href: 'https://c.example/' } }, preventDefault() {}, stopPropagation() {} });
 console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: signs, said: shown, stick: [opened, kept], links, covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
@@ -2970,7 +2981,18 @@ console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: sign
         good = {"sim": False, "lost": False, "fix": 4, "text": "RTK Fixed", "sats": 19, "modules": {"steer": False, "imu": True}, "ntrip": True, "data": True,
                 "operator": True, "steer": True, "idle": True, "line": True}
         last = {**good, "data": False, "said": "AutoSteer off: no active track", "ago": 7}
-        self.assertEqual(json.loads(r.stdout or "null"), [None, good, last, None, {**last, "steer": False, "idle": False}, {**good, "data": False}], r.stderr)
+        self.assertEqual([s and {k: v for k, v in s.items() if k != "box"} for s in json.loads(r.stdout or "null")], [None, good, last, None, {**last, "steer": False, "idle": False}, {**good, "data": False}], r.stderr)
+
+    def test_box(self):
+        """For "What does the box say now?": the angle, the tilt where there is a sensor for it, the motor and the load."""
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "box"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), [{"angle": -3.5, "roll": None, "pwm": -40, "load": None}, {"angle": -3.5, "roll": 1.5, "pwm": -40, "load": 20},
+                                                          {"angle": -3.5, "roll": 0, "pwm": -40, "load": 20}, False], r.stderr)
+
+    def test_deeds(self):
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "deeds"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), [None, {"on": True, "speed": 7.5, "ten": False}, {"on": False, "speed": 0, "ten": False},
+                                                          {"scale": 4, "tilt": 0, "steep": 1.1}, [8, 0.5], False, False, True], r.stderr)
 
     def test_said(self):
         """What the program says is shown as before; only the end of steering is remembered, until it is on again, and nothing else that is said."""

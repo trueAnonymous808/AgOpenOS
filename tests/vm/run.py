@@ -4063,7 +4063,7 @@ systemd-run -q --unit=ear2 python3 -B /run/ear2.py""")
 
 
 def scenario_deeds(a, out, ports):
-    """What the driver tells Agronika to do, in the program itself with its simulator: each of the twenty deeds, then by a touch and in typed words."""
+    """What the driver tells Agronika to do, in the program itself with its simulator: each of the deeds, then by a touch and in typed words."""
     disk = install(out, prepare_stick(a.image, out), ports, False)
     vm = boot(out, disk, ports, "deeds")
     vm.program_up()
@@ -4082,7 +4082,8 @@ def scenario_deeds(a, out, ports):
         """As the program itself has it, not as Agronika says."""
         return page.program({"steer": "tick.op.autoSteer", "auto": "tick.op.sectionAuto", "hand": "tick.op.sectionManual", "turns": "tick.op.youturn", "turning": "tick.op.executing", "contour": "tick.op.contour",
                              "headland": "tick.tools.headlandOn", "day": "config.display.isDayMode", "name": "tick.activeTrackName", "off": "Math.round(tick.op.nudgeOffset * 1000)", "flags": "scene?.flags?.length ?? 0",
-                             "speed": "tick.pose.speed", "step": "config.autosteer.nudgeDistance"}[name])
+                             "speed": "tick.pose.speed", "step": "config.autosteer.nudgeDistance", "sim": "statusBar.simEnabled", "set": "statusBar.simSpeedKph", "scale": "pxPerM", "tilt": "pitch", "steep": "MAX_PITCH",
+                             "pick": "tick.tools.autoTrack", "skip": "tick.tools.skipRows", "tram": "tick.tools.tramMode > 0", "sections": "Array.from(tick.sections || [], c => c !== 0)"}[name])
 
     def do(deed, cm=None):
         began = time.monotonic()
@@ -4098,7 +4099,7 @@ def scenario_deeds(a, out, ports):
         check(f"deed {deed}: done, and the program has it so", came.get("done") is True and came.get("was") is False and (was, now) == (before, after)
               and all(came.get(k) == v for k, v in more.items()), (was, came, now))
         if isinstance(after, bool):
-            again = do(deed)
+            again = do(deed, cm)
             check(f"deed {deed}: asked again, it is so already and nothing changes", again.get("done") is True and again.get("was") is True and told(what) == after, (again, told(what)))
     how = wait("how everything is, in our page", 30, lambda: page.look("now()"), 1)
     check("deeds: our page knows how everything is in the program", how.get("mine") is True and how.get("steer") is False and how.get("able") is False and isinstance(how.get("step"), int), how)
@@ -4183,6 +4184,53 @@ def scenario_deeds(a, out, ports):
         send("display.toggleTheme")
     does("night", "day", True, False)
     does("day", "day", False, True)
+
+    # One section by its number, and all of them back as they were; the rows a turn skips; the nearest line by itself; tram lines; the line where it was made.
+    does("sections-on", "auto", False, True)
+    many = len(told("sections"))
+    came = do("section-off", many)
+    check("deed section-off: the last one is off and no other", came.get("done") is True and told("sections") == [True] * (many - 1) + [False], (came, told("sections")))
+    some = told("sections")
+    does("sections-off", "auto", True, False)
+    came = do("sections-back")
+    check("deed sections-back: as they were before, one of them off", came.get("done") is True and came.get("before") is (many > 1 or None) and told("sections") == some, (some, came, told("sections")))
+    came = do("section-on", many)
+    check("deed section-on: and on again", came.get("done") is True and all(told("sections")), (came, told("sections")))
+    came = do("section-off", many + 1)
+    check("deed section-off: one that is not there is not switched, and it is said how many there are", came.get("done") is False and came.get("few") == many and all(told("sections")), came)
+    do("sections-off")
+    if told("skip"):
+        do("skip-off")
+    does("skip", "skip", 0, 2, cm=2)
+    does("skip-off", "skip", 2, 0)
+    for deed, what in ("pick", "pick"), ("tram", "tram"):
+        if told(what):
+            do(f"{deed}-off")
+        does(f"{deed}-on", what, False, True)
+        does(f"{deed}-off", what, True, False)
+    if told("off"):
+        do("line-zero")
+    does("line-right", "off", 0, step * 10, cm=step)
+    does("line-zero", "off", step * 10, 0)
+    # The map on this screen, and the simulator. What the control box says comes along, for "What does the box say now?"
+    scale = told("scale")
+    came = do("zoom-in")
+    check("deed zoom-in: the map is nearer", came.get("done") is True and abs(told("scale") / scale - 1.7) < 0.01, (scale, came, told("scale")))
+    do("zoom-out")
+    check("deed zoom-out: and as it was", abs(told("scale") / scale - 1) < 0.01, (scale, told("scale")))
+    came = do("deep")
+    check("deed deep: the map is tilted", came.get("done") is True and told("tilt") == told("steep") > 0, (came, told("tilt")))
+    vm.shot("deep")
+    does("flat", "tilt", told("steep"), 0)
+    box = page.look("told.box")
+    check("deeds: our page knows what the control box says", isinstance(box, dict) and set(box) == {"angle", "roll", "pwm", "load"} and isinstance(box["angle"], (int, float)), box)
+    came = do("sim-stop")
+    check("deed sim-stop: its tractor stands", came.get("done") is True and told("set") == 0, (came, told("set")))
+    came = do("sim-go")
+    check("deed sim-go: and drives off at a working speed", came.get("done") is True and told("set") == 8 == page.look("now()")["simSpeed"], (came, told("set")))
+    does("sim-off", "sim", True, False)
+    does("sim-on", "sim", False, True)
+    send("sim.stop", *["sim.speedUp"] * 6, pause=4)     # slowly again: there is enough field for the rest then
 
     # By finger: the tiles say how it is, and a touch does it.
     if not told("name"):

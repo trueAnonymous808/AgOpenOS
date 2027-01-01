@@ -51,15 +51,22 @@ cp "$here/agopenweb-aow-language.js" "$www/js/aow-language.js"
 deeds=''
 if [ -n "$ask" ] && [ -f "$ask/ui/deeds.js" ]; then
 	for name in autosteer.toggle section.master section.manual youturn.toggle youturn.manualLeft youturn.manualRight track.nudgeLeft track.nudgeRight track.fineNudgeLeft \
-			track.fineNudgeRight track.snapPivot track.cycle track.cycleBack contour.toggle headland.toggle flag.placeHere display.toggleTheme; do
+			track.fineNudgeRight track.snapPivot track.cycle track.cycleBack contour.toggle headland.toggle flag.placeHere display.toggleTheme \
+			sim.speedUp sim.stop youturn.skipCycle youturn.skipToggle track.autoTrack track.resetNudge tram.cycle; do
 		grep -q "\"$name\" => vm\." "$tmp"/app/Shared/AgOpenWeb.RemoteWiring/RemoteServerWiring.cs || { echo "AgOpenWeb has no command $name any more: look at ui/deeds.js of AgOpenAI" >&2; exit 1; }
 	done
-	for name in sectionAuto sectionManual youturn contour headlandOn isDayMode; do
+	for name in sim.toggleEnable section.toggle section.toggleZone; do
+		grep -q "case \"$name\":" "$tmp"/app/Shared/AgOpenWeb.RemoteWiring/RemoteServerWiring.cs || { echo "AgOpenWeb has no command $name any more: look at ui/deeds.js of AgOpenAI" >&2; exit 1; }
+	done
+	for name in sectionAuto sectionManual youturn contour headlandOn isDayMode autoTrack isSectionsNotZones; do
 		grep -q "\b$name: !!u8()" "$www/transport.js" || { echo "AgOpenWeb's state has no $name any more: look at ui/deeds.js of AgOpenAI" >&2; exit 1; }
 	done
 	grep -q 'op\.nudgeOffset = f32()' "$www/transport.js" && grep -q '\bnudgeDistance: i32()' "$www/transport.js" && grep -q '\bactiveTrackName: ' "$www/transport.js" &&
 		grep -q 'flags\[k\] = {' "$www/transport.js" && grep -q '^function showHostToast(msg, stays)' "$www/js/alerts.js" && grep -q "^let toastMsg = ''" "$www/js/alerts.js" ||
 		{ echo "AgOpenWeb's page tells how things are in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
+	grep -q '\bskipRows: u8(), skipMode: u8(), tramMode: u8()' "$www/transport.js" && grep -q '\bzones: i32(), zoneRanges: rdI32()' "$www/transport.js" && grep -q '\bsimEnabled = !!u8(), simSpeedKph = f32()' "$www/transport.js" && grep -q '\bsim10x = !!u8()' "$www/transport.js" &&
+		grep -q '\bactualSteerAngle = f32(), sensorPercent = f32()' "$www/transport.js" && grep -q '^let pxPerM = ' "$www/js/core.js" && grep -q '^let pitch = ' "$www/js/core.js" && grep -q '^const MAX_PITCH = ' "$www/js/core.js" ||
+		{ echo "AgOpenWeb keeps its simulator, its sections or its map in another way: look at build/agopenweb-aow-language.js" >&2; exit 1; }
 	cp "$ask/ui/deeds.js" "$www/js/aow-deeds.js"
 	deeds='\n\1<script src="/js/aow-deeds.js"></script>'
 fi

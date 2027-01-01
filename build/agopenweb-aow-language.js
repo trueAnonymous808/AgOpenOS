@@ -74,13 +74,19 @@
     let toast = null, was = '', at = 0;
     if (typeof showHostToast === 'function') { const show = showHostToast; showHostToast = (msg, stays) => { show(msg, stays); toast = { text: toastMsg, at: performance.now() }; }; }
     deeds = AgronikaDeeds.make({ send: c => transport.send(c), tick: () => tick, config: () => config, flags: () => (scene && scene.flags ? scene.flags.length : null),
-      linked: () => connState === 'connected', mine: () => iHoldControl, said: () => toast });
+      linked: () => connState === 'connected', mine: () => iHoldControl, said: () => toast,
+      sim: () => statusBar && { on: !!statusBar.simEnabled, speed: statusBar.simSpeedKph || 0, ten: !!statusBar.sim10x },
+      view: { get: () => ({ scale: pxPerM, tilt: pitch, steep: MAX_PITCH }), set: v => { pxPerM = v.scale; pitch = v.tilt; } },        // the program keeps both by itself
+      bounded: () => !!(scene && scene.boundaries && scene.boundaries.length) });
     setInterval(() => {
       const how = deeds.now(), now = JSON.stringify(how);
       if (now === was && Date.now() - at < 2000) return;
       was = now; at = Date.now(); parent.postMessage({ how }, SYSTEM);
     }, 200);
   }
+  // For "What does the box say now?". A roll that was never anything but 0 comes from no tilt sensor.
+  let leant = false;
+  const box = s => ({ angle: s.actualSteerAngle, roll: (leant ||= !!tick.roll) ? tick.roll : null, pwm: tick.chartPwm, load: s.sensorPercent || null });
   // From AgOpenWeb's own state; null when this page has no link to the program at the moment.
   function ready() {
     if (typeof statusBar === 'undefined' || !statusBar || typeof connState === 'undefined' || connState !== 'connected') return null;
@@ -91,7 +97,7 @@
     return { sim: !!s.simEnabled, lost: !!s.gpsLost, fix: s.fixQuality, text: s.fixText, sats: s.sats, modules,
       ntrip: !!s.ntripEnabled, data: s.ntripSession ? s.ntripSession.state === 3 : !!s.ntripConnected,
       operator: iHoldControl, ...(tick && tick.op ? { steer: !!tick.op.autoSteer, idle: !!(tick.op.autoSteer && tick.op.moduleNotSteering), line: !!tick.op.autoSteerAvail } : {}),
-      ...(said ? { said, ago: Math.round((performance.now() - saidAt) / 1000) } : {}), ...found() };
+      ...(tick ? { box: box(s) } : {}), ...(said ? { said, ago: Math.round((performance.now() - saidAt) / 1000) } : {}), ...found() };
   }
   setInterval(() => {
     const now = appInfo && appInfo.currentLanguage;     // what the host says, not what the page started with

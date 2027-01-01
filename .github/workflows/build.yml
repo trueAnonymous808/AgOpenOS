@@ -40,7 +40,7 @@ env:
   APP_REF: ${{ inputs.app_ref || 'develop' }}
   # The helper behind the "?". One fixed commit: another one comes in only by a change here, and is tested with it.
   ASK_REPO: ${{ github.repository_owner }}/AgOpenAI
-  ASK_REF: 953f517a648790c75959dd58c810a6ee6bb9cc18
+  ASK_REF: f9e28ff6b07167b3f12597087e32e191879678ae
   SCENARIOS: ${{ !inputs.release && inputs.scenarios || 'main update repair remote bios faults crash links weak acres lost wifi air cuts cuts2 together start older ask deeds speak implement implementweak machines screen screenweak pages' }}
 
 jobs:
@@ -277,7 +277,7 @@ jobs:
           Every test in the virtual machines passed. What they can not show: [TESTING.md]($site/TESTING.md). Guides: [English]($site/GUIDE.en.md) · [Magyar]($site/GUIDE.hu.md) · [Русский]($site/GUIDE.ru.md)
 
           Guidance program: https://github.com/$APP_REPO/commit/$SHA
-          Helper behind the "?": https://github.com/$ASK_REPO/commit/$ASK_REF
+          Agronika, the helper: https://github.com/$ASK_REPO/commit/$ASK_REF
           N
           sed -i 's/^          //' notes.md
           mode=(--draft); [ "$PUBLISH" = true ] && mode=(--latest --target "$GITHUB_SHA")
