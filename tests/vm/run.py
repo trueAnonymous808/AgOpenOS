@@ -4261,7 +4261,7 @@ def scenario_deeds(a, out, ports):
     do("day")
     page.touch("#st-ask")
     TILE = "#aoa-panel .aoa-tile"
-    wait("the tiles", 20, lambda: page.look(f"document.querySelectorAll('{TILE}').length") == 9, 0.5)
+    wait("the tiles", 20, lambda: page.look(f"document.querySelectorAll('{TILE}').length") == 10, 0.5)      # the tenth is the simulator's
     time.sleep(1.5)
     vm.shot("tiles")
     tile = lambda n: page.look(f"(b => [b.innerText.replace(/\\s+/g, ' ').trim(), b.classList.contains('on')])(document.querySelectorAll('{TILE}')[{n}])")      # noqa: E731
@@ -4313,7 +4313,7 @@ def scenario_deeds(a, out, ports):
     came = do("night")
     check("deeds: another screen has the control: nothing is done, and that is the reason", came == {"done": False, "why": "control"} and told("day") is True, came)
     page.touch("#st-ask")
-    wait("the tiles", 20, lambda: page.look(f"document.querySelectorAll('{TILE}').length") == 9, 0.5)
+    wait("the tiles", 20, lambda: page.look(f"document.querySelectorAll('{TILE}').length") == 10, 0.5)      # the tenth is the simulator's
     check("deeds: and the tiles can not be touched then", page.look(f"[...document.querySelectorAll('{TILE}')].every(b => b.disabled)") is True)
     vm.shot("other-screen")
     other.close()
