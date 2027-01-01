@@ -1,11 +1,13 @@
 # AgOpenOS
 
+**English** · [Magyar](README.hu.md) · [Русский](README.ru.md)
+
 Turns a tablet or mini PC into a guidance terminal. Write the image to a USB stick, install it, and
 the machine starts straight into [AgOpenWeb](https://github.com/trueAnonymous808/AgOpenWeb): no
 desktop, no login, nothing else. WiFi, the cable to the modules, screen, sound, updates and USB
 copies are on a **System** tab of their own.
 
-- **Guide:** [English](docs/GUIDE.en.md) · [Magyar](docs/GUIDE.hu.md)
+- **Guide:** [English](docs/GUIDE.en.md) · [Magyar](docs/GUIDE.hu.md) · [Русский](docs/GUIDE.ru.md)
 - **How it works and why:** [docs/DESIGN.md](docs/DESIGN.md)
 - **What has been tested, and what has not:** [docs/TESTING.md](docs/TESTING.md)
 
