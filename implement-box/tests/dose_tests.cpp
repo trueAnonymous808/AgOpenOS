@@ -1,5 +1,5 @@
 // The dose, held on made-up sprayers. No library:
-//   g++ -std=c++17 -Isrc tests/dose_tests.cpp src/dose.cpp src/settings.cpp
+//   g++ -std=c++17 -Isrc tests/dose_tests.cpp src/dose.cpp src/turning.cpp src/settings.cpp
 #include "dose.hpp"
 
 #include <algorithm>

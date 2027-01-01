@@ -1,5 +1,7 @@
 # The box holds the litres for a hectare
 
+For seed and fertiliser: [KILOS.en.md](KILOS.en.md).
+
 For a sprayer with electric valves and a motorised regulating valve, but without a computer that holds the dose. You type in the litres
 for a hectare, and the box turns the regulating valve: faster, and there is more pressure, slower, and there is less. How many sections
 are open does not matter to it.
@@ -30,7 +32,7 @@ If 12 V gets to PRESSURE by mistake, a small fuse on the board trips, and is wel
 
 ## How to set it
 
-1. **Page 4, "The dose".** The box holds the dose: yes. The distance between two nozzles, and up to how many bar the sensor goes. The least
+1. **Page 4, "The dose".** Who holds the dose: *Box: liquid, by pressure*. The distance between two nozzles, and up to how many bar the sensor goes. The least
    and the most pressure stand in the table of the nozzle. Then the tick.
 2. **Page 5, standing.** Keep + pressed until the motor stops at its end, then −, and count the seconds until the other end. That time goes
    onto page 4. If + brings less pressure, swap the two wires of the motor.

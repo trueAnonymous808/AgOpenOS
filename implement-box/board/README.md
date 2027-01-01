@@ -6,8 +6,9 @@ One board for 16 outputs, or for 8 with half of the parts left out. It does what
   both ways. Which one it is, is set on the page of the box, not with wires.
 - **It measures every output.** A wire that is torn off, a short circuit, and a valve that has current though it is shut are written on
   the page in the cab, and that section goes off on the map, too.
-- **It measures the pressure**, if there is a sensor, and [holds the litres for a hectare](../DOSE.en.md).
-- **It goes silent by itself.** When the program hangs, a chip beside the processor takes all outputs away 0.2 s later.
+- **It holds the amount for a hectare**: [litres](../DOSE.en.md) with a sensor for the pressure, [kilograms of seed or fertiliser](../KILOS.en.md) with a
+  metering shaft or a gate.
+- **It goes silent by itself.** When the program hangs, a chip beside the processor takes all outputs away 0.2 s later, and the motor of a metering shaft stops, too.
 - **Two ways to the tablet**: the CAN cable of an ISOBUS, or a plain network cable. [How to join it](../CONNECT.en.md), [in Hungarian](../CONNECT.hu.md).
 - **It fits a waterproof box with a clear lid** that is sold ready made, on its own posts, without a hole drilled in the floor. The lamps
   can be seen through the lid.
@@ -27,8 +28,11 @@ How to build one: [BUILD.en.md](BUILD.en.md), [BUILD.hu.md](BUILD.hu.md)
 | ISOBUS | CAN H, CAN L, ground | twisted pair |
 | NETWORK | network cable | to the switch in the cab. Its address is 192.168.5.140 |
 | VALVES 1 to 16 | 15 A together | plain valve, up to 3 A: between its number and GND. Motor valve, up to 2 A, for the seconds of a stroke 3 A: between 1 and 2, 3 and 4, and so on. No diodes |
-| INPUTS | LOWERED | switch to GND. 12V OUT is for a sensor, INPUT 2 is not used yet |
+| INPUTS | LOWERED | switch to GND |
+| INPUTS | PULSES | the sensor at a metering shaft: NPN, between 12V OUT, here and GND. Up to 2000 impulses a second |
 | INPUTS | PRESSURE | a sensor of 4 to 20 mA between 12V OUT and here, and the box [holds the litres for a hectare](../DOSE.en.md) |
+| METERING | SHAFT, GND | for the driver of the motor that turns a metering shaft: PWM of 5 V, 15 kHz. The box [holds the kilograms for a hectare](../KILOS.en.md) then |
+| METERING | +5V, GATE, GND | the sensor of a gate, 0 to 5 V. Its motor goes to two of the VALVES |
 | USB | | only to load the program |
 
 The switches: 1 and 2 say which board of a box it is (both off: the first; 1 on: the second; 2 on: the third; both: the fourth), 3 is
@@ -66,8 +70,8 @@ Two bought boards with 16 relays together are $90. So making our own pays from a
 
 ## What the reviews found
 
-Two reviews compared the circuit with the makers' papers before anything was ordered. The input for the pressure came later (REV 3), and nobody but its
-drawer has looked at that yet. Corrected:
+Two reviews compared the circuit with the makers' papers before anything was ordered. The input for the pressure (REV 3)
+and the plug for seed and fertiliser (REV 4) came later, and nobody but their drawer has looked at them yet. Corrected:
 
 - the currents of outputs 9 to 16 were read in pairs the wrong way round (in the program)
 - the transistors to ground were too weak for motor valves

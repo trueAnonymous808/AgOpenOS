@@ -63,6 +63,7 @@ OWN = {
                 [("13", "1Q", O), ("4", "1~{Q}", O), ("9", "2~{A}", I), ("10", "2B", I), ("11", "2~{RD}", I), ("7", "2REXT/CEXT", P), ("6", "2CEXT", P),
                  ("5", "2Q", O), ("12", "2~{Q}", O)]),
     "2N7002DW": ([("2", "G1", I), ("5", "G2", I)], [("6", "D1", P), ("1", "S1", P), ("3", "D2", P), ("4", "S2", P)]),
+    "74AHCT1G125": ([("2", "A", I), ("1", "~{OE}", I), ("5", "VCC", W), ("3", "GND", W)], [("4", "Y", T)]),
     "TJA1051T-3": ([("1", "TXD", I), ("4", "RXD", O), ("8", "S", I), ("3", "VCC", W), ("5", "VIO", W), ("2", "GND", W)], [("7", "CANH", P), ("6", "CANL", P)]),
     "PESD2CAN": ([("1", "1", P), ("2", "2", P)], [("3", "GND", P)]),
     "LMR51610X": ([("5", "VIN", W), ("4", "EN", I), ("2", "GND", W)], [("1", "CB", P), ("6", "SW", O), ("3", "FB", I)]),
@@ -173,6 +174,7 @@ SECTIONS = [  # title, x, y, width, and the parts in rows
     ("Measuring: the current of every output, and the 12 V", 300, 470, [["R37", "R38", "C68", "D30", "R39", "R40", "C69"]]),
     ("The network (W5500)", 560, 560, [["U6", "J9", "Y1", "C70", "C71", "R60", "R61"], ["L3", "C72", "C73", "C74", "C75", "C76", "C77", "C78", "C79", "C80", "C85"],
                                       ["R62", "R63", "R66", "C84", "C81", "C82", "R64", "R65", "C83", "R67", "R68", "C86", "R69"]]),
+    ("Seed and fertiliser: the motor of a metering shaft, or the sensor of a gate (5 V)", 300, 540, [["J10", "D38", "F5", "C88", "R72", "R73", "C89", "R74", "R75", "C90"], ["U7", "C91", "R76", "R77", "D39"]]),
     ("The registers that switch the outputs", 560, 250, [["U21", "U22", "U23"], ["U24", "U25", "R35", "R36"], ["C61", "C62", "C63", "C64", "C65"]]),
     ("The outputs speak only while the processor is alive (74HC123, 0.2 s) and wants it (ENABLE)", 560, 440, [["U26", "R70", "R32", "C67", "D36", "C66"], ["Q20", "R33", "R34"]]),
 ]
@@ -223,7 +225,7 @@ def draw():
 if __name__ == "__main__":
     folder = sys.argv[2]
     sheet = draw()
-    title = '(title_block (title "Implement box, 16 outputs") (date "2027-01-01") (rev "3") (comment 1 "Drawn from design.py. Nobody has built one yet"))'
+    title = '(title_block (title "Implement box, 16 outputs") (date "2027-01-01") (rev "4") (comment 1 "Drawn from design.py. Nobody has built one yet"))'
     with open(os.path.join(folder, "implement-box.kicad_sch"), "w", encoding="utf-8", newline="\n") as f:
         f.write(f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{some_id("sheet")}") (paper "A0") {title}\n(lib_symbols\n'
                 + "\n".join(write(x) for x in sheet.symbols.values()) + ")\n" + "\n".join(sheet.items) + '\n(sheet_instances (path "/" (page "1")))\n(embedded_fonts no))\n')

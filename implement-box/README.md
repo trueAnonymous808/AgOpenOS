@@ -10,7 +10,10 @@ There are two ways to one, with the same program. It finds out by itself what it
 - **with a board of our own** with 16 outputs, which also notices torn wires and short circuits and fits a waterproof box with a clear
   lid: [board/](board/README.md)
 
-On a sprayer it can hold the litres for a hectare, too, with our own board and a pressure sensor: [DOSE.en.md](DOSE.en.md), [DOSE.hu.md](DOSE.hu.md)
+With our own board it can hold the amount for a hectare, too:
+
+- the litres of a sprayer, with a pressure sensor: [DOSE.en.md](DOSE.en.md), [DOSE.hu.md](DOSE.hu.md)
+- the kilograms of seed or fertiliser, with a metering shaft or a gate: [KILOS.en.md](KILOS.en.md), [KILOS.hu.md](KILOS.hu.md)
 
 And three ways from the tablet to it, an ISOBUS plug, a network cable or a CAN adapter: [CONNECT.en.md](CONNECT.en.md), [CONNECT.hu.md](CONNECT.hu.md)
 
@@ -53,6 +56,8 @@ does not answer, or two have the same bridges, the box shuts everything and says
   cable is out, the box hears nothing any more and shuts its valves like with a CAN cable that is out
 - `src/main_linux.cpp` it on Linux, with files in place of relays: for the trials
 - `src/dose.cpp` the litres for a hectare: what the motor of the regulating valve has to do. `tests/dose_tests.cpp` has the made-up sprayers
+- `src/grains.cpp`, `src/shaft.cpp` the kilograms for a hectare: how fast the metering shaft has to turn, or how far the gate has to be open.
+  `tests/grains_tests.cpp` has the made-up seeders and spreaders. `src/turning.cpp` turns a motor to and fro, for both
 - `src/helper.cpp` what the second, third and fourth board of a box do
 - `src/switches.cpp` the outputs of our own board: which transistor, and what its current says
 - `drawings/` the wires to the bought board, and the ways to the tablet

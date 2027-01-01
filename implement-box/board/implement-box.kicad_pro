@@ -356,6 +356,14 @@
       {
         "netclass": "Supply",
         "pattern": "SW33"
+      },
+      {
+        "netclass": "Supply",
+        "pattern": "SENSOR5V"
+      },
+      {
+        "netclass": "Supply",
+        "pattern": "FED"
       }
     ]
   },

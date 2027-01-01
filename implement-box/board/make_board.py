@@ -51,7 +51,7 @@ class Maker:
         wide = pcbnew.NETCLASS("Supply")
         wide.SetClearance(MM(0.16)), wide.SetTrackWidth(MM(0.45)), wide.SetViaDiameter(MM(0.6)), wide.SetViaDrill(MM(0.3))
         s.m_NetSettings.SetNetclass("Supply", wide)
-        for net in ("+12V", "+5V", "+3V3", "+3V3A", "GND", "VLOGIC", "SW", "SW33", "VBUS", "SENSOR12V"):
+        for net in ("+12V", "+5V", "+3V3", "+3V3A", "GND", "VLOGIC", "SW", "SW33", "VBUS", "SENSOR12V", "SENSOR5V", "FED"):
             s.m_NetSettings.SetNetclassPatternAssignment(net, "Supply")
 
     def net(self, name):
@@ -281,8 +281,9 @@ def names(m):
     """What a person who joins the cables has to read. In front every pin has its name beside it, on the back beneath it"""
     front, back = pcbnew.F_SilkS, pcbnew.B_SilkS
     low = design.HEIGHT - 13.0
-    m.frame(10.0, 13.0, 83.6, 42.4, "POWER 12 V", below=True)
-    m.frame(85.4, 13.0, 104.6, 42.4, "LAMPS", below=True)
+    m.frame(10.0, 13.0, 83.6, 42.4, "POWER 12 V", below=True, along=14)
+    m.frame(85.4, 13.0, 106.4, 21.5, "METERING", below=True)
+    m.frame(85.4, 23.4, 106.4, 42.4, "LAMPS", below=True)
     m.frame(46.0, 44.4, 75.6, 59.0, "BOARD NUMBER")
     m.frame(2.4, 73.4, 20.8, low, "COMPUTER", gap=(9.4, 20.0))
     m.frame(22.0, 72.2, 53.1, low, "INPUTS", along=11)
@@ -290,9 +291,9 @@ def names(m):
     m.frame(76.6, 45.6, 106.0, low, "NETWORK", gap=(78.4, 98.4))
     m.frame(107.9, 13.0, 189.4, 41.4, "VALVES 1-8", below=True, along=20)
     m.frame(107.9, 68.6, 189.4, 97.0, "VALVES 9-16", along=20)
-    for x, words in ((14.5, "GND"), (19.58, "GND"), (24.66, "+12V"), (29.74, "+12V")):
-        m.text(words, x, 15.2, 1.1, white=words != "GND"), m.text(words, x, 15.2, 1.2, back)
-    for first, names_ in ((design.IN, ("12V OUT", "PRESSURE", "LOWERED", "GND", "INPUT 2", "GND")), (design.BUS, ("CAN H", "CAN L", "GND"))):
+    for x, words in ((14.5, "GND"), (19.58, "GND"), (24.66, "+12V"), (29.74, "+12V"), *((design.METERING + 5.08 * i, name) for i, name in enumerate(("+5V", "GATE", "GND", "SHAFT")))):
+        m.text(words, x, 15.2, 1.1 if len(words) < 5 else 0.95, white=words == "+12V"), m.text(words, x, 15.2, 1.2 if len(words) < 5 else 1.0, back)
+    for first, names_ in ((design.IN, ("12V OUT", "PRESSURE", "LOWERED", "GND", "PULSES", "GND")), (design.BUS, ("CAN H", "CAN L", "GND"))):
         for i, words in enumerate(names_):  # upwards, or they would not fit between their neighbours
             m.text(words, first + 5.08 * i, 92.4, 1.1, turn=90), m.text(words, first + 5.08 * i, 92.2, 1.3, back, turn=90)
     for c in range(design.CELLS):
@@ -303,7 +304,7 @@ def names(m):
             m.text(words, x, y, 1.2 if words == "GND" else 2.2, back)
     m.text("FUSE 20 A", 43.5, 24.2, 1.4)
     for i, words in enumerate(("12 V", "5 V", "3.3 V", "OK")):
-        m.text(words, 92.0, 19.0 + 6 * i, 1.6, left=True)
+        m.text(words, 92.0, design.LAMPS + 4.4 * i, 1.6, left=True)
     for x, words in ((7.6, "RESET"), (16.4, "BOOT")):
         m.text(words, x, 82.6, 1.2)
     m.text("USB", 15.0, 91.4, 1.2)
@@ -320,7 +321,7 @@ def names(m):
             m.shape(front, 0.05, (u - 0.4, y), (u + 0.4, y), (u + 0.4, y + 1.2), (u - 0.4, y + 1.2), filled=True)
     m.text("ON", 58.6, 50.2, 1.0)
     m.text("3 ON = 120 \u03a9", 66.4, 54.6, 1.2), m.text("AT THE CABLE'S END", 66.4, 56.6, 0.9)
-    m.text("IMPLEMENT BOX", 69.6, 5.0, 3.2, thick=0.55), m.text("ISOBUS FOR ANY IMPLEMENT    REV 3", 69.6, 9.2, 1.3)
+    m.text("IMPLEMENT BOX", 59.2, 5.0, 3.2, thick=0.55), m.text("ISOBUS FOR ANY IMPLEMENT    REV 4", 59.2, 9.2, 1.3)
     for i, words in enumerate(("MACHINE", "BOARD", "DATE")):  # white fields to write on
         y = 46.4 + 6.6 * i
         m.text(words, 168.0, y, 1.1, left=True), m.shape(front, 0.1, (168.0, y + 1.2), (189.0, y + 1.2), (189.0, y + 4.8), (168.0, y + 4.8), filled=True)
@@ -336,8 +337,8 @@ def names(m):
             m.shape(front, 0.2, (x + 1.4, 57.0), (x + 3.0, 55.4), (x + 4.6, 57.0)), m.shape(front, 0.2, (x + 4.6, 57.0), (x + 3.0, 58.6), (x + 1.4, 57.0))
             m.text("M", x + 3.0, 57.0, 1.3)
     # On the back only where no part is on the front: under one there are holes
-    m.text("IMPLEMENT BOX  REV 3", 70.0, 4.0, 2.2, back)
-    m.text("20 A FUSE IN THE CABLE TOO,", 70.0, 7.6, 1.6, back), m.text("CLOSE TO THE BATTERY", 70.0, 10.2, 1.6, back)
+    m.text("IMPLEMENT BOX  REV 4", 59.2, 4.0, 2.2, back)
+    m.text("20 A FUSE IN THE CABLE TOO,", 59.2, 7.6, 1.6, back), m.text("CLOSE TO THE BATTERY", 59.2, 10.2, 1.6, back)
     m.text("PLAIN VALVE: ITS NUMBER AND GND", 167.5, 53.6, 1.4, back), m.text("MOTOR VALVE: 1 AND 2, 3 AND 4, ...", 167.5, 56.2, 1.4, back)
 
 

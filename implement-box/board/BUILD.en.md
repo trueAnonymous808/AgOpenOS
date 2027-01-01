@@ -35,6 +35,8 @@ Another box is as good if the inside is at least 215 x 175 x 75 mm. The five hol
 - **12 V**: over the fuse at the battery to a terminal strip in the box, from there with two wires of 2.5 mm² to both 12 V of POWER. The same for
   the ground. The plug takes no thicker wire, and one alone would get too much. Plus and minus the wrong way round only cost a fuse.
 - **Plain valve**: one wire to its number, one to a GND of the same plug.
+- **The plugs of POWER and METERING are alike.** Mark them, so that they are not put into each other's place.
+- **Seed, fertiliser**: [KILOS.en.md](../KILOS.en.md). **Liquids**: [DOSE.en.md](../DOSE.en.md).
 - **Motor valve with two wires**: between 1 and 2, or 3 and 4, and so on. If it runs the wrong way, swap the two.
 - **Valve with 12 V, ground and signal**: 12 V from the fuse, ground to GND, the signal to its number.
 - **No diodes, no relays.** The outputs take the spark of a coil themselves.

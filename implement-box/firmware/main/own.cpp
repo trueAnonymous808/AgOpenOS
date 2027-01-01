@@ -7,31 +7,45 @@
 //   AMPS             5 and 6, the same wire twice: 5 for much, 6 for little. 1 mV is 1.5 mA
 //   VOLTS            7: a 11th of the 12 V
 //   EIGHT            16, low on the board with 8 outputs
-//   NUMBER           1, 2: the little switches, low when they are on
+//   NUMBER           39, 40: the little switches, low when they are on
 //   PRESSURE         3: the sensor for the pressure, 4 to 20 mA through 68 ohm. None of the inputs that the processor looks at when it starts
 //                    needs it, as long as nobody has burned the fuse for that
+//   PULSES           15: the sensor at the metering shaft, low when something is before it
+//   SHAFT            46: how much power the motor of that shaft gets, over a buffer that goes silent together with the outputs. When the
+//                    processor starts, this one has to be low, and a resistor in it sees to that
+//   GATE             1: half of what the sensor of the gate gives. 2: half of what it gets, so that it does not matter if that is less than 5 V
 //   STATUS           47: the lamp
 //   The network      a W5500: MOSI 35, MISO 37, SCLK 36, CS 38, INT 8, RST 48
+#include "beats.hpp"
 #include "board.hpp"
 #include "chain.hpp"
 #include "switches.hpp"
 #include "wiring.hpp"
 
 #include "driver/gpio.h"
+#include "driver/ledc.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
+#include "esp_attr.h"
 #include "esp_err.h"
 #include "esp_rom_sys.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+
+#include <algorithm>
+#include <cmath>
 
 namespace
 {
 	constexpr gpio_num_t LATCH = GPIO_NUM_10, DATA = GPIO_NUM_11, CLOCK = GPIO_NUM_12, BACK = GPIO_NUM_13, ALIVE = GPIO_NUM_9;
 	constexpr gpio_num_t ENABLE = GPIO_NUM_14, SEL = GPIO_NUM_21, EIGHT = GPIO_NUM_16, STATUS = GPIO_NUM_47;
-	constexpr gpio_num_t ONE_MORE = GPIO_NUM_1, TWO_MORE = GPIO_NUM_2, MUCH = GPIO_NUM_5, LITTLE = GPIO_NUM_6, PRESSURE = GPIO_NUM_3;
+	constexpr gpio_num_t ONE_MORE = GPIO_NUM_39, TWO_MORE = GPIO_NUM_40, MUCH = GPIO_NUM_5, LITTLE = GPIO_NUM_6, PRESSURE = GPIO_NUM_3;
+	constexpr gpio_num_t PULSES = GPIO_NUM_15, SHAFT = GPIO_NUM_46, GATE = GPIO_NUM_1, GATE_FED = GPIO_NUM_2;
 	constexpr gpio_num_t SCL = GPIO_NUM_41, SDA = GPIO_NUM_42; // of the other board. On this one nothing hangs on them
 	constexpr float SHUNT_OHM = 68;
 	constexpr std::uint32_t LEAST_MV = 6000; ///< Below that no valve moves: the box hangs on the USB cable alone, or its fuse is blown
+	constexpr std::uint32_t LEAST_FED_MV = 1750; ///< Half of what the sensor of the gate gets. With less its wires touch each other
 	constexpr std::uint32_t WAIT_MS = 2;     ///< The current takes a moment to stand on the wire
 
 	void pins(std::uint64_t which, gpio_mode_t mode, bool up = false, bool down = false)
@@ -112,12 +126,89 @@ namespace
 		return it;
 	}
 
+	/// What comes from the sensor at the metering shaft
+	class Counter
+	{
+	public:
+		void begin()
+		{
+			gpio_config_t it = {};
+			it.pin_bit_mask = bit(PULSES);
+			it.mode = GPIO_MODE_INPUT;
+			it.intr_type = GPIO_INTR_ANYEDGE;
+			ESP_ERROR_CHECK(gpio_config(&it));
+			const esp_err_t service = gpio_install_isr_service(0);
+			ESP_ERROR_CHECK((ESP_ERR_INVALID_STATE == service) ? ESP_OK : service); // the network may have done that already
+			ESP_ERROR_CHECK(gpio_isr_handler_add(PULSES, &Counter::step, this));
+		}
+
+		box::Impulses read() const
+		{
+			portENTER_CRITICAL(&lock);
+			const box::Impulses it = beats.impulses();
+			portEXIT_CRITICAL(&lock);
+			return it;
+		}
+
+	private:
+		static void step(void *self)
+		{
+			auto &it = *static_cast<Counter *>(self);
+			const auto us = static_cast<std::uint32_t>(esp_timer_get_time());
+			portENTER_CRITICAL_ISR(&it.lock);
+			it.beats.step(0 != gpio_get_level(PULSES), us);
+			portEXIT_CRITICAL_ISR(&it.lock);
+		}
+
+		mutable portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+		box::Beats beats;
+	};
+
+	/// The motor of that shaft: a part of every 1/15000 s it has power, which is too fast to be heard
+	class Power
+	{
+	public:
+		void begin()
+		{
+			ledc_timer_config_t beat = {};
+			beat.speed_mode = LEDC_LOW_SPEED_MODE;
+			beat.duty_resolution = LEDC_TIMER_12_BIT;
+			beat.timer_num = LEDC_TIMER_0;
+			beat.freq_hz = 15000;
+			beat.clk_cfg = LEDC_AUTO_CLK;
+			ESP_ERROR_CHECK(ledc_timer_config(&beat));
+			ledc_channel_config_t wire = {};
+			wire.gpio_num = SHAFT;
+			wire.speed_mode = LEDC_LOW_SPEED_MODE;
+			wire.channel = LEDC_CHANNEL_0;
+			wire.timer_sel = LEDC_TIMER_0;
+			wire.duty = 0;
+			ESP_ERROR_CHECK(ledc_channel_config(&wire));
+		}
+
+		void give(float part)
+		{
+			const auto duty = static_cast<std::uint32_t>(std::lround(std::clamp(part, 0.0F, 1.0F) * (1 << LEDC_TIMER_12_BIT)));
+			if (duty != given)
+			{
+				given = duty;
+				ESP_ERROR_CHECK(ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty));
+				ESP_ERROR_CHECK(ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0));
+			}
+		}
+
+	private:
+		std::uint32_t given = 0;
+	};
+
 	class Own : public board::Wiring
 	{
 	public:
 		explicit Own(std::size_t outputsToUse) :
 		  many(outputsToUse), switches(outputsToUse)
 		{
+			counter.begin();
+			power.begin();
 		}
 
 		const char *name() const override { return (16 == many) ? "our own, 16 outputs" : "our own, 8 outputs"; }
@@ -149,6 +240,16 @@ namespace
 
 		std::optional<float> sensor_ma() const override { return static_cast<float>(pressure.mv()) / SHUNT_OHM; }
 
+		std::optional<box::Impulses> impulses() const override { return counter.read(); }
+
+		std::optional<float> gate_v() const override
+		{
+			const std::uint32_t fed = gate_fed.mv();
+			return (fed < LEAST_FED_MV) ? 0 : 5 * static_cast<float>(gate.mv()) / static_cast<float>(fed);
+		}
+
+		void shaft(float part) override { power.give(part); }
+
 		std::uint8_t number() const override
 		{
 			return static_cast<std::uint8_t>(1 + ((0 == gpio_get_level(ONE_MORE)) ? 1 : 0) + ((0 == gpio_get_level(TWO_MORE)) ? 2 : 0));
@@ -162,6 +263,9 @@ namespace
 		adc_oneshot_unit_handle_t unit = converter();
 		Meter much{ unit, ADC_CHANNEL_4, ADC_ATTEN_DB_12 }, little{ unit, ADC_CHANNEL_5, ADC_ATTEN_DB_0 }, volts{ unit, ADC_CHANNEL_6, ADC_ATTEN_DB_0 };
 		Meter pressure{ unit, static_cast<adc_channel_t>(PRESSURE - 1), ADC_ATTEN_DB_6 }; // the channels of this converter are the pins from 1 on
+		Meter gate{ unit, static_cast<adc_channel_t>(GATE - 1), ADC_ATTEN_DB_12 }, gate_fed{ unit, static_cast<adc_channel_t>(GATE_FED - 1), ADC_ATTEN_DB_12 };
+		Counter counter;
+		Power power;
 		std::uint32_t asked_ms = 0;
 		bool shown = false, awake = false;
 	};

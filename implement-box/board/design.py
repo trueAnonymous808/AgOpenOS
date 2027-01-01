@@ -31,6 +31,7 @@ KINDS = OrderedDict([
     ("shift", ("74HCT595D", "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm", "C282339", 0.1858, "box:74HCT595")),
     ("watch", ("74HC123D", "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm", "C56242458", 0.2029, "box:74HC123")),
     ("gate", ("2N7002DW", "Package_TO_SOT_SMD:SOT-363_SC-70-6", "C5190214", 0.0372, "box:2N7002DW")),
+    ("buffer", ("SN74AHCT1G125DBVR", "Package_TO_SOT_SMD:SOT-23-5", "C7484", 0.1424, "box:74AHCT1G125")),
     ("can", ("TJA1051T/3", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "C38695", 0.4473, "box:TJA1051T-3")),
     ("canesd", ("PESD2CAN", "Package_TO_SOT_SMD:SOT-23", "C2687131", 0.0367, "box:PESD2CAN")),
     ("buck", ("LMR51610XDBVR", "Package_TO_SOT_SMD:SOT-23-6", "C20539658", 0.5915, "box:LMR51610X")),
@@ -182,6 +183,7 @@ add("C45", "c22u", ["+5V", "GND"], 49.6, 36.1, 0)
 add("C46", "c22u", ["+5V", "GND"], 49.6, 38.3, 0)
 add("R20", "r52k3", ["+5V", "FB"], 47.6, 30.05, 180)
 add("R21", "r10k", ["FB", "GND"], 47.6, 28.2, 0)
+LAMPS = 26.6
 # 5 V to 3.3 V: the processor with its radio takes 0.5 A at times, and the network 0.13 A. A plain regulator would get too hot in a closed box
 add("U2", "buck33", {"1": "+5V", "2": "GND", "3": "SW33", "4": "+5V", "5": "FB33"}, 59.0, 31.0, 180)
 add("C47", "c10u", ["+5V", "GND"], 54.6, 30.05, 180)
@@ -191,8 +193,29 @@ add("C57", "c22u", ["+3V3", "GND"], 70.4, 31.2, 0)
 add("R47", "r100k", ["+3V3", "FB33"], 59.0, 34.4, 180)
 add("R48", "r22k", ["FB33", "GND"], 59.0, 36.2, 0)
 for i, (net, kind) in enumerate((("+12V", "r4k7"), ("+5V", "r2k2"), ("+3V3", "r1k2"), ("STATUS", "r1k2"))):
-    add(f"D{31 + i}" if i < 3 else "D28", "led", ["GND", f"LAMP{i + 1}"], 89.4, 19.0 + 6 * i, 0)
-    add(f"R{42 + i}" if i < 3 else "R29", kind, [net, f"LAMP{i + 1}"], 101.0, 19.0 + 6 * i, 180)
+    add(f"D{31 + i}" if i < 3 else "D28", "led", ["GND", f"LAMP{i + 1}"], 89.4, LAMPS + 4.4 * i, 0)
+    add(f"R{42 + i}" if i < 3 else "R29", kind, [net, f"LAMP{i + 1}"], 101.0, LAMPS + 4.4 * i, 180)
+
+# -------------------------------------------------------------------------------- seed and fertiliser: a metering shaft, or a gate that lets through
+METERING = 88.5
+add("J10", "power", ["SENSOR5V", "GATE", "GND", "SHAFT"], METERING, PIN_DEPTH, 0)
+# The sensor of the gate gets 5 V. Whoever joins 12 V to it finds D38 in the way, and a short circuit trips F5. What both of them cost is
+# measured along with the sensor, so that it does not count
+add("D38", "schottky", ["FED", "+5V"], 78.5, 38.4, 180)
+add("F5", "ptcs", ["FED", "SENSOR5V"], 78.5, 34.4, 0)
+add("C88", "c1u", ["SENSOR5V", "GND"], 89.0, 18.4, 0)
+# 12 V on one of these two does nothing over 100k, and with a torn wire the processor reads 0
+for i, (net, pin) in enumerate((("GATE", "GATE_IN"), ("SENSOR5V", "FED_IN"))):
+    x = 7.6 + 5.1 * i
+    add(f"R{72 + 2 * i}", "r100k", [pin, net], x, 44.5, 90)
+    add(f"R{73 + 2 * i}", "r100k", [pin, "GND"], x + 1.7, 44.5, 90)
+    add(f"C{89 + i}", "c100n", [pin, "GND"], x + 3.4, 44.5, 90)
+# How much power the motor of the shaft gets, for a driver outside. U7 goes silent together with the registers, and R76 says "none" then
+add("U7", "buffer", ["SILENT", "SHAFT_IN", "GND", "POWER", "+5V"], 46.4, 62.0, 0)
+add("C91", "c100n", ["+5V", "GND"], 46.4, 64.8, 180)
+add("R76", "r10k", ["POWER", "GND"], 95.0, 17.6, 0)
+add("R77", "r1k2", ["POWER", "SHAFT"], 95.0, 19.4, 0)
+add("D39", "clamp", ["GND", "+5V", "POWER"], 101.4, 18.5, 0)
 
 
 def below(x, y, x0):
@@ -211,7 +234,7 @@ for i, (net, pin) in enumerate((("LOWERED", "IN1"), ("INPUT2", "IN2"))):
     add(f"D{24 + 2 * i}", "diode", [f"PULL{i + 1}", "+5V"], *below(32.2, y - 3.6, IN), 90)
     add(f"R{45 + i}", "r2k2", [f"LIT{i + 1}", f"PULL{i + 1}"], *below(27.6, y - 1.6, IN), 90)
     add(f"R{24 + 2 * i}", "r10k", [net, pin], *below(27.6, y + 0.4, IN), 90)
-    add(f"C{51 + i}", "c100n", ["GND", pin], *below(27.6, y + 2.4, IN), 90)
+    add(f"C{51 + i}", "c100n" if i == 0 else "c6n8", ["GND", pin], *below(27.6, y + 2.4, IN), 90)  # input 2 counts the impulses of a metering shaft
     add(f"D{25 + 2 * i}", "clamp", ["GND", "+3V3", pin], *below(32.2, y + 1.2, IN), 270)
 
 # The sensor for the pressure lets 4 to 20 mA through from 12V OUT: 0.27 to 1.36 V at R49. Whoever joins 12 V to it trips F4, and until then
@@ -272,10 +295,10 @@ add("C86", "c1n", ["SHIELD", "GND"], 101.6, 76.8, 90)
 add("R69", "r1m", ["SHIELD", "GND"], 104.0, 76.8, 90)
 
 # ---------------------------------------------------------------------------------------------------------------------- the processor
-CPU = {"3V3": "+3V3", "GND": "GND", "EN": "RESET", "IO0": "BOOT", "IO1": "NUMBER1", "IO2": "NUMBER2", "IO3": "BAR", "IO4": "IN1", "IO15": "IN2",
+CPU = {"3V3": "+3V3", "GND": "GND", "EN": "RESET", "IO0": "BOOT", "IO1": "GATE_IN", "IO2": "FED_IN", "IO3": "BAR", "IO4": "IN1", "IO15": "IN2",
        "IO5": "AMPS", "IO6": "AMPS", "IO7": "VOLTS", "IO9": "ALIVE", "IO10": "LATCH", "IO11": "DATA", "IO12": "CLOCK", "IO13": "BACK",
        "IO14": "ENABLE", "IO16": "EIGHT", "IO17": "CANTX", "IO18": "CANRX", "IO19": "USB_N", "IO20": "USB_P", "IO21": "SEL", "IO47": "STATUS",
-       "IO35": "NET_MOSI", "IO36": "NET_CLOCK", "IO37": "NET_MISO", "IO38": "NET_CS", "IO8": "NET_INT", "IO48": "NET_RESET"}
+       "IO35": "NET_MOSI", "IO36": "NET_CLOCK", "IO37": "NET_MISO", "IO38": "NET_CS", "IO39": "NUMBER1", "IO40": "NUMBER2", "IO46": "SHAFT_IN", "IO8": "NET_INT", "IO48": "NET_RESET"}
 CPU_PINS = {str(i + 1): n for i, n in enumerate(
     "GND 3V3 EN IO4 IO5 IO6 IO7 IO15 IO16 IO17 IO18 IO8 IO19 IO20 IO3 IO46 IO9 IO10 IO11 IO12 IO13 IO14 IO21 IO47 IO48 IO45 IO0 "
     "IO35 IO36 IO37 IO38 IO39 IO40 IO41 IO42 RXD0 TXD0 IO2 IO1 GND GND".split())}

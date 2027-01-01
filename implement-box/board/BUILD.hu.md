@@ -31,13 +31,15 @@ Más doboz is jó, ha belül legalább 215 x 175 x 75 mm. A panel öt furatának
 ![A panel](picture.png)
 
 A panel feliratai angolok: POWER a tápfeszültség, VALVES a szelepek, INPUTS a bemenetek, LOWERED a „leeresztve” kapcsoló,
-PRESSURE a nyomásmérő, NETWORK a hálózati kábel, LAMPS a lámpák, GND a test.
+PRESSURE a nyomásmérő, PULSES a fordulatjeladó, METERING az adagolás (vetőmag, műtrágya), NETWORK a hálózati kábel, LAMPS a lámpák, GND a test.
 
 ## A vezetékek
 
 - **12 V**: az akkumulátornál lévő biztosítékon át a dobozban lévő sorkapocsig, onnan két 2,5 mm²-es vezetékkel a POWER mindkét 12 V-jára.
   A testtel ugyanígy. A dugóba vastagabb nem fér, és egy vezetéknek egyedül sok lenne. Ha felcseréled a pluszt és a mínuszt, csak a biztosíték megy ki.
 - **Egyszerű szelep**: az egyik vezeték a számára, a másik ugyanannak a dugónak egy GND-jére.
+- **A POWER és a METERING dugója egyforma.** Jelöld meg őket, hogy ne cseréld fel a kettőt.
+- **Vetőmag, műtrágya**: [KILOS.hu.md](../KILOS.hu.md). **Permetlé**: [DOSE.hu.md](../DOSE.hu.md).
 - **Kétvezetékes motoros szelep**: az 1 és a 2 közé, vagy a 3 és a 4 közé, és így tovább. Ha fordítva jár, cseréld meg a kettőt.
 - **Háromvezetékes szelep (12 V, test, jel)**: a 12 V a biztosíték után, a test a GND-re, a jel a számára.
 - **Se dióda, se relé nem kell.** A kimenetek maguk elviszik a tekercs szikráját.

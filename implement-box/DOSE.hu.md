@@ -1,5 +1,7 @@
 # A doboz tartja a hektáronkénti litert
 
+Vetőmagra és műtrágyára: [KILOS.hu.md](KILOS.hu.md).
+
 Olyan permetezőre való, amin villanyszelepek és motoros szabályzószelep van, de nincs rajta olyan számítógép, ami a dózist tartja.
 Beírod a hektáronkénti litert, és a doboz tekeri a szabályzószelepet: ha gyorsabban mész, nő a nyomás, ha lassabban, csökken. Hogy hány
 szakasz van nyitva, az neki mindegy.
@@ -30,7 +32,7 @@ Ha a PRESSURE-re véletlenül 12 V kerül, a panelen egy kis biztosíték lekapc
 
 ## Beállítás
 
-1. **4. lap, „A dózis”.** A dózist a doboz tartja: igen. Két fúvóka távolsága, és hogy hány barig mér a nyomásmérő. A legkisebb és a
+1. **4. lap, „A dózis”.** Ki tartja a dózist: *Doboz: nyomás alapján*. Két fúvóka távolsága, és hogy hány barig mér a nyomásmérő. A legkisebb és a
    legnagyobb nyomás a fúvóka táblázatában van. Aztán a pipa.
 2. **5. lap, álló helyzetben.** Tartsd nyomva a + gombot, amíg a motor a végén megáll, aztán a − gombot, és számold, hány másodperc alatt ér a
    másik végére. Ez az idő megy a 4. lapra. Ha a + gombra csökken a nyomás, cseréld fel a motor két vezetékét.

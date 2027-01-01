@@ -134,6 +134,21 @@ namespace board
 		return wiring->sensor_ma();
 	}
 
+	std::optional<box::Impulses> impulses()
+	{
+		return wiring->impulses();
+	}
+
+	std::optional<float> gate_v()
+	{
+		return wiring->gate_v();
+	}
+
+	void shaft(float part)
+	{
+		wiring->shaft(part);
+	}
+
 	std::uint8_t number()
 	{
 		std::uint8_t before = 0;

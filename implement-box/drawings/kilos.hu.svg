@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 985" font-family="Segoe UI, Noto Sans, Arial, sans-serif"><rect width="1200" height="985" fill="#ffffff"/>
+<text x="40" y="48" font-size="28" text-anchor="start" fill="#23272b" font-weight="700">A doboz tartja a kilogrammot: mi hova megy</text>
+<text x="40" y="92" font-size="20" text-anchor="start" fill="#23272b" font-weight="600">1. Adagoló tengellyel: vetőgép, szalagos szóró</text>
+<polygon points="60.0,116.0 360.0,116.0 290.0,226.0 130.0,226.0" fill="#f3e3bd" stroke="#23272b" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="210" y="153.0" font-size="17" text-anchor="middle" fill="#23272b" font-weight="400">vetőmag vagy</text>
+<text x="210" y="175.0" font-size="17" text-anchor="middle" fill="#23272b" font-weight="400">műtrágya</text>
+<polyline points="150,262 134,330" fill="none" stroke="#7b858f" stroke-width="7" stroke-linejoin="round"/>
+<circle cx="150" cy="246" r="17" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<polyline points="190,262 174,330" fill="none" stroke="#7b858f" stroke-width="7" stroke-linejoin="round"/>
+<circle cx="190" cy="246" r="17" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<polyline points="230,262 214,330" fill="none" stroke="#7b858f" stroke-width="7" stroke-linejoin="round"/>
+<circle cx="230" cy="246" r="17" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<polyline points="270,262 254,330" fill="none" stroke="#7b858f" stroke-width="7" stroke-linejoin="round"/>
+<circle cx="270" cy="246" r="17" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<polyline points="118,246 470,246" fill="none" stroke="#7b858f" stroke-width="8" stroke-linejoin="round"/>
+<polygon points="421.0,246.0 428.8,249.8 426.8,257.0 418.2,256.4 418.2,256.5 423.0,263.6 417.7,269.0 410.6,264.1 410.5,264.2 411.1,272.8 403.9,274.7 400.1,267.0 400.0,267.0 396.2,274.8 389.0,272.8 389.6,264.2 389.5,264.2 382.4,269.0 377.0,263.7 381.9,256.6 381.8,256.5 373.2,257.1 371.3,249.9 379.0,246.1 379.0,246.0 371.2,242.2 373.2,235.0 381.8,235.6 381.8,235.5 377.0,228.4 382.3,223.0 389.4,227.9 389.5,227.8 388.9,219.2 396.1,217.3 399.9,225.0 400.0,225.0 403.8,217.2 411.0,219.2 410.4,227.8 410.5,227.8 417.6,223.0 423.0,228.3 418.1,235.4 418.2,235.5 426.8,234.9 428.7,242.1 421.0,245.9" fill="#dfe4e8" stroke="#23272b" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="490" cy="246" r="30" fill="#fff7e0" stroke="#c76a00" stroke-width="2.5"/>
+<text x="490" y="253" font-size="20" text-anchor="middle" fill="#c76a00" font-weight="700">M</text>
+<text x="490" y="204" font-size="15" text-anchor="middle" fill="#c76a00" font-weight="400">a tengely motorja</text>
+<rect x="388" y="282" width="24" height="44" rx="4" fill="#e9f7ed" stroke="#2e9e4f" stroke-width="2.5"/>
+<text x="422" y="312" font-size="15" text-anchor="start" fill="#2e9e4f" font-weight="400">fordulatjeladó</text>
+<rect x="640" y="128" width="240" height="84" rx="10" fill="#fff7e0" stroke="#c76a00" stroke-width="2.5"/>
+<text x="760.0" y="165.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">Motorvezérlő</text>
+<text x="760.0" y="186.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="400">például Cytron MD13S</text>
+<polyline points="640,150 580,150 580,236 519,236" fill="none" stroke="#c76a00" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="640,190 600,190 600,256 519,256" fill="none" stroke="#c76a00" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="880,155 1000,155" fill="none" stroke="#d23b2f" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="880,185 1000,185" fill="none" stroke="#23272b" stroke-width="4" stroke-linejoin="round"/>
+<text x="1010" y="165" font-size="15" text-anchor="start" fill="#23272b" font-weight="400">12 V az akkumulátorról,</text>
+<text x="1010" y="186" font-size="15" text-anchor="start" fill="#23272b" font-weight="400">saját biztosítékkal</text>
+<polyline points="392,326 392,350 350,350 350,392" fill="none" stroke="#d23b2f" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="400,326 400,372 430,372 430,392" fill="none" stroke="#2e9e4f" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="408,326 408,350 510,350 510,392" fill="none" stroke="#23272b" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="700,212 700,392" fill="none" stroke="#2f6fd0" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="780,212 780,392" fill="none" stroke="#23272b" stroke-width="4" stroke-linejoin="round"/>
+<text x="690" y="240" font-size="14" text-anchor="end" fill="#2f6fd0" font-weight="600">PWM</text>
+<text x="790" y="240" font-size="14" text-anchor="start" fill="#23272b" font-weight="600">GND és DIR</text>
+<rect x="300" y="386" width="840" height="96" rx="12" fill="#1d2023"/>
+<rect x="337" y="396" width="26" height="20" rx="3" fill="#d23b2f"/>
+<text x="350" y="434" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">12V OUT</text>
+<rect x="417" y="396" width="26" height="20" rx="3" fill="#2e9e4f"/>
+<text x="430" y="434" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">PULSES</text>
+<rect x="497" y="396" width="26" height="20" rx="3" fill="#7b858f"/>
+<text x="510" y="434" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">GND</text>
+<text x="430.0" y="464" font-size="16" text-anchor="middle" fill="#ffd36b" font-weight="600">INPUTS</text>
+<rect x="687" y="396" width="26" height="20" rx="3" fill="#2f6fd0"/>
+<text x="700" y="434" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">SHAFT</text>
+<rect x="767" y="396" width="26" height="20" rx="3" fill="#7b858f"/>
+<text x="780" y="434" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">GND</text>
+<text x="740.0" y="464" font-size="16" text-anchor="middle" fill="#ffd36b" font-weight="600">METERING</text>
+<text x="1040" y="442" font-size="17" text-anchor="middle" fill="#ffffff" font-weight="400">A saját panelünk</text>
+<polyline points="40,516 1160,516" fill="none" stroke="#7b858f" stroke-width="1" stroke-linejoin="round"/>
+<text x="40" y="556" font-size="20" text-anchor="start" fill="#23272b" font-weight="600">2. Tolózárral: tárcsás műtrágyaszóró</text>
+<polygon points="60.0,580.0 360.0,580.0 290.0,690.0 130.0,690.0" fill="#f3e3bd" stroke="#23272b" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="210" y="628.0" font-size="17" text-anchor="middle" fill="#23272b" font-weight="400">műtrágya</text>
+<polyline points="130,696 196,696" fill="none" stroke="#7b858f" stroke-width="9" stroke-linejoin="round"/>
+<polyline points="226,696 400,696" fill="none" stroke="#c76a00" stroke-width="9" stroke-linejoin="round"/>
+<polyline points="202,704 202,744" fill="none" stroke="#c9a45c" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="211,704 211,744" fill="none" stroke="#c9a45c" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="220,704 220,744" fill="none" stroke="#c9a45c" stroke-width="3" stroke-linejoin="round"/>
+<ellipse cx="210" cy="760" rx="96" ry="13" fill="#dfe4e8" stroke="#23272b" stroke-width="2.5"/>
+<text x="210" y="800" font-size="15" text-anchor="middle" fill="#23272b" font-weight="400">tárcsa</text>
+<text x="330" y="680" font-size="15" text-anchor="middle" fill="#c76a00" font-weight="400">tolózár</text>
+<rect x="400" y="676" width="210" height="40" rx="8" fill="#fff7e0" stroke="#c76a00" stroke-width="2.5"/>
+<circle cx="436" cy="696" r="14" fill="#ffffff" stroke="#c76a00" stroke-width="2.5"/>
+<text x="436" y="702" font-size="15" text-anchor="middle" fill="#c76a00" font-weight="700">M</text>
+<polyline points="540,696 590,696" fill="none" stroke="#2e9e4f" stroke-width="5" stroke-linejoin="round"/>
+<polygon points="560.0,680.0 570.0,680.0 565.0,692.0" fill="#2e9e4f" stroke="#2e9e4f" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="505" y="660" font-size="15" text-anchor="middle" fill="#23272b" font-weight="400">12 V-os mozgató, benne állásérzékelővel</text>
+<polyline points="426,716 426,760 390,760 390,842" fill="none" stroke="#c76a00" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="446,716 446,842" fill="none" stroke="#c76a00" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="545,716 545,772 640,772 640,842" fill="none" stroke="#d23b2f" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="565,716 565,752 710,752 710,842" fill="none" stroke="#2e9e4f" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="585,716 585,732 780,732 780,842" fill="none" stroke="#23272b" stroke-width="4" stroke-linejoin="round"/>
+<rect x="300" y="836" width="840" height="96" rx="12" fill="#1d2023"/>
+<rect x="377" y="846" width="26" height="20" rx="3" fill="#c76a00"/>
+<text x="390" y="884" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">5</text>
+<rect x="433" y="846" width="26" height="20" rx="3" fill="#c76a00"/>
+<text x="446" y="884" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">6</text>
+<text x="418.0" y="914" font-size="16" text-anchor="middle" fill="#ffd36b" font-weight="600">VALVES</text>
+<rect x="627" y="846" width="26" height="20" rx="3" fill="#d23b2f"/>
+<text x="640" y="884" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">+5V</text>
+<rect x="697" y="846" width="26" height="20" rx="3" fill="#2e9e4f"/>
+<text x="710" y="884" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">GATE</text>
+<rect x="767" y="846" width="26" height="20" rx="3" fill="#7b858f"/>
+<text x="780" y="884" font-size="13" text-anchor="middle" fill="#ffffff" font-weight="600">GND</text>
+<text x="710.0" y="914" font-size="16" text-anchor="middle" fill="#ffd36b" font-weight="600">METERING</text>
+<text x="1040" y="892" font-size="17" text-anchor="middle" fill="#ffffff" font-weight="400">A saját panelünk</text>
+<text x="40" y="964" font-size="16" text-anchor="start" fill="#7b858f" font-weight="400">Hogy a motor melyik két számra megy, az 5. lapon látod.</text>
+</svg>

@@ -154,6 +154,20 @@ namespace board
 		return std::nullopt;
 	}
 
+	std::optional<box::Impulses> impulses()
+	{
+		return std::nullopt;
+	}
+
+	std::optional<float> gate_v()
+	{
+		return std::nullopt;
+	}
+
+	void shaft(float)
+	{
+	}
+
 	bool relays(std::uint16_t on)
 	{
 		if (!broken && (on != last))

@@ -1,5 +1,5 @@
 // The kilograms for a hectare, held on made-up seeders and spreaders. No library:
-//   g++ -std=c++17 -Isrc tests/grains_tests.cpp src/grains.cpp src/shaft.cpp src/turning.cpp src/settings.cpp
+//   g++ -std=c++17 -Isrc tests/grains_tests.cpp src/grains.cpp src/shaft.cpp src/turning.cpp src/dose.cpp src/settings.cpp
 #include "grains.hpp"
 
 #include <algorithm>
