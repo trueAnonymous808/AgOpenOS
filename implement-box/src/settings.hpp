@@ -42,6 +42,9 @@ namespace box
 
 		/// How many relays the valves need, and whether so many are enough
 		std::size_t relays() const;
+		/// The relay that turns the regulating valve to more pressure, if the box has to do that. The next one turns it to less. They come
+		/// after those of the sections and the main valve, and begin a pair: on our own board a motor hangs between two outputs of a pair
+		std::optional<std::size_t> regulator() const;
 		bool possible(std::size_t thereAre = RELAYS) const { return relays() <= thereAre; }
 
 		bool operator==(const Settings &other) const { return values == other.values; }
@@ -53,6 +56,8 @@ namespace box
 		static std::optional<Settings> read(const std::string &text);
 
 	private:
+		std::size_t switched() const; ///< Relays of the sections and the main valve
+
 		std::array<std::int32_t, FIELDS> values;
 	};
 }

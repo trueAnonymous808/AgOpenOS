@@ -18,6 +18,8 @@ namespace box
 
 		// ISO 11783-1, by Field::Kind: sprayers, fertilisers, planters and seeders, slurry and manure, not one of these
 		constexpr std::uint8_t DEVICE_CLASSES[] = { 6, 5, 4, 25, 0 };
+		// After the sections, on the page for trying the valves: the regulating valve to less pressure, and to more
+		constexpr std::size_t LESS = MOST_SECTIONS, MORE = MOST_SECTIONS + 1;
 		static_assert(std::size(DEVICE_CLASSES) == std::size(pages::KINDS), "a kind without its class");
 
 		const pages::Pages &pages_in(const std::string &language)
@@ -33,6 +35,7 @@ namespace box
 	  now(stored.value_or(Settings())),
 	  draft(now),
 	  valves(now),
+	  dose(now),
 	  others(boardToUse.outputs() / RELAYS_OF_ONE),
 	  page(pages::MAIN)
 	{
@@ -158,6 +161,23 @@ namespace box
 		return worst;
 	}
 
+	Fault Box::fault_of_regulator() const
+	{
+		const auto pair = now.regulator();
+		return pair.has_value() ? std::max(faults.of(*pair), faults.of(*pair + 1)) : Fault::None;
+	}
+
+	std::uint32_t Box::turning(int way) const
+	{
+		const auto pair = now.regulator();
+		return (pair.has_value() && (0 != way)) ? (1U << (*pair + ((way > 0) ? 0 : 1))) : 0U;
+	}
+
+	bool Box::to_try(std::size_t number) const
+	{
+		return (number < now.sections()) || (now.regulator().has_value() && ((LESS == number) || (MORE == number)));
+	}
+
 	std::size_t Box::relays_there() const
 	{
 		return others.relays(isobus::SystemTiming::get_timestamp_ms());
@@ -182,10 +202,20 @@ namespace box
 		else if (tried.has_value())
 		{
 			open.assign(now.sections(), false);
-			open[tried.value()] = true;
+			if (tried.value() < open.size())
+			{
+				open[tried.value()] = true;
+			}
+		}
+		const auto sensor = board.sensor_ma();
+		const bool sprays = std::find(open.begin(), open.end(), true) != open.end();
+		int way = dose.update(now[Field::Dose], in.speed_kmh, sprays && in.operating, sensor, in.elapsed_s);
+		if (in.service)
+		{
+			way = dose.by_hand((LESS == tried) ? -1 : ((MORE == tried) ? 1 : 0), in.elapsed_s);
 		}
 		const bool obeyed = relaysObey;
-		relaysObey = relays(valves.update(open, in.elapsed_s));
+		relaysObey = relays(valves.update(open, in.elapsed_s) | turning(way));
 		if (relaysObey && !obeyed)
 		{
 			relaysObey = relays(valves.shut()); // what they missed nobody knows: a motor shuts its valve all the way again
@@ -270,15 +300,19 @@ namespace box
 				shown[event.objectId] = event.value; // if it can not be, show() puts the old one back
 				draft.set(field, static_cast<std::int64_t>(event.value) + limits(field).least);
 				notKept = false;
+				if ((Field::Dose == field) && now.set(field, draft[field]) && isSetUp)
+				{
+					board.keep(now.write()); // at once, and the work goes on
+				}
 			}
 			return;
 		}
 		const bool pressed = Action::ButtonPressedOrLatched == event.action;
 		const std::size_t test = static_cast<std::size_t>(event.key) - pages::KEY_TEST;
-		if (test < MOST_SECTIONS)
+		if (test <= MORE)
 		{
 			// One at a time, and only as long as a finger is on it
-			if (pressed && isSetUp && relaysObey && (test < now.sections()) && (pages::TEST == page) && !tried.has_value() && !touched.has_value())
+			if (pressed && isSetUp && relaysObey && to_try(test) && (pages::TEST == page) && !tried.has_value() && !touched.has_value())
 			{
 				touched = test; // tick() begins it
 			}
@@ -368,7 +402,11 @@ namespace box
 		{
 			return pages::TEXT_RELAYS;
 		}
-		return (isSetUp && (draft == now)) ? pages::NOTHING : pages::TEXT_UNSAVED;
+		if (!isSetUp || !(draft == now))
+		{
+			return pages::TEXT_UNSAVED;
+		}
+		return ((pages::TEST == page) && now.regulator().has_value() && !dose.bar().has_value()) ? pages::TEXT_NO_SENSOR : pages::NOTHING;
 	}
 
 	void Box::show(const agiso::Inputs &in)
@@ -415,7 +453,15 @@ namespace box
 				state = pages::TEXT_LIFTED;
 			}
 			tell(pages::STATE, state);
-			tell(pages::KIND, pages::KINDS[now[Field::Kind]]);
+			const bool held = now.regulator().has_value();
+			tell(pages::KIND, held ? pages::NOTHING : pages::KINDS[now[Field::Kind]]); // the dose stands in its place
+			tell_visible(pages::DOSE_ROW, held);
+			if (held)
+			{
+				tell_field(static_cast<std::size_t>(Field::Dose));
+				tell(pages::LITRES, static_cast<std::uint32_t>(std::lround(std::min(dose.litres_ha().value_or(0.0f), 9999.0f))));
+				tell_pressure();
+			}
 			tell(pages::MODE, (agiso::SectionSource::TaskController == in.sectionSource) ? pages::TEXT_AUTOMATIC : pages::TEXT_BY_HAND);
 			tell(pages::SPEED, static_cast<std::uint32_t>(std::lround(in.speed_kmh.value_or(0.0f) * 10.0f)));
 			Fault worst = Fault::None;
@@ -430,7 +476,14 @@ namespace box
 				tell_visible(static_cast<std::uint16_t>(pages::SECTION_ROW + i), i < now.sections());
 			}
 			constexpr std::uint16_t WORDS[] = { pages::NOTHING, pages::TEXT_NO_CURRENT, pages::TEXT_SHORT, pages::TEXT_STAYS_ON };
-			tell(pages::FAULT, WORDS[static_cast<std::size_t>(worst)]);
+			// By Dose::State. What is wrong with a valve comes first, and then what the driver can do about the dose
+			constexpr std::uint16_t DOSE_WORDS[] = { pages::NOTHING, pages::NOTHING, pages::NOTHING, pages::TEXT_FASTER, pages::TEXT_SLOWER, pages::TEXT_NO_SENSOR, pages::TEXT_NOT_REACHED, pages::TEXT_BACKWARDS };
+			std::uint16_t word = WORDS[static_cast<std::size_t>(worst)];
+			if (Fault::None == worst)
+			{
+				word = (Fault::None != fault_of_regulator()) ? pages::TEXT_REGULATOR_WIRE : DOSE_WORDS[static_cast<std::size_t>(dose.state())];
+			}
+			tell(pages::FAULT, word);
 		}
 		else if (pages::WIDTHS == which)
 		{
@@ -450,12 +503,19 @@ namespace box
 			{
 				tell_visible(static_cast<std::uint16_t>(pages::TEST_ROW + i), i < now.sections());
 			}
+			if (const auto pair = now.regulator())
+			{
+				tell(pages::MORE_OUTPUT, static_cast<std::uint32_t>(*pair + 1)); // where its motor is to be joined
+				tell(pages::LESS_OUTPUT, static_cast<std::uint32_t>(*pair + 2));
+				tell_pressure();
+			}
+			tell_visible(pages::REGULATOR_ROW, now.regulator().has_value());
 		}
 		else
 		{
 			for (std::size_t i = 0; i < FIELDS; i++)
 			{
-				if ((i < static_cast<std::size_t>(Field::Width1)) || (i > static_cast<std::size_t>(Field::Width16)))
+				if (((i < static_cast<std::size_t>(Field::Width1)) || (i > static_cast<std::size_t>(Field::Width16))) && (static_cast<std::size_t>(Field::Dose) != i))
 				{
 					tell_field(i);
 				}
@@ -488,6 +548,11 @@ namespace box
 	void Box::tell(std::uint16_t object, std::uint32_t value)
 	{
 		tell(object, value, [&]() { return runtime->get_vt()->send_change_numeric_value(object, value); });
+	}
+
+	void Box::tell_pressure()
+	{
+		tell(pages::PRESSURE, static_cast<std::uint32_t>(std::lround(dose.bar().value_or(0.0f) * 10.0f)));
 	}
 
 	void Box::tell_field(std::size_t number)

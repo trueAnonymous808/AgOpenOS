@@ -21,21 +21,23 @@ FIELDS = {name: tuple(map(int, limits)) for name, *limits in
 KINDS = ("sprayer", "spreader", "seeder", "slurry", "other")
 STATES = ("off", "working", "lifted", "stopped", "no_speed", "set_up", "no_relays")
 CHOICES = ("as_terminal", "no", "yes", "mounted", "trailed", "one_relay", "motor", "switch_none", "switch_closed", "switch_open")
-NOTES = ("unsaved", "relays", "not_kept")
-FAULTS = ("no_current", "short", "stays_on")       # what is wrong with the valves that have the sign !
+NOTES = ("unsaved", "relays", "not_kept", "no_sensor")
+FAULTS = ("no_current", "short", "stays_on",       # what is wrong with the valves that have the sign !
+          "faster", "slower", "not_reached", "backwards", "regulator_wire")       # and with the dose
 SECTIONS = FIELDS["Sections"][1]
 
 # The objects that the box speaks of. Where there is one for each section, or for each text, the first one stands here.
-MAIN, MACHINE, WIDTHS, VALVES, TEST = range(1000, 1005)
+MAIN, MACHINE, WIDTHS, VALVES, DOSE, TEST = range(1000, 1006)
 MAIN_KEYS, SETUP_KEYS = 2000, 2001
 SOFT_KEY = 5000
 KIND, STATE, MODE, NOTE, LOWERED, FAULT = range(6000, 6006)    # pointers: a number tells them which text to show
-SPEED = 6010
+SPEED, LITRES, PRESSURE, MORE_OUTPUT, LESS_OUTPUT = range(6010, 6015)
+REGULATOR_ROW, DOSE_ROW = 6320, 6321
 SECTION, SECTION_ROW, TEST_ROW, WIDTH_ROW = 6100, 6200, 6300, 6400     # a pointer; what is hidden when there is no such section
 SECTION_BUTTON, TEST_BUTTON = 6500, 6600
 FIELD, TEXT = 7000, 8000
 SHUT, OPEN, SWITCHED_OFF, FAULTY = range(9000, 9004)
-KEY_SECTION, KEY_TEST = 11, 41      # the numbers that their buttons send
+KEY_SECTION, KEY_TEST = 11, 41      # the numbers that their buttons send. After the sections to be tried: less pressure, more pressure
 
 
 SIZES = ((vt.F16x24, 16, 24), (vt.F12x16, 12, 16), (vt.F8x12, 8, 12))
@@ -136,9 +138,15 @@ def pages(language, languages, keys):
     p.soft_key_mask(MAIN_KEYS, [SOFT_KEY + n for n in (1, 2, 3)])
     p.soft_key_mask(SETUP_KEYS, [SOFT_KEY + n for n in (4, 5, 6)])
 
+    order = list(FIELDS)
+
+    def number(name, scale=1, decimals=0):
+        least, most, first = FIELDS[name]
+        return p.input_number(FIELD + order.index(name), 110, 36, first - least, 0, most - least, scale, decimals, offset=least)
+
     # The page for work
-    for number, colour in ((SHUT, vt.SILVER), (OPEN, vt.LIME), (SWITCHED_OFF, vt.RED)):
-        p.rect(44, 32, colour, vt.BLACK, 2, object_id=number)
+    for face, colour in ((SHUT, vt.SILVER), (OPEN, vt.LIME), (SWITCHED_OFF, vt.RED)):
+        p.rect(44, 32, colour, vt.BLACK, 2, object_id=face)
     p.row(FAULTY, 44, 32, [(p.rect(44, 32, vt.YELLOW, vt.BLACK, 2), 0, 0), (p.text(40, 28, "!", vt.F16x24, vt.CENTER | vt.MIDDLE), 2, 2)], hidden=False)
     p.pointer(KIND, text("sprayer"))
     p.pointer(STATE, text("off"))
@@ -151,18 +159,18 @@ def pages(language, languages, keys):
         p.row(SECTION_ROW + i, 54, 68, [(SECTION_BUTTON + i, 0, 0)])
         boom.append((SECTION_ROW + i, 10 + 58 * (i % 8), 166 + 74 * (i // 8)))        # the ninth is under the first
     p.number(SPEED, 100, 36, 0, 0.1, 1)
+    # If the box holds the dose: the one that the driver wants and can change here, the one that the nozzles give, and their pressure
+    p.number(LITRES, 80, 36, 0, 1, 0)
+    p.number(PRESSURE, 64, 36, 0, 0.1, 1)
+    p.row(DOSE_ROW, 460, 40, [(number("Dose"), 0, 0), (p.text(52, 36, "l/ha"), 118, 0), (LITRES, 180, 0), (p.text(52, 36, "l/ha"), 268, 0),
+                              (PRESSURE, 340, 0), (p.text(40, 36, "bar"), 412, 0)])
     p.data_mask(MAIN, MAIN_KEYS, [
-        (KIND, 10, 10), (STATE, 10, 60), (MODE, 10, 110), *boom,
+        (KIND, 10, 10), (DOSE_ROW, 10, 10), (STATE, 10, 60), (MODE, 10, 110), *boom,
         (text("speed"), 10, 340), (SPEED, 268, 340), (p.text(80, 36, "km/h"), 378, 340), (FAULT, 10, 382), (text("obeys"), 10, 436)])
 
     # The pages for setting it up. The terminal sends a number without its offset: 0 is the least that it may be.
     p.pointer(NOTE, vt.NONE)
     p.pointer(LOWERED, vt.NONE)
-    order = list(FIELDS)
-
-    def number(name, scale=1, decimals=0):
-        least, most, first = FIELDS[name]
-        return p.input_number(FIELD + order.index(name), 110, 36, first - least, 0, most - least, scale, decimals, offset=least)
 
     def choice(name, *items):
         least, most, first = FIELDS[name]
@@ -189,12 +197,12 @@ def pages(language, languages, keys):
     def title(key):
         return p.text(460, 34, texts[key], largest(texts[key], 460, 34, vt.F16x24)), 10, 4
 
-    def setup(object_id, key, rows):
+    def setup(object_id, key, rows, pitch=62):
         """rows: the label, the field, its unit; None for a list."""
         items = [title(key)]
         for i, (label, field, unit) in enumerate(rows):
-            y = 46 + 62 * i
-            items += [(text(label), 10, y), *([(touch, 263, y - 2)] if unit is None else []), (field, 268, y), *([(p.text(60, 36, unit), 390, y)] if unit else [])]
+            y = 46 + pitch * i
+            items += [(text(label), 10, y), *([(touch, 263, y - 2)] if unit is None else []), (field, 268, y), *([(p.text(70, 36, unit), 390, y)] if unit else [])]
         p.data_mask(object_id, SETUP_KEYS, [*items, (NOTE, 10, 436)])
     setup(MACHINE, "page_machine", [
         ("language", language_list, None),
@@ -206,6 +214,10 @@ def pages(language, languages, keys):
         ("main_valve", choice("MainValve", "no", "yes"), None),
         ("opens_after", number("OpensAfter", 0.1, 1), "s"), ("shuts_after", number("ShutsAfter", 0.1, 1), "s"),
         ("work_switch", choice("WorkSwitch", "switch_none", "switch_closed", "switch_open"), None)])
+    setup(DOSE, "page_dose", [
+        ("regulator", choice("Regulator", "no", "yes"), None), ("end_to_end", number("RegulatorTravel", 0.1, 1), "s"),
+        ("spacing", number("NozzleSpacing"), "cm"), ("nozzle", number("NozzleGives", 0.01, 2), "l/min"), ("nozzle_at", number("NozzleAt", 0.1, 1), "bar"),
+        ("least", number("PressureLeast", 0.1, 1), "bar"), ("most", number("PressureMost", 0.1, 1), "bar"), ("sensor", number("SensorRange"), "bar")], 48)
     rows = [title("page_widths")]
     for i in range(SECTIONS):
         p.row(WIDTH_ROW + i, 226, 40, [(p.text(34, 36, str(i + 1), vt.F16x24), 0, 0), (number(f"Width{i + 1}"), 40, 0), (p.text(60, 36, "cm"), 160, 0)])
@@ -216,7 +228,14 @@ def pages(language, languages, keys):
         p.button(TEST_BUTTON + i, 54, 96, KEY_TEST + i, [(p.text(44, 86, str(i + 1), vt.F16x24, vt.CENTER | vt.MIDDLE), 1, 1)])
         p.row(TEST_ROW + i, 54, 96, [(TEST_BUTTON + i, 0, 0)])
         rows.append((TEST_ROW + i, 10 + 58 * (i % 8), 98 + 102 * (i // 8)))
-    p.data_mask(TEST, SETUP_KEYS, [*rows, (text("lowered"), 10, 310), (LOWERED, 268, 310), (NOTE, 10, 436)])
+    # The regulating valve, with the numbers of the outputs for its motor
+    turns = []
+    for i, (sign, output) in enumerate((("-", LESS_OUTPUT), ("+", MORE_OUTPUT))):
+        p.number(output, 44, 30, 0, 1, 0, size=vt.F12x16, just=vt.CENTER | vt.MIDDLE)
+        p.button(TEST_BUTTON + SECTIONS + i, 90, 76, KEY_TEST + SECTIONS + i, [(p.text(80, 34, sign, vt.F16x24, vt.CENTER | vt.MIDDLE), 1, 1), (output, 19, 36)])
+        turns.append((TEST_BUTTON + SECTIONS + i, 258 + 102 * i, 0))
+    p.row(REGULATOR_ROW, 460, 76, [(text("outputs"), 0, 0), (PRESSURE, 0, 40), (p.text(40, 36, "bar"), 72, 40), *turns])
+    p.data_mask(TEST, SETUP_KEYS, [*rows, (REGULATOR_ROW, 10, 354), (text("lowered"), 10, 310), (LOWERED, 268, 310), (NOTE, 10, 436)])
 
     # What the terminal shows of the box beside others: a boom with its nozzles
     p.working_set(MAIN, [(p.polygon(56, 40, [(0, 14), (55, 14), (55, 24), (48, 24), (48, 39), (40, 39), (40, 24), (15, 24), (15, 39), (7, 39), (7, 24), (0, 24)],
@@ -229,8 +248,8 @@ def main():
     languages = json.loads((HERE / "texts.json").read_text("utf-8"))
     keys = list(languages["en"])
     out = ["// Made by pages/make_pages.py", "#pragma once", "#include <cstddef>", "#include <cstdint>", "namespace box::pages", "{"]
-    for name in ("MAIN MACHINE WIDTHS VALVES TEST KIND STATE MODE NOTE LOWERED SPEED SECTION SECTION_ROW TEST_ROW WIDTH_ROW FIELD "
-                 "SHUT OPEN SWITCHED_OFF FAULTY FAULT").split():
+    for name in ("MAIN MACHINE WIDTHS VALVES DOSE TEST KIND STATE MODE NOTE LOWERED SPEED SECTION SECTION_ROW TEST_ROW WIDTH_ROW FIELD "
+                 "SHUT OPEN SWITCHED_OFF FAULTY FAULT LITRES PRESSURE MORE_OUTPUT LESS_OUTPUT REGULATOR_ROW DOSE_ROW").split():
         out.append(f"\tconstexpr std::uint16_t {name} = {globals()[name]};")
     out.append(f"\tconstexpr std::uint16_t NOTHING = {vt.NONE};")
     out.append("\tenum Key : std::uint8_t { KEY_START = 1, KEY_STOP, KEY_SETUP, KEY_NEXT, KEY_SAVE, KEY_BACK, " + f"KEY_SECTION = {KEY_SECTION}, KEY_TEST = {KEY_TEST} }};")

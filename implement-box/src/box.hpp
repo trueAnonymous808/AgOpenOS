@@ -1,5 +1,6 @@
 // The box: an implement on the ISOBUS whose shape and valves are set on its own pages.
 #pragma once
+#include "dose.hpp"
 #include "hardware.hpp"
 #include "settings.hpp"
 #include "valves.hpp"
@@ -41,7 +42,12 @@ namespace box
 		void notice(std::size_t relay, bool on, Fault fault);
 		/// The worst that is wrong with the valve of a section, or with the main valve
 		Fault fault(std::size_t section) const;
+		Fault fault_of_regulator() const;
+		/// The bits of the motor of the regulating valve
+		std::uint32_t turning(int way) const;
 		void key(std::uint8_t number);
+		/// Whether there is a key for that on the page for trying the valves
+		bool to_try(std::size_t number) const;
 		void save();
 		void show(const agiso::Inputs &in);
 		void fill(std::uint16_t which, const agiso::Inputs &in);
@@ -49,6 +55,7 @@ namespace box
 		void tell(std::uint16_t object, std::uint32_t value, Send send);
 		void tell(std::uint16_t object, std::uint32_t value);
 		void tell_field(std::size_t number);
+		void tell_pressure();
 		void tell_visible(std::uint16_t object, bool visible);
 		void tell_page();
 		std::uint16_t note() const;
@@ -56,14 +63,15 @@ namespace box
 		Board &board;
 		const std::optional<Settings> stored;
 		const bool isSetUp;
-		const Settings now;
+		Settings now; ///< Only the litres for a hectare change before it begins anew
 		Settings draft; ///< What stands on the pages
 		Valves valves;
+		Dose dose;
 		Ear ear{ ANSWER };
 		Panels others; ///< The boards after this one
 		Faults faults;
 		agiso::ImplementRuntime *runtime = nullptr;
-		std::optional<std::size_t> tried; ///< The section whose number is held on the page for trying them
+		std::optional<std::size_t> tried; ///< The section whose number is held on the page for trying them, or one of the two below
 		std::optional<std::size_t> touched; ///< The one that a finger has just come down on
 		bool stillHeld = false; ///< The terminal has just said so
 		std::uint16_t page;

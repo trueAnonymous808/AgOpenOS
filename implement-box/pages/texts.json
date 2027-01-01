@@ -5,7 +5,7 @@
 "off": "Switched off", "working": "Working", "lifted": "Lifted", "stopped": "Stopped by the stop button", "no_speed": "No speed from the tractor", "set_up": "Set it up first", "no_relays": "The relays do not answer",
 "automatic": "Sections by the map", "by_hand": "Sections by hand",
 "speed": "Speed", "obeys": "Obeys the button that stops all implements",
-"page_machine": "1. The implement", "page_widths": "2. Width of the sections", "page_valves": "3. The valves", "page_test": "4. Try the valves",
+"page_machine": "1. The implement", "page_widths": "2. Width of the sections", "page_valves": "3. The valves", "page_test": "5. Try the valves",
 "kind": "Kind", "sections": "Number of sections", "connection": "On the tractor", "mounted": "Mounted", "trailed": "Trailed",
 "drawbar": "Hitch to axle, if trailed", "behind": "From there back to where it works",
 "valve": "A valve has", "one_relay": "One relay", "motor": "A motor, two relays", "travel": "Time the motor runs",
@@ -15,7 +15,12 @@
 "test": "Standing still: hold a number, and its valve is open", "lowered": "Lowered now",
 "no_current": "No current: a wire is broken or pulled out. To try again, touch its number",
 "short": "Short circuit: switched off. To try again, touch its number",
-"stays_on": "It has current although it is shut: look at its wire"
+"stays_on": "It has current although it is shut: look at its wire",
+"page_dose": "4. The dose", "regulator": "The box holds the dose", "end_to_end": "Regulating valve, end to end", "spacing": "Between two nozzles",
+"nozzle": "One nozzle gives", "nozzle_at": "At this pressure", "least": "Least pressure", "most": "Most pressure", "sensor": "Pressure sensor, full scale", "outputs": "Regulating valve, at these outputs",
+"faster": "Too slow for this dose: drive faster", "slower": "Too fast for this dose: drive slower",
+"no_sensor": "The pressure sensor does not answer: look at its wire", "not_reached": "The pressure is not reached: look at the pump and the regulating valve",
+"backwards": "The regulating valve turns the wrong way: swap the two wires of its motor", "regulator_wire": "The regulating valve: look at the wires of its motor"
 },
 "hu": {
 "name": "Magyar", "language": "Nyelv", "as_terminal": "Mint a terminálé",
@@ -23,7 +28,7 @@
 "off": "Kikapcsolva", "working": "Dolgozik", "lifted": "Felemelve", "stopped": "A leállító gomb megállította", "no_speed": "Nincs sebesség a traktortól", "set_up": "Előbb be kell állítani", "no_relays": "Nem válaszolnak a relék",
 "automatic": "Szakaszok a térkép szerint", "by_hand": "Szakaszok kézzel",
 "speed": "Sebesség", "obeys": "Megállítja az a gomb is, amely minden munkagépet leállít",
-"page_machine": "1. A munkagép", "page_widths": "2. A szakaszok szélessége", "page_valves": "3. A szelepek", "page_test": "4. A szelepek próbája",
+"page_machine": "1. A munkagép", "page_widths": "2. A szakaszok szélessége", "page_valves": "3. A szelepek", "page_test": "5. A szelepek próbája",
 "kind": "Fajtája", "sections": "Szakaszok száma", "connection": "A traktoron", "mounted": "Függesztett", "trailed": "Vontatott",
 "drawbar": "Vontatott: szemtől tengelyig", "behind": "Onnan hátra addig, ahol dolgozik",
 "valve": "Egy szelepnek van", "one_relay": "Egy reléje", "motor": "Motorja, két relével", "travel": "Ennyi ideig jár a motor",
@@ -33,7 +38,12 @@
 "test": "Álló helyzetben: tarts nyomva egy számot, és a szelepe nyitva van", "lowered": "Most le van engedve",
 "no_current": "Nem folyik áram: elszakadt vagy kihúzódott a vezeték. Újra: érintsd meg a számát",
 "short": "Rövidzárlat: kikapcsolva. Újra: érintsd meg a számát",
-"stays_on": "Zárva is áramot kap: nézd meg a vezetékét"
+"stays_on": "Zárva is áramot kap: nézd meg a vezetékét",
+"page_dose": "4. A dózis", "regulator": "A dózist a doboz tartja", "end_to_end": "Szabályzószelep: végtől végig", "spacing": "Két fúvóka között",
+"nozzle": "Egy fúvóka ennyit ad", "nozzle_at": "Ekkora nyomáson", "least": "Legkisebb nyomás", "most": "Legnagyobb nyomás", "sensor": "Nyomásmérő felső határa", "outputs": "Szabályzószelep, ezeken a kimeneteken",
+"faster": "Túl lassú ehhez a dózishoz: menj gyorsabban", "slower": "Túl gyors ehhez a dózishoz: menj lassabban",
+"no_sensor": "Nem válaszol a nyomásmérő: nézd meg a vezetékét", "not_reached": "Nem jön meg a nyomás: nézd meg a szivattyút és a szabályzószelepet",
+"backwards": "Fordítva jár a szabályzószelep: cseréld fel a motorja két vezetékét", "regulator_wire": "Szabályzószelep: nézd meg a motorja vezetékeit"
 },
 "de": {
 "name": "Deutsch", "language": "Sprache", "as_terminal": "Wie am Terminal",
@@ -41,7 +51,7 @@
 "off": "Ausgeschaltet", "working": "Arbeitet", "lifted": "Ausgehoben", "stopped": "Durch Stopptaste angehalten", "no_speed": "Keine Geschwindigkeit vom Traktor", "set_up": "Zuerst einrichten", "no_relays": "Die Relais antworten nicht",
 "automatic": "Teilbreiten nach Karte", "by_hand": "Teilbreiten von Hand",
 "speed": "Geschwindigkeit", "obeys": "Folgt der Stopptaste für alle Geräte",
-"page_machine": "1. Das Gerät", "page_widths": "2. Breite der Teilbreiten", "page_valves": "3. Die Ventile", "page_test": "4. Ventile testen",
+"page_machine": "1. Das Gerät", "page_widths": "2. Breite der Teilbreiten", "page_valves": "3. Die Ventile", "page_test": "5. Ventile testen",
 "kind": "Art", "sections": "Anzahl der Teilbreiten", "connection": "Am Traktor", "mounted": "Angebaut", "trailed": "Gezogen",
 "drawbar": "Zugöse bis Achse, falls gezogen", "behind": "Von dort nach hinten bis zur Arbeitslinie",
 "valve": "Ein Ventil hat", "one_relay": "Ein Relais", "motor": "Motor, zwei Relais", "travel": "Laufzeit des Motors",
@@ -51,7 +61,12 @@
 "test": "Im Stand: Zahl gedrückt halten, dann ist ihr Ventil offen", "lowered": "Jetzt abgesenkt",
 "no_current": "Kein Strom: ein Kabel ist gebrochen oder lose. Neuer Versuch: Zahl berühren",
 "short": "Kurzschluss: abgeschaltet. Neuer Versuch: Zahl berühren",
-"stays_on": "Hat Strom, obwohl es zu ist: Kabel prüfen"
+"stays_on": "Hat Strom, obwohl es zu ist: Kabel prüfen",
+"page_dose": "4. Die Aufwandmenge", "regulator": "Die Box hält die Aufwandmenge", "end_to_end": "Regelventil: von Anschlag zu Anschlag", "spacing": "Abstand zwischen zwei Düsen",
+"nozzle": "Eine Düse gibt", "nozzle_at": "Bei diesem Druck", "least": "Kleinster Druck", "most": "Größter Druck", "sensor": "Drucksensor, Messbereichsende", "outputs": "Regelventil, an diesen Ausgängen",
+"faster": "Zu langsam für diese Aufwandmenge: schneller fahren", "slower": "Zu schnell für diese Aufwandmenge: langsamer fahren",
+"no_sensor": "Der Drucksensor antwortet nicht: Kabel prüfen", "not_reached": "Der Druck wird nicht erreicht: Pumpe und Regelventil prüfen",
+"backwards": "Das Regelventil dreht falsch herum: die zwei Kabel seines Motors tauschen", "regulator_wire": "Das Regelventil: Kabel seines Motors prüfen"
 },
 "fr": {
 "name": "Français", "language": "Langue", "as_terminal": "Comme le terminal",
@@ -59,7 +74,7 @@
 "off": "Éteint", "working": "Au travail", "lifted": "Relevé", "stopped": "Arrêté par le bouton d'arrêt", "no_speed": "Pas de vitesse du tracteur", "set_up": "À régler d'abord", "no_relays": "Les relais ne répondent pas",
 "automatic": "Tronçons selon la carte", "by_hand": "Tronçons à la main",
 "speed": "Vitesse", "obeys": "Obéit au bouton d'arrêt de tous les outils",
-"page_machine": "1. L'outil", "page_widths": "2. Largeur des tronçons", "page_valves": "3. Les vannes", "page_test": "4. Essai des vannes",
+"page_machine": "1. L'outil", "page_widths": "2. Largeur des tronçons", "page_valves": "3. Les vannes", "page_test": "5. Essai des vannes",
 "kind": "Type", "sections": "Nombre de tronçons", "connection": "Sur le tracteur", "mounted": "Porté", "trailed": "Traîné",
 "drawbar": "De l'attelage à l'essieu, si traîné", "behind": "De là vers l'arrière jusqu'au travail",
 "valve": "Une vanne a", "one_relay": "Un relais", "motor": "Un moteur, deux relais", "travel": "Durée de marche du moteur",
@@ -69,7 +84,12 @@
 "test": "À l'arrêt : maintenez un chiffre et sa vanne est ouverte", "lowered": "Abaissé maintenant",
 "no_current": "Pas de courant : fil coupé ou débranché. Pour réessayer, touchez son chiffre",
 "short": "Court-circuit : coupé. Pour réessayer, touchez son chiffre",
-"stays_on": "Sous tension bien que fermée : vérifiez son fil"
+"stays_on": "Sous tension bien que fermée : vérifiez son fil",
+"page_dose": "4. La dose", "regulator": "Le boîtier maintient la dose", "end_to_end": "Vanne de régulation, d'un bout à l'autre", "spacing": "Entre deux buses",
+"nozzle": "Une buse débite", "nozzle_at": "À cette pression", "least": "Pression minimale", "most": "Pression maximale", "sensor": "Capteur de pression, pleine échelle", "outputs": "Vanne de régulation, sur ces sorties",
+"faster": "Trop lent pour cette dose : roulez plus vite", "slower": "Trop rapide pour cette dose : roulez moins vite",
+"no_sensor": "Le capteur de pression ne répond pas : vérifiez son fil", "not_reached": "Pression non atteinte : vérifiez la pompe et la vanne de régulation",
+"backwards": "La vanne de régulation tourne à l'envers : inversez les deux fils du moteur", "regulator_wire": "Vanne de régulation : vérifiez les fils de son moteur"
 },
 "es": {
 "name": "Español", "language": "Idioma", "as_terminal": "Como el terminal",
@@ -77,7 +97,7 @@
 "off": "Apagado", "working": "Trabajando", "lifted": "Levantado", "stopped": "Parado por el botón de parada", "no_speed": "Sin velocidad del tractor", "set_up": "Primero hay que ajustarlo", "no_relays": "Los relés no responden",
 "automatic": "Secciones según el mapa", "by_hand": "Secciones a mano",
 "speed": "Velocidad", "obeys": "Obedece al botón que para todos los aperos",
-"page_machine": "1. El apero", "page_widths": "2. Ancho de las secciones", "page_valves": "3. Las válvulas", "page_test": "4. Probar las válvulas",
+"page_machine": "1. El apero", "page_widths": "2. Ancho de las secciones", "page_valves": "3. Las válvulas", "page_test": "5. Probar las válvulas",
 "kind": "Tipo", "sections": "Número de secciones", "connection": "En el tractor", "mounted": "Suspendido", "trailed": "Arrastrado",
 "drawbar": "Del enganche al eje, si es arrastrado", "behind": "Desde ahí atrás hasta donde trabaja",
 "valve": "Cada válvula tiene", "one_relay": "Un relé", "motor": "Un motor, dos relés", "travel": "Tiempo que funciona el motor",
@@ -87,7 +107,12 @@
 "test": "Parado: mantenga pulsado un número y su válvula se abre", "lowered": "Bajado ahora",
 "no_current": "Sin corriente: cable roto o suelto. Para reintentar, toque su número",
 "short": "Cortocircuito: desconectada. Para reintentar, toque su número",
-"stays_on": "Tiene corriente aunque está cerrada: revise su cable"
+"stays_on": "Tiene corriente aunque está cerrada: revise su cable",
+"page_dose": "4. La dosis", "regulator": "La caja mantiene la dosis", "end_to_end": "Válvula reguladora, de tope a tope", "spacing": "Entre dos boquillas",
+"nozzle": "Una boquilla da", "nozzle_at": "A esta presión", "least": "Presión mínima", "most": "Presión máxima", "sensor": "Sensor de presión, fondo de escala", "outputs": "Válvula reguladora, en estas salidas",
+"faster": "Demasiado lento para esta dosis: vaya más rápido", "slower": "Demasiado rápido para esta dosis: vaya más despacio",
+"no_sensor": "El sensor de presión no responde: revise su cable", "not_reached": "No se alcanza la presión: revise la bomba y la válvula reguladora",
+"backwards": "La válvula reguladora gira al revés: cambie entre sí los dos cables del motor", "regulator_wire": "Válvula reguladora: revise los cables de su motor"
 },
 "it": {
 "name": "Italiano", "language": "Lingua", "as_terminal": "Come il terminale",
@@ -95,7 +120,7 @@
 "off": "Spento", "working": "Al lavoro", "lifted": "Sollevato", "stopped": "Fermato dal pulsante di arresto", "no_speed": "Nessuna velocità dal trattore", "set_up": "Prima va impostato", "no_relays": "I relè non rispondono",
 "automatic": "Sezioni secondo la mappa", "by_hand": "Sezioni a mano",
 "speed": "Velocità", "obeys": "Obbedisce al pulsante che ferma tutti gli attrezzi",
-"page_machine": "1. L'attrezzo", "page_widths": "2. Larghezza delle sezioni", "page_valves": "3. Le valvole", "page_test": "4. Prova delle valvole",
+"page_machine": "1. L'attrezzo", "page_widths": "2. Larghezza delle sezioni", "page_valves": "3. Le valvole", "page_test": "5. Prova delle valvole",
 "kind": "Tipo", "sections": "Numero di sezioni", "connection": "Sul trattore", "mounted": "Portato", "trailed": "Trainato",
 "drawbar": "Dall'occhione all'assale, se trainato", "behind": "Da lì indietro fino a dove lavora",
 "valve": "Una valvola ha", "one_relay": "Un relè", "motor": "Un motore, due relè", "travel": "Tempo di corsa del motore",
@@ -105,7 +130,12 @@
 "test": "Da fermo: tieni premuto un numero e la sua valvola è aperta", "lowered": "Abbassato adesso",
 "no_current": "Nessuna corrente: filo rotto o staccato. Per riprovare, tocca il suo numero",
 "short": "Cortocircuito: spenta. Per riprovare, tocca il suo numero",
-"stays_on": "Riceve corrente anche se è chiusa: controlla il filo"
+"stays_on": "Riceve corrente anche se è chiusa: controlla il filo",
+"page_dose": "4. La dose", "regulator": "La centralina mantiene la dose", "end_to_end": "Valvola di regolazione, corsa completa", "spacing": "Tra due ugelli",
+"nozzle": "Un ugello eroga", "nozzle_at": "A questa pressione", "least": "Pressione minima", "most": "Pressione massima", "sensor": "Sensore di pressione, fondo scala", "outputs": "Valvola di regolazione, su queste uscite",
+"faster": "Troppo lento per questa dose: vai più veloce", "slower": "Troppo veloce per questa dose: vai più piano",
+"no_sensor": "Il sensore di pressione non risponde: controlla il filo", "not_reached": "Pressione non raggiunta: controlla la pompa e la valvola di regolazione",
+"backwards": "La valvola di regolazione gira al contrario: scambia i due fili del motore", "regulator_wire": "Valvola di regolazione: controlla i fili del motore"
 },
 "nl": {
 "name": "Nederlands", "language": "Taal", "as_terminal": "Zoals de terminal",
@@ -113,7 +143,7 @@
 "off": "Uitgeschakeld", "working": "Aan het werk", "lifted": "Geheven", "stopped": "Gestopt door de stopknop", "no_speed": "Geen snelheid van de tractor", "set_up": "Eerst instellen", "no_relays": "De relais reageren niet",
 "automatic": "Secties volgens de kaart", "by_hand": "Secties met de hand",
 "speed": "Snelheid", "obeys": "Luistert naar de knop die alle werktuigen stopt",
-"page_machine": "1. Het werktuig", "page_widths": "2. Breedte van de secties", "page_valves": "3. De kleppen", "page_test": "4. Kleppen testen",
+"page_machine": "1. Het werktuig", "page_widths": "2. Breedte van de secties", "page_valves": "3. De kleppen", "page_test": "5. Kleppen testen",
 "kind": "Soort", "sections": "Aantal secties", "connection": "Aan de tractor", "mounted": "Gedragen", "trailed": "Getrokken",
 "drawbar": "Trekoog tot as, indien getrokken", "behind": "Vandaar naar achter tot waar hij werkt",
 "valve": "Een klep heeft", "one_relay": "Eén relais", "motor": "Een motor, twee relais", "travel": "Looptijd van de motor",
@@ -123,7 +153,12 @@
 "test": "Bij stilstand: houd een cijfer vast en die klep is open", "lowered": "Nu gezakt",
 "no_current": "Geen stroom: een draad is gebroken of los. Opnieuw: tik op het cijfer",
 "short": "Kortsluiting: uitgeschakeld. Opnieuw: tik op het cijfer",
-"stays_on": "Krijgt stroom terwijl hij dicht is: controleer de draad"
+"stays_on": "Krijgt stroom terwijl hij dicht is: controleer de draad",
+"page_dose": "4. De dosering", "regulator": "Het kastje houdt de dosering", "end_to_end": "Drukregelventiel, van eind tot eind", "spacing": "Tussen twee doppen",
+"nozzle": "Eén dop geeft", "nozzle_at": "Bij deze druk", "least": "Laagste druk", "most": "Hoogste druk", "sensor": "Druksensor, volle schaal", "outputs": "Drukregelventiel, op deze uitgangen",
+"faster": "Te langzaam voor deze dosering: rijd sneller", "slower": "Te snel voor deze dosering: rijd langzamer",
+"no_sensor": "De druksensor antwoordt niet: controleer de draad", "not_reached": "De druk wordt niet gehaald: controleer de pomp en het drukregelventiel",
+"backwards": "Het drukregelventiel draait verkeerd om: wissel de twee draden van de motor", "regulator_wire": "Drukregelventiel: controleer de draden van de motor"
 },
 "pl": {
 "name": "Polski", "language": "Język", "as_terminal": "Jak w terminalu",
@@ -131,7 +166,7 @@
 "off": "Wyłączona", "working": "Pracuje", "lifted": "Podniesiona", "stopped": "Zatrzymana przyciskiem stop", "no_speed": "Brak prędkości z ciągnika", "set_up": "Najpierw ustaw", "no_relays": "Przekaźniki nie odpowiadają",
 "automatic": "Sekcje według mapy", "by_hand": "Sekcje ręcznie",
 "speed": "Prędkość", "obeys": "Reaguje na przycisk zatrzymujący wszystkie maszyny",
-"page_machine": "1. Maszyna", "page_widths": "2. Szerokość sekcji", "page_valves": "3. Zawory", "page_test": "4. Próba zaworów",
+"page_machine": "1. Maszyna", "page_widths": "2. Szerokość sekcji", "page_valves": "3. Zawory", "page_test": "5. Próba zaworów",
 "kind": "Rodzaj", "sections": "Liczba sekcji", "connection": "Na ciągniku", "mounted": "Zawieszana", "trailed": "Ciągana",
 "drawbar": "Od zaczepu do osi, jeśli ciągana", "behind": "Stamtąd do tyłu do miejsca pracy",
 "valve": "Zawór ma", "one_relay": "Jeden przekaźnik", "motor": "Silnik, dwa przekaźniki", "travel": "Czas pracy silnika",
@@ -141,7 +176,12 @@
 "test": "Na postoju: przytrzymaj numer, a jego zawór jest otwarty", "lowered": "Teraz opuszczona",
 "no_current": "Brak prądu: przewód przerwany lub odłączony. Ponów: dotknij numeru",
 "short": "Zwarcie: wyłączono. Ponów: dotknij numeru",
-"stays_on": "Dostaje prąd, choć jest zamknięty: sprawdź przewód"
+"stays_on": "Dostaje prąd, choć jest zamknięty: sprawdź przewód",
+"page_dose": "4. Dawka", "regulator": "Skrzynka utrzymuje dawkę", "end_to_end": "Zawór regulacyjny: od oporu do oporu", "spacing": "Między dwoma rozpylaczami",
+"nozzle": "Jeden rozpylacz daje", "nozzle_at": "Przy tym ciśnieniu", "least": "Najmniejsze ciśnienie", "most": "Największe ciśnienie", "sensor": "Czujnik ciśnienia, pełny zakres", "outputs": "Zawór regulacyjny, na tych wyjściach",
+"faster": "Za wolno dla tej dawki: jedź szybciej", "slower": "Za szybko dla tej dawki: jedź wolniej",
+"no_sensor": "Czujnik ciśnienia nie odpowiada: sprawdź przewód", "not_reached": "Ciśnienie nieosiągnięte: sprawdź pompę i zawór regulacyjny",
+"backwards": "Zawór regulacyjny kręci w złą stronę: zamień dwa przewody jego silnika", "regulator_wire": "Zawór regulacyjny: sprawdź przewody jego silnika"
 },
 "cs": {
 "name": "Čeština", "language": "Jazyk", "as_terminal": "Jako na terminálu",
@@ -149,7 +189,7 @@
 "off": "Vypnuto", "working": "Pracuje", "lifted": "Zvednuto", "stopped": "Zastaveno tlačítkem stop", "no_speed": "Žádná rychlost z traktoru", "set_up": "Nejdřív nastavte", "no_relays": "Relé neodpovídají",
 "automatic": "Sekce podle mapy", "by_hand": "Sekce ručně",
 "speed": "Rychlost", "obeys": "Poslouchá tlačítko pro zastavení všech strojů",
-"page_machine": "1. Stroj", "page_widths": "2. Šířka sekcí", "page_valves": "3. Ventily", "page_test": "4. Zkouška ventilů",
+"page_machine": "1. Stroj", "page_widths": "2. Šířka sekcí", "page_valves": "3. Ventily", "page_test": "5. Zkouška ventilů",
 "kind": "Druh", "sections": "Počet sekcí", "connection": "Na traktoru", "mounted": "Nesené", "trailed": "Tažené",
 "drawbar": "Od závěsu k nápravě, pokud je tažené", "behind": "Odtud dozadu až tam, kde pracuje",
 "valve": "Ventil má", "one_relay": "Jedno relé", "motor": "Motor, dvě relé", "travel": "Doba chodu motoru",
@@ -159,7 +199,12 @@
 "test": "Za stání: držte číslo a jeho ventil je otevřený", "lowered": "Teď spuštěno",
 "no_current": "Neteče proud: vodič je přerušený nebo odpojený. Znovu: dotkněte se čísla",
 "short": "Zkrat: vypnuto. Znovu: dotkněte se čísla",
-"stays_on": "Má proud, i když je zavřený: zkontrolujte vodič"
+"stays_on": "Má proud, i když je zavřený: zkontrolujte vodič",
+"page_dose": "4. Dávka", "regulator": "Krabička drží dávku", "end_to_end": "Regulační ventil, od dorazu k dorazu", "spacing": "Mezi dvěma tryskami",
+"nozzle": "Jedna tryska dává", "nozzle_at": "Při tomto tlaku", "least": "Nejmenší tlak", "most": "Největší tlak", "sensor": "Snímač tlaku, plný rozsah", "outputs": "Regulační ventil, na těchto výstupech",
+"faster": "Na tuto dávku moc pomalu: jeďte rychleji", "slower": "Na tuto dávku moc rychle: jeďte pomaleji",
+"no_sensor": "Snímač tlaku neodpovídá: zkontrolujte vodič", "not_reached": "Tlaku se nedosahuje: zkontrolujte čerpadlo a regulační ventil",
+"backwards": "Regulační ventil se točí obráceně: prohoďte dva vodiče jeho motoru", "regulator_wire": "Regulační ventil: zkontrolujte vodiče jeho motoru"
 },
 "sk": {
 "name": "Slovenčina", "language": "Jazyk", "as_terminal": "Ako na termináli",
@@ -167,7 +212,7 @@
 "off": "Vypnuté", "working": "Pracuje", "lifted": "Zdvihnuté", "stopped": "Zastavené tlačidlom stop", "no_speed": "Žiadna rýchlosť z traktora", "set_up": "Najprv nastavte", "no_relays": "Relé neodpovedajú",
 "automatic": "Sekcie podľa mapy", "by_hand": "Sekcie ručne",
 "speed": "Rýchlosť", "obeys": "Poslúcha tlačidlo na zastavenie všetkých strojov",
-"page_machine": "1. Stroj", "page_widths": "2. Šírka sekcií", "page_valves": "3. Ventily", "page_test": "4. Skúška ventilov",
+"page_machine": "1. Stroj", "page_widths": "2. Šírka sekcií", "page_valves": "3. Ventily", "page_test": "5. Skúška ventilov",
 "kind": "Druh", "sections": "Počet sekcií", "connection": "Na traktore", "mounted": "Nesené", "trailed": "Ťahané",
 "drawbar": "Od závesu po nápravu, ak je ťahané", "behind": "Odtiaľ dozadu až tam, kde pracuje",
 "valve": "Ventil má", "one_relay": "Jedno relé", "motor": "Motor, dve relé", "travel": "Čas chodu motora",
@@ -177,7 +222,12 @@
 "test": "Pri státí: podržte číslo a jeho ventil je otvorený", "lowered": "Teraz spustené",
 "no_current": "Netečie prúd: vodič je prerušený alebo odpojený. Znova: ťuknite na číslo",
 "short": "Skrat: vypnuté. Znova: ťuknite na číslo",
-"stays_on": "Má prúd, aj keď je zatvorený: skontrolujte vodič"
+"stays_on": "Má prúd, aj keď je zatvorený: skontrolujte vodič",
+"page_dose": "4. Dávka", "regulator": "Skrinka drží dávku", "end_to_end": "Regulačný ventil, od dorazu po doraz", "spacing": "Medzi dvoma tryskami",
+"nozzle": "Jedna tryska dáva", "nozzle_at": "Pri tomto tlaku", "least": "Najmenší tlak", "most": "Najväčší tlak", "sensor": "Snímač tlaku, plný rozsah", "outputs": "Regulačný ventil, na týchto výstupoch",
+"faster": "Na túto dávku príliš pomaly: choďte rýchlejšie", "slower": "Na túto dávku príliš rýchlo: choďte pomalšie",
+"no_sensor": "Snímač tlaku neodpovedá: skontrolujte vodič", "not_reached": "Tlak sa nedosahuje: skontrolujte čerpadlo a regulačný ventil",
+"backwards": "Regulačný ventil sa točí opačne: prehoďte dva vodiče jeho motora", "regulator_wire": "Regulačný ventil: skontrolujte vodiče jeho motora"
 },
 "sl": {
 "name": "Slovenščina", "language": "Jezik", "as_terminal": "Kot na terminalu",
@@ -185,7 +235,7 @@
 "off": "Izklopljeno", "working": "Dela", "lifted": "Dvignjeno", "stopped": "Ustavljeno s tipko za ustavitev", "no_speed": "Ni hitrosti s traktorja", "set_up": "Najprej nastavite", "no_relays": "Releji se ne odzivajo",
 "automatic": "Sekcije po karti", "by_hand": "Sekcije ročno",
 "speed": "Hitrost", "obeys": "Uboga tipko, ki ustavi vse priključke",
-"page_machine": "1. Priključek", "page_widths": "2. Širina sekcij", "page_valves": "3. Ventili", "page_test": "4. Preizkus ventilov",
+"page_machine": "1. Priključek", "page_widths": "2. Širina sekcij", "page_valves": "3. Ventili", "page_test": "5. Preizkus ventilov",
 "kind": "Vrsta", "sections": "Število sekcij", "connection": "Na traktorju", "mounted": "Nošen", "trailed": "Vlečen",
 "drawbar": "Od priklopa do osi, če je vlečen", "behind": "Od tam nazaj do mesta, kjer dela",
 "valve": "Ventil ima", "one_relay": "En rele", "motor": "Motor, dva releja", "travel": "Čas delovanja motorja",
@@ -195,7 +245,12 @@
 "test": "Med mirovanjem: držite številko in njen ventil je odprt", "lowered": "Zdaj spuščeno",
 "no_current": "Ni toka: žica je pretrgana ali izvlečena. Znova: dotaknite se številke",
 "short": "Kratek stik: izklopljeno. Znova: dotaknite se številke",
-"stays_on": "Dobiva tok, čeprav je zaprt: preglejte žico"
+"stays_on": "Dobiva tok, čeprav je zaprt: preglejte žico",
+"page_dose": "4. Odmerek", "regulator": "Škatla drži odmerek", "end_to_end": "Regulacijski ventil, od konca do konca", "spacing": "Med dvema šobama",
+"nozzle": "Ena šoba da", "nozzle_at": "Pri tem tlaku", "least": "Najmanjši tlak", "most": "Največji tlak", "sensor": "Tipalo tlaka, polno območje", "outputs": "Regulacijski ventil, na teh izhodih",
+"faster": "Prepočasi za ta odmerek: peljite hitreje", "slower": "Prehitro za ta odmerek: peljite počasneje",
+"no_sensor": "Tipalo tlaka ne odgovarja: preglejte žico", "not_reached": "Tlak ni dosežen: preglejte črpalko in regulacijski ventil",
+"backwards": "Regulacijski ventil se vrti narobe: zamenjajte žici njegovega motorja", "regulator_wire": "Regulacijski ventil: preglejte žice njegovega motorja"
 },
 "hr": {
 "name": "Hrvatski", "language": "Jezik", "as_terminal": "Kao na terminalu",
@@ -203,7 +258,7 @@
 "off": "Isključeno", "working": "Radi", "lifted": "Podignuto", "stopped": "Zaustavljeno tipkom za zaustavljanje", "no_speed": "Nema brzine s traktora", "set_up": "Najprije podesite", "no_relays": "Releji ne odgovaraju",
 "automatic": "Sekcije po karti", "by_hand": "Sekcije ručno",
 "speed": "Brzina", "obeys": "Sluša tipku koja zaustavlja sve priključke",
-"page_machine": "1. Priključak", "page_widths": "2. Širina sekcija", "page_valves": "3. Ventili", "page_test": "4. Proba ventila",
+"page_machine": "1. Priključak", "page_widths": "2. Širina sekcija", "page_valves": "3. Ventili", "page_test": "5. Proba ventila",
 "kind": "Vrsta", "sections": "Broj sekcija", "connection": "Na traktoru", "mounted": "Nošeni", "trailed": "Vučeni",
 "drawbar": "Od rude do osovine, ako je vučeni", "behind": "Odatle unatrag do mjesta gdje radi",
 "valve": "Ventil ima", "one_relay": "Jedan relej", "motor": "Motor, dva releja", "travel": "Vrijeme rada motora",
@@ -213,7 +268,12 @@
 "test": "U mirovanju: držite broj i njegov ventil je otvoren", "lowered": "Sada spušteno",
 "no_current": "Nema struje: žica je prekinuta ili izvučena. Ponovno: dodirnite broj",
 "short": "Kratki spoj: isključeno. Ponovno: dodirnite broj",
-"stays_on": "Dobiva struju iako je zatvoren: pregledajte žicu"
+"stays_on": "Dobiva struju iako je zatvoren: pregledajte žicu",
+"page_dose": "4. Doza", "regulator": "Kutija drži dozu", "end_to_end": "Regulacijski ventil, od kraja do kraja", "spacing": "Između dvije mlaznice",
+"nozzle": "Jedna mlaznica daje", "nozzle_at": "Pri ovom tlaku", "least": "Najmanji tlak", "most": "Najveći tlak", "sensor": "Senzor tlaka, puni raspon", "outputs": "Regulacijski ventil, na ovim izlazima",
+"faster": "Presporo za ovu dozu: vozite brže", "slower": "Prebrzo za ovu dozu: vozite sporije",
+"no_sensor": "Senzor tlaka se ne javlja: pregledajte žicu", "not_reached": "Tlak se ne postiže: pregledajte pumpu i regulacijski ventil",
+"backwards": "Regulacijski ventil vrti se naopako: zamijenite dvije žice njegova motora", "regulator_wire": "Regulacijski ventil: pregledajte žice njegova motora"
 },
 "sr": {
 "name": "Srpski", "language": "Jezik", "as_terminal": "Kao na terminalu",
@@ -221,7 +281,7 @@
 "off": "Isključeno", "working": "Radi", "lifted": "Podignuto", "stopped": "Zaustavljeno tasterom za stop", "no_speed": "Nema brzine sa traktora", "set_up": "Prvo podesite", "no_relays": "Releji ne odgovaraju",
 "automatic": "Sekcije po karti", "by_hand": "Sekcije ručno",
 "speed": "Brzina", "obeys": "Sluša taster koji zaustavlja sve priključke",
-"page_machine": "1. Priključak", "page_widths": "2. Širina sekcija", "page_valves": "3. Ventili", "page_test": "4. Proba ventila",
+"page_machine": "1. Priključak", "page_widths": "2. Širina sekcija", "page_valves": "3. Ventili", "page_test": "5. Proba ventila",
 "kind": "Vrsta", "sections": "Broj sekcija", "connection": "Na traktoru", "mounted": "Nošeni", "trailed": "Vučeni",
 "drawbar": "Od rude do osovine, ako je vučeni", "behind": "Odatle unazad do mesta gde radi",
 "valve": "Ventil ima", "one_relay": "Jedan relej", "motor": "Motor, dva releja", "travel": "Vreme rada motora",
@@ -231,7 +291,12 @@
 "test": "U mestu: držite broj i njegov ventil je otvoren", "lowered": "Sada spušteno",
 "no_current": "Nema struje: žica je prekinuta ili izvučena. Ponovo: dodirnite broj",
 "short": "Kratak spoj: isključeno. Ponovo: dodirnite broj",
-"stays_on": "Dobija struju iako je zatvoren: pregledajte žicu"
+"stays_on": "Dobija struju iako je zatvoren: pregledajte žicu",
+"page_dose": "4. Doza", "regulator": "Kutija drži dozu", "end_to_end": "Regulacioni ventil, od kraja do kraja", "spacing": "Između dve dizne",
+"nozzle": "Jedna dizna daje", "nozzle_at": "Pri ovom pritisku", "least": "Najmanji pritisak", "most": "Najveći pritisak", "sensor": "Senzor pritiska, pun opseg", "outputs": "Regulacioni ventil, na ovim izlazima",
+"faster": "Presporo za ovu dozu: vozite brže", "slower": "Prebrzo za ovu dozu: vozite sporije",
+"no_sensor": "Senzor pritiska se ne javlja: pregledajte žicu", "not_reached": "Pritisak se ne postiže: pregledajte pumpu i regulacioni ventil",
+"backwards": "Regulacioni ventil se vrti naopako: zamenite dve žice njegovog motora", "regulator_wire": "Regulacioni ventil: pregledajte žice njegovog motora"
 },
 "ro": {
 "name": "Română", "language": "Limbă", "as_terminal": "Ca la terminal",
@@ -239,7 +304,7 @@
 "off": "Oprit", "working": "Lucrează", "lifted": "Ridicat", "stopped": "Oprit de butonul de oprire", "no_speed": "Fără viteză de la tractor", "set_up": "Mai întâi configurați", "no_relays": "Releele nu răspund",
 "automatic": "Secțiuni după hartă", "by_hand": "Secțiuni manual",
 "speed": "Viteză", "obeys": "Ascultă de butonul care oprește toate utilajele",
-"page_machine": "1. Utilajul", "page_widths": "2. Lățimea secțiunilor", "page_valves": "3. Supapele", "page_test": "4. Proba supapelor",
+"page_machine": "1. Utilajul", "page_widths": "2. Lățimea secțiunilor", "page_valves": "3. Supapele", "page_test": "5. Proba supapelor",
 "kind": "Tip", "sections": "Numărul de secțiuni", "connection": "Pe tractor", "mounted": "Purtat", "trailed": "Tractat",
 "drawbar": "De la cuplă la osie, dacă e tractat", "behind": "De acolo înapoi până unde lucrează",
 "valve": "O supapă are", "one_relay": "Un releu", "motor": "Un motor, două relee", "travel": "Timpul de mers al motorului",
@@ -249,7 +314,12 @@
 "test": "Pe loc: țineți apăsat un număr și supapa lui e deschisă", "lowered": "Coborât acum",
 "no_current": "Fără curent: fir rupt sau scos. Pentru reîncercare, atingeți numărul",
 "short": "Scurtcircuit: oprită. Pentru reîncercare, atingeți numărul",
-"stays_on": "Primește curent deși e închisă: verificați firul"
+"stays_on": "Primește curent deși e închisă: verificați firul",
+"page_dose": "4. Doza", "regulator": "Cutia menține doza", "end_to_end": "Supapa de reglare, de la cap la cap", "spacing": "Între două duze",
+"nozzle": "O duză dă", "nozzle_at": "La această presiune", "least": "Presiunea minimă", "most": "Presiunea maximă", "sensor": "Senzor de presiune, cap de scală", "outputs": "Supapa de reglare, pe aceste ieșiri",
+"faster": "Prea încet pentru această doză: mergeți mai repede", "slower": "Prea repede pentru această doză: mergeți mai încet",
+"no_sensor": "Senzorul de presiune nu răspunde: verificați firul", "not_reached": "Presiunea nu e atinsă: verificați pompa și supapa de reglare",
+"backwards": "Supapa de reglare se rotește invers: inversați cele două fire ale motorului", "regulator_wire": "Supapa de reglare: verificați firele motorului ei"
 },
 "bg": {
 "name": "Български", "language": "Език", "as_terminal": "Както на терминала",
@@ -257,7 +327,7 @@
 "off": "Изключено", "working": "Работи", "lifted": "Вдигнато", "stopped": "Спряно от бутона за спиране", "no_speed": "Няма скорост от трактора", "set_up": "Първо настройте", "no_relays": "Релетата не отговарят",
 "automatic": "Секции по картата", "by_hand": "Секции на ръка",
 "speed": "Скорост", "obeys": "Слуша бутона, който спира всички машини",
-"page_machine": "1. Машината", "page_widths": "2. Ширина на секциите", "page_valves": "3. Клапаните", "page_test": "4. Проба на клапаните",
+"page_machine": "1. Машината", "page_widths": "2. Ширина на секциите", "page_valves": "3. Клапаните", "page_test": "5. Проба на клапаните",
 "kind": "Вид", "sections": "Брой секции", "connection": "На трактора", "mounted": "Навесна", "trailed": "Прикачна",
 "drawbar": "От теглича до оста, ако е прикачна", "behind": "Оттам назад до мястото, където работи",
 "valve": "Един клапан има", "one_relay": "Едно реле", "motor": "Мотор, две релета", "travel": "Време на работа на мотора",
@@ -267,7 +337,12 @@
 "test": "На място: задръжте число и неговият клапан е отворен", "lowered": "Сега е спуснато",
 "no_current": "Няма ток: проводникът е скъсан или изваден. Отново: докоснете числото",
 "short": "Късо съединение: изключено. Отново: докоснете числото",
-"stays_on": "Получава ток, макар че е затворен: проверете проводника"
+"stays_on": "Получава ток, макар че е затворен: проверете проводника",
+"page_dose": "4. Дозата", "regulator": "Кутията поддържа дозата", "end_to_end": "Регулиращ клапан, от край до край", "spacing": "Между две дюзи",
+"nozzle": "Една дюза дава", "nozzle_at": "При това налягане", "least": "Най-малко налягане", "most": "Най-голямо налягане", "sensor": "Датчик за налягане, пълен обхват", "outputs": "Регулиращ клапан, на тези изходи",
+"faster": "Твърде бавно за тази доза: карайте по-бързо", "slower": "Твърде бързо за тази доза: карайте по-бавно",
+"no_sensor": "Датчикът за налягане не отговаря: проверете проводника", "not_reached": "Налягането не се достига: проверете помпата и регулиращия клапан",
+"backwards": "Регулиращият клапан се върти обратно: разменете двата проводника на мотора", "regulator_wire": "Регулиращ клапан: проверете проводниците на мотора му"
 },
 "ru": {
 "name": "Русский", "language": "Язык", "as_terminal": "Как на терминале",
@@ -275,7 +350,7 @@
 "off": "Выключено", "working": "Работает", "lifted": "Поднято", "stopped": "Остановлено кнопкой стоп", "no_speed": "Нет скорости от трактора", "set_up": "Сначала настройте", "no_relays": "Реле не отвечают",
 "automatic": "Секции по карте", "by_hand": "Секции вручную",
 "speed": "Скорость", "obeys": "Слушается кнопки остановки всех орудий",
-"page_machine": "1. Орудие", "page_widths": "2. Ширина секций", "page_valves": "3. Клапаны", "page_test": "4. Проверка клапанов",
+"page_machine": "1. Орудие", "page_widths": "2. Ширина секций", "page_valves": "3. Клапаны", "page_test": "5. Проверка клапанов",
 "kind": "Тип", "sections": "Число секций", "connection": "На тракторе", "mounted": "Навесное", "trailed": "Прицепное",
 "drawbar": "От сцепки до оси, если прицепное", "behind": "Оттуда назад до места работы",
 "valve": "У клапана есть", "one_relay": "Одно реле", "motor": "Мотор, два реле", "travel": "Время работы мотора",
@@ -285,7 +360,12 @@
 "test": "Стоя на месте: держите цифру, и её клапан открыт", "lowered": "Сейчас опущено",
 "no_current": "Нет тока: провод оборван или отсоединён. Ещё раз: коснитесь цифры",
 "short": "Короткое замыкание: выключено. Ещё раз: коснитесь цифры",
-"stays_on": "Получает ток, хотя закрыт: проверьте провод"
+"stays_on": "Получает ток, хотя закрыт: проверьте провод",
+"page_dose": "4. Норма вылива", "regulator": "Блок сам держит норму", "end_to_end": "Регулятор давления: от края до края", "spacing": "Между двумя форсунками",
+"nozzle": "Одна форсунка даёт", "nozzle_at": "При таком давлении", "least": "Наименьшее давление", "most": "Наибольшее давление", "sensor": "Датчик давления, предел шкалы", "outputs": "Регулятор давления, на этих выходах",
+"faster": "Слишком медленно для этой нормы: езжайте быстрее", "slower": "Слишком быстро для этой нормы: езжайте медленнее",
+"no_sensor": "Датчик давления не отвечает: проверьте его провод", "not_reached": "Давление не достигается: проверьте насос и регулятор давления",
+"backwards": "Регулятор давления крутится не туда: поменяйте местами два провода мотора", "regulator_wire": "Регулятор давления: проверьте провода его мотора"
 },
 "uk": {
 "name": "Українська", "language": "Мова", "as_terminal": "Як на терміналі",
@@ -293,7 +373,7 @@
 "off": "Вимкнено", "working": "Працює", "lifted": "Піднято", "stopped": "Зупинено кнопкою стоп", "no_speed": "Немає швидкості від трактора", "set_up": "Спершу налаштуйте", "no_relays": "Реле не відповідають",
 "automatic": "Секції за картою", "by_hand": "Секції вручну",
 "speed": "Швидкість", "obeys": "Слухається кнопки зупинки всіх знарядь",
-"page_machine": "1. Знаряддя", "page_widths": "2. Ширина секцій", "page_valves": "3. Клапани", "page_test": "4. Перевірка клапанів",
+"page_machine": "1. Знаряддя", "page_widths": "2. Ширина секцій", "page_valves": "3. Клапани", "page_test": "5. Перевірка клапанів",
 "kind": "Тип", "sections": "Кількість секцій", "connection": "На тракторі", "mounted": "Навісне", "trailed": "Причіпне",
 "drawbar": "Від зчіпки до осі, якщо причіпне", "behind": "Звідти назад до місця роботи",
 "valve": "Клапан має", "one_relay": "Одне реле", "motor": "Мотор, два реле", "travel": "Час роботи мотора",
@@ -303,7 +383,12 @@
 "test": "Стоячи на місці: тримайте цифру, і її клапан відкритий", "lowered": "Зараз опущено",
 "no_current": "Немає струму: дріт обірваний або від'єднаний. Ще раз: торкніться цифри",
 "short": "Коротке замикання: вимкнено. Ще раз: торкніться цифри",
-"stays_on": "Отримує струм, хоча закритий: перевірте дріт"
+"stays_on": "Отримує струм, хоча закритий: перевірте дріт",
+"page_dose": "4. Норма виливу", "regulator": "Блок сам тримає норму", "end_to_end": "Регулятор тиску: від краю до краю", "spacing": "Між двома форсунками",
+"nozzle": "Одна форсунка дає", "nozzle_at": "За такого тиску", "least": "Найменший тиск", "most": "Найбільший тиск", "sensor": "Датчик тиску, межа шкали", "outputs": "Регулятор тиску, на цих виходах",
+"faster": "Занадто повільно для цієї норми: їдьте швидше", "slower": "Занадто швидко для цієї норми: їдьте повільніше",
+"no_sensor": "Датчик тиску не відповідає: перевірте його дріт", "not_reached": "Тиск не досягається: перевірте насос і регулятор тиску",
+"backwards": "Регулятор тиску крутиться не в той бік: поміняйте місцями два дроти мотора", "regulator_wire": "Регулятор тиску: перевірте дроти його мотора"
 },
 "da": {
 "name": "Dansk", "language": "Sprog", "as_terminal": "Som på terminalen",
@@ -311,7 +396,7 @@
 "off": "Slukket", "working": "Arbejder", "lifted": "Løftet", "stopped": "Stoppet af stopknappen", "no_speed": "Ingen hastighed fra traktoren", "set_up": "Skal indstilles først", "no_relays": "Relæerne svarer ikke",
 "automatic": "Sektioner efter kortet", "by_hand": "Sektioner i hånden",
 "speed": "Hastighed", "obeys": "Adlyder knappen, der stopper alle redskaber",
-"page_machine": "1. Redskabet", "page_widths": "2. Sektionernes bredde", "page_valves": "3. Ventilerne", "page_test": "4. Prøv ventilerne",
+"page_machine": "1. Redskabet", "page_widths": "2. Sektionernes bredde", "page_valves": "3. Ventilerne", "page_test": "5. Prøv ventilerne",
 "kind": "Type", "sections": "Antal sektioner", "connection": "På traktoren", "mounted": "Liftophængt", "trailed": "Bugseret",
 "drawbar": "Træk til aksel, hvis bugseret", "behind": "Derfra bagud til hvor det arbejder",
 "valve": "En ventil har", "one_relay": "Ét relæ", "motor": "En motor, to relæer", "travel": "Motorens løbetid",
@@ -321,7 +406,12 @@
 "test": "Holder stille: hold et tal nede, så er dets ventil åben", "lowered": "Sænket nu",
 "no_current": "Ingen strøm: en ledning er knækket eller løs. Prøv igen: tryk på tallet",
 "short": "Kortslutning: slået fra. Prøv igen: tryk på tallet",
-"stays_on": "Får strøm, selv om den er lukket: se på ledningen"
+"stays_on": "Får strøm, selv om den er lukket: se på ledningen",
+"page_dose": "4. Doseringen", "regulator": "Boksen holder doseringen", "end_to_end": "Reguleringsventil, fra ende til ende", "spacing": "Mellem to dyser",
+"nozzle": "Én dyse giver", "nozzle_at": "Ved dette tryk", "least": "Mindste tryk", "most": "Største tryk", "sensor": "Tryksensor, fuldt udslag", "outputs": "Reguleringsventil, på disse udgange",
+"faster": "For langsomt til denne dosering: kør hurtigere", "slower": "For hurtigt til denne dosering: kør langsommere",
+"no_sensor": "Tryksensoren svarer ikke: se på ledningen", "not_reached": "Trykket nås ikke: se på pumpen og reguleringsventilen",
+"backwards": "Reguleringsventilen drejer den forkerte vej: byt om på motorens to ledninger", "regulator_wire": "Reguleringsventilen: se på ledningerne til motoren"
 },
 "sv": {
 "name": "Svenska", "language": "Språk", "as_terminal": "Som terminalen",
@@ -329,7 +419,7 @@
 "off": "Avstängd", "working": "Arbetar", "lifted": "Lyft", "stopped": "Stoppad med stoppknappen", "no_speed": "Ingen hastighet från traktorn", "set_up": "Ställ in först", "no_relays": "Reläerna svarar inte",
 "automatic": "Sektioner efter kartan", "by_hand": "Sektioner för hand",
 "speed": "Hastighet", "obeys": "Lyder knappen som stoppar alla redskap",
-"page_machine": "1. Redskapet", "page_widths": "2. Sektionernas bredd", "page_valves": "3. Ventilerna", "page_test": "4. Prova ventilerna",
+"page_machine": "1. Redskapet", "page_widths": "2. Sektionernas bredd", "page_valves": "3. Ventilerna", "page_test": "5. Prova ventilerna",
 "kind": "Typ", "sections": "Antal sektioner", "connection": "På traktorn", "mounted": "Buren", "trailed": "Bogserad",
 "drawbar": "Dragögla till axel, om bogserad", "behind": "Därifrån bakåt till där den arbetar",
 "valve": "En ventil har", "one_relay": "Ett relä", "motor": "En motor, två reläer", "travel": "Motorns gångtid",
@@ -339,7 +429,12 @@
 "test": "Stillastående: håll in en siffra så är dess ventil öppen", "lowered": "Nedsänkt nu",
 "no_current": "Ingen ström: en ledning är av eller lös. Försök igen: tryck på siffran",
 "short": "Kortslutning: avstängd. Försök igen: tryck på siffran",
-"stays_on": "Får ström fast den är stängd: titta på ledningen"
+"stays_on": "Får ström fast den är stängd: titta på ledningen",
+"page_dose": "4. Givan", "regulator": "Boxen håller givan", "end_to_end": "Reglerventil, från ände till ände", "spacing": "Mellan två munstycken",
+"nozzle": "Ett munstycke ger", "nozzle_at": "Vid detta tryck", "least": "Lägsta tryck", "most": "Högsta tryck", "sensor": "Trycksensor, fullt utslag", "outputs": "Reglerventil, på dessa utgångar",
+"faster": "För sakta för den här givan: kör fortare", "slower": "För fort för den här givan: kör saktare",
+"no_sensor": "Trycksensorn svarar inte: titta på ledningen", "not_reached": "Trycket nås inte: titta på pumpen och reglerventilen",
+"backwards": "Reglerventilen går åt fel håll: skifta motorns två ledningar", "regulator_wire": "Reglerventilen: titta på ledningarna till motorn"
 },
 "no": {
 "name": "Norsk", "language": "Språk", "as_terminal": "Som terminalen",
@@ -347,7 +442,7 @@
 "off": "Slått av", "working": "Arbeider", "lifted": "Løftet", "stopped": "Stoppet av stoppknappen", "no_speed": "Ingen hastighet fra traktoren", "set_up": "Må stilles inn først", "no_relays": "Releene svarer ikke",
 "automatic": "Seksjoner etter kartet", "by_hand": "Seksjoner for hånd",
 "speed": "Hastighet", "obeys": "Lyder knappen som stopper alle redskaper",
-"page_machine": "1. Redskapet", "page_widths": "2. Bredden på seksjonene", "page_valves": "3. Ventilene", "page_test": "4. Prøv ventilene",
+"page_machine": "1. Redskapet", "page_widths": "2. Bredden på seksjonene", "page_valves": "3. Ventilene", "page_test": "5. Prøv ventilene",
 "kind": "Type", "sections": "Antall seksjoner", "connection": "På traktoren", "mounted": "Båret", "trailed": "Tauet",
 "drawbar": "Drag til aksel, hvis tauet", "behind": "Derfra bakover til der den arbeider",
 "valve": "En ventil har", "one_relay": "Ett relé", "motor": "En motor, to releer", "travel": "Motorens gangtid",
@@ -357,7 +452,12 @@
 "test": "Står stille: hold inne et tall, så er ventilen åpen", "lowered": "Senket nå",
 "no_current": "Ingen strøm: en ledning er brutt eller løs. Prøv igjen: trykk på tallet",
 "short": "Kortslutning: slått av. Prøv igjen: trykk på tallet",
-"stays_on": "Får strøm selv om den er stengt: se på ledningen"
+"stays_on": "Får strøm selv om den er stengt: se på ledningen",
+"page_dose": "4. Dosen", "regulator": "Boksen holder dosen", "end_to_end": "Reguleringsventil, fra ende til ende", "spacing": "Mellom to dyser",
+"nozzle": "Én dyse gir", "nozzle_at": "Ved dette trykket", "least": "Laveste trykk", "most": "Høyeste trykk", "sensor": "Trykksensor, fullt utslag", "outputs": "Reguleringsventil, på disse utgangene",
+"faster": "For sakte for denne dosen: kjør fortere", "slower": "For fort for denne dosen: kjør saktere",
+"no_sensor": "Trykksensoren svarer ikke: se på ledningen", "not_reached": "Trykket nås ikke: se på pumpen og reguleringsventilen",
+"backwards": "Reguleringsventilen går feil vei: bytt om de to ledningene til motoren", "regulator_wire": "Reguleringsventilen: se på ledningene til motoren"
 },
 "fi": {
 "name": "Suomi", "language": "Kieli", "as_terminal": "Kuten päätteessä",
@@ -365,7 +465,7 @@
 "off": "Pois päältä", "working": "Työskentelee", "lifted": "Nostettu", "stopped": "Pysäytetty pysäytysnapilla", "no_speed": "Ei nopeutta traktorilta", "set_up": "Tee ensin asetukset", "no_relays": "Releet eivät vastaa",
 "automatic": "Lohkot kartan mukaan", "by_hand": "Lohkot käsin",
 "speed": "Nopeus", "obeys": "Tottelee nappia, joka pysäyttää kaikki työkoneet",
-"page_machine": "1. Työkone", "page_widths": "2. Lohkojen leveys", "page_valves": "3. Venttiilit", "page_test": "4. Kokeile venttiilit",
+"page_machine": "1. Työkone", "page_widths": "2. Lohkojen leveys", "page_valves": "3. Venttiilit", "page_test": "5. Kokeile venttiilit",
 "kind": "Tyyppi", "sections": "Lohkojen määrä", "connection": "Traktorissa", "mounted": "Nostolaitteessa", "trailed": "Hinattava",
 "drawbar": "Vetosilmukasta akselille, jos hinattava", "behind": "Siitä taakse työkohtaan asti",
 "valve": "Venttiilissä on", "one_relay": "Yksi rele", "motor": "Moottori, kaksi relettä", "travel": "Moottorin käyntiaika",
@@ -375,7 +475,12 @@
 "test": "Paikallaan: pidä numeroa painettuna, sen venttiili on auki", "lowered": "Nyt laskettuna",
 "no_current": "Ei virtaa: johto on poikki tai irti. Yritä uudelleen: kosketa numeroa",
 "short": "Oikosulku: kytketty pois. Yritä uudelleen: kosketa numeroa",
-"stays_on": "Saa virtaa, vaikka on kiinni: tarkista johto"
+"stays_on": "Saa virtaa, vaikka on kiinni: tarkista johto",
+"page_dose": "4. Levitysmäärä", "regulator": "Rasia pitää levitysmäärän", "end_to_end": "Säätöventtiili, päästä päähän", "spacing": "Kahden suuttimen väli",
+"nozzle": "Yksi suutin antaa", "nozzle_at": "Tällä paineella", "least": "Pienin paine", "most": "Suurin paine", "sensor": "Paineanturi, asteikon yläraja", "outputs": "Säätöventtiili, näissä lähdöissä",
+"faster": "Liian hidas tälle levitysmäärälle: aja nopeammin", "slower": "Liian nopea tälle levitysmäärälle: aja hitaammin",
+"no_sensor": "Paineanturi ei vastaa: tarkista sen johto", "not_reached": "Painetta ei saavuteta: tarkista pumppu ja säätöventtiili",
+"backwards": "Säätöventtiili pyörii väärään suuntaan: vaihda moottorin kaksi johtoa", "regulator_wire": "Säätöventtiili: tarkista sen moottorin johdot"
 },
 "et": {
 "name": "Eesti", "language": "Keel", "as_terminal": "Nagu terminalis",
@@ -383,7 +488,7 @@
 "off": "Välja lülitatud", "working": "Töötab", "lifted": "Üles tõstetud", "stopped": "Peatatud stopp-nupuga", "no_speed": "Traktorilt kiirust ei tule", "set_up": "Kõigepealt seadista", "no_relays": "Releed ei vasta",
 "automatic": "Sektsioonid kaardi järgi", "by_hand": "Sektsioonid käsitsi",
 "speed": "Kiirus", "obeys": "Kuuletub nupule, mis peatab kõik haakeriistad",
-"page_machine": "1. Haakeriist", "page_widths": "2. Sektsioonide laius", "page_valves": "3. Klapid", "page_test": "4. Klappide proov",
+"page_machine": "1. Haakeriist", "page_widths": "2. Sektsioonide laius", "page_valves": "3. Klapid", "page_test": "5. Klappide proov",
 "kind": "Liik", "sections": "Sektsioonide arv", "connection": "Traktori küljes", "mounted": "Rippes", "trailed": "Järelveetav",
 "drawbar": "Veoaasast teljeni, kui järelveetav", "behind": "Sealt tahapoole töökohani",
 "valve": "Klapil on", "one_relay": "Üks relee", "motor": "Mootor, kaks releed", "travel": "Mootori tööaeg",
@@ -393,7 +498,12 @@
 "test": "Paigal seistes: hoia numbrit all ja selle klapp on avatud", "lowered": "Praegu alla lastud",
 "no_current": "Voolu pole: juhe on katki või lahti. Uuesti: puuduta numbrit",
 "short": "Lühis: välja lülitatud. Uuesti: puuduta numbrit",
-"stays_on": "Saab voolu, kuigi on kinni: vaata juhe üle"
+"stays_on": "Saab voolu, kuigi on kinni: vaata juhe üle",
+"page_dose": "4. Kulunorm", "regulator": "Karp hoiab kulunormi", "end_to_end": "Reguleerklapp, otsast otsani", "spacing": "Kahe pihusti vahe",
+"nozzle": "Üks pihusti annab", "nozzle_at": "Sellel rõhul", "least": "Väikseim rõhk", "most": "Suurim rõhk", "sensor": "Rõhuandur, skaala lõpp", "outputs": "Reguleerklapp, nendel väljunditel",
+"faster": "Selle kulunormi jaoks liiga aeglane: sõida kiiremini", "slower": "Selle kulunormi jaoks liiga kiire: sõida aeglasemalt",
+"no_sensor": "Rõhuandur ei vasta: vaata selle juhe üle", "not_reached": "Rõhku ei saavutata: vaata üle pump ja reguleerklapp",
+"backwards": "Reguleerklapp pöörab valet pidi: vaheta mootori kaks juhet omavahel", "regulator_wire": "Reguleerklapp: vaata üle selle mootori juhtmed"
 },
 "lv": {
 "name": "Latviešu", "language": "Valoda", "as_terminal": "Kā terminālī",
@@ -401,7 +511,7 @@
 "off": "Izslēgts", "working": "Strādā", "lifted": "Pacelts", "stopped": "Apturēts ar apturēšanas pogu", "no_speed": "Nav ātruma no traktora", "set_up": "Vispirms iestatiet", "no_relays": "Releji neatbild",
 "automatic": "Sekcijas pēc kartes", "by_hand": "Sekcijas ar roku",
 "speed": "Ātrums", "obeys": "Klausa pogu, kas aptur visus agregātus",
-"page_machine": "1. Agregāts", "page_widths": "2. Sekciju platums", "page_valves": "3. Vārsti", "page_test": "4. Vārstu pārbaude",
+"page_machine": "1. Agregāts", "page_widths": "2. Sekciju platums", "page_valves": "3. Vārsti", "page_test": "5. Vārstu pārbaude",
 "kind": "Veids", "sections": "Sekciju skaits", "connection": "Pie traktora", "mounted": "Uzkarināms", "trailed": "Piekabināms",
 "drawbar": "No sakabes līdz asij, ja piekabināms", "behind": "No turienes atpakaļ līdz darba vietai",
 "valve": "Vārstam ir", "one_relay": "Viens relejs", "motor": "Motors, divi releji", "travel": "Motora darbības laiks",
@@ -411,7 +521,12 @@
 "test": "Stāvot uz vietas: turiet ciparu, un tā vārsts ir atvērts", "lowered": "Tagad nolaists",
 "no_current": "Nav strāvas: vads pārrauts vai atvienots. Vēlreiz: pieskarieties ciparam",
 "short": "Īssavienojums: izslēgts. Vēlreiz: pieskarieties ciparam",
-"stays_on": "Saņem strāvu, lai gan ir aizvērts: pārbaudiet vadu"
+"stays_on": "Saņem strāvu, lai gan ir aizvērts: pārbaudiet vadu",
+"page_dose": "4. Deva", "regulator": "Kastīte notur devu", "end_to_end": "Regulēšanas vārsts, no gala līdz galam", "spacing": "Starp divām sprauslām",
+"nozzle": "Viena sprausla dod", "nozzle_at": "Pie šāda spiediena", "least": "Mazākais spiediens", "most": "Lielākais spiediens", "sensor": "Spiediena sensors, pilna skala", "outputs": "Regulēšanas vārsts, šajās izejās",
+"faster": "Šai devai par lēnu: brauciet ātrāk", "slower": "Šai devai par ātru: brauciet lēnāk",
+"no_sensor": "Spiediena sensors neatbild: pārbaudiet tā vadu", "not_reached": "Spiediens netiek sasniegts: pārbaudiet sūkni un regulēšanas vārstu",
+"backwards": "Regulēšanas vārsts griežas otrādi: samainiet vietām motora divus vadus", "regulator_wire": "Regulēšanas vārsts: pārbaudiet tā motora vadus"
 },
 "lt": {
 "name": "Lietuvių", "language": "Kalba", "as_terminal": "Kaip terminale",
@@ -419,7 +534,7 @@
 "off": "Išjungta", "working": "Dirba", "lifted": "Pakelta", "stopped": "Sustabdyta stabdymo mygtuku", "no_speed": "Nėra greičio iš traktoriaus", "set_up": "Pirma nustatykite", "no_relays": "Relės neatsako",
 "automatic": "Sekcijos pagal žemėlapį", "by_hand": "Sekcijos rankomis",
 "speed": "Greitis", "obeys": "Paklūsta mygtukui, stabdančiam visus padargus",
-"page_machine": "1. Padargas", "page_widths": "2. Sekcijų plotis", "page_valves": "3. Vožtuvai", "page_test": "4. Vožtuvų bandymas",
+"page_machine": "1. Padargas", "page_widths": "2. Sekcijų plotis", "page_valves": "3. Vožtuvai", "page_test": "5. Vožtuvų bandymas",
 "kind": "Rūšis", "sections": "Sekcijų skaičius", "connection": "Ant traktoriaus", "mounted": "Pakabinamas", "trailed": "Prikabinamas",
 "drawbar": "Nuo kablio iki ašies, jei prikabinamas", "behind": "Nuo ten atgal iki darbo vietos",
 "valve": "Vožtuvas turi", "one_relay": "Vieną relę", "motor": "Variklį, dvi reles", "travel": "Variklio veikimo laikas",
@@ -429,7 +544,12 @@
 "test": "Stovint: laikykite skaičių, ir jo vožtuvas atidarytas", "lowered": "Dabar nuleista",
 "no_current": "Nėra srovės: laidas nutrūkęs arba atjungtas. Dar kartą: palieskite skaičių",
 "short": "Trumpasis jungimas: išjungta. Dar kartą: palieskite skaičių",
-"stays_on": "Gauna srovę, nors uždarytas: patikrinkite laidą"
+"stays_on": "Gauna srovę, nors uždarytas: patikrinkite laidą",
+"page_dose": "4. Norma", "regulator": "Dėžutė palaiko normą", "end_to_end": "Reguliavimo vožtuvas, nuo galo iki galo", "spacing": "Tarp dviejų purkštukų",
+"nozzle": "Vienas purkštukas duoda", "nozzle_at": "Esant šiam slėgiui", "least": "Mažiausias slėgis", "most": "Didžiausias slėgis", "sensor": "Slėgio jutiklis, visa skalė", "outputs": "Reguliavimo vožtuvas, šiuose išėjimuose",
+"faster": "Per lėtai šiai normai: važiuokite greičiau", "slower": "Per greitai šiai normai: važiuokite lėčiau",
+"no_sensor": "Slėgio jutiklis neatsako: patikrinkite jo laidą", "not_reached": "Slėgis nepasiekiamas: patikrinkite siurblį ir reguliavimo vožtuvą",
+"backwards": "Reguliavimo vožtuvas sukasi atvirkščiai: sukeiskite du jo variklio laidus", "regulator_wire": "Reguliavimo vožtuvas: patikrinkite jo variklio laidus"
 },
 "pt": {
 "name": "Português", "language": "Idioma", "as_terminal": "Como no terminal",
@@ -437,7 +557,7 @@
 "off": "Desligado", "working": "Em trabalho", "lifted": "Levantado", "stopped": "Parado pelo botão de parar", "no_speed": "Sem velocidade do trator", "set_up": "Configure primeiro", "no_relays": "Os relés não respondem",
 "automatic": "Seções pelo mapa", "by_hand": "Seções manuais",
 "speed": "Velocidade", "obeys": "Obedece ao botão que para todos os implementos",
-"page_machine": "1. O implemento", "page_widths": "2. Largura das seções", "page_valves": "3. As válvulas", "page_test": "4. Testar as válvulas",
+"page_machine": "1. O implemento", "page_widths": "2. Largura das seções", "page_valves": "3. As válvulas", "page_test": "5. Testar as válvulas",
 "kind": "Tipo", "sections": "Número de seções", "connection": "No trator", "mounted": "Montado", "trailed": "De arrasto",
 "drawbar": "Do engate ao eixo, se for de arrasto", "behind": "Daí para trás até onde trabalha",
 "valve": "Uma válvula tem", "one_relay": "Um relé", "motor": "Um motor, dois relés", "travel": "Tempo de funcionamento do motor",
@@ -447,7 +567,12 @@
 "test": "Parado: segure um número e a válvula dele fica aberta", "lowered": "Baixado agora",
 "no_current": "Sem corrente: fio partido ou solto. Para tentar de novo, toque no número",
 "short": "Curto-circuito: desligada. Para tentar de novo, toque no número",
-"stays_on": "Recebe corrente apesar de fechada: verifique o fio"
+"stays_on": "Recebe corrente apesar de fechada: verifique o fio",
+"page_dose": "4. A dose", "regulator": "A caixa mantém a dose", "end_to_end": "Válvula reguladora, de ponta a ponta", "spacing": "Entre dois bicos",
+"nozzle": "Um bico dá", "nozzle_at": "Nesta pressão", "least": "Pressão mínima", "most": "Pressão máxima", "sensor": "Sensor de pressão, fundo de escala", "outputs": "Válvula reguladora, nestas saídas",
+"faster": "Lento demais para esta dose: ande mais depressa", "slower": "Rápido demais para esta dose: ande mais devagar",
+"no_sensor": "O sensor de pressão não responde: verifique o fio", "not_reached": "A pressão não é atingida: verifique a bomba e a válvula reguladora",
+"backwards": "A válvula reguladora gira ao contrário: troque os dois fios do motor", "regulator_wire": "Válvula reguladora: verifique os fios do motor"
 },
 "tr": {
 "name": "Türkçe", "language": "Dil", "as_terminal": "Terminaldeki gibi",
@@ -455,7 +580,7 @@
 "off": "Kapalı", "working": "Çalışıyor", "lifted": "Kaldırılmış", "stopped": "Durdurma düğmesiyle durdu", "no_speed": "Traktörden hız gelmiyor", "set_up": "Önce ayarlayın", "no_relays": "Röleler yanıt vermiyor",
 "automatic": "Haritaya göre bölümler", "by_hand": "Elle bölümler",
 "speed": "Hız", "obeys": "Tüm ekipmanları durduran düğmeye uyar",
-"page_machine": "1. Ekipman", "page_widths": "2. Bölümlerin genişliği", "page_valves": "3. Vanalar", "page_test": "4. Vanaları deneme",
+"page_machine": "1. Ekipman", "page_widths": "2. Bölümlerin genişliği", "page_valves": "3. Vanalar", "page_test": "5. Vanaları deneme",
 "kind": "Türü", "sections": "Bölüm sayısı", "connection": "Traktöre bağlantı", "mounted": "Asılır tip", "trailed": "Çekilir tip",
 "drawbar": "Çekilir tipse, çeki okundan dingile", "behind": "Oradan geriye, çalıştığı yere kadar",
 "valve": "Bir vanada", "one_relay": "Bir röle", "motor": "Bir motor, iki röle", "travel": "Motorun çalışma süresi",
@@ -465,7 +590,12 @@
 "test": "Dururken: bir sayıyı basılı tutun, o vana açık kalır", "lowered": "Şu an inik",
 "no_current": "Akım yok: kablo kopuk veya çıkmış. Yeniden denemek için sayısına dokunun",
 "short": "Kısa devre: kapatıldı. Yeniden denemek için sayısına dokunun",
-"stays_on": "Kapalı olduğu halde akım alıyor: kablosuna bakın"
+"stays_on": "Kapalı olduğu halde akım alıyor: kablosuna bakın",
+"page_dose": "4. Doz", "regulator": "Dozu kutu ayarlar", "end_to_end": "Regülatör vanası, uçtan uca", "spacing": "İki meme arası",
+"nozzle": "Bir memenin verdiği", "nozzle_at": "Bu basınçta", "least": "En düşük basınç", "most": "En yüksek basınç", "sensor": "Basınç sensörü, tam ölçek", "outputs": "Regülatör vanası, bu çıkışlarda",
+"faster": "Bu doz için çok yavaş: daha hızlı sürün", "slower": "Bu doz için çok hızlı: daha yavaş sürün",
+"no_sensor": "Basınç sensörü yanıt vermiyor: kablosuna bakın", "not_reached": "Basınca ulaşılamıyor: pompaya ve regülatör vanasına bakın",
+"backwards": "Regülatör vanası ters dönüyor: motorunun iki kablosunu yer değiştirin", "regulator_wire": "Regülatör vanası: motorunun kablolarına bakın"
 },
 "vi": {
 "name": "Tiếng Việt", "language": "Ngôn ngữ", "as_terminal": "Theo màn hình máy kéo",
@@ -473,7 +603,7 @@
 "off": "Đã tắt", "working": "Đang làm việc", "lifted": "Đã nâng lên", "stopped": "Đã dừng bằng nút dừng", "no_speed": "Không có tốc độ từ máy kéo", "set_up": "Cần cài đặt trước", "no_relays": "Rơ le không phản hồi",
 "automatic": "Đoạn theo bản đồ", "by_hand": "Đoạn điều khiển tay",
 "speed": "Tốc độ", "obeys": "Tuân theo nút dừng mọi nông cụ",
-"page_machine": "1. Nông cụ", "page_widths": "2. Bề rộng các đoạn", "page_valves": "3. Các van", "page_test": "4. Thử các van",
+"page_machine": "1. Nông cụ", "page_widths": "2. Bề rộng các đoạn", "page_valves": "3. Các van", "page_test": "5. Thử các van",
 "kind": "Loại", "sections": "Số đoạn", "connection": "Trên máy kéo", "mounted": "Treo", "trailed": "Kéo theo",
 "drawbar": "Từ khớp nối đến trục, nếu kéo theo", "behind": "Từ đó ra sau đến chỗ làm việc",
 "valve": "Mỗi van có", "one_relay": "Một rơ le", "motor": "Mô tơ, hai rơ le", "travel": "Thời gian mô tơ chạy",
@@ -483,7 +613,12 @@
 "test": "Khi đứng yên: giữ một số thì van của số đó mở", "lowered": "Hiện đang hạ",
 "no_current": "Không có dòng điện: dây bị đứt hoặc tuột. Thử lại: chạm vào số",
 "short": "Ngắn mạch: đã tắt. Thử lại: chạm vào số",
-"stays_on": "Vẫn có điện dù đã đóng: hãy kiểm tra dây"
+"stays_on": "Vẫn có điện dù đã đóng: hãy kiểm tra dây",
+"page_dose": "4. Liều lượng", "regulator": "Hộp tự giữ liều lượng", "end_to_end": "Van điều áp, từ đầu này đến đầu kia", "spacing": "Giữa hai béc phun",
+"nozzle": "Một béc phun ra", "nozzle_at": "Ở áp suất này", "least": "Áp suất thấp nhất", "most": "Áp suất cao nhất", "sensor": "Cảm biến áp suất, hết thang đo", "outputs": "Van điều áp, ở các ngõ ra này",
+"faster": "Quá chậm so với liều lượng này: hãy chạy nhanh hơn", "slower": "Quá nhanh so với liều lượng này: hãy chạy chậm lại",
+"no_sensor": "Cảm biến áp suất không phản hồi: hãy kiểm tra dây", "not_reached": "Không đạt áp suất: hãy kiểm tra bơm và van điều áp",
+"backwards": "Van điều áp quay ngược chiều: hãy đảo hai dây mô tơ của van", "regulator_wire": "Van điều áp: hãy kiểm tra các dây mô tơ của van"
 },
 "zh": {
 "name": "简体中文", "language": "语言", "as_terminal": "与终端一致",
@@ -491,7 +626,7 @@
 "off": "已关闭", "working": "正在作业", "lifted": "已提升", "stopped": "已被停止按钮停止", "no_speed": "拖拉机没有传来速度", "set_up": "请先设置", "no_relays": "继电器无响应",
 "automatic": "按地图控制分段", "by_hand": "手动控制分段",
 "speed": "速度", "obeys": "受“停止所有农具”按钮控制",
-"page_machine": "1. 农具", "page_widths": "2. 各分段宽度", "page_valves": "3. 阀门", "page_test": "4. 测试阀门",
+"page_machine": "1. 农具", "page_widths": "2. 各分段宽度", "page_valves": "3. 阀门", "page_test": "5. 测试阀门",
 "kind": "类型", "sections": "分段数量", "connection": "与拖拉机的连接", "mounted": "悬挂式", "trailed": "牵引式",
 "drawbar": "牵引点到车轴（牵引式）", "behind": "从该处向后到作业位置",
 "valve": "每个阀门使用", "one_relay": "一个继电器", "motor": "电机，两个继电器", "travel": "电机运行时间",
@@ -501,7 +636,12 @@
 "test": "停车时：按住数字，对应阀门打开", "lowered": "现在已下降",
 "no_current": "没有电流：电线断开或脱落。重试请点击其数字",
 "short": "短路：已关闭。重试请点击其数字",
-"stays_on": "已关闭但仍有电：请检查电线"
+"stays_on": "已关闭但仍有电：请检查电线",
+"page_dose": "4. 施药量", "regulator": "由控制盒保持施药量", "end_to_end": "调压阀从一端到另一端的时间", "spacing": "两个喷头的间距",
+"nozzle": "单个喷头喷量", "nozzle_at": "在此压力下", "least": "最低压力", "most": "最高压力", "sensor": "压力传感器量程上限", "outputs": "调压阀所接输出口",
+"faster": "对此施药量来说车速太慢：请开快些", "slower": "对此施药量来说车速太快：请开慢些",
+"no_sensor": "压力传感器无响应：请检查它的电线", "not_reached": "压力达不到所需值：请检查泵和调压阀",
+"backwards": "调压阀转向反了：请对调其电机的两根电线", "regulator_wire": "调压阀：请检查其电机的电线"
 },
 "ja": {
 "name": "日本語", "language": "言語", "as_terminal": "ターミナルと同じ",
@@ -509,7 +649,7 @@
 "off": "電源オフ", "working": "作業中", "lifted": "上昇中", "stopped": "停止ボタンで停止中", "no_speed": "トラクターから車速がきません", "set_up": "先に設定してください", "no_relays": "リレーが応答しません",
 "automatic": "マップで区間を切替", "by_hand": "手動で区間を切替",
 "speed": "速度", "obeys": "全作業機停止ボタンに従う",
-"page_machine": "1. 作業機", "page_widths": "2. 区間の幅", "page_valves": "3. バルブ", "page_test": "4. バルブの試運転",
+"page_machine": "1. 作業機", "page_widths": "2. 区間の幅", "page_valves": "3. バルブ", "page_test": "5. バルブの試運転",
 "kind": "種類", "sections": "区間の数", "connection": "トラクターへの装着", "mounted": "直装", "trailed": "けん引",
 "drawbar": "ヒッチから車軸まで（けん引）", "behind": "そこから後ろの作業位置まで",
 "valve": "バルブ1個につき", "one_relay": "リレー1個", "motor": "モーター、リレー2個", "travel": "モーターの作動時間",
@@ -519,7 +659,12 @@
 "test": "停車中：番号を押し続けると、そのバルブが開きます", "lowered": "現在下降中",
 "no_current": "電流が流れません：断線または配線外れです。再試行は番号を押してください",
 "short": "ショート：切りました。再試行は番号を押してください",
-"stays_on": "閉じているのに通電しています：配線を確認してください"
+"stays_on": "閉じているのに通電しています：配線を確認してください",
+"page_dose": "4. 散布量", "regulator": "ボックスが散布量を保つ", "end_to_end": "調圧弁の端から端までの時間", "spacing": "ノズルとノズルの間隔",
+"nozzle": "ノズル1個の吐出量", "nozzle_at": "このときの圧力", "least": "最低圧力", "most": "最高圧力", "sensor": "圧力センサーの測定上限", "outputs": "調圧弁をつないだ出力",
+"faster": "この散布量には遅すぎます：速く走ってください", "slower": "この散布量には速すぎます：ゆっくり走ってください",
+"no_sensor": "圧力センサーの応答がありません：配線を確認してください", "not_reached": "必要な圧力になりません：ポンプと調圧弁を確認してください",
+"backwards": "調圧弁が逆に回ります：モーターの線2本を入れ替えてください", "regulator_wire": "調圧弁：モーターの配線を確認してください"
 },
 "gu": {
 "name": "ગુજરાતી", "language": "ભાષા", "as_terminal": "ટર્મિનલ મુજબ",
@@ -527,7 +672,7 @@
 "off": "બંધ કરેલું", "working": "કામ કરે છે", "lifted": "ઊંચું કરેલું", "stopped": "સ્ટોપ બટનથી અટકાવેલું", "no_speed": "ટ્રેક્ટરમાંથી ઝડપ મળતી નથી", "set_up": "પહેલાં ગોઠવણી કરો", "no_relays": "રિલે જવાબ આપતા નથી",
 "automatic": "નકશા મુજબ વિભાગો", "by_hand": "હાથથી વિભાગો",
 "speed": "ઝડપ", "obeys": "બધાં ઓજાર રોકતું બટન માને છે",
-"page_machine": "1. ઓજાર", "page_widths": "2. વિભાગોની પહોળાઈ", "page_valves": "3. વાલ્વ", "page_test": "4. વાલ્વ ચકાસો",
+"page_machine": "1. ઓજાર", "page_widths": "2. વિભાગોની પહોળાઈ", "page_valves": "3. વાલ્વ", "page_test": "5. વાલ્વ ચકાસો",
 "kind": "પ્રકાર", "sections": "વિભાગોની સંખ્યા", "connection": "ટ્રેક્ટર પર", "mounted": "ઊંચકાતું", "trailed": "ખેંચાતું",
 "drawbar": "ખેંચાતું હોય તો: હિચથી ધરી સુધી", "behind": "ત્યાંથી પાછળ કામ થાય ત્યાં સુધી",
 "valve": "એક વાલ્વમાં", "one_relay": "એક રિલે", "motor": "એક મોટર, બે રિલે", "travel": "મોટર ચાલવાનો સમય",
@@ -537,7 +682,12 @@
 "test": "ઊભા હો ત્યારે: નંબર દબાવી રાખો, તેનો વાલ્વ ખુલ્લો રહેશે", "lowered": "હમણાં નીચે છે",
 "no_current": "પ્રવાહ નથી: વાયર તૂટેલો કે નીકળેલો છે. ફરી પ્રયાસ: તેના નંબર પર અડો",
 "short": "શોર્ટ સર્કિટ: બંધ કર્યું. ફરી પ્રયાસ: તેના નંબર પર અડો",
-"stays_on": "બંધ હોવા છતાં પ્રવાહ મળે છે: તેનો વાયર તપાસો"
+"stays_on": "બંધ હોવા છતાં પ્રવાહ મળે છે: તેનો વાયર તપાસો",
+"page_dose": "4. છંટકાવનું પ્રમાણ", "regulator": "પ્રમાણ બોક્સ જાળવે", "end_to_end": "પ્રેશર વાલ્વ, છેડેથી છેડે", "spacing": "બે નોઝલ વચ્ચે",
+"nozzle": "એક નોઝલ આટલું આપે", "nozzle_at": "આ દબાણે", "least": "ઓછામાં ઓછું દબાણ", "most": "વધુમાં વધુ દબાણ", "sensor": "પ્રેશર સેન્સર, પૂરી રેન્જ", "outputs": "પ્રેશર વાલ્વ, આ આઉટપુટ પર",
+"faster": "આ પ્રમાણ માટે ઝડપ બહુ ઓછી: ઝડપથી ચલાવો", "slower": "આ પ્રમાણ માટે ઝડપ બહુ વધુ: ધીમે ચલાવો",
+"no_sensor": "પ્રેશર સેન્સર જવાબ આપતું નથી: તેનો વાયર તપાસો", "not_reached": "દબાણ પહોંચતું નથી: પંપ અને પ્રેશર વાલ્વ તપાસો",
+"backwards": "પ્રેશર વાલ્વ ઊંધો ફરે છે: તેની મોટરના બે વાયર અદલબદલ કરો", "regulator_wire": "પ્રેશર વાલ્વ: તેની મોટરના વાયર તપાસો"
 },
 "ta": {
 "name": "தமிழ்", "language": "மொழி", "as_terminal": "டெர்மினல் மொழியே",
@@ -545,7 +695,7 @@
 "off": "அணைக்கப்பட்டுள்ளது", "working": "வேலை செய்கிறது", "lifted": "தூக்கப்பட்டுள்ளது", "stopped": "நிறுத்து பொத்தானால் நிறுத்தப்பட்டது", "no_speed": "டிராக்டரிலிருந்து வேகம் வரவில்லை", "set_up": "முதலில் அமைக்கவும்", "no_relays": "ரிலேக்கள் பதிலளிக்கவில்லை",
 "automatic": "வரைபடப்படி பகுதிகள்", "by_hand": "கையால் பகுதிகள்",
 "speed": "வேகம்", "obeys": "எல்லாக் கருவிகளையும் நிறுத்தும் பொத்தானுக்குக் கட்டுப்படும்",
-"page_machine": "1. கருவி", "page_widths": "2. பகுதிகளின் அகலம்", "page_valves": "3. வால்வுகள்", "page_test": "4. வால்வுகளைச் சோதிக்கவும்",
+"page_machine": "1. கருவி", "page_widths": "2. பகுதிகளின் அகலம்", "page_valves": "3. வால்வுகள்", "page_test": "5. வால்வுகளைச் சோதிக்கவும்",
 "kind": "வகை", "sections": "பகுதிகளின் எண்ணிக்கை", "connection": "டிராக்டரில்", "mounted": "தூக்கி இணைப்பு", "trailed": "இழுவை இணைப்பு",
 "drawbar": "இழுவை எனில்: கொக்கி முதல் அச்சு வரை", "behind": "அங்கிருந்து பின்னால் வேலை செய்யும் இடம் வரை",
 "valve": "ஒரு வால்வில்", "one_relay": "ஒரு ரிலே", "motor": "மோட்டார், இரு ரிலே", "travel": "மோட்டார் ஓடும் நேரம்",
@@ -555,7 +705,12 @@
 "test": "நிற்கும்போது: எண்ணை அழுத்திப் பிடித்தால் அதன் வால்வு திறந்திருக்கும்", "lowered": "இப்போது இறக்கப்பட்டுள்ளது",
 "no_current": "மின்னோட்டம் இல்லை: கம்பி அறுந்தது அல்லது கழன்றது. மீண்டும் முயல எண்ணைத் தொடவும்",
 "short": "குறுக்குச் சுற்று: அணைக்கப்பட்டது. மீண்டும் முயல எண்ணைத் தொடவும்",
-"stays_on": "மூடியும் மின்சாரம் வருகிறது: கம்பியைச் சரிபார்க்கவும்"
+"stays_on": "மூடியும் மின்சாரம் வருகிறது: கம்பியைச் சரிபார்க்கவும்",
+"page_dose": "4. தெளிப்பு அளவு", "regulator": "அளவைப் பெட்டியே காக்கும்", "end_to_end": "அழுத்த வால்வு, முனை முதல் முனை", "spacing": "இரு நாசில்களுக்கு இடையே",
+"nozzle": "ஒரு நாசில் தருவது", "nozzle_at": "இந்த அழுத்தத்தில்", "least": "குறைந்த அழுத்தம்", "most": "அதிக அழுத்தம்", "sensor": "அழுத்த உணரி, முழு அளவு", "outputs": "அழுத்த வால்வு, இந்த வெளியீடுகளில்",
+"faster": "இந்த அளவுக்கு வேகம் குறைவு: வேகமாக ஓட்டவும்", "slower": "இந்த அளவுக்கு வேகம் அதிகம்: மெதுவாக ஓட்டவும்",
+"no_sensor": "அழுத்த உணரி பதிலளிக்கவில்லை: அதன் கம்பியைச் சரிபார்க்கவும்", "not_reached": "அழுத்தம் எட்டவில்லை: பம்பையும் அழுத்த வால்வையும் சரிபார்க்கவும்",
+"backwards": "அழுத்த வால்வு எதிர்த்திசையில் சுழல்கிறது: மோட்டாரின் இரு கம்பிகளை மாற்றவும்", "regulator_wire": "அழுத்த வால்வு: அதன் மோட்டார் கம்பிகளைச் சரிபார்க்கவும்"
 },
 "ur": {
 "name": "اردو", "language": "زبان", "as_terminal": "ٹرمینل جیسی",
@@ -563,7 +718,7 @@
 "off": "بند ہے", "working": "کام کر رہا ہے", "lifted": "اوپر اٹھا ہوا", "stopped": "اسٹاپ بٹن سے روکا گیا", "no_speed": "ٹریکٹر سے رفتار نہیں مل رہی", "set_up": "پہلے سیٹ کریں", "no_relays": "ریلے جواب نہیں دے رہے",
 "automatic": "نقشے کے مطابق حصے", "by_hand": "ہاتھ سے حصے",
 "speed": "رفتار", "obeys": "تمام آلات روکنے والا بٹن مانتا ہے",
-"page_machine": "1. زرعی آلہ", "page_widths": "2. حصوں کی چوڑائی", "page_valves": "3. والو", "page_test": "4. والو آزمائیں",
+"page_machine": "1. زرعی آلہ", "page_widths": "2. حصوں کی چوڑائی", "page_valves": "3. والو", "page_test": "5. والو آزمائیں",
 "kind": "قسم", "sections": "حصوں کی تعداد", "connection": "ٹریکٹر پر", "mounted": "اٹھایا جانے والا", "trailed": "کھینچا جانے والا",
 "drawbar": "کھینچا جانے والا ہو: کنڈی سے ایکسل تک", "behind": "وہاں سے پیچھے کام کی جگہ تک",
 "valve": "ایک والو میں", "one_relay": "ایک ریلے", "motor": "ایک موٹر، دو ریلے", "travel": "موٹر چلنے کا وقت",
@@ -573,7 +728,12 @@
 "test": "کھڑی حالت میں: نمبر دبائے رکھیں، اس کا والو کھلا رہے گا", "lowered": "ابھی نیچے ہے",
 "no_current": "کرنٹ نہیں: تار ٹوٹا یا نکلا ہوا ہے۔ دوبارہ: اس کا نمبر دبائیں",
 "short": "شارٹ سرکٹ: بند کر دیا۔ دوبارہ: اس کا نمبر دبائیں",
-"stays_on": "بند ہونے پر بھی کرنٹ آ رہا ہے: اس کا تار دیکھیں"
+"stays_on": "بند ہونے پر بھی کرنٹ آ رہا ہے: اس کا تار دیکھیں",
+"page_dose": "4. اسپرے کی مقدار", "regulator": "مقدار ڈبہ خود برقرار رکھے", "end_to_end": "پریشر والو، ایک سرے سے دوسرے تک", "spacing": "دو نوزلوں کے درمیان",
+"nozzle": "ایک نوزل دیتی ہے", "nozzle_at": "اس دباؤ پر", "least": "کم سے کم دباؤ", "most": "زیادہ سے زیادہ دباؤ", "sensor": "پریشر سینسر، پوری حد", "outputs": "پریشر والو، ان آؤٹ پٹ پر",
+"faster": "اس مقدار کے لیے رفتار بہت کم: تیز چلائیں", "slower": "اس مقدار کے لیے رفتار بہت زیادہ: آہستہ چلائیں",
+"no_sensor": "پریشر سینسر جواب نہیں دیتا: اس کا تار دیکھیں", "not_reached": "دباؤ پورا نہیں ہوتا: پمپ اور پریشر والو دیکھیں",
+"backwards": "پریشر والو الٹا گھومتا ہے: اس کی موٹر کے دونوں تار آپس میں بدلیں", "regulator_wire": "پریشر والو: اس کی موٹر کے تار دیکھیں"
 },
 "ko": {
 "name": "한국어", "language": "언어", "as_terminal": "터미널과 동일",
@@ -581,7 +741,7 @@
 "off": "꺼짐", "working": "작업 중", "lifted": "올라가 있음", "stopped": "정지 버튼으로 정지됨", "no_speed": "트랙터에서 속도가 오지 않음",
 "set_up": "먼저 설정하세요", "no_relays": "릴레이가 응답하지 않음", "automatic": "지도에 따라 섹션 제어", "by_hand": "섹션 수동 제어",
 "speed": "속도", "obeys": "모든 작업기를 멈추는 버튼을 따름",
-"page_machine": "1. 작업기", "page_widths": "2. 섹션 너비", "page_valves": "3. 밸브", "page_test": "4. 밸브 시험",
+"page_machine": "1. 작업기", "page_widths": "2. 섹션 너비", "page_valves": "3. 밸브", "page_test": "5. 밸브 시험",
 "kind": "종류", "sections": "섹션 수", "connection": "트랙터 연결", "mounted": "직장식", "trailed": "견인식",
 "drawbar": "히치에서 차축까지 (견인식)", "behind": "거기서 뒤쪽 작업 위치까지",
 "valve": "밸브 하나에", "one_relay": "릴레이 1개", "motor": "모터, 릴레이 2개", "travel": "모터 작동 시간",
@@ -591,6 +751,11 @@
 "test": "정지 상태에서 번호를 누르고 있으면 그 밸브가 열립니다", "lowered": "지금 내려와 있음",
 "no_current": "전류 없음: 전선이 끊어졌거나 빠졌습니다. 다시 하려면 번호를 누르세요",
 "short": "단락: 꺼짐. 다시 하려면 번호를 누르세요",
-"stays_on": "닫혀 있는데 전류가 흐릅니다: 전선을 확인하세요"
+"stays_on": "닫혀 있는데 전류가 흐릅니다: 전선을 확인하세요",
+"page_dose": "4. 살포량", "regulator": "박스가 살포량을 유지", "end_to_end": "조압 밸브 끝에서 끝까지 시간", "spacing": "노즐과 노즐 사이",
+"nozzle": "노즐 1개 분사량", "nozzle_at": "이때의 압력", "least": "최저 압력", "most": "최고 압력", "sensor": "압력 센서 최대 측정값", "outputs": "조압 밸브를 연결한 출력",
+"faster": "이 살포량에는 너무 느림: 더 빨리 달리세요", "slower": "이 살포량에는 너무 빠름: 더 천천히 달리세요",
+"no_sensor": "압력 센서가 응답하지 않음: 전선을 확인하세요", "not_reached": "필요한 압력이 되지 않음: 펌프와 조압 밸브를 확인하세요",
+"backwards": "조압 밸브가 반대로 돕니다: 모터의 전선 두 개를 바꿔 끼우세요", "regulator_wire": "조압 밸브: 모터 전선을 확인하세요"
 }
 }

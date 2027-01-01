@@ -52,7 +52,18 @@ namespace box
 
 	std::size_t Settings::relays() const
 	{
+		const auto pair = regulator();
+		return pair.has_value() ? (*pair + 2) : switched();
+	}
+
+	std::size_t Settings::switched() const
+	{
 		return sections() * ((0 != (*this)[Field::Motor]) ? 2 : 1) + static_cast<std::size_t>((*this)[Field::MainValve]);
+	}
+
+	std::optional<std::size_t> Settings::regulator() const
+	{
+		return (0 != (*this)[Field::Regulator]) ? std::optional<std::size_t>((switched() + 1) / 2 * 2) : std::nullopt;
 	}
 
 	std::string Settings::write() const

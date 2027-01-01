@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -o /tmp/parts tests/parts_tests.cpp src/panels.cpp src/settings.cpp src/switches.cpp src/valves.cpp && /tmp/parts
+      - run: g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -o /tmp/dose tests/dose_tests.cpp src/dose.cpp src/settings.cpp && /tmp/dose
       - run: python3 board/check.py
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
       - run: cmake -S . -B build -G Ninja -Wno-dev
@@ -38,7 +39,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { scenario: [box, boxfield, boxes, boxesfield, large, network, networkfield] }
+      matrix: { scenario: [box, boxfield, boxdose, boxes, boxesfield, large, network, networkfield] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

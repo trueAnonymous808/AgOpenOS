@@ -5,7 +5,7 @@ else()
   set(HANGS_ON_IT board.cpp bought.cpp own.cpp ${BOX}/src/switches.cpp)
 endif()
 idf_component_register(
-  SRCS app_main.cpp network.cpp ${HANGS_ON_IT} ${BOX}/src/box.cpp ${BOX}/src/crossing.cpp ${BOX}/src/guests.cpp ${BOX}/src/helper.cpp ${BOX}/src/new_network.cpp ${BOX}/src/panels.cpp
+  SRCS app_main.cpp network.cpp ${HANGS_ON_IT} ${BOX}/src/box.cpp ${BOX}/src/crossing.cpp ${BOX}/src/dose.cpp ${BOX}/src/guests.cpp ${BOX}/src/helper.cpp ${BOX}/src/new_network.cpp ${BOX}/src/panels.cpp
        ${BOX}/src/settings.cpp ${BOX}/src/valves.cpp ${BOX}/src/wire.cpp
   INCLUDE_DIRS . ${BOX}/src
   PRIV_REQUIRES driver esp_adc esp_driver_gpio esp_driver_i2c esp_driver_spi esp_driver_uart esp_eth esp_event esp_hw_support esp_netif esp_rom esp_timer lwip nvs_flash pthread)

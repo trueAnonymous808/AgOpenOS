@@ -14,6 +14,7 @@ namespace box
 	  motors(0 != settings[Field::Motor]),
 	  mainValve(0 != settings[Field::MainValve]),
 	  travel_s(settings[Field::Travel] / 10.0),
+	  regulator(settings.regulator()),
 	  motor(motors ? count : 0)
 	{
 		shut();

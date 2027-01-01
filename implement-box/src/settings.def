@@ -26,5 +26,14 @@ FIELD(Travel, 5, 300, 50)     // 0.1 s that such a motor needs from one end to t
 FIELD(MainValve, 0, 1, 0)     // one more relay, on while any section is open
 FIELD(OpensAfter, 0, 100, 5)  // 0.1 s until the material reaches the ground
 FIELD(ShutsAfter, 0, 100, 5)
+FIELD(Regulator, 0, 1, 0)     // the box holds the dose: two more relays for the motor of the regulating valve, and a sensor for the pressure
+FIELD(RegulatorTravel, 20, 600, 70) // 0.1 s that its motor needs from one end to the other
+FIELD(Dose, 20, 2000, 200)    // l/ha. The one that the driver may change while working
+FIELD(NozzleSpacing, 10, 200, 50) // cm
+FIELD(NozzleGives, 1, 3000, 118) // 0.01 l/min, one nozzle
+FIELD(NozzleAt, 5, 200, 30)   // 0.1 bar, at this pressure
+FIELD(PressureLeast, 2, 200, 15) // 0.1 bar, that the nozzle still sprays well with
+FIELD(PressureMost, 2, 200, 50)
+FIELD(SensorRange, 1, 60, 10) // bar at 20 mA, 0 bar at 4 mA
 FIELD(WorkSwitch, 0, 2, 0)    // none, its contact is closed when lowered, open when lowered
 FIELD(Language, 0, 33, 0)     // that of the terminal, or one of pages/texts.json by its place there: a new one goes to the end

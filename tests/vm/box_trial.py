@@ -311,6 +311,7 @@ def trial(run, a, out, ports, name="box"):
     key(NEXT)
     key(NEXT)
     key(NEXT)
+    key(NEXT)
     check("box: the page for trying the valves", reads(EN["page_test"]) and "No" in shown(), shown())
     it.order("contact 1")
     check("box: it shows that the implement is lowered", reads("Yes"), shown())
@@ -393,6 +394,7 @@ def trial(run, a, out, ports, name="box"):
     key(NEXT)
     key(NEXT)
     key(NEXT)
+    key(NEXT)
     reads(hu["page_test"])
     t = clock()
     key(TEST_BUTTON + 1, "b", 2)
@@ -412,6 +414,120 @@ def trial(run, a, out, ports, name="box"):
     ended()
 
 
+def dose(run, a, out, ports, name="boxdose"):
+    """The box holds the litres for a hectare: four sections, a main valve and the motor of a regulating valve, on a made-up sprayer."""
+    vm, tractor, seen, page, terminal, it, key, reads, lines, answers, put, saved, ended = begun(run, a, out, ports, name)
+    check, clock, shown, own, NONE = run.check, terminal.clock, terminal.shown, terminal.own, it.none
+    regulator = slice(6, 8)     # the outputs for its motor: after five valves the next pair
+
+    def bar(seconds=2):
+        """What the sprayer had for pressure, on average, in the seconds that come now."""
+        since = clock()
+        time.sleep(seconds)
+        got = [x["bar"] for x in it.read() if x["what"] == "pressure" and x["t"] >= since]
+        return round(sum(got) / max(len(got), 1), 2)
+
+    def wanted(litres, kmh):        # nozzles half a metre apart, that give 1.18 l/min at 3 bar
+        return 3 * (litres * kmh * 0.5 / 600 / 1.18) ** 2
+
+    def close(now, right):
+        return abs(now - right) < 0.09 * right      # 4.5 % of the dose
+
+    def turned(since):
+        return [on[regulator] for _, on in it.changes(since) if on[regulator] != "00"]
+
+    it.start()
+    reads(EN["set_up"], 60)
+    t = clock()
+    key(SETUP)
+    reads(EN["page_machine"])
+    put(Sections=4)
+    for _ in range(2):
+        key(NEXT)
+    reads(EN["page_valves"])
+    put(MainValve=1)
+    key(NEXT)
+    check("dose: its page", reads(EN["page_dose"]), shown())
+    put(Regulator=1, Sections=7)
+    check("dose: with seven sections there are too few relays for it", reads(EN["relays"]), shown())
+    put(Sections=4)
+    saved(t)
+    check("dose: without a sensor it says so", reads(EN["no_sensor"], 30), shown())
+    it.order("regulator 7")
+    check("dose: with one it does not", soon(run, "that to be over", 5, lambda: EN["no_sensor"] not in shown(), 0.2) and it.powered()["ready"], shown())
+
+    # --- standing, a finger turns the valve
+    for _ in range(5):
+        key(SETUP if _ == 0 else NEXT)
+    check("dose: the page for trying it has the numbers of its outputs", reads(EN["outputs"]) and {"7", "8"} <= set(shown()), shown())
+    before, t = bar(1), clock()
+    key(TEST_BUTTON + 17, "b", 1.5)
+    time.sleep(1)
+    more = bar(1)
+    check("dose: a finger on + brings more pressure, and opens nothing", more > before + 0.5 and set(on for _, on in it.changes(t)) == {"00000010", NONE}, (before, more, it.changes(t)))
+    t = clock()
+    key(TEST_BUTTON + 16, "b", 1.5)
+    time.sleep(1)
+    check("dose: and on - less", bar(1) < more - 0.5 and set(on for _, on in it.changes(t)) == {"00000001", NONE}, it.changes(t))
+    key(BACK)
+
+    # --- it works, with the sections by hand
+    t = clock()
+    tractor.top = 8 / 3.6
+    tractor.line(5000)
+    time.sleep(5)
+    check("dose: while nothing is open it turns nothing", reads(EN["off"]) and not turned(t), it.changes(t))
+    if soon(run, "the map to have it", 20, lambda: seen.now.automatic == 1):
+        page.send("isobus.sectionControl")
+    reads(EN["by_hand"], 20)
+    key(START)
+    soon(run, "all to be open", 5, lambda: it.relays().startswith("11111"), 0.1)
+    time.sleep(15)
+    now = bar()
+    check("dose: 200 l/ha at 8 km/h", close(now, wanted(200, 8)), (now, wanted(200, 8), shown()))
+    t = clock()
+    put(Dose=170)
+    time.sleep(10)
+    now = bar()
+    check("dose: the driver wants 170, and it works on with that", close(now, wanted(170, 8)) and not it.since(t, "power on") and it.relays().startswith("11111"), (now, wanted(170, 8), it.log[-3:]))
+    tractor.top = 9 / 3.6
+    time.sleep(10)
+    now = bar()
+    check("dose: faster, and more pressure", close(now, wanted(170, 9)), (now, wanted(170, 9)))
+    key(SECTION_BUTTON + 3, "b")
+    time.sleep(5)
+    now = bar()
+    check("dose: one section less changes nothing for the others", close(now, wanted(170, 9)) and it.relays().startswith("11101"), (now, it.relays()))
+    key(SECTION_BUTTON + 3, "b")
+    tractor.top = 14 / 3.6
+    check("dose: too fast for the nozzles: it says so", reads("! " + EN["slower"], 15), shown())
+    time.sleep(8)
+    now = bar()
+    check("dose: and gives no more than they bear", close(now, 5), now)
+    tractor.top = 9 / 3.6
+    check("dose: slower again, and all is well", soon(run, "that to be over", 15, lambda: "! " + EN["slower"] not in shown(), 0.3), shown())
+    it.order("sensor 0")
+    check("dose: the wire of the sensor is torn", reads(EN["no_sensor"]), shown())
+    t = clock()
+    time.sleep(6)
+    check("dose: it turns nothing then, and the sections go on", not turned(t) and it.relays() == "11111000", (it.changes(t), it.relays()))
+    it.order("regulator 7")
+    time.sleep(12)
+    t = clock()
+    key(STOP)
+    check("dose: stopped, everything is off", soon(run, "it to be shut", 3, lambda: it.relays() == NONE, 0.1) and reads(EN["off"]), it.relays())
+    time.sleep(5)
+    check("dose: and nothing turns", not turned(t + 1), it.changes(t))
+
+    # --- the litres are kept
+    it.stop("KILL")
+    soon(run, "it to be gone", 20, lambda: not own())
+    it.start()
+    check("dose: without power for a while, it has kept the litres", reads(EN["off"], 60) and bool(soon(run, "170", 8, lambda: "170" in shown(), 0.3)), shown())
+    check("dose: every message of the program could be read", not seen.wrong, seen.wrong[:3])
+    ended()
+
+
 def pictures(run, vm, page):
     page.close()
     finger = Finger(vm)
@@ -427,7 +543,7 @@ def pictures(run, vm, page):
         time.sleep(1.5)
     vm.shot("main")
     soft(2)
-    for name in ("machine", "widths", "valves", "test"):
+    for name in ("machine", "widths", "valves", "dose", "test"):
         vm.shot(name)
         soft(0)
     soft(2)
@@ -486,7 +602,7 @@ def several(run, a, out, ports, name):
     check(f"box: the program knows its {n} sections", seen.now.sections == n, (seen.now, task_controller(vm)))
 
     # --- the last valve is on the last board
-    for _ in range(4):
+    for _ in range(5):
         key(SETUP if _ == 0 else NEXT)
     check("box: the page for trying the valves", reads(EN["page_test"]), shown())
     t = clock()

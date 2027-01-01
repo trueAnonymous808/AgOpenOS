@@ -3,11 +3,12 @@
 #include "faults.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace box
 {
-	constexpr const char *VERSION = "0.3.0";
+	constexpr const char *VERSION = "0.4.0";
 
 	class Board
 	{
@@ -22,6 +23,8 @@ namespace box
 		/// What is wrong with the wire of one of them, if the board can notice that. Relays can not
 		virtual Fault fault(std::size_t) const { return Fault::None; }
 		virtual bool contact() = 0; ///< The switch for "lowered": whether its contact is closed
+		/// What comes from the sensor for the pressure, 4 to 20 mA. Nothing if the board has no input for one
+		virtual std::optional<float> sensor_ma() { return std::nullopt; }
 		virtual std::string kept() = 0; ///< The settings, empty if there are none
 		virtual bool keep(const std::string &settings) = 0;
 		/// The box begins anew after this update(), with the settings that were kept. All relays are off then

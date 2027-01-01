@@ -6,7 +6,9 @@
 // <dir>/log       a JSON object in a line, with the seconds of CLOCK_MONOTONIC: "power on" with the sections from left to right
 //                 as [middle, width] in mm, and "relays", the first one on the left
 // <dir>/orders    a pipe: "contact 0|1", the switch for "lowered"; "broken 0|1", its relays do not answer; "loose 3", "short 3",
-//                 "stuck 3", "fine 3": what is wrong with the wire of its third output, as our own board would notice
+//                 "stuck 3", "fine 3": what is wrong with the wire of its third output, as our own board would notice; "sensor 1200", what the
+//                 sensor for the pressure gives, in 0.01 mA; "regulator 7", a made-up sprayer hangs on it, whose seventh output brings more
+//                 pressure and the eighth less, with a sensor for 10 bar. The log tells its pressure then
 // <dir>/settings  its memory
 #include "box.hpp"
 #include "guests.hpp"
@@ -125,6 +127,24 @@ namespace
 			return !broken;
 		}
 
+		/// Without an order for it there is none, as on a board that can not measure
+		std::optional<float> sensor_ma() override
+		{
+			const double t = now(), passed = std::min(t - turned, 0.1);
+			turned = t;
+			if (0 != regulator)
+			{
+				root = std::clamp(root + 0.35 * passed * (static_cast<int>((last >> (regulator - 1)) & 1U) - static_cast<int>((last >> regulator) & 1U)), 0.3, 3.0);
+				sensor = static_cast<float>(4 + 1.6 * root * root);
+				if (t - told > 0.25)
+				{
+					told = t;
+					write("pressure", "\"bar\": " + std::to_string(root * root));
+				}
+			}
+			return sensor;
+		}
+
 		bool contact() override
 		{
 			char text[256];
@@ -136,6 +156,12 @@ namespace
 			{
 				closed = ("contact" == what) ? (0 != value) : closed;
 				broken = ("broken" == what) ? (0 != value) : broken;
+				if ("sensor" == what)
+				{
+					sensor = static_cast<float>(value) / 100.0f;
+					regulator = 0;
+				}
+				regulator = (("regulator" == what) && (value >= 1) && (static_cast<std::size_t>(value) < many)) ? static_cast<std::size_t>(value) : regulator;
 				static const std::map<std::string, box::Fault> WIRES = {
 					{ "loose", box::Fault::NoCurrent }, { "short", box::Fault::Short }, { "stuck", box::Fault::StaysOn }, { "fine", box::Fault::None }
 				};
@@ -178,6 +204,9 @@ namespace
 		std::uint16_t last = 0;
 		bool closed = false;
 		bool broken = false;
+		std::optional<float> sensor;
+		std::size_t regulator = 0; ///< The output for more pressure. 0: there is none
+		double root = 1, turned = 0, told = 0; ///< Of the pressure of the made-up sprayer
 	};
 }
 

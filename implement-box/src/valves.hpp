@@ -2,6 +2,7 @@
 #pragma once
 #include "settings.hpp"
 
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -32,7 +33,7 @@ namespace box
 		/// The sections that a relay has to do with, the first one and the one after the last: the main valve has to do with all
 		std::pair<std::size_t, std::size_t> sections(std::size_t relay) const;
 		/// Whether it is right that nothing flows while a relay is on: a motor stops by itself at the end of its way
-		bool rests(std::size_t relay) const { return relay < motor.size() * 2; }
+		bool rests(std::size_t relay) const { return (relay < motor.size() * 2) || (regulator.has_value() && ((*regulator == relay) || (*regulator + 1 == relay))); }
 
 		/// Whether a motor still runs. Before that the valves are not what the sections want
 		bool moving() const;
@@ -48,6 +49,7 @@ namespace box
 		const std::size_t count;
 		const bool motors, mainValve;
 		const double travel_s;
+		const std::optional<std::size_t> regulator;
 		std::vector<Motor> motor;
 	};
 }
