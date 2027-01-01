@@ -464,6 +464,45 @@ static void every_sprayer(unsigned many, bool tell)
 	CHECK(held.back() < 0.15);
 }
 
+/// Between which speeds the nozzles can give the dose. The driver sees it before anything is out of reach
+static void how_fast()
+{
+	for (const int litres : { 20, 170, 200, 400 })
+	{
+		const Settings settings = with({ { Field::PressureLeast, 15 }, { Field::PressureMost, 50 } });
+		const Dose::Speeds speeds = Dose(settings).speeds(litres);
+		CHECK(speeds.slowest_kmh < speeds.fastest_kmh);
+		for (const auto &v : { std::make_pair(speeds.slowest_kmh, 1.5), std::make_pair(speeds.fastest_kmh, 5.0) })
+		{
+			Sprayer it;
+			it.bar = v.second;
+			CHECK(std::abs(it.litres_ha(v.first) / litres - 1) < 0.001);
+		}
+		CHECK(0 == speeds.part(speeds.slowest_kmh - 1));
+		CHECK(0 == speeds.part(std::nullopt));
+		CHECK(1 == speeds.part(speeds.fastest_kmh + 1));
+		CHECK(std::abs(speeds.part((speeds.slowest_kmh + speeds.fastest_kmh) / 2) - 0.5f) < 0.001f);
+		if (litres < 100)
+		{
+			continue; // faster than the made-up tractor is to go
+		}
+		// What it says is what the valve does: just inside it holds the dose, just outside it says so
+		for (const auto &v : { std::make_pair(speeds.slowest_kmh * 0.93f, State::Faster), std::make_pair(speeds.slowest_kmh * 1.07f, State::Holding),
+		                       std::make_pair(speeds.fastest_kmh * 0.93f, State::Holding), std::make_pair(speeds.fastest_kmh * 1.07f, State::Slower) })
+		{
+			Run r{ {}, settings };
+			r.litres = litres;
+			r.kmh = v.first;
+			r.go(20);
+			CHECK(v.second == r.dose.state());
+		}
+	}
+	// One pressure alone, and nothing is divided by zero
+	const Dose::Speeds one = Dose(with({ { Field::PressureLeast, 50 }, { Field::PressureMost, 50 } })).speeds(200);
+	CHECK(0 == one.part(one.slowest_kmh - 1));
+	CHECK(1 == one.part(one.fastest_kmh + 1));
+}
+
 int main(int argc, char **argv)
 {
 	gets_there_and_stays();
@@ -479,6 +518,7 @@ int main(int argc, char **argv)
 	a_sensor_that_tells_nothing();
 	a_pump_that_comes_later();
 	not_ours();
+	how_fast();
 	const bool tell = argc > 1;
 	every_sprayer(tell ? static_cast<unsigned>(std::atoi(argv[1])) : 200, tell);
 	std::cout << (failed ? "FAILED" : "all right") << std::endl;

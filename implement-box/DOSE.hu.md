@@ -39,9 +39,10 @@ Ha a PRESSURE-re véletlenül 12 V kerül, a panelen egy kis biztosíték lekapc
    a − gombbal. Aztán tarts kannát néhány fúvóka alá, mindegyik alá egy percig. Az átlagos liter és a leolvasott bar megy a 4. lapra.
 
    A fúvóka táblázata is jó: egy kék (03-as) 3 baron percenként 1,18 litert ad. De a kopott fúvóka többet.
-4. **A hektáronkénti liter** az első lapon van, bal oldalt fent. Munka közben is átírhatod.
+4. **A hektáronkénti liter** az első lapon van a szakaszok alatt, a céltábla melletti keretben. Munka közben is átírhatod.
 
-Mellette az áll, hogy most mennyit adnak a fúvókák, és mekkora a nyomás.
+Mellette, a cseppnél az áll, hogy most mennyit adnak a fúvókák, és mekkora a nyomás. Alatta a csík a sebességé: a teknősnél a leglassabb,
+a nyúlnál a leggyorsabb sebesség áll, amelynél a fúvókák ezt a dózist ki tudják adni. Amíg a csík se nem üres, se nem teli, addig jó.
 
 ## Mit ír ki?
 

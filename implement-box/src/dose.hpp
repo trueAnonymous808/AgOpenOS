@@ -2,6 +2,7 @@
 #pragma once
 #include "settings.hpp"
 
+#include <cmath>
 #include <optional>
 
 namespace box
@@ -38,6 +39,16 @@ namespace box
 		int by_hand(int to, double elapsed_s);
 
 		State state() const { return now; }
+		/// Between these the nozzles can give a dose with a pressure that they bear
+		struct Speeds
+		{
+			float slowest_kmh, fastest_kmh;
+
+			/// Where a speed stands among them: 0 is the slowest, or slower, and 1 the fastest, or faster
+			float part(std::optional<float> speed_kmh) const;
+		};
+		Speeds speeds(std::int32_t litres_ha) const;
+
 		/// Nothing if the sensor does not answer
 		std::optional<float> bar() const { return pressure; }
 		/// The litres for a hectare at this moment
@@ -45,6 +56,9 @@ namespace box
 
 	private:
 		int rest(State why);
+		/// @param[in] root of the pressure
+		/// @returns the litres for a hectare at 1 km/h. At twice the speed it is half of that
+		double gives(double root) const { return nozzle * root / std::sqrt(nozzleAt_bar) * 600 / spacing_m; }
 
 		const bool mine; ///< Whether the box holds the dose at all
 		const double range_bar, nozzle, nozzleAt_bar, spacing_m, most_bar, least_bar, travel_s, begins_s;

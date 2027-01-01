@@ -38,6 +38,17 @@ namespace box
 	{
 	}
 
+	float Dose::Speeds::part(std::optional<float> speed_kmh) const
+	{
+		const float above = speed_kmh.value_or(0.0f) - slowest_kmh;
+		return (above <= 0) ? 0.0f : std::min(1.0f, above / std::max(fastest_kmh - slowest_kmh, 0.001f));
+	}
+
+	Dose::Speeds Dose::speeds(std::int32_t litres_ha) const
+	{
+		return { static_cast<float>(gives(std::sqrt(least_bar)) / litres_ha), static_cast<float>(gives(std::sqrt(most_bar)) / litres_ha) };
+	}
+
 	int Dose::rest(State why)
 	{
 		now = why;
@@ -87,7 +98,7 @@ namespace box
 		const bool moves = speed >= LEAST_KMH;
 		if (whole && spraying && moves)
 		{
-			litres = static_cast<float>(nozzle * smooth / std::sqrt(nozzleAt_bar) * 600 / (speed * spacing_m));
+			litres = static_cast<float>(gives(smooth) / speed);
 		}
 		if (!mine)
 		{
@@ -113,7 +124,7 @@ namespace box
 			wait_s = begins_s;
 		}
 
-		const double wanted = litres_ha * speed * spacing_m / 600 / nozzle * std::sqrt(nozzleAt_bar);
+		const double wanted = litres_ha * speed / gives(1);
 		const double least = std::sqrt(least_bar), most = std::sqrt(most_bar), aim = std::clamp(wanted, least, most);
 		const double missing = aim - smooth;
 		const bool there = std::abs(missing) <= CLOSE * aim;

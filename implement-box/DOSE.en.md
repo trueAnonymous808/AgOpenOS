@@ -39,9 +39,11 @@ If 12 V gets to PRESSURE by mistake, a small fuse on the board trips, and is wel
    nozzles for a minute each. The litres, on average, and the bar that you read go onto page 4.
 
    The table of the nozzle does, too: a blue one (03) gives 1.18 litres a minute at 3 bar. But worn nozzles give more.
-4. **The litres for a hectare** stand on the first page, on the left above. They can be changed while working.
+4. **The litres for a hectare** stand on the first page under the sections, in the frame beside the target. They can be changed while working.
 
-Beside them stand the litres that the nozzles give now, and the pressure.
+Beside them, at the drop, stand the litres that the nozzles give now, and the pressure. The strip under them is for the speed: beside the
+tortoise stands the slowest speed, and beside the hare the fastest, at which the nozzles can give that dose. As long as the strip is neither
+empty nor full, it is right.
 
 ## What it says
 

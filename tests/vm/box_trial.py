@@ -488,6 +488,8 @@ def dose(run, a, out, ports, name="boxdose"):
     time.sleep(15)
     now = bar()
     check("dose: 200 l/ha at 8 km/h", close(now, wanted(200, 8)), (now, wanted(200, 8), shown()))
+    speeds = [f"{math.sqrt(p / 3) * 1.18 * 600 / (200 * 0.5):.1f}" for p in (1.5, 5)]
+    check("dose: it says between which speeds the nozzles can give that", set(speeds) <= set(shown()), (speeds, shown()))
     t = clock()
     put(Dose=170)
     time.sleep(10)

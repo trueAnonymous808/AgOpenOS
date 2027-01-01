@@ -454,16 +454,24 @@ namespace box
 			}
 			tell(pages::STATE, state);
 			const bool held = now.regulator().has_value();
-			tell(pages::KIND, held ? pages::NOTHING : pages::KINDS[now[Field::Kind]]); // the dose stands in its place
-			tell_visible(pages::DOSE_ROW, held);
+			tell(pages::KIND, pages::KINDS[now[Field::Kind]]);
+			const bool oneLine = now.sections() <= 8; // of sections: the dose stands under them
+			tell(pages::DOSE_HIGH, (held && oneLine) ? pages::DOSE_ROW : pages::NOTHING);
+			tell(pages::DOSE_LOW, (held && !oneLine) ? pages::DOSE_ROW : pages::NOTHING);
 			if (held)
 			{
 				tell_field(static_cast<std::size_t>(Field::Dose));
 				tell(pages::LITRES, static_cast<std::uint32_t>(std::lround(std::min(dose.litres_ha().value_or(0.0f), 9999.0f))));
 				tell_pressure();
+				const Dose::Speeds speeds = dose.speeds(now[Field::Dose]);
+				tell(pages::SLOWEST, static_cast<std::uint32_t>(std::lround(std::min(speeds.slowest_kmh, 99.9f) * 10.0f)));
+				tell(pages::FASTEST, static_cast<std::uint32_t>(std::lround(std::min(speeds.fastest_kmh, 99.9f) * 10.0f)));
+				tell(pages::ROOM, static_cast<std::uint32_t>(std::lround(speeds.part(in.speed_kmh) * pages::ROOM_MOST)));
 			}
 			tell(pages::MODE, (agiso::SectionSource::TaskController == in.sectionSource) ? pages::TEXT_AUTOMATIC : pages::TEXT_BY_HAND);
 			tell(pages::SPEED, static_cast<std::uint32_t>(std::lround(in.speed_kmh.value_or(0.0f) * 10.0f)));
+			constexpr std::uint16_t OPEN[] = { pages::OPEN, pages::OPEN_GRAINS, pages::OPEN_GRAINS, pages::OPEN, pages::OPEN_OTHER }; // by kind: what comes out of it
+			static_assert(std::size(OPEN) == std::size(pages::KINDS), "a kind without its picture");
 			Fault worst = Fault::None;
 			for (std::size_t i = 0; i < MOST_SECTIONS; i++)
 			{
@@ -471,7 +479,7 @@ namespace box
 				{
 					const Fault its = fault(i);
 					worst = std::max(worst, its);
-					tell(static_cast<std::uint16_t>(pages::SECTION + i), (Fault::None != its) ? pages::FAULTY : (!runtime->get_section_selected(i) ? pages::SWITCHED_OFF : (in.sections[i] ? pages::OPEN : pages::SHUT)));
+					tell(static_cast<std::uint16_t>(pages::SECTION + i), (Fault::None != its) ? pages::FAULTY : (!runtime->get_section_selected(i) ? pages::SWITCHED_OFF : (in.sections[i] ? OPEN[now[Field::Kind]] : pages::SHUT)));
 				}
 				tell_visible(static_cast<std::uint16_t>(pages::SECTION_ROW + i), i < now.sections());
 			}
