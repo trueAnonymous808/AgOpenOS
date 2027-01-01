@@ -16,6 +16,7 @@ namespace box
 		constexpr double FOLLOWS_S = 0.15; ///< From the motor of the gate to its sensor
 		constexpr double CHANGED = 0.01; ///< What counts as an answer of that sensor
 		constexpr double LEAST_V = 0.1, MOST_V = 4.9; ///< A torn wire gives less, and a short circuit more
+		constexpr double BEYOND_V = 0.2; ///< So much further than its two ends it may be. Without its ground wire a sensor gives 4.76 V or more, wherever the gate is
 		constexpr double LEAST_RANGE_V = 0.3;
 
 		Turning::Way gate_of(const Settings &settings)
@@ -107,10 +108,15 @@ namespace box
 
 	// --- While it works ----------------------------------------------------------------------------
 
+	bool Grains::answers(std::optional<float> gate_v)
+	{
+		return gate_v.has_value() && (*gate_v >= LEAST_V) && (*gate_v <= MOST_V);
+	}
+
 	void Grains::feel(const Felt &felt, double elapsed_s)
 	{
-		const double shut = settings[Field::GateShut] / 100.0, range = settings[Field::GateOpen] / 100.0 - shut;
-		const bool whole = felt.gate_v.has_value() && (*felt.gate_v >= LEAST_V) && (*felt.gate_v <= MOST_V) && (std::abs(range) >= LEAST_RANGE_V);
+		const double shut = settings[Field::GateShut] / 100.0, open = settings[Field::GateOpen] / 100.0, range = open - shut;
+		const bool whole = answers(felt.gate_v) && (*felt.gate_v >= std::min(shut, open) - BEYOND_V) && (*felt.gate_v <= std::max(shut, open) + BEYOND_V) && (std::abs(range) >= LEAST_RANGE_V);
 		opening = whole ? std::optional<float>(static_cast<float>(std::clamp((*felt.gate_v - shut) / range, 0.0, 1.0))) : std::nullopt;
 		if (whole)
 		{

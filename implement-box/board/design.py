@@ -77,7 +77,7 @@ KINDS = OrderedDict([
     ("r10", ("10", "Resistor_SMD:R_0603_1608Metric", "C22859", 0.0014, "Device:R")),
     ("r47", ("47", "Resistor_SMD:R_0603_1608Metric", "C23182", 0.0014, "Device:R")),
     ("r49", ("49.9 1%", "Resistor_SMD:R_0603_1608Metric", "C23185", 0.0018, "Device:R")),
-    ("r68", ("68 1% 1W", "Resistor_SMD:R_2512_6332Metric", "C2999608", 0.0355, "Device:R")),
+    ("r33", ("33 1% 1W", "Resistor_SMD:R_2512_6332Metric", "C2934070", 0.0347, "Device:R")),
     ("r120", ("120", "Resistor_SMD:R_1206_3216Metric", "C17909", 0.0045, "Device:R")),
     ("r330", ("330", "Resistor_SMD:R_0603_1608Metric", "C23138", 0.0014, "Device:R")),
     ("r1k2", ("1.2k 1%", "Resistor_SMD:R_0603_1608Metric", "C22765", 0.0026, "Device:R")),
@@ -198,10 +198,14 @@ for i, (net, kind) in enumerate((("+12V", "r4k7"), ("+5V", "r2k2"), ("+3V3", "r1
 
 # -------------------------------------------------------------------------------- seed and fertiliser: a metering shaft, or a gate that lets through
 METERING = 88.5
-add("J10", "power", ["SENSOR5V", "GATE", "GND", "SHAFT"], METERING, PIN_DEPTH, 0)
+add("J10", "power", ["SENSOR5V", "GATE", "METERGND", "SHAFT"], METERING, PIN_DEPTH, 0)
+# When the ground of the motor's driver is loose, the current of that motor must not go home through this thin wire: F6
+add("F6", "ptc", ["METERGND", "GND"], 98.2, 17.9, 90)
 # The sensor of the gate gets 5 V. Whoever joins 12 V to it finds D38 in the way, and a short circuit trips F5. What both of them cost is
 # measured along with the sensor, so that it does not count
 add("D38", "schottky", ["FED", "+5V"], 78.5, 38.4, 180)
+# The plug of POWER fits here, too. Then 12 V come in at the ground, and what goes home over F5 goes through D40 and not backwards through the chips
+add("D40", "schottky", ["FED", "GND"], 69.3, 38.4, 180)
 add("F5", "ptcs", ["FED", "SENSOR5V"], 78.5, 34.4, 0)
 add("C88", "c1u", ["SENSOR5V", "GND"], 89.0, 18.4, 0)
 # 12 V on one of these two does nothing over 100k, and with a torn wire the processor reads 0
@@ -214,7 +218,7 @@ for i, (net, pin) in enumerate((("GATE", "GATE_IN"), ("SENSOR5V", "FED_IN"))):
 add("U7", "buffer", ["SILENT", "SHAFT_IN", "GND", "POWER", "+5V"], 46.4, 62.0, 0)
 add("C91", "c100n", ["+5V", "GND"], 46.4, 64.8, 180)
 add("R76", "r10k", ["POWER", "GND"], 95.0, 17.6, 0)
-add("R77", "r1k2", ["POWER", "SHAFT"], 95.0, 19.4, 0)
+add("R77", "r2k2", ["POWER", "SHAFT"], 95.0, 19.4, 0)
 add("D39", "clamp", ["GND", "+5V", "POWER"], 101.4, 18.5, 0)
 
 
@@ -224,23 +228,25 @@ def below(x, y, x0):
 
 
 # ----------------------------------------------------------------------------------------------- the inputs: a switch joins them to GND
+# A sensor with a transistor pulls them down to 2 V only, and the processor wants 0.8 V: so they get 12 V, and the processor 0.36 of what is there
 IN = 24.74
 add("J8", "inputs", ["GND", "INPUT2", "GND", "LOWERED", "PRESSURE", "SENSOR12V"], IN + 25.4, HEIGHT - PIN_DEPTH, 180)
 add("F1", "ptc", ["SENSOR12V", "+12V"], *below(26.6, -0.9, IN), 90)
 for i, (net, pin) in enumerate((("LOWERED", "IN1"), ("INPUT2", "IN2"))):
     y = 10.16 + 10.16 * i
     add(f"D{34 + i}", "led", [net, f"LIT{i + 1}"], *below(23.5, y, IN), 90)
-    add(f"R{23 + 2 * i}", "r2k2", [net, f"PULL{i + 1}"], *below(27.6, y - 3.6, IN), 90)
-    add(f"D{24 + 2 * i}", "diode", [f"PULL{i + 1}", "+5V"], *below(32.2, y - 3.6, IN), 90)
-    add(f"R{45 + i}", "r2k2", [f"LIT{i + 1}", f"PULL{i + 1}"], *below(27.6, y - 1.6, IN), 90)
-    add(f"R{24 + 2 * i}", "r10k", [net, pin], *below(27.6, y + 0.4, IN), 90)
+    add(f"R{23 + 2 * i}", "r4k7", [net, f"PULL{i + 1}"], *below(27.6, y - 3.6, IN), 90)
+    add(f"D{24 + 2 * i}", "diode", [f"PULL{i + 1}", "+12V"], *below(32.2, y - 3.6, IN), 90)
+    add(f"R{45 + i}", "r4k7", [f"LIT{i + 1}", f"PULL{i + 1}"], *below(27.6, y - 1.6, IN), 90)
+    add(f"R{24 + 2 * i}", "r22k", [net, pin], *below(27.6, y + 0.4, IN), 90)
+    add(f"R{78 + i}", "r12k4", ["GND", pin], *below(27.6, y + 4.4, IN), 90)
     add(f"C{51 + i}", "c100n" if i == 0 else "c6n8", ["GND", pin], *below(27.6, y + 2.4, IN), 90)  # input 2 counts the impulses of a metering shaft
     add(f"D{25 + 2 * i}", "clamp", ["GND", "+3V3", pin], *below(32.2, y + 1.2, IN), 270)
 
-# The sensor for the pressure lets 4 to 20 mA through from 12V OUT: 0.27 to 1.36 V at R49. Whoever joins 12 V to it trips F4, and until then
+# The sensor for the pressure lets 4 to 20 mA through from 12V OUT: 0.13 to 0.66 V at R49. Whoever joins 12 V to it trips F4, and until then
 # R49 and D37 bear it. Only 1.2k before D37: what leaks through it when it is hot would count with more
 add("F4", "ptcs", ["PRESSURE", "LOOP"], *below(26.2, 3.5, IN), 90)
-add("R49", "r68", ["LOOP", "GND"], *below(33.0, 3.5, IN), 90)
+add("R49", "r33", ["LOOP", "GND"], *below(33.0, 3.5, IN), 90)
 add("R50", "r1k2", ["LOOP", "BAR"], *below(31.4, 0.2, IN), 90)
 add("C87", "c1u", ["GND", "BAR"], *below(31.4, -1.5, IN), 90)
 add("D37", "clamp", ["GND", "+3V3", "BAR"], *below(35.2, -0.6, IN), 90)

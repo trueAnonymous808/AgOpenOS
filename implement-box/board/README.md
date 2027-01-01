@@ -28,7 +28,7 @@ How to build one: [BUILD.en.md](BUILD.en.md), [BUILD.hu.md](BUILD.hu.md)
 | ISOBUS | CAN H, CAN L, ground | twisted pair |
 | NETWORK | network cable | to the switch in the cab. Its address is 192.168.5.140 |
 | VALVES 1 to 16 | 15 A together | plain valve, up to 3 A: between its number and GND. Motor valve, up to 2 A, for the seconds of a stroke 3 A: between 1 and 2, 3 and 4, and so on. No diodes |
-| INPUTS | LOWERED | switch to GND |
+| INPUTS | LOWERED | switch to GND, or a sensor: NPN, between 12V OUT, here and GND |
 | INPUTS | PULSES | the sensor at a metering shaft: NPN, between 12V OUT, here and GND. Up to 2000 impulses a second |
 | INPUTS | PRESSURE | a sensor of 4 to 20 mA between 12V OUT and here, and the box [holds the litres for a hectare](../DOSE.en.md) |
 | METERING | SHAFT, GND | for the driver of the motor that turns a metering shaft: PWM of 5 V, 15 kHz. The box [holds the kilograms for a hectare](../KILOS.en.md) then |
@@ -70,8 +70,8 @@ Two bought boards with 16 relays together are $90. So making our own pays from a
 
 ## What the reviews found
 
-Two reviews compared the circuit with the makers' papers before anything was ordered. The input for the pressure (REV 3)
-and the plug for seed and fertiliser (REV 4) came later, and nobody but their drawer has looked at them yet. Corrected:
+Three reviews compared the circuit with the makers' papers before anything was ordered, the last one the input for the pressure and the plug for
+seed and fertiliser. Corrected:
 
 - the currents of outputs 9 to 16 were read in pairs the wrong way round (in the program)
 - the transistors to ground were too weak for motor valves
@@ -81,6 +81,10 @@ and the plug for seed and fertiliser (REV 4) came later, and nobody but their dr
 - one disturbed message to the output chips no longer shuts all valves for a moment, it is sent again first
 - a wire ran beneath the metal case of the network socket, with only paint between them
 - the capacitors at the crystal of the network chip, and resistors that keep outputs and CAN quiet while the processor starts
+- a sensor with a transistor at LOWERED or PULSES pulls its wire down to 2 V only, and the processor might not have seen it
+- 12 V on PRESSURE or SHAFT by mistake would have burnt a resistor
+- the plug of POWER put into METERING would have sent its current backwards through the chips
+- a ground wire that comes loose at the driver of the motor no longer sends the current of that motor through the board
 
 Left as it is, and why:
 
@@ -98,6 +102,6 @@ Left as it is, and why:
 1. Somebody who knows electronics looks through the circuit and the board.
 2. On the maker's page every part is looked at in the preview, above all the dot at pin 1. The turns in `make_order.py` come from lists on
    the web, not from a board that was made, and the lists do not agree about all of them. These most of all: U4 (the processor), D23, D25,
-   D27, D30, D36 (three legs), U1, U2 and U5 (five and six legs).
+   D27, D30, D36, D37, D39 (three legs), U1, U2, U5 and U7 (five and six legs).
 3. The switches SW1: does "on" on the part point the same way as in the print?
 4. With the first board: 12 V from a supply that is limited to 0.2 A, and a look at 5 V and 3.3 V before the program is loaded.

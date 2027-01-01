@@ -488,7 +488,11 @@ namespace box
 			case Holds::Pressure:
 				return dose.bar().has_value() ? pages::NOTHING : pages::TEXT_NO_SENSOR;
 			case Holds::Gate:
-				return grains.gate().has_value() ? (((pages::WEIGH == page) && (Grains::State::NotWeighed != grains.state())) ? word_of_dose() : pages::NOTHING) : pages::TEXT_NO_GATE_SENSOR;
+				if (pages::WEIGH != page)
+				{
+					return Grains::answers(board.gate_v()) ? pages::NOTHING : pages::TEXT_NO_GATE_SENSOR; // where its ends are is set just here
+				}
+				return grains.gate().has_value() ? ((Grains::State::NotWeighed != grains.state()) ? word_of_dose() : pages::NOTHING) : pages::TEXT_NO_GATE_SENSOR;
 			case Holds::Shaft:
 				return !board.impulses().has_value() ? pages::TEXT_NO_SHAFT : (((pages::WEIGH == page) && (Grains::State::NotWeighed != grains.state())) ? word_of_dose() : pages::NOTHING);
 			default:

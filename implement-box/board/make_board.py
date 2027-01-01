@@ -51,7 +51,7 @@ class Maker:
         wide = pcbnew.NETCLASS("Supply")
         wide.SetClearance(MM(0.16)), wide.SetTrackWidth(MM(0.45)), wide.SetViaDiameter(MM(0.6)), wide.SetViaDrill(MM(0.3))
         s.m_NetSettings.SetNetclass("Supply", wide)
-        for net in ("+12V", "+5V", "+3V3", "+3V3A", "GND", "VLOGIC", "SW", "SW33", "VBUS", "SENSOR12V", "SENSOR5V", "FED"):
+        for net in ("+12V", "+5V", "+3V3", "+3V3A", "GND", "VLOGIC", "SW", "SW33", "VBUS", "SENSOR12V", "SENSOR5V", "FED", "METERGND"):
             s.m_NetSettings.SetNetclassPatternAssignment(net, "Supply")
 
     def net(self, name):

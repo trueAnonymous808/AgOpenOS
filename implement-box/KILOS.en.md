@@ -24,7 +24,7 @@ Our [own board](board/README.md). The bought one has no connections for these.
 
 | With a gate | |
 |---|---|
-| a 12 V actuator with a position sensor in it | two wires for the motor, that turns the other way when they are swapped and stops by itself at its ends, and three for the sensor (a potentiometer of 1 to 10 kilohm, or one for 5 V). Up to 2 A. The slower the finer: **8 seconds or more** from one end to the other |
+| a 12 V actuator with a position sensor in it | two wires for the motor, that turns the other way when they are swapped and stops by itself at its ends, and three for the sensor (a potentiometer of 1 to 10 kilohm, or another one that is content with 4 V). Up to 2 A. The slower the finer: **8 seconds or more** from one end to the other |
 | one gate | or two that hang on the same lever. The box sets only one |
 
 ![What goes where](drawings/kilos.en.svg)
@@ -32,10 +32,13 @@ Our [own board](board/README.md). The bought one has no connections for these.
 | Wire | Plug of the board |
 |---|---|
 | sensor for the turns: brown, black, blue | INPUTS: 12V OUT, PULSES, GND |
-| motor driver: PWM | METERING, SHAFT |
+| motor driver: PWM | METERING, SHAFT. Join a resistor of 10 kilohm between PWM and GND at the driver: then the motor stands still, too, when this wire is off |
 | motor driver: GND, and DIR too | METERING, GND. If the shaft turns the wrong way, swap the two wires of the motor |
 | sensor of the gate: the two ends, and the middle | METERING: +5V and GND, and GATE |
 | motor of the gate | VALVES, the two numbers that stand on the keys − and + of page 5 |
+
+**Before the box gets power for the first time look whether SHAFT and +5V are not swapped**, and keep your hands away from the shaft: with PWM at +5V
+it turns at once, and nothing but the fuse stops it.
 
 The lamp beside PULSES blinks with every tooth. When the program of the board hangs, the motor of the shaft stops by itself, like the valves.
 
@@ -49,7 +52,7 @@ The lamp beside PULSES blinks with every tooth. When the program of the board ha
 
    Then the tick.
 2. **Only with a gate: where its ends are.** On page 5, keep − pressed until the gate is shut, then look at page 4 what *the sensor now* gives, and
-   type that in for *shut*. The same with + for *wide open*. Both have to be between 0.1 and 4.9 V. If + shuts the gate, swap the two wires of its motor.
+   type that in for *shut*. The same with + for *wide open*. Both have to be between 0.1 and 4.9 V, and 0.3 V apart. If + shuts the gate, swap the two wires of its motor.
 3. **Page 6, "Weighing".** Standing, **with the power take-off and the discs switched off**. Put a bucket under all of it and touch the arrow. The shaft turns 20 times,
    or the gate opens for some seconds, and it stops by itself. Weigh, and type in what fell into the bucket. That is all: the box works out
    the rest. With a gate weigh a second time with another opening, and it knows how the fertiliser flows between the two.
@@ -69,7 +72,7 @@ beside the tortoise stands the slowest speed, and beside the hare the fastest, a
 | The metering shaft does not get to its speed | drive slower. If that was not fast: is something stuck, or the battery weak? |
 | Too fast for this dose: drive slower | the shaft or the gate is at its most |
 | Too slow for this dose: drive faster | the shaft would have to turn more slowly than it can. It holds the slowest, and that is more than you wanted |
-| The sensor of the gate does not answer | a wire is off, or two touch each other. The gate stays where it is. One that also shuts is shut when you stop |
+| The sensor of the gate does not answer | a wire is off, or two touch each other, or what was typed in for *shut* and *wide open* is not right. The gate stays where it is. One that also shuts is shut when you stop |
 | The gate does not get where it should | it is stuck, or its motor has no power |
 | The gate goes the wrong way | swap the two wires of its motor |
 

@@ -24,7 +24,7 @@ A [saját panelünk](board/README.md). A bolti panelen ezeket nincs hova kötni.
 
 | Tolózárhoz | |
 |---|---|
-| 12 V-os mozgató, benne állásérzékelővel | két vezeték a motoré: ha felcseréled őket, visszafelé jár, a két végén pedig magától megáll. Három az érzékelőé (1–10 kiloohmos potméter, vagy 5 V-os érzékelő). Legfeljebb 2 A. Minél lassabb, annál finomabb: **legalább 8 másodperc** egyik végétől a másikig |
+| 12 V-os mozgató, benne állásérzékelővel | két vezeték a motoré: ha felcseréled őket, visszafelé jár, a két végén pedig magától megáll. Három az érzékelőé (1–10 kiloohmos potméter, vagy más, aminek 4 V is elég). Legfeljebb 2 A. Minél lassabb, annál finomabb: **legalább 8 másodperc** egyik végétől a másikig |
 | egy tolózár | vagy kettő, de közös karon. A doboz csak egyet állít |
 
 ![Mi hova megy](drawings/kilos.hu.svg)
@@ -32,10 +32,13 @@ A [saját panelünk](board/README.md). A bolti panelen ezeket nincs hova kötni.
 | Vezeték | A panel dugója |
 |---|---|
 | fordulatjeladó: barna, fekete, kék | INPUTS: 12V OUT, PULSES, GND |
-| motorvezérlő: PWM | METERING, SHAFT |
+| motorvezérlő: PWM | METERING, SHAFT. A vezérlőnél köss egy 10 kiloohmos ellenállást a PWM és a GND közé: így akkor is áll a motor, ha ez a vezeték leszakad |
 | motorvezérlő: GND, és a DIR is | METERING, GND. Ha rossz irányba forog a tengely, cseréld fel a motor két vezetékét |
 | a tolózár érzékelője: a két széle és a közepe | METERING: +5V és GND, a közepe GATE |
 | a tolózár motorja | VALVES, az a két szám, ami az 5. lapon a − és a + gombon áll |
+
+**Mielőtt a doboz először áramot kap, nézd meg, nincs-e felcserélve a SHAFT és a +5V**, és ne nyúlj a tengelyhez: ha a PWM a +5V-ra megy,
+a tengely azonnal forog, és csak a biztosíték állítja meg.
 
 A PULSES melletti lámpa minden fognál villan egyet. Ha a panel programja lefagy, a tengely motorja magától megáll, ahogy a szelepek is elzárnak.
 
@@ -49,7 +52,7 @@ A PULSES melletti lámpa minden fognál villan egyet. Ha a panel programja lefag
 
    Aztán a pipa.
 2. **Csak tolózárnál: hol van a két vége?** Az 5. lapon tartsd nyomva a − gombot, amíg a tolózár bezár, aztán nézd meg a 4. lapon, mennyit mutat
-   *az érzékelő most*, és írd be a *zárva* sorba. Ugyanez a + gombbal a *teljesen nyitva* sorhoz. Mindkettő 0,1 és 4,9 V közé essen. Ha a + gomb
+   *az érzékelő most*, és írd be a *zárva* sorba. Ugyanez a + gombbal a *teljesen nyitva* sorhoz. Mindkettő 0,1 és 4,9 V közé essen, és legalább 0,3 V legyen köztük. Ha a + gomb
    zárja a tolózárat, cseréld fel a motorja két vezetékét.
 3. **6. lap, „Leforgatási próba”.** Állva, **kikapcsolt kardánnal és álló tárcsákkal**. Tegyél edényt az egész alá, és érintsd meg a nyilat. A tengely
    20-at fordul, vagy a tolózár pár másodpercre kinyit, aztán magától megáll. Mérd le, mennyi esett az edénybe, és írd be. Ennyi: a többit a doboz
@@ -70,7 +73,7 @@ a leglassabb, a nyúlnál a leggyorsabb sebesség áll, amelynél a gép ennyit 
 | Az adagoló tengely nem bír ilyen gyorsan forogni | menj lassabban. Ha nem is mentél gyorsan: nem szorul valami, nem gyenge az akkumulátor? |
 | Túl gyors ehhez a dózishoz: menj lassabban | a tengely vagy a tolózár már a legtöbbet adja |
 | Túl lassú ehhez a dózishoz: menj gyorsabban | a tengelynek lassabban kellene forognia, mint ahogy tud. A leglassabbat tartja, és az több, mint amit kértél |
-| Nem válaszol a tolózár érzékelője | lejött egy vezetéke, vagy kettő összeér. A tolózár ott marad, ahol van. Ha elzárni is az zár, leállításkor akkor is bezár |
+| Nem válaszol a tolózár érzékelője | lejött egy vezetéke, vagy kettő összeér, vagy nem jó, amit a *zárva* és a *teljesen nyitva* sorba írtál. A tolózár ott marad, ahol van. Ha elzárni is az zár, leállításkor akkor is bezár |
 | Nem ér oda a tolózár, ahova kell | megszorult, vagy nem kap áramot a motorja |
 | Fordítva jár a tolózár | cseréld fel a motorja két vezetékét |
 

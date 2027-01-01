@@ -62,6 +62,9 @@ namespace box
 		/// How far the gate is open, 0 to 1. Nothing if its sensor does not answer
 		std::optional<float> gate() const { return opening; }
 
+		/// Whether that can be from a sensor that is joined as it should be, wherever its two ends are
+		static bool answers(std::optional<float> gate_v);
+
 	private:
 		enum class Weighing
 		{

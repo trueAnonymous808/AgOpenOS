@@ -168,13 +168,13 @@ class Sheet:
 
 SECTIONS = [  # title, x, y, width, and the parts in rows
     ("Supply: 12 V of the tractor, 5 V, 3.3 V, and a lamp for each of them", 20, 250, [["J5", "F2", "D20", "C40", "C41", "D21", "C42", "C43", "C56"], ["U1", "C44", "L1", "R20", "R21", "C45", "C46", "R42", "D31"], ["U2", "C47", "L2", "R47", "R48", "C48", "C57", "R43", "D32", "R44", "D33"]]),
-    ("ISOBUS, two inputs that a switch joins to GND, and the sensor for the pressure (4 to 20 mA)", 20, 425, [["J6", "F3", "U3", "D23", "C49", "C50", "R22", "R71"], ["J8", "F1", "F4", "R49", "R50", "C87", "D37"], ["D24", "R23", "R45", "D34", "R24", "D25", "C51"], ["D26", "R25", "R46", "D35", "R26", "D27", "C52"]]),
+    ("ISOBUS, two inputs that a switch joins to GND, and the sensor for the pressure (4 to 20 mA)", 20, 425, [["J6", "F3", "U3", "D23", "C49", "C50", "R22", "R71"], ["J8", "F1", "F4", "R49", "R50", "C87", "D37"], ["D24", "R23", "R45", "D34", "R24", "R78", "D25", "C51"], ["D26", "R25", "R46", "D35", "R26", "R79", "D27", "C52"]]),
     ("The processor", 300, 250, [["U4", "C53", "C54", "R27", "C55", "SW3", "SW2", "R28", "R29", "D28"], ["J7", "U5", "R30", "R31", "D29"]]),
     ("Which board it is, and the resistor for the end of the cable (switch 3)", 300, 425, [["SW1", "R41"]]),
     ("Measuring: the current of every output, and the 12 V", 300, 470, [["R37", "R38", "C68", "D30", "R39", "R40", "C69"]]),
     ("The network (W5500)", 560, 560, [["U6", "J9", "Y1", "C70", "C71", "R60", "R61"], ["L3", "C72", "C73", "C74", "C75", "C76", "C77", "C78", "C79", "C80", "C85"],
                                       ["R62", "R63", "R66", "C84", "C81", "C82", "R64", "R65", "C83", "R67", "R68", "C86", "R69"]]),
-    ("Seed and fertiliser: the motor of a metering shaft, or the sensor of a gate (5 V)", 300, 540, [["J10", "D38", "F5", "C88", "R72", "R73", "C89", "R74", "R75", "C90"], ["U7", "C91", "R76", "R77", "D39"]]),
+    ("Seed and fertiliser: the motor of a metering shaft, or the sensor of a gate (5 V)", 300, 540, [["J10", "D38", "F5", "D40", "F6", "C88", "R72", "R73", "C89", "R74", "R75", "C90"], ["U7", "C91", "R76", "R77", "D39"]]),
     ("The registers that switch the outputs", 560, 250, [["U21", "U22", "U23"], ["U24", "U25", "R35", "R36"], ["C61", "C62", "C63", "C64", "C65"]]),
     ("The outputs speak only while the processor is alive (74HC123, 0.2 s) and wants it (ENABLE)", 560, 440, [["U26", "R70", "R32", "C67", "D36", "C66"], ["Q20", "R33", "R34"]]),
 ]

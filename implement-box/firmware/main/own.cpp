@@ -8,7 +8,7 @@
 //   VOLTS            7: a 11th of the 12 V
 //   EIGHT            16, low on the board with 8 outputs
 //   NUMBER           39, 40: the little switches, low when they are on
-//   PRESSURE         3: the sensor for the pressure, 4 to 20 mA through 68 ohm. None of the inputs that the processor looks at when it starts
+//   PRESSURE         3: the sensor for the pressure, 4 to 20 mA through 33 ohm. None of the inputs that the processor looks at when it starts
 //                    needs it, as long as nobody has burned the fuse for that
 //   PULSES           15: the sensor at the metering shaft, low when something is before it
 //   SHAFT            46: how much power the motor of that shaft gets, over a buffer that goes silent together with the outputs. When the
@@ -43,7 +43,7 @@ namespace
 	constexpr gpio_num_t ONE_MORE = GPIO_NUM_39, TWO_MORE = GPIO_NUM_40, MUCH = GPIO_NUM_5, LITTLE = GPIO_NUM_6, PRESSURE = GPIO_NUM_3;
 	constexpr gpio_num_t PULSES = GPIO_NUM_15, SHAFT = GPIO_NUM_46, GATE = GPIO_NUM_1, GATE_FED = GPIO_NUM_2;
 	constexpr gpio_num_t SCL = GPIO_NUM_41, SDA = GPIO_NUM_42; // of the other board. On this one nothing hangs on them
-	constexpr float SHUNT_OHM = 68;
+	constexpr float SHUNT_OHM = 33;
 	constexpr std::uint32_t LEAST_MV = 6000; ///< Below that no valve moves: the box hangs on the USB cable alone, or its fuse is blown
 	constexpr std::uint32_t LEAST_FED_MV = 1750; ///< Half of what the sensor of the gate gets. With less its wires touch each other
 	constexpr std::uint32_t WAIT_MS = 2;     ///< The current takes a moment to stand on the wire
@@ -262,7 +262,7 @@ namespace
 		box::Chain<Lines> chain{ lines };
 		adc_oneshot_unit_handle_t unit = converter();
 		Meter much{ unit, ADC_CHANNEL_4, ADC_ATTEN_DB_12 }, little{ unit, ADC_CHANNEL_5, ADC_ATTEN_DB_0 }, volts{ unit, ADC_CHANNEL_6, ADC_ATTEN_DB_0 };
-		Meter pressure{ unit, static_cast<adc_channel_t>(PRESSURE - 1), ADC_ATTEN_DB_6 }; // the channels of this converter are the pins from 1 on
+		Meter pressure{ unit, static_cast<adc_channel_t>(PRESSURE - 1), ADC_ATTEN_DB_0 }; // the channels of this converter are the pins from 1 on
 		Meter gate{ unit, static_cast<adc_channel_t>(GATE - 1), ADC_ATTEN_DB_12 }, gate_fed{ unit, static_cast<adc_channel_t>(GATE_FED - 1), ADC_ATTEN_DB_12 };
 		Counter counter;
 		Power power;

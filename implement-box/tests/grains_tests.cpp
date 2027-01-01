@@ -47,7 +47,7 @@ struct Machine
 	// The gate
 	double travel_s = 8, gate = 0.1, leaves = 0, power = 1.4, full_kg_min = 400, play_s = 0.05;
 	double shut_v = 0.5, open_v = 4.5, trembling = 0;
-	bool crossed = false, dead = false, no_sensor = false;
+	bool crossed = false, dead = false, no_sensor = false, loose = false;
 	int last = 0;
 	double slack_s = 0;
 	// The sections
@@ -97,7 +97,8 @@ struct Machine
 	Grains::Felt feels()
 	{
 		const double v = shut_v + gate * (open_v - shut_v) + std::normal_distribution<double>(0, 1)(random) * trembling;
-		return { felt, no_sensor ? 0.0f : static_cast<float>(std::clamp(v, 0.0, 5.0)) };
+		const double lifted = 5 * 200.0 / (200.0 + 10 * (1 - std::clamp(v, 0.0, 5.0) / 5)); // the board's 200 kilohm are all that still goes to ground
+		return { felt, no_sensor ? 0.0f : static_cast<float>(loose ? lifted : std::clamp(v, 0.0, 5.0)) };
 	}
 };
 
@@ -505,6 +506,18 @@ static void a_gate_that_does_not_obey()
 	b.works = false;
 	b.go(20);
 	CHECK((b.it.gate < 0.001) && (0 == b.last.gate)); // but shut is shut
+	// The ground wire of its sensor is off: what the sensor gets stands on all of its wires, 4.76 V or more at 10 kilohm
+	Machine loose = gate();
+	loose.gate = 0.3;
+	Run l{ loose, s };
+	l.go(10);
+	const double stood = l.it.gate;
+	l.it.loose = true;
+	l.go(20);
+	CHECK((State::NoSensor == l.grains.state()) && (std::abs(l.it.gate - stood) < 0.02));
+	l.it.loose = false;
+	l.go(10);
+	CHECK(State::Holding == l.grains.state());
 	Grains hand{ s };
 	const Grains::Felt at{ {}, 2.0f };
 	CHECK((1 == hand.by_hand(1, at, 0.02)) && (0 == hand.by_hand(0, at, 0.02)) && hand.gate().has_value() && (std::abs(*hand.gate() - 0.375) < 0.001));

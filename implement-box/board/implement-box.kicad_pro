@@ -364,6 +364,10 @@
       {
         "netclass": "Supply",
         "pattern": "FED"
+      },
+      {
+        "netclass": "Supply",
+        "pattern": "METERGND"
       }
     ]
   },
