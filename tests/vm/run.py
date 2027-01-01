@@ -2835,6 +2835,18 @@ def scenario_weak(a, out, ports):
     frames, gap = min(v["told"][0] for v in looks) / 120, max(v["told"][1] for v in looks)       # another page, which draws nothing
     check(f"weak machine: a page gets the position ({frames:.1f} times a second, longest wait {gap} s)", frames > 9 and gap < 1, [v["told"] for v in looks])
     kept_up(vm, state, "weak machine")
+    # Agronika's first answer after a start reads all that she knows in that language. The page waits eight seconds for it, so here it is asked past it, to see how long it really takes.
+    vm.sh("""cat >/run/first.py <<'E'
+import json, socket, sys, time
+for do, more in (("open", {}), ("find", {"text": "miert nem kormanyoz"}), ("open", {})):
+    s = socket.socket(socket.AF_UNIX); s.settimeout(60); began = time.time(); s.connect("/run/aow-ask/ask.sock")
+    s.sendall(json.dumps({"do": do, "lang": "hu", "state": {"app": True}, **more}).encode() + b"\\n")
+    print(round(time.time() - began, 1) if s.makefile("rb").readline().startswith(b"{") else None)
+E
+systemctl stop aow-ask.service""")
+    took = [float(n) for n in vm.out_of("python3 /run/first.py", 200).split()]
+    used = int(vm.out_of("systemctl show -P MemoryPeak aow-ask.service")) >> 20
+    check(f"weak machine: Agronika opens for the first time in {took[0]} s, answers a question in {took[1]} s and opens again in {took[2]} s ({used} MB)", took[0] < 5 and took[1] < 5 and took[2] < 1, took)
     check("weak machine: nothing had to be started again", all(n == "0" for n in looks[-1]["restarts"] if n), looks[-1]["restarts"])
     vm.journal(3000)
     vm.off()
