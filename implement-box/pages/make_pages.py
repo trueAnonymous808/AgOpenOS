@@ -21,25 +21,31 @@ FIELDS = {name: tuple(map(int, limits)) for name, *limits in
           re.findall(r"^FIELD\((\w+), (-?\d+), (-?\d+), (-?\d+)\)", (HERE.parent / "src/settings.def").read_text("utf-8"), re.M)}
 KINDS = ("sprayer", "spreader", "seeder", "slurry", "other")
 STATES = ("off", "working", "lifted", "stopped", "no_speed", "set_up", "no_relays")
-CHOICES = ("as_terminal", "no", "yes", "mounted", "trailed", "one_relay", "motor", "switch_none", "switch_closed", "switch_open")
-NOTES = ("unsaved", "relays", "not_kept", "no_sensor")
+HOLDERS = ("by_driver", "by_pressure", "by_shaft", "by_gate")       # as Holds in src/settings.hpp
+CHOICES = ("as_terminal", "no", "yes", "mounted", "trailed", "one_relay", "motor", "switch_none", "switch_closed", "switch_open", *HOLDERS, "gives_same", "gives_less")
+NOTES = ("unsaved", "relays", "not_kept", "no_sensor", "no_gate_sensor", "no_shaft")
 FAULTS = ("no_current", "short", "stays_on",       # what is wrong with the valves that have the sign !
-          "faster", "slower", "not_reached", "backwards", "regulator_wire")       # and with the dose
+          "faster", "slower", "not_reached", "backwards", "regulator_wire",       # and with the dose
+          "not_weighed", "shaft_stands", "shaft_slow", "gate_not_reached", "gate_backwards", "gate_wire")
 SECTIONS = FIELDS["Sections"][1]
 
 # The objects that the box speaks of. Where there is one for each section, or for each text, the first one stands here.
-MAIN, MACHINE, WIDTHS, VALVES, DOSE, TEST = range(1000, 1006)
+MAIN, MACHINE, WIDTHS, VALVES, DOSE, TEST, WEIGH = range(1000, 1007)      # the last one only if the box doses grains
 MAIN_KEYS, SETUP_KEYS = 2000, 2001
 SOFT_KEY = 5000
 KIND, STATE, MODE, NOTE, LOWERED, FAULT = range(6000, 6006)    # pointers: a number tells them which text to show
 SPEED, LITRES, PRESSURE, MORE_OUTPUT, LESS_OUTPUT, SLOWEST, FASTEST, ROOM = range(6010, 6018)
+KILOS, TURNS, OPENED, GATE_V, GAVE, GAVE_PART = range(6020, 6026)
 REGULATOR_ROW, DOSE_ROW, DOSE_HIGH, DOSE_LOW = range(6320, 6324)       # the dose stands under the sections, and those have one line or two
+KILO_ROW, HOW, BY_TURNS, BY_OPENING, GATE_ROW, WEIGH_DOT, WEIGH_SIGN, WEIGH_GO, WEIGH_STOP, WEIGH_SHAFT, WEIGH_GATE = range(6324, 6335)
+HOLDS_ROWS = 6340       # what there is to set for each of HOLDERS
 SECTION, SECTION_ROW, TEST_ROW, WIDTH_ROW = 6100, 6200, 6300, 6400     # a pointer; what is hidden when there is no such section
 SECTION_BUTTON, TEST_BUTTON = 6500, 6600
 FIELD, TEXT = 7000, 8000
 SHUT, OPEN, SWITCHED_OFF, FAULTY, OPEN_GRAINS, OPEN_OTHER = range(9000, 9006)
 ROOM_MOST = 100                     # the strip for the speed: 0 is the slowest for this dose, this is the fastest
-KEY_SECTION, KEY_TEST = 11, 41      # the numbers that their buttons send. After the sections to be tried: less pressure, more pressure
+WEIGH_BUTTON = 6620
+KEY_SECTION, KEY_TEST, KEY_WEIGH = 11, 41, 60      # the numbers that their buttons send. After the sections to be tried: less pressure, more pressure
 
 # The colours. All are in the palette that every terminal has. White carries the words, because the sun shines on it; colour says how things stand
 INK, WORKS, RESTS, WAITS, WRONG = vt.rgb(0, 1, 1), vt.rgb(0, 2, 1), vt.rgb(2, 2, 2), vt.rgb(3, 2, 0), vt.rgb(4, 0, 0)
@@ -158,8 +164,9 @@ def pages(language, languages, keys):
             block(460, h, WARNS, [(p.rect(8, h, WRONG), 0, 0), (p.text(440, h - 4, words, largest(words, 440, h - 4, vt.F12x16)), 16, 2)], object_id=text(key))
         elif key == "obeys":
             p.text(430, 32, texts[key], largest(texts[key], 430, 32, vt.F12x16), colour=RESTS, object_id=text(key))
-        elif key == "test":
-            p.text(460, 34, texts[key], largest(texts[key], 460, 34, vt.F12x16), object_id=text(key))
+        elif key in ("test", "weigh"):
+            h = 34 if key == "test" else 50
+            p.text(460, h, texts[key], largest(texts[key], 460, h, vt.F12x16), object_id=text(key))
         else:
             p.text(252, 40, texts[key], largest(texts[key], 252, 40, vt.F12x16), object_id=text(key))
 
@@ -215,17 +222,25 @@ def pages(language, languages, keys):
     # them the speeds between which the nozzles can give that dose, and where among them the implement goes now
     wanted = p.container(26, 26, [(p.ellipse(26, 26, vt.WHITE, INK, 3), 0, 0), (p.ellipse(10, 10, INK, INK), 8, 8)])
     given = p.polygon(20, 28, [(10, 0), (16, 11), *arc(10, 18, 9, 9, -20, 200, 8), (4, 11)], LIQUID, LIQUID_EDGE, 2)
-    for name in (LITRES, PRESSURE, SLOWEST, FASTEST, ROOM):
+    for name in (LITRES, PRESSURE, SLOWEST, FASTEST, ROOM, KILOS, TURNS, OPENED, GATE_V, GAVE, GAVE_PART):
         p.number_variable(name, 0)          # so the box says each of them once, wherever it stands
 
     def says(variable, w, h, decimals=0, size=vt.F16x24, colour=vt.BLACK, just=vt.RIGHT | vt.MIDDLE):
-        return p.number(p.auto(), w, h, 0, 0.1 if decimals else 1, decimals, colour, size, just, var=variable)
+        return p.number(p.auto(), w, h, 0, 10.0 ** -decimals, decimals, colour, size, just, var=variable)
     strip = p.bar(p.auto(), 236, 24, 0, LIQUID_EDGE, maximum=ROOM_MOST, var=ROOM)
+    speeds = [(p.polygon(42, 28, TORTOISE, INK, INK), 0, 54), (says(SLOWEST, 48, 24, 1, vt.F12x16), 46, 56), (strip, 100, 56),
+              (says(FASTEST, 48, 24, 1, vt.F12x16, just=vt.LEFT | vt.MIDDLE), 342, 56), (p.polygon(44, 28, HARE, INK, INK), 396, 54)]
     p.row(DOSE_ROW, 462, 86, [
         (wanted, 0, 9), (frame, 32, 2), (number("Dose"), 34, 4), (given, 166, 8), (says(LITRES, 96, 40, size=vt.F24x32), 186, 2), (p.text(48, 36, "l/ha"), 288, 6),
-        (says(PRESSURE, 64, 36, 1), 346, 4), (p.text(40, 36, "bar"), 416, 6),
-        (p.polygon(42, 28, TORTOISE, INK, INK), 0, 54), (says(SLOWEST, 48, 24, 1, vt.F12x16), 46, 56), (strip, 100, 56),
-        (says(FASTEST, 48, 24, 1, vt.F12x16, just=vt.LEFT | vt.MIDDLE), 342, 56), (p.polygon(44, 28, HARE, INK, INK), 396, 54)], hidden=False)
+        (says(PRESSURE, 64, 36, 1), 346, 4), (p.text(40, 36, "bar"), 416, 6), *speeds], hidden=False)
+    # The same for seed and fertiliser: what the shaft or the gate gives, and how fast that one turns, or how far this one is open
+    heap = p.container(21, 27, [(grain, x, y) for x, y in ((7, 1), (3, 10), (11, 10), (0, 19), (7, 19), (14, 19))])
+    p.row(BY_TURNS, 110, 36, [(says(TURNS, 48, 36, size=vt.F12x16), 0, 0), (p.text(60, 36, "1/min"), 50, 0)], hidden=False)
+    p.row(BY_OPENING, 110, 36, [(says(OPENED, 64, 36), 0, 0), (p.text(16, 36, "%"), 70, 0)], hidden=False)
+    p.pointer(HOW, BY_TURNS)
+    p.row(KILO_ROW, 462, 86, [
+        (wanted, 0, 9), (frame, 32, 2), (number("Amount", 0.1, 1), 34, 4), (heap, 164, 8), (says(KILOS, 96, 40, 1), 186, 2), (p.text(60, 36, "kg/ha"), 288, 6),
+        (HOW, 352, 4), *speeds], hidden=False)
     p.pointer(DOSE_HIGH, vt.NONE)
     p.pointer(DOSE_LOW, vt.NONE)
     p.data_mask(MAIN, MAIN_KEYS, [
@@ -257,25 +272,29 @@ def pages(language, languages, keys):
     language_list = p.input_list(FIELD + order.index("Language"), 184, 36, first, [text("as_terminal"), *names])
 
     kinds = [p.text(184, 36, texts[key], largest(texts[key], 184, 36, vt.F12x16)) for key in KINDS]       # the others are for the page for work
-    titles = ("page_machine", "page_widths", "page_valves", "page_dose", "page_test")
+    titles = ("page_machine", "page_widths", "page_valves", "page_dose", "page_test", "page_weigh")
+    p.row(WEIGH_DOT, 12, 12, [(p.rect(12, 12, STEEL), 0, 0)])
 
     def title(key):
         """The name of the page, and which one of them it is."""
-        its = p.text(360, 36, texts[key], largest(texts[key], 360, 36, vt.F16x24), colour=vt.WHITE)
-        places = [(p.rect(12, 12, vt.WHITE if other == key else STEEL), 388 + 17 * i, 14) for i, other in enumerate(titles)]
+        its = p.text(350, 36, texts[key], largest(texts[key], 350, 36, vt.F16x24), colour=vt.WHITE)
+        places = [(WEIGH_DOT if other == "page_weigh" and other != key else p.rect(12, 12, vt.WHITE if other == key else STEEL), 372 + 17 * i, 14) for i, other in enumerate(titles)]
         return [(block(480, 40, INK, [(its, 10, 2), *places]), 0, 0)]
 
     between = p.hline(460, LINE)
 
-    def setup(object_id, key, rows, pitch=62):
+    def lines(rows, pitch, top=42):
         """rows: the label, the field, its unit; None for a list."""
-        items = title(key)
+        items = []
         for i, (label, field, unit) in enumerate(rows):
-            y = 42 + pitch * i + (pitch - 40) // 2
+            y = top + pitch * i + (pitch - 40) // 2
             items += [(text(label), 10, y), (list_frame if unit is None else frame, 268, y - 1), (field, 272 if unit is None else 270, y + 1)]
             items += [(opens, 450, y + 15)] if unit is None else [(p.text(70, 36, unit), 390, y + 1)] if unit else []
-            items += [(between, 10, 42 + pitch * (i + 1))] if i < len(rows) - 1 else []
-        p.data_mask(object_id, SETUP_KEYS, [*items, (NOTE, 10, 436)], bg=vt.WHITE)
+            items += [(between, 10, top + pitch * (i + 1))] if i < len(rows) - 1 else []
+        return items
+
+    def setup(object_id, key, rows, pitch=62, *more):
+        p.data_mask(object_id, SETUP_KEYS, [*title(key), *lines(rows, pitch), *more, (NOTE, 10, 436)], bg=vt.WHITE)
     setup(MACHINE, "page_machine", [
         ("language", language_list, None),
         ("kind", choice("Kind", *kinds), None), ("sections", number("Sections"), ""),
@@ -286,10 +305,21 @@ def pages(language, languages, keys):
         ("main_valve", choice("MainValve", "no", "yes"), None),
         ("opens_after", number("OpensAfter", 0.1, 1), "s"), ("shuts_after", number("ShutsAfter", 0.1, 1), "s"),
         ("work_switch", choice("WorkSwitch", "switch_none", "switch_closed", "switch_open"), None)])
-    setup(DOSE, "page_dose", [
-        ("regulator", choice("Regulator", "no", "yes"), None), ("end_to_end", number("RegulatorTravel", 0.1, 1), "s"),
-        ("spacing", number("NozzleSpacing"), "cm"), ("nozzle", number("NozzleGives", 0.01, 2), "l/min"), ("nozzle_at", number("NozzleAt", 0.1, 1), "bar"),
-        ("least", number("PressureLeast", 0.1, 1), "bar"), ("most", number("PressureMost", 0.1, 1), "bar"), ("sensor", number("SensorRange"), "bar")], 48)
+    # Who holds the dose, and under it what that one has to know
+    shares, travel = choice("Shares", "gives_same", "gives_less"), number("RegulatorTravel", 0.1, 1)
+    for i, rows in enumerate([[], [
+            ("end_to_end", travel, "s"),
+            ("spacing", number("NozzleSpacing"), "cm"), ("nozzle", number("NozzleGives", 0.01, 2), "l/min"), ("nozzle_at", number("NozzleAt", 0.1, 1), "bar"),
+            ("least", number("PressureLeast", 0.1, 1), "bar"), ("most", number("PressureMost", 0.1, 1), "bar"), ("sensor", number("SensorRange"), "bar")], [
+            ("impulses", number("Impulses"), ""), ("shaft_least", number("ShaftLeast"), "1/min"), ("shaft_most", number("ShaftMost"), "1/min"), ("shares", shares, None)], [
+            ("gate_motor", travel, "s"), ("gate_shut", number("GateShut", 0.01, 2), "V"), ("gate_open", number("GateOpen", 0.01, 2), "V"),
+            ("gate_shuts", choice("GateShuts", "no", "yes"), None), ("shares", shares, None)]]):
+        its = [item for row in [lines(rows, 48, 0)] for item in row]
+        if HOLDERS[i] == "by_gate":
+            y = 48 * len(rows) + 4
+            its += [(between, 10, 48 * len(rows)), (text("gate_now"), 10, y), (says(GATE_V, 105, 36, 2), 270, y + 1), (p.text(70, 36, "V"), 390, y + 1)]
+        p.row(HOLDS_ROWS + i, 480, 340, its)
+    setup(DOSE, "page_dose", [("regulator", choice("Regulator", *HOLDERS), None)], 48, (between, 10, 90), *[(HOLDS_ROWS + i, 0, 91) for i in range(len(HOLDERS))])
     rows = title("page_widths")
     for i in range(SECTIONS):
         p.row(WIDTH_ROW + i, 226, 40, [(p.text(34, 36, str(i + 1), vt.F16x24, vt.RIGHT | vt.MIDDLE, LIQUID_EDGE), 0, 2), (frame, 44, 0), (number(f"Width{i + 1}"), 46, 2), (p.text(50, 36, "cm"), 166, 2)])
@@ -307,7 +337,26 @@ def pages(language, languages, keys):
         p.button(TEST_BUTTON + SECTIONS + i, 90, 76, KEY_TEST + SECTIONS + i, [(p.text(80, 34, words, vt.F24x32, vt.CENTER | vt.MIDDLE), 1, 1), (output, 19, 36)], vt.WHITE)
         turns.append((TEST_BUTTON + SECTIONS + i, 258 + 102 * i, 0))
     p.row(REGULATOR_ROW, 460, 76, [(text("outputs"), 0, 0), (says(PRESSURE, 64, 36, 1), 0, 40), (p.text(40, 36, "bar"), 72, 40), *turns])
-    p.data_mask(TEST, SETUP_KEYS, [*rows, (REGULATOR_ROW, 10, 354), (text("lowered"), 10, 304), (LOWERED, 268, 306), (NOTE, 10, 436)], bg=vt.WHITE)
+    p.row(GATE_ROW, 460, 76, [(text("gate_outputs"), 0, 0), (says(GATE_V, 64, 36, 2), 0, 40), (p.text(16, 36, "V"), 72, 40), (says(OPENED, 64, 36), 110, 40), (p.text(16, 36, "%"), 182, 40), *turns])
+    p.data_mask(TEST, SETUP_KEYS, [*rows, (REGULATOR_ROW, 10, 354), (GATE_ROW, 10, 354), (text("lowered"), 10, 304), (LOWERED, 268, 306), (NOTE, 10, 436)], bg=vt.WHITE)
+
+    # Weighing what the shaft gives with a turn, or the gate in a minute. The arrow lets it run, and it stops by itself, or when it is touched again
+    p.row(WEIGH_GO, 36, 36, [(p.polygon(36, 36, [(4, 0), (35, 18), (4, 35)], WORKS, WORKS), 0, 0)], hidden=False)
+    p.row(WEIGH_STOP, 36, 36, [(p.polygon(36, 36, [(3, 3), (32, 3), (32, 32), (3, 32)], WRONG, WRONG), 0, 0)], hidden=False)
+    p.pointer(WEIGH_SIGN, WEIGH_GO)
+    p.button(WEIGH_BUTTON, 120, 56, KEY_WEIGH, [(WEIGH_SIGN, 38, 6)], vt.WHITE)
+    so_long = number("TryLong")
+    p.row(WEIGH_SHAFT, 480, 340, [*lines([("turns", so_long, "")], 46, 0), (text("turns_now"), 10, 49), (says(TURNS, 105, 36), 270, 50),
+                                  *lines([("turn_gives", number("TurnGives", 0.1, 1), "g")], 46, 212), *[(item, x + 10, y + 214) for item, x, y in speeds]])
+    gate = [*lines([("seconds", so_long, "s"), ("try_gate", number("TryGate"), "%")], 46, 0)]
+    for i in (1, 2):
+        y = 216 + 44 * (i - 1)
+        gate += [(frame, 10, y), (number(f"GateAt{i}", 0.1, 1), 12, y + 2), (p.text(60, 36, "% ="), 130, y + 2), (frame, 190, y), (number(f"GateGives{i}", 0.1, 1), 192, y + 2), (p.text(80, 36, "kg/min"), 312, y + 2)]
+    p.row(WEIGH_GATE, 480, 340, gate)
+    p.data_mask(WEIGH, SETUP_KEYS, [
+        *title("page_weigh"), (text("weigh"), 10, 44), (WEIGH_SHAFT, 0, 94), (WEIGH_GATE, 0, 94), (between, 10, 187),
+        (WEIGH_BUTTON, 10, 194), (p.bar(p.auto(), 220, 24, 0, WORKS, maximum=100, var=GAVE_PART), 144, 210), (says(GAVE, 90, 36, 1), 376, 204),
+        *lines([("gave", number("Caught", 0.01, 2), "kg")], 46, 256), (between, 10, 304), (NOTE, 10, 424)], bg=vt.WHITE)        # what may be wrong with the shaft takes more room than elsewhere
 
     # What the terminal shows of the box beside others: a boom with its nozzles
     spray = p.polygon(18, 22, [(7, 0), (10, 0), (17, 21), (0, 21)], LIQUID, LIQUID_EDGE)
@@ -321,11 +370,12 @@ def main():
     languages = json.loads((HERE / "texts.json").read_text("utf-8"))
     keys = list(languages["en"])
     out = ["// Made by pages/make_pages.py", "#pragma once", "#include <cstddef>", "#include <cstdint>", "namespace box::pages", "{"]
-    for name in ("MAIN MACHINE WIDTHS VALVES DOSE TEST KIND STATE MODE NOTE LOWERED SPEED SECTION SECTION_ROW TEST_ROW WIDTH_ROW FIELD "
-                 "SHUT OPEN SWITCHED_OFF FAULTY OPEN_GRAINS OPEN_OTHER FAULT LITRES PRESSURE MORE_OUTPUT LESS_OUTPUT SLOWEST FASTEST ROOM ROOM_MOST REGULATOR_ROW DOSE_ROW DOSE_HIGH DOSE_LOW").split():
+    for name in ("MAIN MACHINE WIDTHS VALVES DOSE TEST WEIGH KIND STATE MODE NOTE LOWERED SPEED SECTION SECTION_ROW TEST_ROW WIDTH_ROW FIELD "
+                 "SHUT OPEN SWITCHED_OFF FAULTY OPEN_GRAINS OPEN_OTHER FAULT LITRES PRESSURE MORE_OUTPUT LESS_OUTPUT SLOWEST FASTEST ROOM ROOM_MOST REGULATOR_ROW DOSE_ROW DOSE_HIGH DOSE_LOW "
+                 "KILOS TURNS OPENED GATE_V GAVE GAVE_PART KILO_ROW HOW BY_TURNS BY_OPENING GATE_ROW WEIGH_DOT WEIGH_SIGN WEIGH_GO WEIGH_STOP WEIGH_SHAFT WEIGH_GATE HOLDS_ROWS").split():
         out.append(f"\tconstexpr std::uint16_t {name} = {globals()[name]};")
     out.append(f"\tconstexpr std::uint16_t NOTHING = {vt.NONE};")
-    out.append("\tenum Key : std::uint8_t { KEY_START = 1, KEY_STOP, KEY_SETUP, KEY_NEXT, KEY_SAVE, KEY_BACK, " + f"KEY_SECTION = {KEY_SECTION}, KEY_TEST = {KEY_TEST} }};")
+    out.append("\tenum Key : std::uint8_t { KEY_START = 1, KEY_STOP, KEY_SETUP, KEY_NEXT, KEY_SAVE, KEY_BACK, " + f"KEY_SECTION = {KEY_SECTION}, KEY_TEST = {KEY_TEST}, KEY_WEIGH = {KEY_WEIGH} }};")
     out += [f"\tconstexpr std::uint16_t TEXT_{k.upper()} = {TEXT + i};" for i, k in enumerate(keys)]
     out.append("\tconstexpr std::uint16_t KINDS[] = { " + ", ".join(f"TEXT_{s.upper()}" for s in KINDS) + " };")
     table = []

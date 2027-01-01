@@ -26,7 +26,9 @@ FIELD(Travel, 5, 300, 50)     // 0.1 s that such a motor needs from one end to t
 FIELD(MainValve, 0, 1, 0)     // one more relay, on while any section is open
 FIELD(OpensAfter, 0, 100, 5)  // 0.1 s until the material reaches the ground
 FIELD(ShutsAfter, 0, 100, 5)
-FIELD(Regulator, 0, 1, 0)     // the box holds the dose: two more relays for the motor of the regulating valve, and a sensor for the pressure
+// Who holds the dose: the driver; the box by the pressure, with two more relays for the motor of the regulating valve; the box by turning the
+// metering shaft of a seeder or spreader; the box by setting the gate of a spreader, with two more relays for its motor
+FIELD(Regulator, 0, 3, 0)
 FIELD(RegulatorTravel, 20, 600, 70) // 0.1 s that its motor needs from one end to the other
 FIELD(Dose, 20, 2000, 200)    // l/ha. The one that the driver may change while working
 FIELD(NozzleSpacing, 10, 200, 50) // cm
@@ -35,5 +37,23 @@ FIELD(NozzleAt, 5, 200, 30)   // 0.1 bar, at this pressure
 FIELD(PressureLeast, 2, 200, 15) // 0.1 bar, that the nozzle still sprays well with
 FIELD(PressureMost, 2, 200, 50)
 FIELD(SensorRange, 1, 60, 10) // bar at 20 mA, 0 bar at 4 mA
+FIELD(Amount, 5, 99999, 1500) // 0.1 kg/ha. The other one that the driver may change while working
+FIELD(Shares, 0, 1, 0)        // when a section is shut: the others get the same with the same shaft or gate; with less of it
+FIELD(Impulses, 1, 1000, 20)  // from one turn of the shaft
+FIELD(ShaftLeast, 1, 500, 5)  // turns a minute
+FIELD(ShaftMost, 2, 3000, 100)
+FIELD(GateShut, 0, 500, 50)   // 0.01 V from its sensor
+FIELD(GateOpen, 0, 500, 450)
+FIELD(GateShuts, 0, 1, 0)     // the gate is also what shuts the spreader
+FIELD(TryLong, 1, 600, 20)    // how long it gives when it is weighed: turns of the shaft, or seconds
+FIELD(TryGate, 3, 100, 30)    // % that the gate is open then
+FIELD(Caught, 1, 200000, 100) // 0.01 kg that it gave
+FIELD(TurnGives, 0, 2000000, 0) // 0.1 g, one turn of the shaft with all sections. 0: it was not weighed yet
+FIELD(GateAt1, 30, 1000, 300) // 0.1 % that the gate was open when it was weighed
+FIELD(GateGives1, 0, 50000, 0) // 0.1 kg/min, all sections. 0: it was not weighed yet
+FIELD(GateAt2, 30, 1000, 600) // a second time, for another opening: between the two it is sure then
+FIELD(GateGives2, 0, 50000, 0)
+FIELD(DriveLeast, 0, 1000, 0) // 0.1 %, how strong the motor of the shaft was driven for the least turns, and for the most. Nobody types it in: the
+FIELD(DriveMost, 0, 1000, 0)  // box learns it, and begins with it the next day. 0: not yet
 FIELD(WorkSwitch, 0, 2, 0)    // none, its contact is closed when lowered, open when lowered
 FIELD(Language, 0, 33, 0)     // that of the terminal, or one of pages/texts.json by its place there: a new one goes to the end

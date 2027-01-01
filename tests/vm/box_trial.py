@@ -7,6 +7,8 @@ a driver sets, he sets on the terminal of the guidance program. What the valves 
 
 large: the same with boards of 16 outputs, our own ones.
 
+boxdose: it holds the litres for a hectare. boxkilos: the kilograms, of seed with a metering shaft and of fertiliser with a gate.
+
 chip, chipfield, chips and largechips: with the firmware for the board, in an imitation of its processor on this side of the cable.
 
 network, networkfield, chipnetwork and chipnetworkfield: the tablet has no CAN adapter, only a network cable to the box. In
@@ -30,7 +32,7 @@ from implement_trial import HERE, Implement, begin, inner, painted, soon, spraye
 from screen_trial import HERE_IT_IS, Finger, Terminal
 
 START, STOP, SETUP, NEXT, SAVE, BACK = range(5001, 5007)
-SECTION_BUTTON, TEST_BUTTON = 6500, 6600
+SECTION_BUTTON, TEST_BUTTON, WEIGH_BUTTON = 6500, 6600, 6620
 FIELDS = {name: (7000 + i, int(least)) for i, (name, least) in enumerate(
     re.findall(r"^FIELD\((\w+), (-?\d+)", (HERE.parents[1] / "implement-box/src/settings.def").read_text("utf-8"), re.M))}
 TEXTS = json.loads((HERE.parents[1] / "implement-box/pages/texts.json").read_text("utf-8"))
@@ -538,6 +540,195 @@ def dose(run, a, out, ports, name="boxdose"):
     time.sleep(12)
     vm.shot("work")
     check("dose: every message of the program could be read", not seen.wrong, seen.wrong[:3])
+    ended()
+
+
+def kilos(run, a, out, ports, name="boxkilos"):
+    """The box holds the kilograms for a hectare: four sections of a made-up seeder, whose metering shaft it turns, and then those of a
+    made-up spreader, whose gate it sets."""
+    vm, tractor, seen, page, terminal, it, key, reads, lines, answers, put, saved, ended = begun(run, a, out, ports, name)
+    check, clock, shown, own, NONE = run.check, terminal.clock, terminal.shown, terminal.own, it.none
+
+    def grains():
+        return it.last("grains") or {}
+
+    def mean(what, seconds=3):
+        since = clock()
+        time.sleep(seconds)
+        got = [x[what] for x in it.read() if x["what"] == "grains" and x["t"] >= since]
+        return round(sum(got) / max(len(got), 1), 2)
+
+    def turns(kg, kmh, turn_kg=0.3):        # four sections, 12 m together
+        return kg * 12 * kmh / 600 / turn_kg
+
+    def close(now, right, part=0.04):
+        return abs(now - right) < part * right
+
+    def to(title, seconds=8):
+        """To one of the pages for setting it up, from wherever it is."""
+        for _ in range(8):
+            if EN[title] in shown():
+                return True
+            key(NEXT)
+            time.sleep(0.5)
+        return reads(EN[title], seconds)
+
+    def weigh(seconds):
+        """The arrow, until it has stopped by itself. @returns what fell into the bucket, and which valves were open"""
+        t, before = clock(), grains().get("kg", 0)
+        key(WEIGH_BUTTON, "b")
+        soon(run, "it to give", 10, lambda: it.relays().startswith("1111"), 0.1)
+        soon(run, "it to have stopped", seconds, lambda: it.relays() == NONE, 0.2)
+        time.sleep(2)
+        return grains().get("kg", 0) - before, {on for _, on in it.changes(t)}
+
+    def first(text):
+        """The number before a word, as it stands on the page."""
+        return [float(x) for x in shown() if re.fullmatch(r"\d+\.\d", x)] if text in shown() else []
+
+    # --- a seeder
+    it.start()
+    reads(EN["set_up"], 60)
+    t = clock()
+    key(SETUP)
+    reads(EN["page_machine"])
+    put(Kind=2, Sections=4)
+    to("page_dose")
+    put(Regulator=2)
+    check("kilos: for a shaft there is something else to set than for a liquid", reads(EN["impulses"]) and EN["nozzle"] not in shown(), shown())
+    saved(t)
+    key(SETUP)
+    to("page_dose")
+    check("kilos: on a board without a connection for a shaft it says so", reads(EN["no_shaft"], 30), shown())
+    key(BACK)
+    it.order("seeder 300")
+    check("kilos: before it was weighed it does not know what it gives, and says so", reads("! " + EN["not_weighed"], 10), shown())
+    key(START)
+    time.sleep(2)
+    check("kilos: it does not begin like that", EN["off"] in shown() and it.relays() == NONE and grains().get("rpm") == 0, (shown(), grains()))
+    key(SETUP)
+    check("kilos: its page for weighing", to("page_weigh"), shown())
+    fell, valves = weigh(60)
+    check("kilos: it turns twenty times, with all sections open, and stops by itself", 20 * 0.3 <= fell < 22 * 0.3 and valves == {"11110000", NONE}, (fell, valves))
+    put(Caught=fell * 100)
+    time.sleep(1)
+    gives = first("g")
+    check("kilos: with the weight it knows what one turn gives", any(abs(x - 300) < 6 for x in gives), (gives, fell, shown()))
+    before = grains()["turned"]
+    key(WEIGH_BUTTON, "b")
+    time.sleep(3)
+    key(WEIGH_BUTTON, "b")
+    time.sleep(2)
+    turned = grains()["turned"] - before
+    check("kilos: a second touch stops it", 0.5 < turned < 12 and grains()["rpm"] < 1 and it.relays() == NONE, (turned, grains()))
+    key(BACK)
+    check("kilos: now nothing is missing", reads(EN["off"]) and "! " + EN["not_weighed"] not in shown(), shown())
+
+    tractor.top = 8 / 3.6
+    tractor.line(5000)
+    if soon(run, "the map to have it", 20, lambda: seen.now.automatic == 1):
+        page.send("isobus.sectionControl")
+    reads(EN["by_hand"], 20)
+    time.sleep(3)
+    check("kilos: switched off it stands still", grains()["rpm"] < 1, grains())
+    key(START)
+    soon(run, "all to be open", 5, lambda: it.relays().startswith("1111"), 0.1)
+    time.sleep(10)
+    now = mean("rpm")
+    check("kilos: 150 kg/ha at 8 km/h", close(now, turns(150, 8)), (now, turns(150, 8), shown()))
+    check("kilos: and the driver reads it", any(abs(x - 150) < 7 for x in first("kg/ha") if x != 150) or first("kg/ha").count(150.0) > 1, shown())
+    t = clock()
+    put(Amount=1200)
+    time.sleep(6)
+    now = mean("rpm")
+    check("kilos: the driver wants 120, and it works on with that", close(now, turns(120, 8)) and not it.since(t, "power on"), (now, turns(120, 8)))
+    tractor.top = 11 / 3.6
+    time.sleep(10)
+    now = mean("rpm")
+    check("kilos: faster, and the shaft with it", close(now, turns(120, 11)), (now, turns(120, 11)))
+    tractor.top = 18 / 3.6
+    check("kilos: too fast for the shaft: it says so", reads("! " + EN["slower"], 15), shown())
+    now = mean("rpm")
+    check("kilos: and it turns no faster than it may", now < 103, now)
+    tractor.top = 8 / 3.6
+    time.sleep(8)
+    t = clock()
+    it.order("stuck_shaft 1")
+    check("kilos: the shaft is stuck: it says so", reads("! " + EN["shaft_stands"], 10), shown())
+    check("kilos: and it stops, so that the map shows what was not sown", soon(run, "it to be shut", 3, lambda: it.relays() == NONE, 0.1) and reads(EN["off"]), (it.relays(), it.changes(t)))
+    it.order("stuck_shaft 0")
+    time.sleep(2)
+    check("kilos: it does not begin again by itself", it.relays() == NONE and grains()["rpm"] < 1, grains())
+    key(START)
+    time.sleep(10)
+    now = mean("rpm")
+    check("kilos: started again it works on", close(now, turns(120, 8)) and it.relays().startswith("1111"), (now, it.relays()))
+    key(STOP)
+    check("kilos: its key for stop stops the shaft, too", bool(soon(run, "it to stand", 3, lambda: grains()["rpm"] < 2, 0.2)) and it.relays() == NONE, grains())
+    it.stop("KILL")
+    soon(run, "it to be gone", 20, lambda: not own())
+    it.start()
+    check("kilos: without power for a while, it has kept the amount", reads(EN["off"], 60) and bool(soon(run, "120", 8, lambda: "120.0" in shown(), 0.3)), shown())
+    it.order("seeder 300")
+    time.sleep(1)
+    key(START)
+    soon(run, "all to be open", 5, lambda: it.relays().startswith("1111"), 0.1)
+    time.sleep(8)
+    now = mean("rpm")
+    check("kilos: and what it weighed", close(now, turns(120, 8)), (now, turns(120, 8)))
+    key(STOP)
+    tractor.top = 0
+    time.sleep(6)
+
+    # --- a spreader: its gate gives, and shuts it
+    it.stop("KILL")
+    soon(run, "it to be gone", 20, lambda: not own())
+    it.start()
+    reads(EN["off"], 60)
+    t = clock()
+    key(SETUP)
+    reads(EN["page_machine"])
+    put(Kind=1)
+    to("page_dose")
+    put(Regulator=3)
+    reads(EN["gate_shut"])
+    put(RegulatorTravel=80, GateShuts=1)
+    saved(t)
+    it.order("gate 5")
+    time.sleep(3)
+    check("kilos: a gate that shuts it goes shut by itself", bool(soon(run, "it to be shut", 15, lambda: grains().get("open", 1) < 0.015, 0.3)), grains())
+    key(SETUP)
+    to("page_test")
+    check("kilos: the page for trying it has the numbers of its outputs", reads(EN["gate_outputs"]) and {"5", "6"} <= set(shown()), shown())
+    t, before = clock(), grains()["open"]
+    key(TEST_BUTTON + 17, "b", 1.5)
+    time.sleep(0.5)
+    check("kilos: a finger on + opens it", grains()["open"] > before + 0.1 and {on for _, on in it.changes(t)} >= {"00001000"}, (before, grains(), it.changes(t)))
+    to("page_weigh")
+    put(TryLong=15, TryGate=35)
+    fell, valves = weigh(60)
+    check("kilos: it gives for fifteen seconds and shuts", 15 < fell < 40 and grains()["open"] < 0.015, (fell, grains()))
+    put(Caught=fell * 100)
+    time.sleep(1)
+    right, gives = 400 * 0.35 ** 1.4, first("kg/min")
+    check("kilos: with the weight it knows what the gate gives", any(close(x, right, 0.06) for x in gives), (gives, right, shown()))
+    key(BACK)
+    put(Amount=3000)
+    tractor.top = 8 / 3.6
+    time.sleep(6)
+    if EN["by_hand"] not in shown() and soon(run, "the map to have it", 20, lambda: seen.now.automatic == 1):
+        page.send("isobus.sectionControl")
+        reads(EN["by_hand"], 20)
+    finger = on_screen(run, vm, page)
+    soft(finger, 0)
+    check("kilos: started with a finger on the screen", soon(run, "all to be open", 10, lambda: it.relays().startswith("1111"), 0.2), (finger.wrong, it.relays()))
+    time.sleep(10)
+    now = mean("kg_min")
+    check("kilos: 300 kg/ha at 8 km/h", close(now, 300 * 12 * 8 / 600, 0.07), (now, grains()))
+    vm.shot("work")
+    soft(finger, 1)
+    check("kilos: stopped, the gate shuts", bool(soon(run, "it to be shut", 12, lambda: grains()["open"] < 0.015, 0.3)) and it.relays() == NONE, (grains(), it.relays()))
+    check("kilos: every message of the program could be read", not seen.wrong, seen.wrong[:3])
     ended()
 
 

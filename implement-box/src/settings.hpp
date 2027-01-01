@@ -28,6 +28,15 @@ namespace box
 	};
 	const Limits &limits(Field field);
 
+	/// Who holds the dose, and by what: Field::Regulator
+	enum class Holds
+	{
+		Driver,
+		Pressure,
+		Shaft,
+		Gate
+	};
+
 	class Settings
 	{
 	public:
@@ -40,9 +49,10 @@ namespace box
 		/// @returns false if the value is out of its limits. The old one stays then
 		bool set(Field field, std::int64_t value);
 
+		Holds holds() const { return static_cast<Holds>((*this)[Field::Regulator]); }
 		/// How many relays the valves need, and whether so many are enough
 		std::size_t relays() const;
-		/// The relay that turns the regulating valve to more pressure, if the box has to do that. The next one turns it to less. They come
+		/// The relay that turns the regulating valve or the gate to more, if the box has to do that. The next one turns it to less. They come
 		/// after those of the sections and the main valve, and begin a pair: on our own board a motor hangs between two outputs of a pair
 		std::optional<std::size_t> regulator() const;
 		bool possible(std::size_t thereAre = RELAYS) const { return relays() <= thereAre; }

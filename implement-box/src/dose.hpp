@@ -1,6 +1,7 @@
 // The litres for a hectare, held by the pressure behind the regulating valve. One dose, which the driver types in: no maps.
 #pragma once
 #include "settings.hpp"
+#include "turning.hpp"
 
 #include <cmath>
 #include <optional>
@@ -9,8 +10,6 @@ namespace box
 {
 	/// @details A nozzle gives litres with the square root of its pressure. So the pressure tells the dose however many sections are open,
 	/// and nobody has to count them. What a nozzle gives at one pressure the driver measures with a jug, or reads from its table.
-	/// The valve tells nobody where it stands, and how much a second of its motor changes is different on every sprayer, and at every place
-	/// of the valve: it runs for a moment, waits until the pressure has followed, and learns from that how long the next moment has to be.
 	class Dose
 	{
 	public:
@@ -23,7 +22,9 @@ namespace box
 			Slower, ///< The same with the most
 			NoSensor, ///< Torn wire, short circuit, or no speed: the valve stays where it is
 			NotReached, ///< The valve is at its end, and it is still not enough. Or too much. Or the sensor does not feel what the valve does
-			Backwards ///< More is less: the two wires of the motor are the wrong way round
+			Backwards, ///< More is less: the two wires of the motor are the wrong way round
+			Still, ///< The metering shaft does not turn, or its sensor does not feel it: it stands until somebody has looked at it
+			NotWeighed ///< Nobody has weighed yet what the shaft or the gate gives
 		};
 
 		explicit Dose(const Settings &settings);
@@ -61,20 +62,13 @@ namespace box
 		double gives(double root) const { return nozzle * root / std::sqrt(nozzleAt_bar) * 600 / spacing_m; }
 
 		const bool mine; ///< Whether the box holds the dose at all
-		const double range_bar, nozzle, nozzleAt_bar, spacing_m, most_bar, least_bar, travel_s, begins_s;
+		const double range_bar, nozzle, nozzleAt_bar, spacing_m, most_bar, least_bar, begins_s;
 		State now;
 		std::optional<float> pressure, litres;
 		double smooth = 0; ///< The square root of the pressure, without its trembling
 		bool measured = false;
-		int way = 0; ///< In which the motor runs, or ran last
-		double run_s = 0, wait_s = 0; ///< So long it still runs, and then waits
-		double ran_s = 0, before = 0; ///< So long it ran this time, and the root of the pressure before that
-		double learnt; ///< How much the root changes in a second of the motor
-		double since_s = 0; ///< So long it ran in the same way without getting there
-		double felt_bar = 0, deaf_s = 0; ///< The pressure when it last changed, and so long the motor ran for more since then
-		int wrong = 0; ///< So many times one after the other the pressure went the other way
-		double pause_s = 0;
+		double felt_bar = 0; ///< The pressure when it last changed
 		bool sprayed = false;
-		int hand = 0;
+		Turning motor;
 	};
 }

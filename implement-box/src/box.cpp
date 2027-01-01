@@ -36,6 +36,7 @@ namespace box
 	  draft(now),
 	  valves(now),
 	  dose(now),
+	  grains(now),
 	  others(boardToUse.outputs() / RELAYS_OF_ONE),
 	  page(pages::MAIN)
 	{
@@ -94,6 +95,7 @@ namespace box
 	{
 		tried.reset();
 		touched.reset();
+		board.shaft(0);
 		relaysObey = relays(valves.shut());
 	}
 
@@ -207,19 +209,52 @@ namespace box
 				open[tried.value()] = true;
 			}
 		}
+		const bool weighs = in.service && grains.weighing();
 		const auto sensor = board.sensor_ma();
 		const bool sprays = std::find(open.begin(), open.end(), true) != open.end();
 		int way = dose.update(now[Field::Dose], in.speed_kmh, sprays && in.operating, sensor, in.elapsed_s);
-		if (in.service)
+		const Grains::Felt felt{ board.impulses(), board.gate_v() };
+		Grains::Orders orders;
+		if (weighs)
 		{
-			way = dose.by_hand((LESS == tried) ? -1 : ((MORE == tried) ? 1 : 0), in.elapsed_s);
+			orders = grains.weigh(felt, in.elapsed_s);
+			open.assign(now.sections(), orders.open);
+			if (!grains.weighing())
+			{
+				runtime->end_service();
+			}
 		}
+		else if (in.service)
+		{
+			const int to = (LESS == tried) ? -1 : ((MORE == tried) ? 1 : 0);
+			way = dose.by_hand(to, in.elapsed_s);
+			orders.gate = grains.by_hand(to, felt, in.elapsed_s);
+		}
+		else
+		{
+			orders = grains.update(in.speed_kmh, in.operating ? open : std::vector<bool>(), felt, in.elapsed_s);
+		}
+		way += orders.gate; // only one of the two has such a motor
+		if (in.operating && (Grains::State::Still == grains.state()))
+		{
+			runtime->request_operation(false); // nothing comes out, so it is not painted on the map either
+		}
+		if (worked && !in.operating)
+		{
+			Settings changed = now;
+			if (grains.learnt(changed))
+			{
+				keep(changed);
+			}
+		}
+		worked = in.operating;
 		const bool obeyed = relaysObey;
 		relaysObey = relays(valves.update(open, in.elapsed_s) | turning(way));
 		if (relaysObey && !obeyed)
 		{
 			relaysObey = relays(valves.shut()); // what they missed nobody knows: a motor shuts its valve all the way again
 		}
+		board.shaft(relaysObey ? orders.shaft : 0.0f);
 		if (!relaysObey)
 		{
 			runtime->request_operation(false); // it goes on asking them to shut, and works again only when somebody starts it
@@ -300,9 +335,16 @@ namespace box
 				shown[event.objectId] = event.value; // if it can not be, show() puts the old one back
 				draft.set(field, static_cast<std::int64_t>(event.value) + limits(field).least);
 				notKept = false;
-				if ((Field::Dose == field) && now.set(field, draft[field]) && isSetUp)
+				constexpr Field AT_ONCE[] = { Field::Dose, Field::Amount, Field::TryLong, Field::TryGate, Field::Caught, Field::TurnGives, Field::GateAt1, Field::GateGives1, Field::GateAt2, Field::GateGives2 };
+				if (std::find(std::begin(AT_ONCE), std::end(AT_ONCE), field) != std::end(AT_ONCE))
 				{
-					board.keep(now.write()); // at once, and the work goes on
+					Settings changed = now;
+					changed.set(field, draft[field]);
+					if (Field::Caught == field)
+					{
+						grains.weighed(changed);
+					}
+					keep(changed);
 				}
 			}
 			return;
@@ -335,8 +377,38 @@ namespace box
 		}
 	}
 
+	bool Box::keep(const Settings &changed)
+	{
+		for (std::size_t i = 0; i < FIELDS; i++)
+		{
+			const auto field = static_cast<Field>(i);
+			if (changed[field] != now[field])
+			{
+				draft.set(field, changed[field]); // and what else stands on the pages waits for the key
+			}
+		}
+		now = changed;
+		return !isSetUp || board.keep(now.write());
+	}
+
+	void Box::weigh()
+	{
+		if (grains.weighing())
+		{
+			runtime->end_service();
+		}
+		else if (isSetUp && relaysObey && grains_too() && (pages::WEIGH == page) && runtime->begin_service(agiso::Service::WhileScreenShown))
+		{
+			grains.begin_weighing();
+		}
+	}
+
 	void Box::key(std::uint8_t number)
 	{
+		if ((pages::KEY_WEIGH != number) && grains.weighing())
+		{
+			runtime->end_service(); // whatever the driver wants now, it is not that
+		}
 		const std::size_t section = static_cast<std::size_t>(number) - pages::KEY_SECTION;
 		if (section < now.sections())
 		{
@@ -346,8 +418,9 @@ namespace box
 		switch (number)
 		{
 			case pages::KEY_START:
-				if (isSetUp && relaysObey && (pages::MAIN == page))
+				if (isSetUp && relaysObey && (pages::MAIN == page) && !(grains_too() && (Grains::State::NotWeighed == grains.state())))
 				{
+					grains.again();
 					runtime->request_operation(true); // not while anything speaks against it
 				}
 				break;
@@ -358,7 +431,10 @@ namespace box
 				page = runtime->get_operating() ? page : pages::MACHINE;
 				break;
 			case pages::KEY_NEXT:
-				page = ((page < pages::MACHINE) || (page >= pages::TEST)) ? pages::MACHINE : static_cast<std::uint16_t>(page + 1);
+				page = ((page < pages::MACHINE) || (page >= (grains_too() ? pages::WEIGH : pages::TEST))) ? pages::MACHINE : static_cast<std::uint16_t>(page + 1);
+				break;
+			case pages::KEY_WEIGH:
+				weigh();
 				break;
 			case pages::KEY_SAVE:
 				save();
@@ -406,12 +482,51 @@ namespace box
 		{
 			return pages::TEXT_UNSAVED;
 		}
-		return ((pages::TEST == page) && now.regulator().has_value() && !dose.bar().has_value()) ? pages::TEXT_NO_SENSOR : pages::NOTHING;
+		const bool looks = (pages::TEST == page) || (pages::DOSE == page) || (pages::WEIGH == page);
+		switch (looks ? now.holds() : Holds::Driver)
+		{
+			case Holds::Pressure:
+				return dose.bar().has_value() ? pages::NOTHING : pages::TEXT_NO_SENSOR;
+			case Holds::Gate:
+				return grains.gate().has_value() ? (((pages::WEIGH == page) && (Grains::State::NotWeighed != grains.state())) ? word_of_dose() : pages::NOTHING) : pages::TEXT_NO_GATE_SENSOR;
+			case Holds::Shaft:
+				return !board.impulses().has_value() ? pages::TEXT_NO_SHAFT : (((pages::WEIGH == page) && (Grains::State::NotWeighed != grains.state())) ? word_of_dose() : pages::NOTHING);
+			default:
+				return pages::NOTHING;
+		}
+	}
+
+	std::uint16_t Box::word_of_dose() const
+	{
+		const bool gate = Holds::Gate == now.holds();
+		if (Fault::None != fault_of_regulator())
+		{
+			return gate ? pages::TEXT_GATE_WIRE : pages::TEXT_REGULATOR_WIRE;
+		}
+		switch (grains_too() ? grains.state() : dose.state())
+		{
+			case Dose::State::Faster:
+				return pages::TEXT_FASTER;
+			case Dose::State::Slower:
+				return pages::TEXT_SLOWER;
+			case Dose::State::NoSensor:
+				return !grains_too() ? pages::TEXT_NO_SENSOR : (gate ? pages::TEXT_NO_GATE_SENSOR : pages::TEXT_NO_SHAFT);
+			case Dose::State::NotReached:
+				return !grains_too() ? pages::TEXT_NOT_REACHED : (gate ? pages::TEXT_GATE_NOT_REACHED : pages::TEXT_SHAFT_SLOW);
+			case Dose::State::Backwards:
+				return gate ? pages::TEXT_GATE_BACKWARDS : pages::TEXT_BACKWARDS;
+			case Dose::State::Still:
+				return pages::TEXT_SHAFT_STANDS;
+			case Dose::State::NotWeighed:
+				return pages::TEXT_NOT_WEIGHED;
+			default:
+				return pages::NOTHING;
+		}
 	}
 
 	void Box::show(const agiso::Inputs &in)
 	{
-		constexpr std::uint16_t PAGE_COUNT = pages::TEST - pages::MAIN + 1;
+		constexpr std::uint16_t PAGE_COUNT = pages::WEIGH - pages::MAIN + 1;
 		tell_page();
 		for (std::uint16_t i = 0; i < PAGE_COUNT; i++) // first what the driver looks at, and then the pages that come after it, so that they are ready
 		{
@@ -424,6 +539,7 @@ namespace box
 		if (pages::MAIN != which)
 		{
 			tell(pages::NOTE, note());
+			tell_visible(pages::WEIGH_DOT, grains_too());
 		}
 		if (pages::MAIN == which)
 		{
@@ -453,20 +569,25 @@ namespace box
 				state = pages::TEXT_LIFTED;
 			}
 			tell(pages::STATE, state);
-			const bool held = now.regulator().has_value();
 			tell(pages::KIND, pages::KINDS[now[Field::Kind]]);
 			const bool oneLine = now.sections() <= 8; // of sections: the dose stands under them
-			tell(pages::DOSE_HIGH, (held && oneLine) ? pages::DOSE_ROW : pages::NOTHING);
-			tell(pages::DOSE_LOW, (held && !oneLine) ? pages::DOSE_ROW : pages::NOTHING);
-			if (held)
+			const std::uint16_t row = grains_too() ? pages::KILO_ROW : ((Holds::Pressure == now.holds()) ? pages::DOSE_ROW : pages::NOTHING);
+			tell(pages::DOSE_HIGH, oneLine ? row : pages::NOTHING);
+			tell(pages::DOSE_LOW, oneLine ? pages::NOTHING : row);
+			if (pages::DOSE_ROW == row)
 			{
 				tell_field(static_cast<std::size_t>(Field::Dose));
 				tell(pages::LITRES, static_cast<std::uint32_t>(std::lround(std::min(dose.litres_ha().value_or(0.0f), 9999.0f))));
 				tell_pressure();
-				const Dose::Speeds speeds = dose.speeds(now[Field::Dose]);
-				tell(pages::SLOWEST, static_cast<std::uint32_t>(std::lround(std::min(speeds.slowest_kmh, 99.9f) * 10.0f)));
-				tell(pages::FASTEST, static_cast<std::uint32_t>(std::lround(std::min(speeds.fastest_kmh, 99.9f) * 10.0f)));
-				tell(pages::ROOM, static_cast<std::uint32_t>(std::lround(speeds.part(in.speed_kmh) * pages::ROOM_MOST)));
+				tell_speeds(dose.speeds(now[Field::Dose]), in.speed_kmh);
+			}
+			else if (pages::KILO_ROW == row)
+			{
+				tell_field(static_cast<std::size_t>(Field::Amount));
+				tell(pages::KILOS, static_cast<std::uint32_t>(std::lround(std::min(grains.kg_ha().value_or(0.0f), 9999.9f) * 10.0f)));
+				tell(pages::HOW, (Holds::Gate == now.holds()) ? pages::BY_OPENING : pages::BY_TURNS);
+				tell_grains();
+				tell_speeds(grains.speeds(), in.speed_kmh);
 			}
 			tell(pages::MODE, (agiso::SectionSource::TaskController == in.sectionSource) ? pages::TEXT_AUTOMATIC : pages::TEXT_BY_HAND);
 			tell(pages::SPEED, static_cast<std::uint32_t>(std::lround(in.speed_kmh.value_or(0.0f) * 10.0f)));
@@ -484,13 +605,7 @@ namespace box
 				tell_visible(static_cast<std::uint16_t>(pages::SECTION_ROW + i), i < now.sections());
 			}
 			constexpr std::uint16_t WORDS[] = { pages::NOTHING, pages::TEXT_NO_CURRENT, pages::TEXT_SHORT, pages::TEXT_STAYS_ON };
-			// By Dose::State. What is wrong with a valve comes first, and then what the driver can do about the dose
-			constexpr std::uint16_t DOSE_WORDS[] = { pages::NOTHING, pages::NOTHING, pages::NOTHING, pages::TEXT_FASTER, pages::TEXT_SLOWER, pages::TEXT_NO_SENSOR, pages::TEXT_NOT_REACHED, pages::TEXT_BACKWARDS };
-			std::uint16_t word = WORDS[static_cast<std::size_t>(worst)];
-			if (Fault::None == worst)
-			{
-				word = (Fault::None != fault_of_regulator()) ? pages::TEXT_REGULATOR_WIRE : DOSE_WORDS[static_cast<std::size_t>(dose.state())];
-			}
+			const std::uint16_t word = (Fault::None != worst) ? WORDS[static_cast<std::size_t>(worst)] : word_of_dose(); // what is wrong with a valve comes first
 			tell(pages::FAULT, word);
 		}
 		else if (pages::WIDTHS == which)
@@ -516,18 +631,43 @@ namespace box
 				tell(pages::MORE_OUTPUT, static_cast<std::uint32_t>(*pair + 1)); // where its motor is to be joined
 				tell(pages::LESS_OUTPUT, static_cast<std::uint32_t>(*pair + 2));
 				tell_pressure();
+				tell_grains();
 			}
-			tell_visible(pages::REGULATOR_ROW, now.regulator().has_value());
+			tell_visible(pages::REGULATOR_ROW, Holds::Pressure == now.holds());
+			tell_visible(pages::GATE_ROW, Holds::Gate == now.holds());
+		}
+		else if (pages::WEIGH == which)
+		{
+			if (!grains_too())
+			{
+				return; // nobody gets there
+			}
+			const bool gate = Holds::Gate == now.holds();
+			tell_visible(gate ? pages::WEIGH_GATE : pages::WEIGH_SHAFT, true);
+			for (const Field field : { Field::TryLong, Field::TryGate, Field::Caught, Field::TurnGives, Field::GateAt1, Field::GateGives1, Field::GateAt2, Field::GateGives2 })
+			{
+				tell_field(static_cast<std::size_t>(field));
+			}
+			tell(pages::WEIGH_SIGN, grains.weighing() ? pages::WEIGH_STOP : pages::WEIGH_GO);
+			tell(pages::GAVE, static_cast<std::uint32_t>(std::lround(grains.gave() * 10)));
+			tell(pages::GAVE_PART, static_cast<std::uint32_t>(std::lround(std::min(1.0, grains.gave() / now[Field::TryLong]) * 100)));
+			tell_grains();
+			tell_speeds(grains.speeds(), in.speed_kmh);
 		}
 		else
 		{
 			for (std::size_t i = 0; i < FIELDS; i++)
 			{
-				if (((i < static_cast<std::size_t>(Field::Width1)) || (i > static_cast<std::size_t>(Field::Width16))) && (static_cast<std::size_t>(Field::Dose) != i))
+				if (((i < static_cast<std::size_t>(Field::Width1)) || (i > static_cast<std::size_t>(Field::Width16))) && (i < static_cast<std::size_t>(Field::TryLong) || i > static_cast<std::size_t>(Field::DriveMost)) && (static_cast<std::size_t>(Field::Dose) != i) && (static_cast<std::size_t>(Field::Amount) != i))
 				{
 					tell_field(i);
 				}
 			}
+			for (std::uint16_t i = 0; i <= static_cast<std::uint16_t>(Holds::Gate); i++) // what there is to set for the one that is chosen there
+			{
+				tell_visible(static_cast<std::uint16_t>(pages::HOLDS_ROWS + i), static_cast<std::int32_t>(i) == draft[Field::Regulator]);
+			}
+			tell_grains();
 		}
 	}
 
@@ -561,6 +701,20 @@ namespace box
 	void Box::tell_pressure()
 	{
 		tell(pages::PRESSURE, static_cast<std::uint32_t>(std::lround(dose.bar().value_or(0.0f) * 10.0f)));
+	}
+
+	void Box::tell_grains()
+	{
+		tell(pages::TURNS, static_cast<std::uint32_t>(std::lround(grains.rpm())));
+		tell(pages::OPENED, static_cast<std::uint32_t>(std::lround(grains.gate().value_or(0.0f) * 100.0f)));
+		tell(pages::GATE_V, static_cast<std::uint32_t>(std::lround(std::max(board.gate_v().value_or(0.0f), 0.0f) * 100.0f)));
+	}
+
+	void Box::tell_speeds(const Dose::Speeds &speeds, std::optional<float> speed_kmh)
+	{
+		tell(pages::SLOWEST, static_cast<std::uint32_t>(std::lround(std::min(speeds.slowest_kmh, 99.9f) * 10.0f)));
+		tell(pages::FASTEST, static_cast<std::uint32_t>(std::lround(std::min(speeds.fastest_kmh, 99.9f) * 10.0f)));
+		tell(pages::ROOM, static_cast<std::uint32_t>(std::lround(speeds.part(speed_kmh) * pages::ROOM_MOST)));
 	}
 
 	void Box::tell_field(std::size_t number)

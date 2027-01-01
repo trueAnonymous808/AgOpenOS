@@ -63,7 +63,7 @@ namespace box
 
 	std::optional<std::size_t> Settings::regulator() const
 	{
-		return (0 != (*this)[Field::Regulator]) ? std::optional<std::size_t>((switched() + 1) / 2 * 2) : std::nullopt;
+		return ((Holds::Pressure == holds()) || (Holds::Gate == holds())) ? std::optional<std::size_t>((switched() + 1) / 2 * 2) : std::nullopt;
 	}
 
 	std::string Settings::write() const

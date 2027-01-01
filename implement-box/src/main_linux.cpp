@@ -8,7 +8,10 @@
 // <dir>/orders    a pipe: "contact 0|1", the switch for "lowered"; "broken 0|1", its relays do not answer; "loose 3", "short 3",
 //                 "stuck 3", "fine 3": what is wrong with the wire of its third output, as our own board would notice; "sensor 1200", what the
 //                 sensor for the pressure gives, in 0.01 mA; "regulator 7", a made-up sprayer hangs on it, whose seventh output brings more
-//                 pressure and the eighth less, with a sensor for 10 bar. The log tells its pressure then
+//                 pressure and the eighth less, with a sensor for 10 bar. The log tells its pressure then;
+//                 "seeder 300", a made-up seeder, whose metering shaft gives 300 g with every turn and has 20 impulses in one; "stuck_shaft 1",
+//                 it does not turn any more; "gate 5", a made-up spreader, whose fifth output opens its gate and the sixth shuts it. The log
+//                 tells what they do, and how many kilograms have come out with all sections open
 // <dir>/settings  its memory
 #include "box.hpp"
 #include "guests.hpp"
@@ -18,9 +21,11 @@
 #include "isobus/hardware_integration/can_hardware_interface.hpp"
 #include "isobus/hardware_integration/socket_can_interface.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdlib>
 #include <fcntl.h>
@@ -146,6 +151,53 @@ namespace
 			return sensor;
 		}
 
+		std::optional<box::Impulses> impulses() override
+		{
+			machine();
+			return (turn_kg > 0) ? std::optional<box::Impulses>(felt) : std::nullopt;
+		}
+
+		std::optional<float> gate_v() override
+		{
+			machine();
+			return (0 != gate) ? std::optional<float>(static_cast<float>(0.5 + 4 * open_part)) : std::nullopt;
+		}
+
+		void shaft(float part) override { driven = part; }
+
+		/// A hydraulic motor that begins to turn at a fifth, and does 150 turns a minute; a gate that gives 400 kg in a minute when it is wide open
+		void machine()
+		{
+			const double t = now(), passed = std::min(t - moved, 0.1);
+			moved = t;
+			if (turn_kg > 0)
+			{
+				rpm = stuck_shaft ? 0 : rpm + (150 * std::max(0.0, driven - 0.2) / 0.8 - rpm) * std::min(1.0, passed / 0.3);
+				const double before = std::floor(turned_shaft * 20);
+				turned_shaft += rpm / 60 * passed;
+				const double after = std::floor(turned_shaft * 20);
+				if (after > before)
+				{
+					felt.count += static_cast<std::uint32_t>(after - before);
+					const double since = (turned_shaft * 20 - after) / (rpm / 60 * 20); // the last one came that long ago
+					felt.last_us = static_cast<std::uint32_t>(static_cast<std::uint64_t>((t - since) * 1e6));
+				}
+				kilos += rpm / 60 * passed * turn_kg;
+			}
+			if (0 != gate)
+			{
+				open_part = std::clamp(open_part + passed / 8 * (static_cast<int>((last >> (gate - 1)) & 1U) - static_cast<int>((last >> gate) & 1U)), 0.0, 1.0);
+				flow = 400 * std::pow(open_part, 1.4);
+				kilos += (0 != (last & 1U)) ? flow / 60 * passed : 0; // the first section is open
+			}
+			if (((turn_kg > 0) || (0 != gate)) && (t - said > 0.25))
+			{
+				said = t;
+				write("grains", "\"rpm\": " + std::to_string(rpm) + ", \"turned\": " + std::to_string(turned_shaft) + ", \"open\": " + std::to_string(open_part) + ", \"kg_min\": " + std::to_string(flow) +
+					", \"kg\": " + std::to_string(kilos));
+			}
+		}
+
 		bool contact() override
 		{
 			listen();
@@ -170,6 +222,12 @@ namespace
 					regulator = 0;
 				}
 				regulator = (("regulator" == what) && (value >= 1) && (static_cast<std::size_t>(value) < many)) ? static_cast<std::size_t>(value) : regulator;
+				if ("seeder" == what)
+				{
+					turn_kg = value / 1000.0;
+				}
+				stuck_shaft = ("stuck_shaft" == what) ? (0 != value) : stuck_shaft;
+				gate = (("gate" == what) && (value >= 1) && (static_cast<std::size_t>(value) < many)) ? static_cast<std::size_t>(value) : gate;
 				static const std::map<std::string, box::Fault> WIRES = {
 					{ "loose", box::Fault::NoCurrent }, { "short", box::Fault::Short }, { "stuck", box::Fault::StaysOn }, { "fine", box::Fault::None }
 				};
@@ -214,6 +272,11 @@ namespace
 		std::optional<float> sensor;
 		std::size_t regulator = 0; ///< The output for more pressure. 0: there is none
 		double root = 1, turned = 0, told = 0; ///< Of the pressure of the made-up sprayer
+		double turn_kg = 0; ///< The made-up seeder. 0: there is none
+		bool stuck_shaft = false;
+		std::size_t gate = 0; ///< The output that opens the gate of the made-up spreader. 0: there is none
+		box::Impulses felt{ 0, 0 };
+		double driven = 0, rpm = 0, turned_shaft = 0, open_part = 0.4, flow = 0, kilos = 0, moved = 0, said = 0;
 	};
 }
 

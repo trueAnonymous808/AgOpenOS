@@ -8,7 +8,13 @@
 
 namespace box
 {
-	constexpr const char *VERSION = "0.4.0";
+	constexpr const char *VERSION = "0.5.0";
+
+	/// From the sensor at the metering shaft: how many since the board began, and when the last one came, by a clock that only goes on
+	struct Impulses
+	{
+		std::uint32_t count, last_us;
+	};
 
 	class Board
 	{
@@ -25,6 +31,12 @@ namespace box
 		virtual bool contact() = 0; ///< The switch for "lowered": whether its contact is closed
 		/// What comes from the sensor for the pressure, 4 to 20 mA. Nothing if the board has no input for one
 		virtual std::optional<float> sensor_ma() { return std::nullopt; }
+		/// Nothing if the board has no input for them
+		virtual std::optional<Impulses> impulses() { return std::nullopt; }
+		/// What the sensor at the gate gives of its 5 V. Nothing if the board has no input for one
+		virtual std::optional<float> gate_v() { return std::nullopt; }
+		/// How strong the motor of the metering shaft is driven, 0 to 1. At once, it must not wait
+		virtual void shaft(float) {}
 		virtual std::string kept() = 0; ///< The settings, empty if there are none
 		virtual bool keep(const std::string &settings) = 0;
 		/// The box begins anew after this update(), with the settings that were kept. All relays are off then

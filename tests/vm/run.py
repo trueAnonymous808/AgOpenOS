@@ -4035,6 +4035,12 @@ def scenario_boxdose(a, out, ports):
     box_trial.dose(sys.modules[__name__], a, out, ports)
 
 
+def scenario_boxkilos(a, out, ports):
+    """The box holds the kilograms for a hectare."""
+    import box_trial
+    box_trial.kilos(sys.modules[__name__], a, out, ports)
+
+
 def scenario_boxes(a, out, ports):
     """A box of four boards: more sections than one has relays for."""
     import box_trial
@@ -4119,7 +4125,7 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"box": 33900, "boxfield": 33950, "chip": 34000, "chipfield": 34050, "boxes": 34100, "boxesfield": 34150, "chips": 34200, "large": 34300, "largechips": 34350, "network": 34400, "networkfield": 34450, "chipnetwork": 34500, "chipnetworkfield": 34550, "boxdose": 34600, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+PORTS = {"box": 33900, "boxfield": 33950, "chip": 34000, "chipfield": 34050, "boxes": 34100, "boxesfield": 34150, "chips": 34200, "large": 34300, "largechips": 34350, "network": 34400, "networkfield": 34450, "chipnetwork": 34500, "chipnetworkfield": 34550, "boxdose": 34600, "boxkilos": 34650, "ask": 33100, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "day": 31000, "evening": 32000, "older": 33000}
 
 
