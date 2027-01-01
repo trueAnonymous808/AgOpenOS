@@ -25,7 +25,7 @@ assert int(re.search(r"0x([0-9A-F]+)", table)[1], 16) == second, ("switches.cpp 
 program = (HERE.parent / "firmware/main/own.cpp").read_text("utf-8") + (HERE.parent / "firmware/main/board.cpp").read_text("utf-8")
 pins = {name: int(n) for name, n in re.findall(r"\b([A-Z_]+) = GPIO_NUM_(\d+)", program)}
 wires = {"LATCH": "LATCH", "DATA": "DATA", "CLOCK": "CLOCK", "BACK": "BACK", "ALIVE": "ALIVE", "ENABLE": "ENABLE", "SEL": "SEL", "EIGHT": "EIGHT",
-         "STATUS": "STATUS", "ONE_MORE": "NUMBER1", "TWO_MORE": "NUMBER2", "MUCH": "AMPS", "LITTLE": "AMPS", "LOWERED": "IN1"}
+         "STATUS": "STATUS", "ONE_MORE": "NUMBER1", "TWO_MORE": "NUMBER2", "MUCH": "AMPS", "LITTLE": "AMPS", "LOWERED": "IN1", "PRESSURE": "BAR"}
 for name, net in wires.items():
     assert design.CPU[f"IO{pins[name]}"] == net, (name, pins[name], net)
 for name in ("SCL", "SDA"):
@@ -34,4 +34,5 @@ can = re.search(r"TWAI_GENERAL_CONFIG_DEFAULT\(GPIO_NUM_(\d+), GPIO_NUM_(\d+)", 
 assert (design.CPU["IO" + can[1]], design.CPU["IO" + can[2]]) == ("CANTX", "CANRX")
 net = re.search(r"network::Chip network\(\) const override \{ return \{ (.*?) \}", program)[1].split(", ")
 assert [design.CPU["IO" + n] for n in net] == ["NET_MOSI", "NET_MISO", "NET_CLOCK", "NET_CS", "NET_INT", "NET_RESET"], net
+assert float(re.search(r"SHUNT_OHM = (\d+)", program)[1]) == float(design.KINDS[next(p.kind for p in design.parts if p.ref == "R49")][0].split()[0])
 print("The program and the board mean the same wires")

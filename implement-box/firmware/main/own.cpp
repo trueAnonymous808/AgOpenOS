@@ -8,6 +8,8 @@
 //   VOLTS            7: a 11th of the 12 V
 //   EIGHT            16, low on the board with 8 outputs
 //   NUMBER           1, 2: the little switches, low when they are on
+//   PRESSURE         3: the sensor for the pressure, 4 to 20 mA through 68 ohm. None of the inputs that the processor looks at when it starts
+//                    needs it, as long as nobody has burned the fuse for that
 //   STATUS           47: the lamp
 //   The network      a W5500: MOSI 35, MISO 37, SCLK 36, CS 38, INT 8, RST 48
 #include "board.hpp"
@@ -26,8 +28,9 @@ namespace
 {
 	constexpr gpio_num_t LATCH = GPIO_NUM_10, DATA = GPIO_NUM_11, CLOCK = GPIO_NUM_12, BACK = GPIO_NUM_13, ALIVE = GPIO_NUM_9;
 	constexpr gpio_num_t ENABLE = GPIO_NUM_14, SEL = GPIO_NUM_21, EIGHT = GPIO_NUM_16, STATUS = GPIO_NUM_47;
-	constexpr gpio_num_t ONE_MORE = GPIO_NUM_1, TWO_MORE = GPIO_NUM_2, MUCH = GPIO_NUM_5, LITTLE = GPIO_NUM_6;
+	constexpr gpio_num_t ONE_MORE = GPIO_NUM_1, TWO_MORE = GPIO_NUM_2, MUCH = GPIO_NUM_5, LITTLE = GPIO_NUM_6, PRESSURE = GPIO_NUM_3;
 	constexpr gpio_num_t SCL = GPIO_NUM_41, SDA = GPIO_NUM_42; // of the other board. On this one nothing hangs on them
+	constexpr float SHUNT_OHM = 68;
 	constexpr std::uint32_t LEAST_MV = 6000; ///< Below that no valve moves: the box hangs on the USB cable alone, or its fuse is blown
 	constexpr std::uint32_t WAIT_MS = 2;     ///< The current takes a moment to stand on the wire
 
@@ -144,6 +147,8 @@ namespace
 
 		box::Fault fault(std::size_t output) const override { return switches.fault(output); }
 
+		std::optional<float> sensor_ma() const override { return static_cast<float>(pressure.mv()) / SHUNT_OHM; }
+
 		std::uint8_t number() const override
 		{
 			return static_cast<std::uint8_t>(1 + ((0 == gpio_get_level(ONE_MORE)) ? 1 : 0) + ((0 == gpio_get_level(TWO_MORE)) ? 2 : 0));
@@ -156,6 +161,7 @@ namespace
 		box::Chain<Lines> chain{ lines };
 		adc_oneshot_unit_handle_t unit = converter();
 		Meter much{ unit, ADC_CHANNEL_4, ADC_ATTEN_DB_12 }, little{ unit, ADC_CHANNEL_5, ADC_ATTEN_DB_0 }, volts{ unit, ADC_CHANNEL_6, ADC_ATTEN_DB_0 };
+		Meter pressure{ unit, static_cast<adc_channel_t>(PRESSURE - 1), ADC_ATTEN_DB_6 }; // the channels of this converter are the pins from 1 on
 		std::uint32_t asked_ms = 0;
 		bool shown = false, awake = false;
 	};

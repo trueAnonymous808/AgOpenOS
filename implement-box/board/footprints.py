@@ -62,6 +62,6 @@ def write(folder):
     for name, text in BLOCKS.items():
         with open(os.path.join(folder, name + ".wrl"), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-    for name, text in [terminal(3), terminal(4), terminal(5), terminal(8), surge()]:
+    for name, text in [terminal(3), terminal(4), terminal(6), terminal(8), surge()]:
         with open(os.path.join(folder, name + ".kicad_mod"), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)

@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 705" font-family="Segoe UI, Noto Sans, Arial, sans-serif"><rect width="1200" height="705" fill="#ffffff"/>
+<text x="40" y="48" font-size="28" text-anchor="start" fill="#23272b" font-weight="700">The box holds the dose: what goes where</text>
+<polyline points="150,190 1120,190" fill="none" stroke="#9cc3f5" stroke-width="16" stroke-linejoin="round"/>
+<polyline points="330,190 330,330 110,330 110,230" fill="none" stroke="#9cc3f5" stroke-width="16" stroke-linejoin="round"/>
+<polyline points="800,190 800,330" fill="none" stroke="#9cc3f5" stroke-width="16" stroke-linejoin="round"/>
+<polyline points="774,352 765,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="774,352 783,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="800,352 791,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="800,352 809,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="826,352 817,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="826,352 835,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<rect x="758" y="330" width="84" height="18" rx="4" fill="#7b858f"/>
+<polyline points="900,190 900,330" fill="none" stroke="#9cc3f5" stroke-width="16" stroke-linejoin="round"/>
+<polyline points="874,352 865,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="874,352 883,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="900,352 891,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="900,352 909,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="926,352 917,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="926,352 935,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<rect x="858" y="330" width="84" height="18" rx="4" fill="#7b858f"/>
+<polyline points="1000,190 1000,330" fill="none" stroke="#9cc3f5" stroke-width="16" stroke-linejoin="round"/>
+<polyline points="974,352 965,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="974,352 983,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1000,352 991,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1000,352 1009,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1026,352 1017,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1026,352 1035,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<rect x="958" y="330" width="84" height="18" rx="4" fill="#7b858f"/>
+<polyline points="1100,190 1100,330" fill="none" stroke="#9cc3f5" stroke-width="16" stroke-linejoin="round"/>
+<polyline points="1074,352 1065,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1074,352 1083,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1100,352 1091,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1100,352 1109,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1126,352 1117,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1126,352 1135,378" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linejoin="round"/>
+<rect x="1058" y="330" width="84" height="18" rx="4" fill="#7b858f"/>
+<rect x="50" y="140" width="120" height="100" rx="10" fill="#e8f0fc" stroke="#2f6fd0" stroke-width="2.5"/>
+<text x="110.0" y="196.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">Tank</text>
+<rect x="200" y="155" width="105" height="70" rx="10" fill="#e8f0fc" stroke="#2f6fd0" stroke-width="2.5"/>
+<text x="252.5" y="196.0" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">Pump</text>
+<rect x="235" y="236" width="200" height="64" rx="10" fill="#fff7e0" stroke="#c76a00" stroke-width="2.5"/>
+<text x="335.0" y="263.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">Regulating valve</text>
+<text x="335.0" y="284.5" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">with its motor</text>
+<text x="210" y="362" font-size="15" text-anchor="middle" fill="#2f6fd0" font-weight="400">what is too much goes back</text>
+<circle cx="640" cy="190" r="30" fill="#e9f7ed" stroke="#2e9e4f" stroke-width="2.5"/>
+<polyline points="640,190 654,172" fill="none" stroke="#2e9e4f" stroke-width="4" stroke-linejoin="round"/>
+<text x="640" y="122" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">Pressure sensor</text>
+<text x="640" y="143" font-size="15" text-anchor="middle" fill="#23272b" font-weight="400">4 to 20 mA</text>
+<rect x="778" y="228" width="44" height="44" rx="6" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<text x="800" y="257" font-size="18" text-anchor="middle" fill="#23272b" font-weight="700">1</text>
+<rect x="878" y="228" width="44" height="44" rx="6" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<text x="900" y="257" font-size="18" text-anchor="middle" fill="#23272b" font-weight="700">2</text>
+<rect x="978" y="228" width="44" height="44" rx="6" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<text x="1000" y="257" font-size="18" text-anchor="middle" fill="#23272b" font-weight="700">3</text>
+<rect x="1078" y="228" width="44" height="44" rx="6" fill="#ffffff" stroke="#23272b" stroke-width="2.5"/>
+<text x="1100" y="257" font-size="18" text-anchor="middle" fill="#23272b" font-weight="700">4</text>
+<text x="950" y="160" font-size="16" text-anchor="middle" fill="#23272b" font-weight="600">Valves of the sections</text>
+<text x="742" y="372" font-size="15" text-anchor="end" fill="#2f6fd0" font-weight="400">Nozzles</text>
+<polyline points="385,300 385,540" fill="none" stroke="#c76a00" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="425,300 425,540" fill="none" stroke="#c76a00" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="625,216 625,540" fill="none" stroke="#d23b2f" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="655,216 655,440 690,440 690,540" fill="none" stroke="#2e9e4f" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="822,250 852,250 852,440 852,440 852,540" fill="none" stroke="#23272b" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="922,250 952,250 952,454 914,454 914,540" fill="none" stroke="#23272b" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="1022,250 1052,250 1052,468 976,468 976,540" fill="none" stroke="#23272b" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="1122,250 1152,250 1152,482 1038,482 1038,540" fill="none" stroke="#23272b" stroke-width="4" stroke-linejoin="round"/>
+<rect x="340" y="528" width="800" height="100" rx="12" fill="#1d2023"/>
+<rect x="370" y="540" width="30" height="24" rx="3" fill="#c76a00"/>
+<text x="385" y="558" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="700">5</text>
+<rect x="410" y="540" width="30" height="24" rx="3" fill="#c76a00"/>
+<text x="425" y="558" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="700">6</text>
+<rect x="610" y="540" width="30" height="24" rx="3" fill="#d23b2f"/>
+<text x="625" y="558" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="700">+</text>
+<rect x="675" y="540" width="30" height="24" rx="3" fill="#2e9e4f"/>
+<text x="690" y="558" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="700">−</text>
+<rect x="837" y="540" width="30" height="24" rx="3" fill="#7b858f"/>
+<text x="852" y="558" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="700">1</text>
+<rect x="899" y="540" width="30" height="24" rx="3" fill="#7b858f"/>
+<text x="914" y="558" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="700">2</text>
+<rect x="961" y="540" width="30" height="24" rx="3" fill="#7b858f"/>
+<text x="976" y="558" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="700">3</text>
+<rect x="1023" y="540" width="30" height="24" rx="3" fill="#7b858f"/>
+<text x="1038" y="558" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="700">4</text>
+<text x="405" y="588" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">VALVES</text>
+<text x="612" y="588" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">12V OUT</text>
+<text x="703" y="588" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">PRESSURE</text>
+<text x="945" y="588" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">VALVES</text>
+<text x="740" y="616" font-size="16" text-anchor="middle" fill="#ffffff" font-weight="400">Our board</text>
+<text x="40" y="660" font-size="16" text-anchor="start" fill="#7b858f" font-weight="400">An example with four sections. Which two numbers the motor gets stands on page 5.</text>
+<text x="40" y="684" font-size="16" text-anchor="start" fill="#7b858f" font-weight="400">The second wire of every valve goes to a GND beside its number.</text>
+</svg>

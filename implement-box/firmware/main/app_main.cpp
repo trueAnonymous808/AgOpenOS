@@ -47,6 +47,7 @@ namespace
 
 		std::size_t outputs() const override { return board::outputs(); }
 		box::Fault fault(std::size_t output) const override { return board::fault(output); }
+		std::optional<float> sensor_ma() override { return board::sensor_ma(); }
 
 		bool relays(std::uint16_t on) override
 		{

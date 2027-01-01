@@ -149,6 +149,11 @@ namespace board
 		return faults[output % faults.size()];
 	}
 
+	std::optional<float> sensor_ma()
+	{
+		return std::nullopt;
+	}
+
 	bool relays(std::uint16_t on)
 	{
 		if (!broken && (on != last))

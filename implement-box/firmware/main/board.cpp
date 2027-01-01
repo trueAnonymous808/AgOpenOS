@@ -129,6 +129,11 @@ namespace board
 		return wiring->fault(output);
 	}
 
+	std::optional<float> sensor_ma()
+	{
+		return wiring->sensor_ma();
+	}
+
 	std::uint8_t number()
 	{
 		std::uint8_t before = 0;

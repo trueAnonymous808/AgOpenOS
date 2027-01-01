@@ -167,7 +167,7 @@ class Sheet:
 
 SECTIONS = [  # title, x, y, width, and the parts in rows
     ("Supply: 12 V of the tractor, 5 V, 3.3 V, and a lamp for each of them", 20, 250, [["J5", "F2", "D20", "C40", "C41", "D21", "C42", "C43", "C56"], ["U1", "C44", "L1", "R20", "R21", "C45", "C46", "R42", "D31"], ["U2", "C47", "L2", "R47", "R48", "C48", "C57", "R43", "D32", "R44", "D33"]]),
-    ("ISOBUS, and two inputs that a switch joins to GND", 20, 425, [["J6", "F3", "U3", "D23", "C49", "C50", "R22", "R71"], ["J8", "F1"], ["D24", "R23", "R45", "D34", "R24", "D25", "C51"], ["D26", "R25", "R46", "D35", "R26", "D27", "C52"]]),
+    ("ISOBUS, two inputs that a switch joins to GND, and the sensor for the pressure (4 to 20 mA)", 20, 425, [["J6", "F3", "U3", "D23", "C49", "C50", "R22", "R71"], ["J8", "F1", "F4", "R49", "R50", "C87", "D37"], ["D24", "R23", "R45", "D34", "R24", "D25", "C51"], ["D26", "R25", "R46", "D35", "R26", "D27", "C52"]]),
     ("The processor", 300, 250, [["U4", "C53", "C54", "R27", "C55", "SW3", "SW2", "R28", "R29", "D28"], ["J7", "U5", "R30", "R31", "D29"]]),
     ("Which board it is, and the resistor for the end of the cable (switch 3)", 300, 425, [["SW1", "R41"]]),
     ("Measuring: the current of every output, and the 12 V", 300, 470, [["R37", "R38", "C68", "D30", "R39", "R40", "C69"]]),
@@ -223,7 +223,7 @@ def draw():
 if __name__ == "__main__":
     folder = sys.argv[2]
     sheet = draw()
-    title = '(title_block (title "Implement box, 16 outputs") (date "2026-12-31") (rev "2") (comment 1 "Drawn from design.py. Nobody has built one yet"))'
+    title = '(title_block (title "Implement box, 16 outputs") (date "2027-01-01") (rev "3") (comment 1 "Drawn from design.py. Nobody has built one yet"))'
     with open(os.path.join(folder, "implement-box.kicad_sch"), "w", encoding="utf-8", newline="\n") as f:
         f.write(f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{some_id("sheet")}") (paper "A0") {title}\n(lib_symbols\n'
                 + "\n".join(write(x) for x in sheet.symbols.values()) + ")\n" + "\n".join(sheet.items) + '\n(sheet_instances (path "/" (page "1")))\n(embedded_fonts no))\n')

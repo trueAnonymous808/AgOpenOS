@@ -49,13 +49,14 @@ KINDS = OrderedDict([
     ("bead", ("600 ohm", "Inductor_SMD:L_0603_1608Metric", "C1002", 0.0086, "Device:FerriteBead")),
     ("led", ("green", "LED_SMD:LED_0603_1608Metric", "C12624", 0.0119, "Device:LED")),
     ("ptc", ("0.16A 48V", "Fuse:Fuse_1206_3216Metric", "C2937118", 0.0440, "Device:Polyfuse")),
+    ("ptcs", ("0.05A 60V", "Fuse:Fuse_1206_3216Metric", "C70064", 0.0346, "Device:Polyfuse")),
     ("button", ("push button", "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A", "C318884", 0.0197, "Switch:SW_Push")),
     ("fuse", ("20A, a mini fuse for cars", "Fuse:Fuseholder_Blade_Mini_Keystone_3568", "C5249699", 1.4221, "Device:Fuse")),
     ("dip", ("DSWB03LHGET", "Button_Switch_THT:SW_DIP_SPSTx03_Slide_9.78x9.8mm_W7.62mm_P2.54mm", "C99420", 0.1778, "Switch:SW_DIP_x03")),
     ("out", ("KF2EDGR-5.08-8P", "box:KF2EDGR-5.08-8P", "C441210", 0.1712, "Connector_Generic:Conn_01x08")),
     ("power", ("KF2EDGR-5.08-4P", "box:KF2EDGR-5.08-4P", "C441206", 0.0854, "Connector_Generic:Conn_01x04")),
     ("isobus", ("KF2EDGR-5.08-3P", "box:KF2EDGR-5.08-3P", "C441205", 0.0630, "Connector_Generic:Conn_01x03")),
-    ("inputs", ("KF2EDGR-5.08-5P", "box:KF2EDGR-5.08-5P", "C441207", 0.1082, "Connector_Generic:Conn_01x05")),
+    ("inputs", ("KF2EDGR-5.08-6P", "box:KF2EDGR-5.08-6P", "C441208", 0.1248, "Connector_Generic:Conn_01x06")),
     ("r4x4k7", ("4x4.7k", "Resistor_SMD:R_Array_Convex_4x0603", "C1980", 0.0059, "Device:R_Pack04")),
     ("r4x10k", ("4x10k", "Resistor_SMD:R_Array_Convex_4x0603", "C29718", 0.0067, "Device:R_Pack04")),
     ("bulk", ("100uF 50V", "Capacitor_SMD:CP_Elec_6.3x7.7", "C46550415", 0.0839, "Device:C_Polarized")),
@@ -75,6 +76,7 @@ KINDS = OrderedDict([
     ("r10", ("10", "Resistor_SMD:R_0603_1608Metric", "C22859", 0.0014, "Device:R")),
     ("r47", ("47", "Resistor_SMD:R_0603_1608Metric", "C23182", 0.0014, "Device:R")),
     ("r49", ("49.9 1%", "Resistor_SMD:R_0603_1608Metric", "C23185", 0.0018, "Device:R")),
+    ("r68", ("68 1% 1W", "Resistor_SMD:R_2512_6332Metric", "C2999608", 0.0355, "Device:R")),
     ("r120", ("120", "Resistor_SMD:R_1206_3216Metric", "C17909", 0.0045, "Device:R")),
     ("r330", ("330", "Resistor_SMD:R_0603_1608Metric", "C23138", 0.0014, "Device:R")),
     ("r1k2", ("1.2k 1%", "Resistor_SMD:R_0603_1608Metric", "C22765", 0.0026, "Device:R")),
@@ -200,10 +202,10 @@ def below(x, y, x0):
 
 # ----------------------------------------------------------------------------------------------- the inputs: a switch joins them to GND
 IN = 24.74
-add("J8", "inputs", ["GND", "INPUT2", "GND", "LOWERED", "SENSOR12V"], IN + 20.32, HEIGHT - PIN_DEPTH, 180)
+add("J8", "inputs", ["GND", "INPUT2", "GND", "LOWERED", "PRESSURE", "SENSOR12V"], IN + 25.4, HEIGHT - PIN_DEPTH, 180)
 add("F1", "ptc", ["SENSOR12V", "+12V"], *below(26.6, -0.9, IN), 90)
 for i, (net, pin) in enumerate((("LOWERED", "IN1"), ("INPUT2", "IN2"))):
-    y = 5.08 + 10.16 * i
+    y = 10.16 + 10.16 * i
     add(f"D{34 + i}", "led", [net, f"LIT{i + 1}"], *below(23.5, y, IN), 90)
     add(f"R{23 + 2 * i}", "r2k2", [net, f"PULL{i + 1}"], *below(27.6, y - 3.6, IN), 90)
     add(f"D{24 + 2 * i}", "diode", [f"PULL{i + 1}", "+5V"], *below(32.2, y - 3.6, IN), 90)
@@ -212,9 +214,17 @@ for i, (net, pin) in enumerate((("LOWERED", "IN1"), ("INPUT2", "IN2"))):
     add(f"C{51 + i}", "c100n", ["GND", pin], *below(27.6, y + 2.4, IN), 90)
     add(f"D{25 + 2 * i}", "clamp", ["GND", "+3V3", pin], *below(32.2, y + 1.2, IN), 270)
 
+# The sensor for the pressure lets 4 to 20 mA through from 12V OUT: 0.27 to 1.36 V at R49. Whoever joins 12 V to it trips F4, and until then
+# R49 and D37 bear it. Only 1.2k before D37: what leaks through it when it is hot would count with more
+add("F4", "ptcs", ["PRESSURE", "LOOP"], *below(26.2, 3.5, IN), 90)
+add("R49", "r68", ["LOOP", "GND"], *below(33.0, 3.5, IN), 90)
+add("R50", "r1k2", ["LOOP", "BAR"], *below(31.4, 0.2, IN), 90)
+add("C87", "c1u", ["GND", "BAR"], *below(31.4, -1.5, IN), 90)
+add("D37", "clamp", ["GND", "+3V3", "BAR"], *below(35.2, -0.6, IN), 90)
+
 # ------------------------------------------------------------------------------------------------------------------------- the ISOBUS
 # F3: when the ground of the POWER plug is loose, the current of the valves must not go home through the thin wire of the ISOBUS
-BUS = 55.0
+BUS = 59.5
 add("J6", "isobus", ["CANGND", "CANL", "CANH"], BUS + 10.16, HEIGHT - PIN_DEPTH, 180)
 add("F3", "ptc", ["CANGND", "GND"], *below(26.6, 11.0, BUS), 90)
 add("D23", "canesd", ["CANL", "CANH", "GND"], *below(24.2, 4.56, BUS), 270)
@@ -262,7 +272,7 @@ add("C86", "c1n", ["SHIELD", "GND"], 101.6, 76.8, 90)
 add("R69", "r1m", ["SHIELD", "GND"], 104.0, 76.8, 90)
 
 # ---------------------------------------------------------------------------------------------------------------------- the processor
-CPU = {"3V3": "+3V3", "GND": "GND", "EN": "RESET", "IO0": "BOOT", "IO1": "NUMBER1", "IO2": "NUMBER2", "IO4": "IN1", "IO15": "IN2",
+CPU = {"3V3": "+3V3", "GND": "GND", "EN": "RESET", "IO0": "BOOT", "IO1": "NUMBER1", "IO2": "NUMBER2", "IO3": "BAR", "IO4": "IN1", "IO15": "IN2",
        "IO5": "AMPS", "IO6": "AMPS", "IO7": "VOLTS", "IO9": "ALIVE", "IO10": "LATCH", "IO11": "DATA", "IO12": "CLOCK", "IO13": "BACK",
        "IO14": "ENABLE", "IO16": "EIGHT", "IO17": "CANTX", "IO18": "CANRX", "IO19": "USB_N", "IO20": "USB_P", "IO21": "SEL", "IO47": "STATUS",
        "IO35": "NET_MOSI", "IO36": "NET_CLOCK", "IO37": "NET_MISO", "IO38": "NET_CS", "IO8": "NET_INT", "IO48": "NET_RESET"}

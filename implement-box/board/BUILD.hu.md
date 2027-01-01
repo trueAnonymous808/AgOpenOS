@@ -30,7 +30,8 @@ Más doboz is jó, ha belül legalább 215 x 175 x 75 mm. A panel öt furatának
 
 ![A panel](picture.png)
 
-A panel feliratai angolok: POWER a tápfeszültség, OUTPUTS a szelepek, INPUTS a bemenetek, LOWERED a „leeresztve” kapcsoló, GND a test.
+A panel feliratai angolok: POWER a tápfeszültség, VALVES a szelepek, INPUTS a bemenetek, LOWERED a „leeresztve” kapcsoló,
+PRESSURE a nyomásmérő, NETWORK a hálózati kábel, LAMPS a lámpák, GND a test.
 
 ## A vezetékek
 
@@ -41,6 +42,7 @@ A panel feliratai angolok: POWER a tápfeszültség, OUTPUTS a szelepek, INPUTS 
 - **Háromvezetékes szelep (12 V, test, jel)**: a 12 V a biztosíték után, a test a GND-re, a jel a számára.
 - **Se dióda, se relé nem kell.** A kimenetek maguk elviszik a tekercs szikráját.
 - **„Leeresztve” kapcsoló**: a LOWERED és a GND közé.
+- **Nyomásmérő**, csak ha a doboz a hektáronkénti litert is tartja: a 12V OUT és a PRESSURE közé, lásd [DOSE.hu.md](../DOSE.hu.md).
 - **A táblagéphez**: ISOBUS-dugó, hálózati kábel vagy CAN-átalakító, lásd [CONNECT.hu.md](../CONNECT.hu.md).
 
 ## A program betöltése
@@ -59,7 +61,7 @@ Ha újra betöltöd, a lapokon beállított dolgok elvesznek.
 
 Kell hozzá 12 V, a legjobb egy olyan tápegység, amit 0,2 A-re lehet korlátozni, és minden szelep helyére egy kis autós lámpa.
 
-1. **Csak a 12 V, 0,2 A-re korlátozva:** a 12V, az 5V és a 3.3V lámpa ég. Ha valamelyik nem, vagy a táp eléri a határát, kapcsold ki, és
+1. **Csak a 12 V, 0,2 A-re korlátozva:** a 12 V, az 5 V és a 3.3 V lámpa ég. Ha valamelyik nem, vagy a táp eléri a határát, kapcsold ki, és
    keresd meg a hibát.
 2. **Áram nélkül, bekötött CAN-nel:** a CAN H és a CAN L között a műszer körülbelül 60 ohmot mutat.
 3. **Áram rá, már korlát nélkül:** egy kimenet sem villanhat fel, egy pillanatra sem.
@@ -69,7 +71,9 @@ Kell hozzá 12 V, a legjobb egy olyan tápegység, amit 0,2 A-re lehet korlátoz
 7. **Indítsd el kézzel**, minden lámpa ég. Húzd ki a táblagéphez menő kábelt: négy másodpercen belül mind elalszik. Dugd vissza: sötétek
    maradnak, amíg újra el nem indítod.
 8. **Vedd el az áramot**, aztán add vissza: mind sötét marad.
-9. **Egy óra múlva, ha végig minden lámpa égett**, fogd meg a dobozt: ha langyos, jó, ha forró, nem.
+9. **Csak dózistartáshoz:** a nyomásmérő helyére tegyél egy 1 kiloohmos (1/4 W-os) ellenállást a 12V OUT és a PRESSURE közé. Az 5. lap ekkor 4–5 bart
+   mutat, és ha leveszed, kiírja, hogy nem válaszol a nyomásmérő.
+10. **Egy óra múlva, ha végig minden lámpa égett**, fogd meg a dobozt: ha langyos, jó, ha forró, nem.
 
 Ha valamelyik nem így van, ne kösd gépre, és írd fel, mit láttál.
 

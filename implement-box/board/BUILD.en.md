@@ -39,6 +39,7 @@ Another box is as good if the inside is at least 215 x 175 x 75 mm. The five hol
 - **Valve with 12 V, ground and signal**: 12 V from the fuse, ground to GND, the signal to its number.
 - **No diodes, no relays.** The outputs take the spark of a coil themselves.
 - **Switch for "lowered"**: between LOWERED and GND.
+- **Pressure sensor**, only if the box is to hold the litres for a hectare: between 12V OUT and PRESSURE, see [DOSE.en.md](../DOSE.en.md).
 - **To the tablet**: an ISOBUS plug, a network cable, or a CAN adapter, see [CONNECT.en.md](../CONNECT.en.md).
 
 ## Loading the program
@@ -57,7 +58,7 @@ Loading it again loses what was set on the pages.
 
 It takes 12 V, best from a supply that can be limited to 0.2 A, and a small lamp of a car in place of every valve.
 
-1. **Only the 12 V, limited to 0.2 A:** the lamps 12V, 5V and 3.3V are lit. If one is not, or the supply reaches its limit, switch it off
+1. **Only the 12 V, limited to 0.2 A:** the lamps 12 V, 5 V and 3.3 V are lit. If one is not, or the supply reaches its limit, switch it off
    and look for the fault.
 2. **No power, CAN joined:** the meter shows about 60 ohm between CAN H and CAN L.
 3. **Power on, without the limit:** no output lights up, not even for a moment.
@@ -67,7 +68,9 @@ It takes 12 V, best from a supply that can be limited to 0.2 A, and a small lamp
 7. **Start it by hand**, all lamps are lit. Pull the cable to the tablet out: all are out within four seconds. Put it back: they stay dark
    until you start it again.
 8. **Take the power away** and give it back: all stay dark.
-9. **After an hour with all lamps lit**, touch the box: warm is right, hot is not.
+9. **Only with a dose:** a resistor of 1 kilo-ohm (1/4 W) between 12V OUT and PRESSURE takes the place of the sensor. Page 5 shows 4 to 5 bar then, and
+   says that the sensor does not answer when you take it off.
+10. **After an hour with all lamps lit**, touch the box: warm is right, hot is not.
 
 If one of these is different, do not join it to a machine, and write down what you saw.
 

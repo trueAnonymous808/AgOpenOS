@@ -6,6 +6,7 @@ One board for 16 outputs, or for 8 with half of the parts left out. It does what
   both ways. Which one it is, is set on the page of the box, not with wires.
 - **It measures every output.** A wire that is torn off, a short circuit, and a valve that has current though it is shut are written on
   the page in the cab, and that section goes off on the map, too.
+- **It measures the pressure**, if there is a sensor, and [holds the litres for a hectare](../DOSE.en.md).
 - **It goes silent by itself.** When the program hangs, a chip beside the processor takes all outputs away 0.2 s later.
 - **Two ways to the tablet**: the CAN cable of an ISOBUS, or a plain network cable. [How to join it](../CONNECT.en.md), [in Hungarian](../CONNECT.hu.md).
 - **It fits a waterproof box with a clear lid** that is sold ready made, on its own posts, without a hole drilled in the floor. The lamps
@@ -24,16 +25,17 @@ How to build one: [BUILD.en.md](BUILD.en.md), [BUILD.hu.md](BUILD.hu.md)
 |---|---|---|
 | POWER | 12 V twice, ground twice | 2.5 mm² to each of the four, thicker does not go in. A fuse of 20 A in the cable, too, close to the battery |
 | ISOBUS | CAN H, CAN L, ground | twisted pair |
-| ETHERNET | network cable | to the switch in the cab. Its address is 192.168.5.140 |
-| OUTPUTS 1 to 16 | 15 A together | plain valve, up to 3 A: between its number and GND. Motor valve, up to 2 A, for the seconds of a stroke 3 A: between 1 and 2, 3 and 4, and so on. No diodes |
+| NETWORK | network cable | to the switch in the cab. Its address is 192.168.5.140 |
+| VALVES 1 to 16 | 15 A together | plain valve, up to 3 A: between its number and GND. Motor valve, up to 2 A, for the seconds of a stroke 3 A: between 1 and 2, 3 and 4, and so on. No diodes |
 | INPUTS | LOWERED | switch to GND. 12V OUT is for a sensor, INPUT 2 is not used yet |
+| INPUTS | PRESSURE | a sensor of 4 to 20 mA between 12V OUT and here, and the box [holds the litres for a hectare](../DOSE.en.md) |
 | USB | | only to load the program |
 
 The switches: 1 and 2 say which board of a box it is (both off: the first; 1 on: the second; 2 on: the third; both: the fourth), 3 is
 the 120 ohm for the end of the CAN cable. A board with 16 outputs takes two numbers: a box of 32 is one that is the first and one that is
 the third. Boards with 8 and with 16 can be mixed.
 
-The lamps: 12V, 5V and 3.3V for the supplies, STATUS lit when all is well and blinking when it is not, one for every output and input,
+The lamps: 12 V, 5 V and 3.3 V for the supplies, OK lit when all is well and blinking when it is not, one for every output and input,
 two in the network socket.
 
 A valve that takes less than 50 mA (an electronic one that only gets a signal) looks like a torn wire. A resistor of 220 ohm and 3 W
@@ -64,7 +66,8 @@ Two bought boards with 16 relays together are $90. So making our own pays from a
 
 ## What the reviews found
 
-Two reviews compared the circuit with the makers' papers before anything was ordered. Corrected:
+Two reviews compared the circuit with the makers' papers before anything was ordered. The input for the pressure came later (REV 3), and nobody but its
+drawer has looked at that yet. Corrected:
 
 - the currents of outputs 9 to 16 were read in pairs the wrong way round (in the program)
 - the transistors to ground were too weak for motor valves

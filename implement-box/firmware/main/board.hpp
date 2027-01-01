@@ -6,6 +6,7 @@
 #include "isobus/hardware_integration/can_hardware_plugin.hpp"
 
 #include <memory>
+#include <optional>
 
 namespace board
 {
@@ -18,6 +19,8 @@ namespace board
 	bool relays(std::uint16_t on);
 	/// What is wrong with the wire of one of them, if the board can notice that
 	box::Fault fault(std::size_t output);
+	/// What the sensor for the pressure lets through, if there is a plug for one
+	std::optional<float> sensor_ma();
 	/// Which board of the box this is, 1 to 4: bridges on its inputs or its little switches say so
 	std::uint8_t number();
 	/// Whether the switch for "lowered" is closed, bouncing and all

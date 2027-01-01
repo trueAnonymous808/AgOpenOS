@@ -10,6 +10,8 @@ There are two ways to one, with the same program. It finds out by itself what it
 - **with a board of our own** with 16 outputs, which also notices torn wires and short circuits and fits a waterproof box with a clear
   lid: [board/](board/README.md)
 
+On a sprayer it can hold the litres for a hectare, too, with our own board and a pressure sensor: [DOSE.en.md](DOSE.en.md), [DOSE.hu.md](DOSE.hu.md)
+
 And three ways from the tablet to it, an ISOBUS plug, a network cable or a CAN adapter: [CONNECT.en.md](CONNECT.en.md), [CONNECT.hu.md](CONNECT.hu.md)
 
 **It is an experiment.** It has been tried in a virtual machine only: not on a board, not on a factory terminal, not on an implement.
@@ -50,6 +52,7 @@ does not answer, or two have the same bridges, the box shuts everything and says
 - `src/crossing.cpp`, `src/guests.cpp` the way over a network cable: what is on the CAN cable goes to the tablet and back. If the network
   cable is out, the box hears nothing any more and shuts its valves like with a CAN cable that is out
 - `src/main_linux.cpp` it on Linux, with files in place of relays: for the trials
+- `src/dose.cpp` the litres for a hectare: what the motor of the regulating valve has to do. `tests/dose_tests.cpp` has the made-up sprayers
 - `src/helper.cpp` what the second, third and fourth board of a box do
 - `src/switches.cpp` the outputs of our own board: which transistor, and what its current says
 - `drawings/` the wires to the bought board, and the ways to the tablet

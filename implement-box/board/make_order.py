@@ -18,7 +18,7 @@ import pcbnew
 import design
 
 THROUGH = ("fuse", "dip", "out", "power", "isobus", "inputs", "rj45")
-PLUGS = {"out": ("KF2EDGK-5.08-8P", "C440886"), "inputs": ("KF2EDGK-5.08-5P", "C440883"), "power": ("KF2EDGK-5.08-4P", "C440882"), "isobus": ("KF2EDGK-5.08-3P", "C440881")}  # for the wires
+PLUGS = {"out": ("KF2EDGK-5.08-8P", "C440886"), "inputs": ("KF2EDGK-5.08-6P", "C440884"), "power": ("KF2EDGK-5.08-4P", "C440882"), "isobus": ("KF2EDGK-5.08-3P", "C440881")}  # for the wires
 # JLCPCB's pictures of some parts lie turned against KiCad's. These turns are from https://github.com/matthewlai/JLCKicadTools (cpl_rotations_db.csv);
 # they show every part on the board before one pays, and there each of these has to be looked at: the dot at pin 1. Two such lists do not agree
 # about SOT-23 (180 there and in https://github.com/bennymeg/Fabrication-Toolkit, -90 in the first one since 2024) and the processor (270 or none)

@@ -112,7 +112,7 @@ class Maker:
         z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         self.board.Add(z)
 
-    def keep_out(self, corners):
+    def keep_out(self, corners, only_vias=False):
         """No track, no via and no copper area there"""
         z = pcbnew.ZONE(self.board)
         o = z.Outline()
@@ -120,7 +120,7 @@ class Maker:
         for x, y in corners:
             o.Append(MM(x), MM(y))
         z.SetIsRuleArea(True), z.SetLayerSet(pcbnew.LSET.AllCuMask(4))
-        z.SetDoNotAllowTracks(True), z.SetDoNotAllowVias(True), z.SetDoNotAllowZoneFills(True), z.SetDoNotAllowPads(False), z.SetDoNotAllowFootprints(False)
+        z.SetDoNotAllowTracks(not only_vias), z.SetDoNotAllowVias(True), z.SetDoNotAllowZoneFills(not only_vias), z.SetDoNotAllowPads(False), z.SetDoNotAllowFootprints(False)
         self.board.Add(z)
 
     def text(self, words, x, y, size=1.0, layer=pcbnew.F_SilkS, turn=0, thick=None, left=False, white=False):
@@ -131,6 +131,9 @@ class Maker:
         if left:
             t.SetHorizJustify(pcbnew.GR_TEXT_H_ALIGN_LEFT)
         self.board.Add(t)
+        box = t.GetBoundingBox()  # a hole would leave a gap in the letters
+        x0, y0, x1, y1 = (pcbnew.ToMM(v) for v in (box.GetLeft(), box.GetTop(), box.GetRight(), box.GetBottom()))
+        self.keep_out([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], only_vias=True)
         return t
 
     def shape(self, layer, width, *points, filled=False):
@@ -282,16 +285,16 @@ def names(m):
     m.frame(85.4, 13.0, 104.6, 42.4, "LAMPS", below=True)
     m.frame(46.0, 44.4, 75.6, 59.0, "BOARD NUMBER")
     m.frame(2.4, 73.4, 20.8, low, "COMPUTER", gap=(9.4, 20.0))
-    m.frame(22.0, 73.4, 48.0, low, "INPUTS")
-    m.frame(51.4, 65.8, 69.4, low, "ISOBUS")
+    m.frame(22.0, 72.2, 53.1, low, "INPUTS", along=11)
+    m.frame(55.9, 65.8, 73.9, low, "ISOBUS")
     m.frame(76.6, 45.6, 106.0, low, "NETWORK", gap=(78.4, 98.4))
-    m.frame(107.9, 13.0, 189.4, 41.4, "VALVES 1-8", below=True)
-    m.frame(107.9, 68.6, 189.4, 97.0, "VALVES 9-16")
+    m.frame(107.9, 13.0, 189.4, 41.4, "VALVES 1-8", below=True, along=20)
+    m.frame(107.9, 68.6, 189.4, 97.0, "VALVES 9-16", along=20)
     for x, words in ((14.5, "GND"), (19.58, "GND"), (24.66, "+12V"), (29.74, "+12V")):
         m.text(words, x, 15.2, 1.1, white=words != "GND"), m.text(words, x, 15.2, 1.2, back)
-    for first, names_ in ((design.IN, ("12V OUT", "LOWERED", "GND", "INPUT 2", "GND")), (design.BUS, ("CAN H", "CAN L", "GND"))):
+    for first, names_ in ((design.IN, ("12V OUT", "PRESSURE", "LOWERED", "GND", "INPUT 2", "GND")), (design.BUS, ("CAN H", "CAN L", "GND"))):
         for i, words in enumerate(names_):  # upwards, or they would not fit between their neighbours
-            m.text(words, first + 5.08 * i, 92.2, 1.25, turn=90), m.text(words, first + 5.08 * i, 91.6, 1.5, back, turn=90)
+            m.text(words, first + 5.08 * i, 92.4, 1.1, turn=90), m.text(words, first + 5.08 * i, 92.2, 1.3, back, turn=90)
     for c in range(design.CELLS):
         a, b = design.numbers(c)
         for u, words in ((2.54, str(a)), (7.62, "GND"), (12.70, str(b)), (17.78, "GND")):
@@ -317,7 +320,7 @@ def names(m):
             m.shape(front, 0.05, (u - 0.4, y), (u + 0.4, y), (u + 0.4, y + 1.2), (u - 0.4, y + 1.2), filled=True)
     m.text("ON", 58.6, 50.2, 1.0)
     m.text("3 ON = 120 \u03a9", 66.4, 54.6, 1.2), m.text("AT THE CABLE'S END", 66.4, 56.6, 0.9)
-    m.text("IMPLEMENT BOX", 69.6, 5.0, 3.2, thick=0.55), m.text("ISOBUS FOR ANY IMPLEMENT    REV 2", 69.6, 9.2, 1.3)
+    m.text("IMPLEMENT BOX", 69.6, 5.0, 3.2, thick=0.55), m.text("ISOBUS FOR ANY IMPLEMENT    REV 3", 69.6, 9.2, 1.3)
     for i, words in enumerate(("MACHINE", "BOARD", "DATE")):  # white fields to write on
         y = 46.4 + 6.6 * i
         m.text(words, 168.0, y, 1.1, left=True), m.shape(front, 0.1, (168.0, y + 1.2), (189.0, y + 1.2), (189.0, y + 4.8), (168.0, y + 4.8), filled=True)
@@ -332,9 +335,10 @@ def names(m):
         else:
             m.shape(front, 0.2, (x + 1.4, 57.0), (x + 3.0, 55.4), (x + 4.6, 57.0)), m.shape(front, 0.2, (x + 4.6, 57.0), (x + 3.0, 58.6), (x + 1.4, 57.0))
             m.text("M", x + 3.0, 57.0, 1.3)
-    m.text("20 A FUSE IN THE CABLE TOO,", 45, 31.0, 2.0, back), m.text("CLOSE TO THE BATTERY", 45, 34.5, 2.0, back)
-    m.text("A VALVE: BETWEEN ITS NUMBER AND GND", 148, 49.6, 1.8, back), m.text("A MOTOR VALVE: BETWEEN 1 AND 2, 3 AND 4, ...", 148, 53.1, 1.8, back)
-    m.text("IMPLEMENT BOX  REV 2", 148, 60.0, 2.4, back)
+    # On the back only where no part is on the front: under one there are holes
+    m.text("IMPLEMENT BOX  REV 3", 70.0, 4.0, 2.2, back)
+    m.text("20 A FUSE IN THE CABLE TOO,", 70.0, 7.6, 1.6, back), m.text("CLOSE TO THE BATTERY", 70.0, 10.2, 1.6, back)
+    m.text("PLAIN VALVE: ITS NUMBER AND GND", 167.5, 53.6, 1.4, back), m.text("MOTOR VALVE: 1 AND 2, 3 AND 4, ...", 167.5, 56.2, 1.4, back)
 
 
 def pour(m):
