@@ -323,6 +323,43 @@ static void a_pump_that_is_too_weak()
 	CHECK((State::Holding == r.dose.state()) && (std::abs(r.off()) < 0.05));
 }
 
+/// The hole of the sensor is clogged: it tells the same pressure whatever the valve does. Nobody must turn it up to its end for that
+static void a_sensor_that_tells_nothing()
+{
+	for (const double ma : { 4.0, 5.9 })
+	{
+		Run r{ {}, with({}) };
+		r.go(15);
+		const double back = r.it.back;
+		r.each = [ma](Run &w) { w.it.instead_ma = ma + std::normal_distribution<double>(0, 0.01)(w.it.random); };
+		r.go(20);
+		CHECK(State::NotReached == r.dose.state());
+		r.go(300);
+		for (int turn = 0; turn < 20; turn++) // and not a little more on every headland
+		{
+			r.spraying = false;
+			r.go(10);
+			r.spraying = true;
+			r.go(20);
+		}
+		CHECK((State::NotReached == r.dose.state()) && (r.it.back > 0) && (back - r.it.back < 0.95));
+		CHECK(r.ran_s < 20);
+	}
+}
+
+/// The sections are open before the pump runs: it does not shut the way back meanwhile, or the pressure would jump up when the pump comes
+static void a_pump_that_comes_later()
+{
+	Run r{ {}, with({}) };
+	r.it.pump = 0.001;
+	r.go(60);
+	CHECK(State::NotReached == r.dose.state());
+	CHECK(r.it.back > 0.25);
+	r.it.pump = 90;
+	r.go(20);
+	CHECK((State::Holding == r.dose.state()) && (std::abs(r.off()) < 0.05));
+}
+
 static void not_ours()
 {
 	Settings s;
@@ -439,6 +476,8 @@ int main(int argc, char **argv)
 	a_sensor_that_is_not_whole();
 	wires_the_wrong_way_round();
 	a_pump_that_is_too_weak();
+	a_sensor_that_tells_nothing();
+	a_pump_that_comes_later();
 	not_ours();
 	const bool tell = argc > 1;
 	every_sprayer(tell ? static_cast<unsigned>(std::atoi(argv[1])) : 200, tell);

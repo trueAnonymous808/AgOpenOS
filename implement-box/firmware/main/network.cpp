@@ -102,6 +102,14 @@ namespace
 		// from then on nearly everything that comes is late or lost. So the chip is switched on with the first cable, and stays on. The W5500
 		// has no such buffers
 		mac->set_link = [](esp_eth_mac_t *self, eth_link_t link) -> esp_err_t { return (ETH_LINK_UP == link) ? self->start(self) : ESP_OK; };
+		// It has no wire that resets it, either. When the box begins anew it would go on with what it hears, in the memory of a program that is only just
+		// starting: with talk on the cable that hung after one or two times
+		static esp_eth_mac_t *running = nullptr;
+		running = mac;
+		if (!began(esp_register_shutdown_handler([] { running->stop(running); }), "its end"))
+		{
+			return false;
+		}
 		esp_eth_phy_t *phy = esp_eth_phy_new_dp83848(&phy_config);
 #else
 		const esp_err_t interrupts = gpio_install_isr_service(0);

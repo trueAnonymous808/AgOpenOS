@@ -130,6 +130,7 @@ namespace
 		/// Without an order for it there is none, as on a board that can not measure
 		std::optional<float> sensor_ma() override
 		{
+			listen();
 			const double t = now(), passed = std::min(t - turned, 0.1);
 			turned = t;
 			if (0 != regulator)
@@ -146,6 +147,13 @@ namespace
 		}
 
 		bool contact() override
+		{
+			listen();
+			return closed;
+		}
+
+		/// The box asks for the contact only if it is set up to have one, but for the sensor always
+		void listen()
 		{
 			char text[256];
 			const auto n = read(orders, text, sizeof(text));
@@ -171,7 +179,6 @@ namespace
 					faults[static_cast<std::size_t>(value - 1)] = wire->second;
 				}
 			}
-			return closed;
 		}
 
 		std::string kept() override

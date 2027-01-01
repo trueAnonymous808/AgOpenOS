@@ -21,7 +21,7 @@ namespace box
 			Faster, ///< The nozzles would need less pressure than they bear: it holds the least, and that is too much for this speed
 			Slower, ///< The same with the most
 			NoSensor, ///< Torn wire, short circuit, or no speed: the valve stays where it is
-			NotReached, ///< The valve is at its end, and it is still not enough. Or too much
+			NotReached, ///< The valve is at its end, and it is still not enough. Or too much. Or the sensor does not feel what the valve does
 			Backwards ///< More is less: the two wires of the motor are the wrong way round
 		};
 
@@ -57,6 +57,7 @@ namespace box
 		double ran_s = 0, before = 0; ///< So long it ran this time, and the root of the pressure before that
 		double learnt; ///< How much the root changes in a second of the motor
 		double since_s = 0; ///< So long it ran in the same way without getting there
+		double felt_bar = 0, deaf_s = 0; ///< The pressure when it last changed, and so long the motor ran for more since then
 		int wrong = 0; ///< So many times one after the other the pressure went the other way
 		double pause_s = 0;
 		bool sprayed = false;

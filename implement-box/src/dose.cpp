@@ -16,6 +16,10 @@ namespace box
 		constexpr double LEAST_KMH = 1.0;
 		constexpr double AGAIN_S = 10;
 		constexpr int WRONG = 4;
+		/// So much of the valve's way for more, and so long for the play of its spindle, it goes without any answer of the sensor. If that is
+		/// clogged, or the pump stands, nobody knows how high the pressure is or will be: it must not go on to the end
+		constexpr double DEAF_PART = 0.15, DEAF_S = 0.3;
+		constexpr double CHANGED_BAR = 0.05, CHANGED_PART = 0.005; ///< What counts as an answer: in bar, and as a part of the sensor's range
 	}
 
 	Dose::Dose(const Settings &settings) :
@@ -51,6 +55,7 @@ namespace box
 			return 0;
 		}
 		wrong = 0;
+		deaf_s = 0;
 		rest(State::Resting);
 		if (0 != to)
 		{
@@ -71,6 +76,11 @@ namespace box
 			pressure = static_cast<float>(std::max(0.0, (*sensor_ma - 4.0) / 16.0 * range_bar));
 			const double root = std::sqrt(*pressure);
 			smooth = measured ? smooth + (root - smooth) * std::min(1.0, elapsed_s / SMOOTH_S) : root;
+			if (std::abs(smooth * smooth - felt_bar) > std::max(CHANGED_BAR, CHANGED_PART * range_bar))
+			{
+				felt_bar = smooth * smooth;
+				deaf_s = 0;
+			}
 		}
 		measured = whole;
 		const double speed = speed_kmh.value_or(0.0f);
@@ -122,6 +132,7 @@ namespace box
 			run_s -= elapsed_s;
 			ran_s += elapsed_s;
 			since_s += elapsed_s;
+			deaf_s += (way > 0) ? elapsed_s : 0;
 			if ((run_s > 0) && (way * missing > 0)) // past it already: stop at once
 			{
 				return way;
@@ -175,9 +186,16 @@ namespace box
 			since_s = travel_s; // the driver may have set the pump right in the meantime
 			pause_s = 0;
 		}
+		const double deaf = DEAF_PART * travel_s + DEAF_S - deaf_s;
+		if ((to > 0) && (deaf < SHORTEST_S))
+		{
+			now = State::NotReached; // it goes on as soon as the pressure changes, by the pump for example, or when a finger has turned the valve
+			return 0;
+		}
 		way = to;
 		before = smooth;
 		run_s = std::clamp(std::abs(missing) * PART / learnt, SHORTEST_S, LONGEST_S);
+		run_s = (to > 0) ? std::min(run_s, deaf) : run_s;
 		return way;
 	}
 }
