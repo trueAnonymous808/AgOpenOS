@@ -213,7 +213,7 @@ class Implement:
         self.at += len(got)
         for line in got.splitlines():
             self.log.append(json.loads(line))
-            if self.log[-1]["what"] not in ("speed", "wanted", "valves", "pressure"):
+            if self.log[-1]["what"] not in ("speed", "wanted", "valves", "pressure", "grains"):
                 print("     the implement:", line.decode()[:200], flush=True)
         return self.log
 
