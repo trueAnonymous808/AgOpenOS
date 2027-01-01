@@ -17,7 +17,7 @@ One board for 16 outputs, or for 8 with half of the parts left out. It does what
 
 How to build one: [BUILD.en.md](BUILD.en.md), [BUILD.hu.md](BUILD.hu.md)
 
-> **Nobody has made one yet.** The drawing passed all checks of KiCad, two reviews against the papers of the parts' makers, and the
+> **Nobody has made one yet.** The drawing passed all checks of KiCad, three reviews against the papers of the parts' makers, and the
 > program for it was tried in an imitation. A first board nearly always needs a correction, so the first one belongs on a table, with lamps.
 
 ## Its connections
