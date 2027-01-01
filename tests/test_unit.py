@@ -3137,6 +3137,29 @@ class CanSerial(unittest.TestCase):
         self.assertEqual(canserial.Analyzer.write(0x98EA2680, b"\x01\xfe").hex(), "aae28026ea1801fe55")
         self.assertEqual(canserial.Analyzer().start.hex(), "aa5512050200000000000000000001000000001a")
 
+    def test_another_adapter_in_the_same_socket(self):
+        """The cable to a spreader's terminal is a serial port as well: it is not to be fed with CAN because it got that socket."""
+        socket_, top = "pci-0000:00:14.0-usb-0:2:1.0-port0", tempfile.mkdtemp(dir=TMP)
+        for name, number in (("ttyUSB0", ("1a86", "7523", "0264")), ("ttyUSB1", ("0403", "6001", "0600")), ("ttyUSB2", ("1a86", "7523", "0254"))):
+            os.makedirs(f"{top}/{name}/device")
+            for k, v in zip(("idVendor", "idProduct", "bcdDevice"), number):
+                with open(f"{top}/{name}/{k}", "w") as f:
+                    f.write(v + "\n")
+        can, cable, like_it = (common.serial_id(f"/dev/serial/by-path/{socket_}", n, top) for n in ("ttyUSB0", "ttyUSB1", "ttyUSB2"))
+        self.assertEqual(can, socket_ + "+1a86:7523:0264")
+        self.assertEqual(common.clean_settings({"can": can})["can"], can)
+        self.assertTrue(common.same_serial(can, can))
+        self.assertFalse(common.same_serial(can, cable))
+        self.assertFalse(common.same_serial(can, like_it))
+        self.assertFalse(common.same_serial(can, can.replace("0:2:", "0:3:")))
+        self.assertFalse(common.same_serial("", can))
+        self.assertTrue(common.same_serial(socket_, can), "chosen with an older version, which knew the socket only")
+
+    def test_the_page_shows_which_one_is_chosen(self):
+        for chosen, on in (("x-port0", True), ("x-port0+1a86:7523:0264", False), ("", False)):
+            with mock.patch.object(server.glob, "glob", lambda p: ["/dev/serial/by-path/x-port0"]), mock.patch.object(server, "load_settings", lambda: {"can": chosen}):
+                self.assertEqual([(p["id"], p["on"]) for p in server.can_ports()], [("x-port0", on)], chosen)
+
     def test_the_port_is_checked(self):
         self.assertEqual(common.clean_settings({"can": "pci-0000:00:14.0-usb-0:2:1.0-port0"})["can"], "pci-0000:00:14.0-usb-0:2:1.0-port0")
         self.assertEqual(common.clean_settings({"can": "a b/../c"})["can"], "")

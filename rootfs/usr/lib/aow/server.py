@@ -32,7 +32,7 @@ import light
 from common import (BadRequest, built_in, cables, DATA, DOWNLOAD, HOTSPOT_UUID, JOBS, LIGHT, PIN, RUN, SHARE, SYSRUN, ZONEINFO, charge_limits, clean_settings,
                     LSBLK, external_power, is_live, load_settings, mobile_card, mobile_command, MOBILE_UUID, parent_disk, pin_fits, read_json, running_program,
                     SUPPLIES, supplies, valid_wired, version_key, wired_command,
-                    write_json)
+                    same_serial, serial_id, write_json)
 
 PORT = int(os.environ.get("AOW_PORT", "5180"))
 APP_PORT = 5174
@@ -646,7 +646,8 @@ def can_ports():
     for p in sorted(glob.glob("/dev/serial/by-path/*")):
         name = os.path.basename(os.path.realpath(p))
         if name not in [x["name"] for x in ports] and not (os.path.exists(p) and os.stat(p).st_gid == 0):
-            ports.append({"id": os.path.basename(p), "name": name, "on": os.path.basename(p) == chosen})
+            port = serial_id(p, name)
+            ports.append({"id": port, "name": name, "on": same_serial(chosen, port)})
     return ports
 
 

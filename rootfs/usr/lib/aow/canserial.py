@@ -17,7 +17,7 @@ import sys
 import termios
 import time
 
-from common import load_settings
+from common import load_settings, same_serial, serial_id
 
 EXTENDED, REMOTE, FAULT = 0x80000000, 0x40000000, 0x20000000
 FRAME = struct.Struct("=IB3x8s")
@@ -131,18 +131,16 @@ def carry(port, kind, bus):
 
 
 def port_id(name):
-    """Which USB socket the port belongs to: that stays the same, its number does not."""
     for link in sorted(glob.glob("/dev/serial/by-path/*")):
         if os.path.basename(os.path.realpath(link)) == name:
-            return os.path.basename(link)
+            return serial_id(link, name)
     return ""
 
 
 def main():
     name, card = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else ""
     if not card:
-        chosen = load_settings()["can"]
-        if not chosen or port_id(name) != chosen:
+        if not same_serial(load_settings()["can"], port_id(name)):
             return
         card = next(f"can{n}" for n in range(100) if not os.path.exists(f"/sys/class/net/can{n}"))
     port = os.open(name if name.startswith("/") else f"/dev/{name}", os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)

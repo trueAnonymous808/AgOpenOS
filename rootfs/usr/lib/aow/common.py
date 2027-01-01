@@ -34,7 +34,7 @@ DEFAULTS = {
     "stick": False,         # copy the fields to a plugged in USB stick by itself
     "look": True,           # look for a new version once a day
     "care": False,          # charge the battery to 80 % only
-    "can": "",              # the USB socket whose serial port is a CAN adapter (canserial.py)
+    "can": "",              # the serial port that is a CAN adapter: its USB socket and what was in it (serial_id)
     "reports": "",          # fault data to the makers (send.py): "yes", "no", or not asked yet; only "yes" sends
     "guide": False,         # the first steps are still to be shown (set by the installer)
 }
@@ -79,6 +79,23 @@ class BadRequest(Exception):
 
 def is_live():
     return os.path.exists(f"{RUN}/live")
+
+
+def serial_id(link, name, top="/sys/class/tty"):
+    """A serial port by the USB socket it is in, which stays the same while its number does not, and by what is plugged in there."""
+    where = os.path.realpath(f"{top}/{name}/device")
+    while where != os.path.dirname(where) and not os.path.exists(f"{where}/idVendor"):
+        where = os.path.dirname(where)
+    number = []
+    for k in ("idVendor", "idProduct", "bcdDevice"):
+        with contextlib.suppress(OSError), open(f"{where}/{k}") as f:
+            number.append(f.read().strip())
+    return "+".join(filter(None, (os.path.basename(link), ":".join(number))))
+
+
+def same_serial(chosen, port):
+    """Older versions kept the socket only."""
+    return bool(chosen) and chosen in (port, port.partition("+")[0])
 
 
 def read_json(path, default=None):

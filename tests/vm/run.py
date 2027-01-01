@@ -3327,6 +3327,12 @@ def isobus(vm):
     time.sleep(5)
     check("isobus: a serial port is offered, and not touched unasked", len(found) == 1 and not found[0]["on"] and not heard and "can2" not in vm.out_of("ls /sys/class/net"),
           (found, bytes(heard[:80])))
+    # The socket belongs to a CAN adapter, and now something else is in it, as the cable to the terminal of a spreader.
+    vm.job("settings", {"can": found[0]["id"].partition("+")[0] + "+1a86:7523:0264" if found else ""})
+    time.sleep(5)
+    found = vm.api("test")["canPorts"]
+    check("isobus: something else in the socket of the CAN adapter is not touched", len(found) == 1 and "+" in found[0]["id"] and not found[0]["on"] and not heard
+          and "can2" not in vm.out_of("ls /sys/class/net"), (found, bytes(heard[:80])))
     vm.job("settings", {"can": found[0]["id"] if found else ""})
     with contextlib.suppress(TimeoutError):
         wait("its CAN card", 30, lambda: "can2" in vm.out_of("ls /sys/class/net") and b"\xaa\x55\x12\x05\x02" in heard)
