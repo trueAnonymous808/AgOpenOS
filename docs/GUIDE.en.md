@@ -293,8 +293,9 @@ connection is made through RustDesk's public servers, encrypted.
 - Low cost: a mini PC (Intel N100 or similar) with a touch monitor.
 - For a cheap tablet, look for 4 GB of memory and a bright screen. Machines with 2 GB and very old Atoms
   only just manage.
-- **Not suitable:** Android tablets, iPads, Raspberry Pi and other ARM machines, Surface Pro X. AgOpenWeb
-  has its own Android and ARM versions.
+- **Not suitable:** Android tablets, iPads, Raspberry Pi and other ARM machines, Surface Pro X. For Linux on a
+  64-bit ARM machine there is a package of AgOpenWeb alone. An Android tablet or an iPad can still be a second
+  screen, in its browser.
 - Give it a proper 12 V supply that rides through engine cranking. A tablet with a battery is safest.
 - Put the modules on the **cable**, and leave WiFi for the internet.
 

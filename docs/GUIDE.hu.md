@@ -295,8 +295,9 @@ A kapcsolat a RustDesk nyilvános szerverein át épül fel, titkosítva.
 - Olcsó megoldás: mini PC (Intel N100 vagy hasonló) és egy érintős monitor.
 - Olcsó tabletnél az a fontos, hogy legyen benne legalább 4 GB memória és elég fényes legyen. A 2 GB-os
   és a nagyon régi Atom gépek épphogy csak mennek.
-- **Nem jó:** androidos tablet, iPad, Raspberry Pi és más ARM-os gép, Surface Pro X. Ezekre az
-  AgOpenWeb saját Androidos vagy ARM-os változata való.
+- **Nem jó:** androidos tablet, iPad, Raspberry Pi és más ARM-os gép, Surface Pro X. 64 bites ARM-os
+  gépen futó Linuxra külön AgOpenWeb csomag van. Androidos tablet vagy iPad második képernyőnek jó, a
+  böngészőjében.
 - Adj neki rendes 12 V-os tápot, ami az indítózást is kibírja. Akkumulátoros tablet a legbiztosabb.
 - A modulokat **kábelen** kösd be. A WiFi legyen az interneté.
 
