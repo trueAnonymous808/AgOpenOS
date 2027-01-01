@@ -13,6 +13,7 @@ namespace box
 	/// From the sensor at the metering shaft: how many since the board began, and when the last one came, by a clock that only goes on
 	struct Impulses
 	{
+		static constexpr double MOST = 2000; ///< In a second. What comes faster is not told apart
 		std::uint32_t count, last_us;
 	};
 

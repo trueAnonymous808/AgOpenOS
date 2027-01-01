@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -o /tmp/parts tests/parts_tests.cpp src/panels.cpp src/settings.cpp src/switches.cpp src/valves.cpp && /tmp/parts
       - run: g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -o /tmp/dose tests/dose_tests.cpp src/dose.cpp src/turning.cpp src/settings.cpp && /tmp/dose
-      - run: g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -o /tmp/grains tests/grains_tests.cpp src/grains.cpp src/shaft.cpp src/turning.cpp src/settings.cpp && /tmp/grains
+      - run: g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -o /tmp/grains tests/grains_tests.cpp src/dose.cpp src/grains.cpp src/shaft.cpp src/turning.cpp src/settings.cpp && /tmp/grains
       - run: python3 board/check.py
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
       - run: cmake -S . -B build -G Ninja -Wno-dev

@@ -262,6 +262,7 @@ static void sections()
 
 static void no_faster_than_it_may()
 {
+	CHECK(120 == seeder({ { Field::ShaftMost, 500 }, { Field::Impulses, 1000 } }).shaft_most()); // more could not be counted
 	Run r{ {}, seeder({ { Field::ShaftMost, 60 }, { Field::ShaftLeast, 20 } }) };
 	r.go(10);
 	r.kmh = 12;

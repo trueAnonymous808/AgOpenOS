@@ -1,5 +1,8 @@
 #include "settings.hpp"
 
+#include "hardware.hpp"
+
+#include <algorithm>
 #include <sstream>
 
 namespace box
@@ -64,6 +67,11 @@ namespace box
 	std::optional<std::size_t> Settings::regulator() const
 	{
 		return ((Holds::Pressure == holds()) || (Holds::Gate == holds())) ? std::optional<std::size_t>((switched() + 1) / 2 * 2) : std::nullopt;
+	}
+
+	double Settings::shaft_most() const
+	{
+		return std::min<double>((*this)[Field::ShaftMost], 60 * Impulses::MOST / (*this)[Field::Impulses]);
 	}
 
 	std::string Settings::write() const

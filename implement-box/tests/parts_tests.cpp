@@ -1,5 +1,6 @@
 // The settings, the valves and the boards of a box, without a bus. No library:
 //   g++ -std=c++17 -Isrc tests/parts_tests.cpp src/panels.cpp src/settings.cpp src/switches.cpp src/valves.cpp
+#include "beats.hpp"
 #include "chain.hpp"
 #include "panels.hpp"
 #include "settings.hpp"
@@ -676,9 +677,59 @@ static void transistors()
 	}
 }
 
+static void impulses()
+{
+	std::mt19937 dice(7);
+	const auto any = [&dice](int from, int to) { return static_cast<std::uint32_t>(std::uniform_int_distribution<int>(from, to)(dice)); };
+	for (int i = 0; i < 300; i++)
+	{
+		Beats wire;
+		CHECK(0 == wire.impulses().count);
+		std::uint32_t us = 0xFFFF0000U + any(0, 60000), fell = 0; // over the end of the clock
+		const std::uint32_t least = any(0, 1) ? 70 : 400;
+		for (std::uint32_t n = 1; n <= 200; n++)
+		{
+			const std::uint32_t high = any(static_cast<int>(least) + 130, 20000), low = any(static_cast<int>(least) + 130, 20000);
+			us += high;
+			fell = us;
+			wire.step(false, us);
+			for (std::uint32_t k = any(0, 6); k > 0; k--) // the wire swings where it goes down ...
+			{
+				us += any(0, 9);
+				wire.step(0 == k % 2, us); // ... and some steps cannot be told apart. The last one leaves it low
+			}
+			CHECK((n == wire.impulses().count) && (fell == wire.impulses().last_us));
+			us += low;
+			wire.step(false, us);
+			for (std::uint32_t k = any(0, 6); k > 0; k--)
+			{
+				wire.step(1 == k % 2, us);
+				us += any(1, 9);
+			}
+			wire.step(true, us);
+			CHECK((n == wire.impulses().count) && (fell == wire.impulses().last_us));
+		}
+	}
+
+	Beats fast; // as many as it can tell apart
+	for (std::uint32_t n = 1; n <= 2000; n++)
+	{
+		fast.step(false, 500 * n);
+		fast.step(true, 500 * n + 250);
+	}
+	CHECK(2000 == fast.impulses().count);
+	Beats radio; // what a wire beside it throws in, all 30 us
+	for (std::uint32_t n = 1; n <= 2000; n++)
+	{
+		radio.step(1 == n % 2, 30 * n);
+	}
+	CHECK(radio.impulses().count <= 1);
+}
+
 int main()
 {
 	settings();
+	impulses();
 	a_contact();
 	one_wire();
 	motors();

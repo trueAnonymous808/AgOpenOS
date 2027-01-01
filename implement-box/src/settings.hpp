@@ -50,6 +50,8 @@ namespace box
 		bool set(Field field, std::int64_t value);
 
 		Holds holds() const { return static_cast<Holds>((*this)[Field::Regulator]); }
+		/// Turns a minute of the metering shaft: what the driver allows, and no more than can be counted
+		double shaft_most() const;
 		/// How many relays the valves need, and whether so many are enough
 		std::size_t relays() const;
 		/// The relay that turns the regulating valve or the gate to more, if the box has to do that. The next one turns it to less. They come

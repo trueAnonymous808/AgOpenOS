@@ -29,10 +29,10 @@ namespace box
 	  settings(settingsToUse),
 	  holds(settingsToUse.holds()),
 	  now(((Holds::Shaft == holds) || (Holds::Gate == holds)) ? State::Resting : State::Off),
-	  shaft(settingsToUse[Field::Impulses], settingsToUse[Field::ShaftMost]),
+	  shaft(settingsToUse[Field::Impulses], settingsToUse.shaft_most()),
 	  motor(gate_of(settingsToUse))
 	{
-		const double least = settings[Field::ShaftLeast], most = settings[Field::ShaftMost];
+		const double least = settings[Field::ShaftLeast], most = settings.shaft_most();
 		const double atLeast = settings[Field::DriveLeast] / 1000.0, atMost = settings[Field::DriveMost] / 1000.0;
 		if ((atMost > atLeast) && (most > least))
 		{
@@ -43,7 +43,7 @@ namespace box
 	bool Grains::learnt(Settings &into) const
 	{
 		const auto line = shaft.known();
-		const double least = settings[Field::ShaftLeast], most = settings[Field::ShaftMost];
+		const double least = settings[Field::ShaftLeast], most = settings.shaft_most();
 		if (!line.has_value() || (most <= least))
 		{
 			return false;
@@ -102,7 +102,7 @@ namespace box
 		const double per_kmh = settings[Field::Amount] / 10.0 * width_m({}) / 600;
 		const bool turns = Holds::Shaft == holds;
 		return { static_cast<float>((turns ? settings[Field::ShaftLeast] * turn_kg : kg_min(LEAST_OPEN)) / per_kmh),
-			static_cast<float>((turns ? settings[Field::ShaftMost] * turn_kg : kg_min(1)) / per_kmh) };
+			static_cast<float>((turns ? settings.shaft_most() * turn_kg : kg_min(1)) / per_kmh) };
 	}
 
 	// --- While it works ----------------------------------------------------------------------------
@@ -184,7 +184,7 @@ namespace box
 		if (Holds::Shaft == holds)
 		{
 			const double turn_kg = settings[Field::TurnGives] / 10000.0;
-			const double most = settings[Field::ShaftMost], least = std::min<double>(settings[Field::ShaftLeast], most), rpm = wanted / turn_kg;
+			const double most = settings.shaft_most(), least = std::min<double>(settings[Field::ShaftLeast], most), rpm = wanted / turn_kg;
 			orders.shaft = shaft.update(std::clamp(rpm, least, most), felt.shaft, elapsed_s);
 			amount = static_cast<float>(shaft.rpm() * turn_kg / per_kg);
 			now = (rpm < least * (1 - CLOSE)) ? State::Faster : ((rpm > most * (1 + CLOSE)) ? State::Slower : State::Holding);
@@ -245,7 +245,7 @@ namespace box
 		const bool enough = given >= settings[Field::TryLong];
 		if (Holds::Shaft == holds)
 		{
-			const double most = settings[Field::ShaftMost], least = std::min<double>(settings[Field::ShaftLeast], most);
+			const double most = settings.shaft_most(), least = std::min<double>(settings[Field::ShaftLeast], most);
 			const double rpm = known() ? settings[Field::Amount] / 10.0 * width_m({}) * WEIGHS_KMH / 600 / (settings[Field::TurnGives] / 10000.0) : (least + most) / 2;
 			step = ((Weighing::Gives == step) && enough) ? Weighing::Ends : step;
 			orders.shaft = shaft.update((Weighing::Gives == step) ? std::clamp(rpm, least, most) : 0, felt.shaft, elapsed_s);
