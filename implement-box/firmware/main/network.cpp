@@ -16,6 +16,7 @@
 #include "nvs.h"
 
 #include <array>
+#include <cstdlib>
 
 namespace
 {
@@ -154,6 +155,18 @@ namespace
 		{
 			return false;
 		}
+#ifdef CONFIG_ETH_USE_OPENETH
+		// This driver keeps 1.5 kB for everything that comes, however short it is, and that of the W5500 as much as came. A burst of short messages
+		// took 35 kB for a moment that the real box never needs: so the rest is given back here
+		const auto as_long_as_it_is = [](esp_eth_handle_t, std::uint8_t *buffer, std::uint32_t length, void *to) -> esp_err_t {
+			void *small = realloc(buffer, length);
+			return esp_netif_receive(static_cast<esp_netif_t *>(to), (nullptr != small) ? small : buffer, length, nullptr);
+		};
+		if (!began(esp_eth_update_input_path(driver, as_long_as_it_is, net), "what comes in"))
+		{
+			return false;
+		}
+#endif
 		live_in(kept());
 		return began(esp_event_handler_register(ETH_EVENT, ESP_EVENT_ANY_ID, plugged, nullptr), "events") && began(esp_eth_start(driver), "the start");
 	}
