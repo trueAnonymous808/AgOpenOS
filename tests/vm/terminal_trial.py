@@ -224,7 +224,7 @@ def trial(run, a, out, ports):
     soon(run, "the program to know it", 15, lambda: not there())
     check("terminal: pulled, the program does not take it for there", not there(), seen.now.terminal)
     time.sleep(6)
-    told = seen.since(away)
+    told = seen.since(away - 1)         # what is told bears the time of the tractor's last position, which is a little older
     check("terminal: pulled, the driver is told", any("TUVR" in x or "terminal" in x.lower() for x in told), told)
     back, n = seen.clock(), len(spreader.orders)
     spreader.plug()
