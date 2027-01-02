@@ -341,6 +341,7 @@ class VM:
 
 
 SHELL = " systemd.debug_shell=/dev/ttyS0"
+# (Mounted to read only it would keep the system itself from writing there at that moment.)
 FIRST_PART = "$(ls /dev/disk/by-id/*AOWTEST*-part1 | head -n 1)"
 
 
@@ -1340,12 +1341,12 @@ def scenario_update(a, out, ports):
     vm.sh("systemctl stop aow-health")      # as if its program did not come up well
     vm.program_up()
     check("update: the new slot runs, also after it was switched off early", vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=B")
-    env = f"mkdir -p /mnt; mount -o ro {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
+    env = f"mkdir -p /mnt; mount {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
     bad = signed(out, "bad.aowup", a.key, "system", "test-3", {**f, "rootfs.squashfs": junk})
     s = make_stick(out, "bad", 400, [bad])
     vm.plug(s, "bad0")
     r = vm.job("update", {"source": "usb"}, 120)
-    there = vm.out_of(f"mount -o ro {FIRST_PART} /mnt; ls /mnt/agopenos/A; umount /mnt").split()
+    there = vm.out_of(f"mount {FIRST_PART} /mnt; ls /mnt/agopenos/A; umount /mnt").split()
     check("update: one on trial does not overwrite the good one", r.get("error") == "not-proven" and "aow_trial=1" in vm.out_of(env)
           and {"vmlinuz", "initrd.img", "version.json"} <= set(there), (r, vm.out_of(env), there))
     vm.unplug("bad0")
@@ -1595,7 +1596,7 @@ def scenario_bios(a, out, ports):
     vm.kill()
     install(out, stick, ports, False, used=True, bios=True)
     check("used disk: installed after a power cut in the middle of it", True)
-    env = f"mkdir -p /mnt; mount -o ro {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
+    env = f"mkdir -p /mnt; mount {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; umount /mnt"
     vm = boot(out, disk, ports, "bios", bios=True)
     vm.program_up()
     check("old BIOS: starts from the disk", "no" in vm.out_of("test -d /sys/firmware/efi && echo yes || echo no"))
@@ -1619,7 +1620,7 @@ def scenario_bios(a, out, ports):
     check("old BIOS: a system that does not start gives way to the one before",
           vm.out_of("grep -o 'aow.slot=.' /proc/cmdline") == "aow.slot=A" and "aow_failed=1" in vm.out_of(env), vm.out_of(env))
 
-    def gives_way(what, spoil=":"):
+    def gives_way(what, spoil=":", of="old BIOS"):
         """The one that does not start is no new one on trial, but the one that is always started. And nobody has a keyboard."""
         vm.confirmed()
         vm.sh(f"mount {FIRST_PART} /mnt; {spoil}; python3 -B -c 'import sys; sys.path.insert(0, \"/usr/lib/aow\"); import helper; "
@@ -1632,7 +1633,7 @@ def scenario_bios(a, out, ports):
             vm.program_up()
         now = vm.out_of("grep -o 'aow.slot=.' /proc/cmdline")
         print(f"     {what}: {now} after {time.monotonic() - begun:.0f} s", flush=True)
-        check(f"old BIOS: {what}", "aow_slot=B" in chosen and now == "aow.slot=A", (chosen, now, vm.out_of(env)))
+        check(f"{of}: {what}", "aow_slot=B" in chosen and now == "aow.slot=A", (chosen, now, vm.out_of(env)))
     gives_way("a system that has become damaged gives way to the other one by itself")
     gives_way("and at once when its kernel can not be read", "truncate -s 5000 /mnt/agopenos/B/vmlinuz")
     check("old BIOS: and that one stays", vm.confirmed() and "aow_slot=A" in vm.out_of(env), vm.out_of(env))
@@ -1646,7 +1647,11 @@ def scenario_bios(a, out, ports):
     vm.sh("systemctl reboot --no-block")
     time.sleep(15)
     vm.ready(300)
+    vm.sh(f"mount -o ro {FIRST_PART} /mnt || true")      # busy when the system wants to write there
     wait("the program", 120, lambda: "200" in vm.out_of("curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/ || true"), 1)
+    time.sleep(7)
+    vm.sh("umount /mnt || true")
+    print("     while that was busy:", vm.out_of("journalctl -b -q -o cat -u aow-health | tail -n 3"), flush=True)
     with contextlib.suppress(TimeoutError):
         wait("all of its tries again", 60, lambda: "aow_starts=3" not in vm.out_of(env), 3)
     page = vm.out_of("cat /sys/class/drm/card*-*/status; echo; date +%s; stat -c %Y /run/aow-system/page-alive; systemctl show -P ActiveState aow-health aow-kiosk").split()
@@ -1657,6 +1662,8 @@ def scenario_bios(a, out, ports):
     vm = boot(out, disk, ports, "uefi")       # the same disk in a newer machine
     vm.program_up()
     check("installed on an old machine: starts on one with UEFI, too", "yes" in vm.out_of("test -d /sys/firmware/efi && echo yes || echo no"))
+    gives_way("when its kernel can not be read it gives way at once, too", of="UEFI")       # (the one in B is still damaged)
+    check("UEFI: and that one stays", vm.confirmed() and "aow_slot=A" in vm.out_of(env) and "aow_failed=1" in vm.out_of(env), vm.out_of(env))
     vm.off()
 
 
@@ -2153,7 +2160,7 @@ def scenario_faults(a, out, ports):
         f.write(bytes([byte[0] ^ 1]))
     s = make_stick(out, "damaged", mib, [damaged])
     os.unlink(damaged)
-    env = f"mkdir -p /mnt; mount -o ro {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; ls /mnt/agopenos/B; umount /mnt"
+    env = f"mkdir -p /mnt; mount {FIRST_PART} /mnt; head -c 1024 /mnt/agopenos/grubenv | tr '#' ' '; ls /mnt/agopenos/B; umount /mnt"
     vm.plug(s, "damaged")
     r = vm.job("update", {"source": "usb"}, 400)
     now = vm.out_of(env)

@@ -2535,6 +2535,13 @@ class Helper(unittest.TestCase):
                     mock.patch.object(helper.os.path, "getmtime", side_effect=OSError("no page")):
                 cut_short(at, 9)
                 self.assertEqual(at.env(), {"aow_slot": running, **env, "aow_starts": after})
+        # What it writes to is busy for a moment: that is no reason to leave it at that.
+        real, busy = helper.mounted, [OSError("already mounted or mount point busy"), None]
+        with self.slots("A", aow_starts="3") as at, mock.patch.object(helper, "monitor", return_value=False), contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(helper.os.path, "getmtime", side_effect=OSError("no page")), \
+                mock.patch.object(helper, "mounted", side_effect=lambda *a: (_ for _ in ()).throw(busy.pop(0)) if busy and busy[0] else real(*a)):
+            cut_short(at, 4)
+            self.assertEqual(at.env(), {"aow_slot": "A", "aow_starts": "1"})
         with self.slots("A", aow_starts="1") as at:     # an ordinary start: nothing is written for it
             with mock.patch.object(helper, "grubenv_write") as write:
                 cut_short(at, 3)
@@ -3411,6 +3418,38 @@ save_env() { f=$2; shift 2; for k; do { grep -v "^$k=" "$f"; echo "$k=${!k}"; } 
         self.starts(1)
         entries = re.findall(r'^\s*menuentry "([^"]+)"', pathlib.Path(f"{TOP}/rootfs/usr/share/aow/grub-disk.cfg").read_text(encoding="utf-8"), re.M)
         self.assertEqual([entries[int(n)] for n in self.fallback], ["AgOpenOS - previous version"])
+
+    def entry(self, platform, bad, slots="AB", **env):
+        """What the first entry of the menu does, with the kernels of these slots damaged: GRUB reads them, and the firmware refuses them."""
+        with tempfile.TemporaryDirectory(dir=TMP) as top:
+            for slot in slots:
+                os.makedirs(f"{top}/agopenos/{slot}")
+                pathlib.Path(f"{top}/agopenos/{slot}/version.json").touch()
+            pathlib.Path(f"{top}/agopenos/grubenv").write_text("".join(f"{k}={v}\n" for k, v in env.items()), newline="\n")
+            menu = pathlib.Path(f"{TOP}/rootfs/usr/share/aow/grub-disk.cfg").read_text(encoding="utf-8").partition('menuentry "AgOpenOS - safe')[0]
+            menu = menu.replace("($root)", pathlib.Path(top).as_posix()).replace('menuentry "AgOpenOS"', "entry()")
+            words = self.WORDS + f'''grub_platform={platform}
+linux() {{ for w; do case $w in aow.slot=*) seen=${{w#*=}};; esac; done; }}
+initrd() {{ :; }}
+boot() {{ case "{bad}" in *$seen*) echo "no-$seen"; return 1;; esac; echo "boot-$seen"; exit; }}
+reboot() {{ echo reboot; exit; }}
+'''
+            seen = subprocess.run(["bash", "-c", words + menu + "entry\nboot\necho end\n"], check=True, capture_output=True, text=True).stdout.split()
+            self.env = dict(line.split("=", 1) for line in pathlib.Path(f"{top}/agopenos/grubenv").read_text().splitlines())
+        return " ".join(seen)
+
+    def test_a_damaged_kernel_on_a_machine_with_uefi(self):
+        """After one that it has refused some firmware breaks down with the next one: so the machine starts anew, with the other system."""
+        self.assertEqual(self.entry("efi", ""), "boot-A")
+        self.assertEqual(self.entry("efi", "B", aow_slot="B"), "no-B reboot")
+        self.assertEqual({k: self.env.get(k) for k in ("aow_slot", "aow_failed", "aow_starts")}, {"aow_slot": "A", "aow_failed": "1", "aow_starts": "0"})
+        self.assertEqual(self.entry("efi", "B", **self.env), "boot-A")
+        self.assertEqual(self.entry("efi", "B", aow_slot="B", aow_trial="1"), "no-B reboot")        # a new version
+        self.assertEqual((self.env["aow_slot"], self.env["aow_trial"], self.env["aow_tried"]), ("A", "0", "0"))
+        # Round and round would be no better: with none to go to, or the other one known for not starting, it ends as an old BIOS does.
+        self.assertEqual(self.entry("efi", "A", slots="A"), "no-A end")
+        self.assertEqual(self.entry("efi", "AB", aow_slot="A", aow_failed="1"), "no-A end")
+        self.assertEqual(self.entry("pc", "B", aow_slot="B"), "no-B end")       # (and GRUB takes the entry to fall back to)
 
     def test_a_new_version_on_trial(self):
         self.assertEqual(self.starts(2, aow_slot="B", aow_trial="1"), "B A")

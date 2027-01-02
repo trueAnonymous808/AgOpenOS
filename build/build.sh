@@ -230,7 +230,7 @@ cp /usr/lib/shim/mmx64.efi.signed "$efi/mmx64.efi"
 cp /usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed "$efi/grubx64.efi"
 # Older Atom tablets: a 64-bit processor behind 32-bit firmware. Not signed.
 grub-mkimage -O i386-efi -p /EFI/debian -o "$efi/bootia32.efi" part_gpt part_msdos fat normal linux \
-	loadenv test echo search search_label configfile efifwsetup efi_gop efi_uga all_video boot sleep minicmd
+	loadenv test echo search search_label configfile efifwsetup efi_gop efi_uga all_video boot sleep minicmd reboot
 # Machines without UEFI (bios.py puts it in front of the partitions).
 cp /usr/lib/grub/i386-pc/boot.img "$efi/bios-boot.img"
 grub-mkimage -O i386-pc -p '(,gpt1)/EFI/debian' -o "$efi/bios-core.img" biosdisk part_gpt part_msdos fat normal linux \

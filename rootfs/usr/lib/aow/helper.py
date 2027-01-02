@@ -949,10 +949,10 @@ def health():
             pass
         good = good + 1 if ok else 0
         if good and not shown or answers and not kept and not monitor():
-            shown, kept = bool(good), True
             try:
-                once_more(shown)
-            except Exception as e:      # the start can be confirmed all the same
+                once_more(bool(good))
+                shown, kept = bool(good), True
+            except Exception as e:      # again at the next look; and the start can be confirmed all the same
                 print(f"one more try: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         if good >= 6:
             break
