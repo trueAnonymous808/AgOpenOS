@@ -44,7 +44,8 @@ class Words:
 
 
 Tick = collections.namedtuple("Tick", "t east north heading speed sections auto")       # of the tool; seconds of the guest's clock
-State = collections.namedtuple("State", "automatic sections clients reported area")     # the ISOBUS button of the program
+State = collections.namedtuple("State", "automatic sections clients reported area terminal")     # the ISOBUS button of the program
+Terminal = collections.namedtuple("Terminal", "name answers sections open rate")        # on a serial cable; rate in kg/ha, below 0 when it says none
 
 
 def tick(data):
@@ -72,10 +73,25 @@ def state(data):
             w.take("ssf")
         w.take("iiiisi")
     w.take("B")
-    if not w.take("B")[0]:
-        return State(0, 0, 0, 0, area)
-    automatic, sections, clients, low, high = w.take("BBBII")
-    return State(automatic, sections, clients, high << 32 | low, area)
+    isobus = (0, 0, 0, 0)
+    if w.take("B")[0]:
+        *isobus, low, high = w.take("BBBII")
+        isobus.append(high << 32 | low)
+    if w.take("B")[0]:
+        w.take("dddd")
+    w.take("Bs")
+    if w.take("B")[0]:
+        w.take("BBBBBiifsss")
+    for _ in range(w.take("B")[0]):
+        w.take("sBBfff")
+    if w.take("B")[0]:
+        w.take("BBBii")
+    w.take("fffB")
+    terminal = None
+    if w.take("B")[0]:
+        name, answers, sections, low, high, rate = w.take("sBBIIf")
+        terminal = Terminal(name, answers, sections, f"{low:032b}"[::-1][:sections], rate)
+    return State(*isobus, area, terminal)
 
 
 class Seen:
@@ -84,11 +100,15 @@ class Seen:
     def __init__(self):
         self.ticks, self.states, self.told, self.wrong = [], [], [], []
         self.terminal = {}          # of the implement's own screen: the last message of each kind
+        self.client, self.came = "", 0.0        # the page's name to the program; when its last word of the tractor came
 
     def take(self, data):
         try:
             if data[0] == 2:
                 self.ticks.append(tick(data))
+                self.came = time.monotonic()
+            elif data[0] == 7:
+                self.client = Words(data).take("s")[0]
             elif data[0] == 5:
                 now = state(data)
                 at = self.ticks[-1].t if self.ticks else 0
@@ -109,7 +129,11 @@ class Seen:
 
     @property
     def now(self):
-        return self.states[-1][1] if self.states else State(0, 0, 0, 0, 0)
+        return self.states[-1][1] if self.states else State(0, 0, 0, 0, 0, None)
+
+    def clock(self):
+        """The guest's, for what happens at this end of a cable."""
+        return self.ticks[-1].t + time.monotonic() - self.came if self.ticks else 0.0
 
     def since(self, t):
         return [text for at, text in self.told if at >= t]

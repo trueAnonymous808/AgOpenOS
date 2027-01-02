@@ -2985,10 +2985,11 @@ def scenario_evening(a, out, ports):
 
 class Receiver:
     """A GNSS receiver on a USB cable (QEMU's FTDI adapter)."""
+    name = "gps"
 
     def __init__(self, vm):
-        self.vm, path = vm, f"{vm.out}/gps.sock"
-        vm.qmp("chardev-add", id="gps", backend={"type": "socket", "data": {
+        self.vm, path = vm, f"{vm.out}/{self.name}.sock"
+        vm.qmp("chardev-add", id=self.name, backend={"type": "socket", "data": {
             "addr": {"type": "unix", "data": {"path": path}}, "server": True, "wait": False}})
         self.sock = socket.socket(socket.AF_UNIX)
         self.sock.connect(path)
@@ -3006,7 +3007,7 @@ class Receiver:
     def plug(self):
         for _ in range(100):
             try:
-                return self.vm.qmp("device_add", driver="usb-serial", bus="xhci.0", chardev="gps", id="gps", **{"always-plugged": True})
+                return self.vm.qmp("device_add", driver="usb-serial", bus="xhci.0", chardev=self.name, id=self.name, **{"always-plugged": True})
             except RuntimeError as e:       # the old one is not quite gone yet
                 if "in use" not in str(e) and "uplicate" not in str(e):
                     raise
@@ -3014,7 +3015,7 @@ class Receiver:
         raise RuntimeError("the receiver can not be plugged")
 
     def pull(self):
-        self.vm.qmp("device_del", id="gps")
+        self.vm.qmp("device_del", id=self.name)
 
 
 def program_settings(vm, **change):
@@ -4692,7 +4693,13 @@ def scenario_pages(a, out, ports):
     screen_trial.pages(sys.modules[__name__], a, out, ports)
 
 
-PORTS = {"ask": 33100, "deeds": 33900, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
+def scenario_terminal(a, out, ports):
+    """A spreader's own terminal on a serial cable: found by itself, worked with on a field, pulled, and the program dies."""
+    import terminal_trial
+    terminal_trial.trial(sys.modules[__name__], a, out, ports)
+
+
+PORTS = {"terminal": 34200, "ask": 33100, "deeds": 33900, "speak": 33600, "implement": 33200, "machines": 33300, "screen": 33400, "pages": 33500, "implementweak": 33700, "screenweak": 33800, "main": 21000, "update": 22000, "repair": 23000, "start": 24000, "remote": 25000, "together": 26000, "faults": 27000, "bios": 28000,
          "cuts": 29000, "cuts2": 29500, "links": 30000, "crash": 30500, "weak": 30700, "acres": 30800, "lost": 30900, "wifi": 30950, "air": 34000, "day": 31000, "evening": 32000, "older": 33000}
 
 

@@ -137,15 +137,48 @@ def port_id(name):
     return ""
 
 
+def holders(path):
+    """The processes that have it open."""
+    found = set()
+    for link in glob.glob("/proc/[0-9]*/fd/*"):
+        with contextlib.suppress(OSError):
+            if os.readlink(link) == path:
+                found.add(link.split("/")[2])
+    return found - {str(os.getpid())}
+
+
+@contextlib.contextmanager
+def only_ours(path):
+    """The guidance program looks for an implement's terminal on every cable that it may open: it asks there in one protocol after the other, each at a
+    speed of its own, and that would go out on the bus and set the adapter to a wrong speed. It may not open this one any more, and what it has begun
+    ends within seconds. One that was set to this very port by hand never lets go of it: that is not waited for longer."""
+    mode = os.stat(path).st_mode & 0o777
+    os.chmod(path, 0o600)
+    try:
+        until = time.monotonic() + 10
+        while holders(path) and time.monotonic() < until:
+            time.sleep(0.2)
+        yield
+    finally:
+        with contextlib.suppress(OSError):      # pulled
+            os.chmod(path, mode)
+
+
 def main():
     name, card = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else ""
     if not card:
         if not same_serial(load_settings()["can"], port_id(name)):
             return
         card = next(f"can{n}" for n in range(100) if not os.path.exists(f"/sys/class/net/can{n}"))
-    port = os.open(name if name.startswith("/") else f"/dev/{name}", os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-    fcntl.ioctl(port, termios.TIOCEXCL)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())        # so that the card goes too
+    path = name if name.startswith("/") else f"/dev/{name}"
+    with only_ours(path):
+        serve(name, path, card)
+
+
+def serve(name, path, card):
+    port = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    fcntl.ioctl(port, termios.TIOCEXCL)
     kind = find_kind(port)
     subprocess.run(["ip", "link", "add", "dev", card, "type", "vcan"], check=True)      # aow-can@.service switches it on
     try:

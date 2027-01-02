@@ -3209,6 +3209,21 @@ class CanSerial(unittest.TestCase):
         self.assertFalse(common.same_serial("", can))
         self.assertTrue(common.same_serial(socket_, can), "chosen with an older version, which knew the socket only")
 
+    def test_the_program_keeps_off_the_port(self):
+        """The guidance program asks on every cable that it may open whether an implement's terminal is there, each time at another speed: not on this one, and what it has begun ends first."""
+        import canserial
+        mode, there, seen = [0o100660], [{"77"}, {"77"}, set()], []
+        with mock.patch.object(canserial.os, "stat", lambda p: types.SimpleNamespace(st_mode=mode[-1])), mock.patch.object(canserial.os, "chmod", lambda p, m: mode.append(m)), \
+                mock.patch.object(canserial, "holders", lambda p: seen.append(mode[-1]) or there.pop(0)), mock.patch.object(canserial.time, "sleep", lambda s: None):
+            with canserial.only_ours("/dev/ttyUSB0"):
+                self.assertEqual((mode, there, seen), ([0o100660, 0o600], [], [0o600] * 3))
+            self.assertEqual(mode[-1], 0o660)
+            now = iter(range(0, 1000, 4))       # somebody set to this port by hand never lets go: then it is as before, and not never
+            with mock.patch.object(canserial, "holders", lambda p: {"77"}), mock.patch.object(canserial.time, "monotonic", lambda: next(now)), contextlib.suppress(SystemExit):
+                with canserial.only_ours("/dev/ttyUSB0"):
+                    sys.exit()
+            self.assertEqual(mode[-2:], [0o600, 0o660])
+
     def test_the_page_shows_which_one_is_chosen(self):
         for chosen, on in (("x-port0", True), ("x-port0+1a86:7523:0264", False), ("", False)):
             with mock.patch.object(server.glob, "glob", lambda p: ["/dev/serial/by-path/x-port0"]), mock.patch.object(server, "load_settings", lambda: {"can": chosen}):

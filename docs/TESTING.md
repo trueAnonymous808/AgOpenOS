@@ -50,6 +50,8 @@ summary page. The records (`vm-records`) hold screenshots and logs.
 - **implement**: an imitation sprayer of eight sections on the ISOBUS and a field of six passes: it joins the task controller, its sections
   go by the map (fresh and worked ground, the boundary), the ISOBUS button and its own switch, a valve that does not open, its cable, the task
   controller, the adapter and the program gone and back. At the end the painted ground is laid over what its valves really sprayed.
+- **terminal**: a fertiliser spreader's own terminal on a serial cable, as a QUANTRON-E2 speaks TUVR: found by itself while a serial CAN adapter is left alone, the rate set from the tablet, a field with
+  Start and Stop at the terminal, the cable pulled, the program killed, and the tablet switched off while it spreads; what was painted is compared with what was spread.
 - **implementweak**, **screenweak**: the trials implement and screen on a machine whose processors together do as much as one of the build
   computer. They go over a cable that loses nothing: a frame that is missing there is the fault of a program.
 - **machines**: twelve descriptions that real implements sent once (Amazone, Kuhn, Sky, John Deere, Müller, Kverneland, Sulky and others, from a
