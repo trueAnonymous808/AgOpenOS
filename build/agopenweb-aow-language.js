@@ -71,10 +71,13 @@
   // "done" is what the program tells back. How everything is now goes to the system's page for the tiles: at once when it changes.
   let deeds = null;
   if (typeof AgronikaDeeds !== 'undefined') {
-    let toast = null, was = '', at = 0;
+    // After a silence the program first takes the control from a screen that it has not heard for 1.5 s, and that comes a moment behind its first
+    // word: an order in between was refused. It looks every 100 ms. The look below comes every 200 ms and misses only what was too short for that.
+    let toast = null, was = '', at = 0, apart = 0;
+    const linked = () => { if (connState !== 'connected') apart = performance.now(); return connState === 'connected' && performance.now() - apart > 400; };
     if (typeof showHostToast === 'function') { const show = showHostToast; showHostToast = (msg, stays) => { show(msg, stays); toast = { text: toastMsg, at: performance.now() }; }; }
     deeds = AgronikaDeeds.make({ send: c => transport.send(c), tick: () => tick, config: () => config, flags: () => (scene && scene.flags ? scene.flags.length : null),
-      linked: () => connState === 'connected', mine: () => iHoldControl, said: () => toast,
+      linked, mine: () => iHoldControl, said: () => toast,
       sim: () => statusBar && { on: !!statusBar.simEnabled, speed: statusBar.simSpeedKph || 0, ten: !!statusBar.sim10x },
       view: { get: () => ({ scale: pxPerM, tilt: pitch, steep: MAX_PITCH }), set: v => { pxPerM = v.scale; pitch = v.tilt; } },        // the program keeps both by itself
       bounded: () => !!(scene && scene.boundaries && scene.boundaries.length) });

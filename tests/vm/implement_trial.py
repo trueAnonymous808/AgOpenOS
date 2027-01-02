@@ -337,6 +337,18 @@ def cards_lost(vm):
     return out
 
 
+def faults(log, lost):
+    """What the two should not have had to say to each other. A card of the virtual machine holds five frames, and on a busy computer one is lost now and then: then a transfer runs out of time (reason 3),
+    and it is made once more. That alone is no fault, and only as often as the cards themselves (lost: cards_lost) say that they had no room."""
+    odd = [x for x in log if x["what"] in ("not known to it", "asks for what is not there", "refused", "no answer")]
+    late = [x for x in odd if x["what"] == "refused" and x.get("at") == "the parts" and str(x.get("answer")).startswith("ff03")]
+    if not late or any(x not in late and not (x["what"] == "no answer" and x.get("to") == "handed over") for x in odd):
+        return odd
+    cards = lost()
+    print("     a transfer ran out of time:", odd, cards, flush=True)
+    return odd if sum(c.get("over_errors", 0) for c in cards.values()) < len(late) else []
+
+
 def begin(run, a, out, ports, name, cards=True, weak=False):
     """A machine with the program on it, its tractor, and a page that has the control. Without cards the two ends of the cable are a
     pair that Linux makes itself: it loses nothing, while a card of the virtual machine has room for five frames only and
@@ -529,7 +541,7 @@ def trial(run, a, out, ports, name="implement", **how):
     check("implement: the valves do not chatter", len(changes) < 90, len(changes))
     area = seen.now.area
     check("implement: the worked hectares are the sprayed ones", abs(area - square(ground)) < 0.05 * square(ground), (area, square(ground), square(truth)))
-    odd = [x for x in sprayer.log if x["what"] in ("not known to it", "asks for what is not there", "refused", "no answer")]
+    odd = faults(sprayer.log, lambda: cards_lost(vm))
     check("implement: neither asks for what the other does not know", not odd, odd[:6])
 
     # --- a tool with other sections, and the program anew
@@ -624,7 +636,7 @@ def machines(run, a, out, ports):
                 if it.valves()[-1][1] != want or seen.now.reported != bits:
                     bad.append((want, it.valves()[-1][1], f"{seen.now.reported:b}"[::-1], seen.ticks[-1].sections))
             check(f"machines: {short} opens the sections that are wanted, and tells so", not bad, bad)
-        odd = [x for x in it.read() if x["what"] in ("not known to it", "asks for what is not there", "refused", "no answer")]
+        odd = faults(it.read(), lambda: cards_lost(vm))
         check(f"machines: {short}: neither asks for what the other does not know", not odd, odd[:6])
         it.stop()
         soon(run, "it to be gone", 20, lambda: seen.now.sections == 0)

@@ -2970,11 +2970,14 @@ const deedsGet = () => {
   statusBar = null; const out = [made.sim()]; statusBar = { simEnabled: true, simSpeedKph: 7.5, sim10x: false }; out.push(made.sim()); statusBar = { simEnabled: false }; out.push(made.sim());
   out.push(made.view.get()); made.view.set({ scale: 8, tilt: 0.5 }); out.push([pxPerM, pitch]);
   out.push(made.bounded()); scene = { boundaries: [] }; out.push(made.bounded()); scene = { boundaries: [[0, 0]] }; out.push(made.bounded()); return out; };
+// Whether an order can go out: [how the link is, when] one after the other.
+const linkGet = () => [['connecting', 0], ['connected', 100], ['connected', 1000], ['quiet', 2000], ['connected', 2010], ['connected', 2390], ['connected', 2410], ['disconnected', 3000], ['connected', 9000]]
+  .map(([state, at]) => { connState = state; now = at; return made.linked(); });
 // What the control box says: a roll that was never anything but 0 comes from no tilt sensor, a sensor that says 0 is none.
 const box = () => {
   const at = (roll, load) => { tick.roll = roll; tick.chartPwm = -40; statusBar = { ...statusBar, actualSteerAngle: -3.5, sensorPercent: load }; alive(); return signs.at(-1).box; };
   connState = 'connected'; return [at(0, 0), at(1.5, 20), at(0, 20), (tick = null, alive(), 'box' in signs.at(-1))]; };
-if (process.argv[2] === 'deeds' || process.argv[2] === 'box') { console.log(JSON.stringify(process.argv[2] === 'box' ? box() : deedsGet())); process.exit(); }
+if (process.argv[2] === 'deeds' || process.argv[2] === 'box') { console.log(JSON.stringify(process.argv[2] === 'box' ? box() : process.argv[3] ? linkGet() : deedsGet())); process.exit(); }
 if (process.argv[2] === 'drove' || process.argv[2] === 'sets') { console.log(JSON.stringify(process.argv[2] === 'sets' ? sets() : drove())); process.exit(); }
 for (const f of heard.click) f({ type: 'click', target: { closest: s => s === 'a[target=_blank][href]' && { href: 'https://c.example/' } }, preventDefault() {}, stopPropagation() {} });
 console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: signs, said: shown, stick: [opened, kept], links, covered: (() => { const say = covered => { onMessage({ origin: 'http://localhost:5180', source: parent, data: { covered } }); renderSkia(); return drawn; }; renderSkia(); return [drawn, say(true), say(false)]; })() }[process.argv[2]] || out));
@@ -2997,6 +3000,11 @@ console.log(JSON.stringify(process.argv[2] === 'found' ? found() : { ready: sign
         r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "deeds"], capture_output=True, text=True)
         self.assertEqual(json.loads(r.stdout or "null"), [None, {"on": True, "speed": 7.5, "ten": False}, {"on": False, "speed": 0, "ten": False},
                                                           {"scale": 4, "tilt": 0, "steep": 1.1}, [8, 0.5], False, False, True], r.stderr)
+
+    def test_link_after_a_silence(self):
+        """The program was silent for a moment and is back: it may have taken the control from this screen meanwhile, and tells so only after its first word. An order in between was refused."""
+        r = subprocess.run(["node", "-e", self.JS, str(TOP / "build/agopenweb-aow-language.js"), "deeds", "link"], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout or "null"), [False, False, True, False, False, False, True, False, True], r.stderr)
 
     def test_said(self):
         """What the program says is shown as before; only the end of steering is remembered, until it is on again, and nothing else that is said."""

@@ -3,6 +3,7 @@ import collections
 import importlib.util
 import pathlib
 import struct
+import sys
 import unittest
 
 spec = importlib.util.spec_from_file_location("implement", pathlib.Path(__file__).parent / "vm/implement.py")
@@ -567,6 +568,37 @@ class Waiting(unittest.TestCase):
         heard = []
         implement.read_all(Card([implement.FRAME.pack(0x123, 8, bytes(8))]), lambda *what: heard.append(what))
         self.assertEqual(heard, [])
+
+
+class LostFrames(unittest.TestCase):
+    """A card of the virtual machine holds five frames: on a busy computer one is lost now and then, and then a transfer runs out of time. Only that is no fault."""
+    ABORT = {"t": 25.513, "what": "refused", "at": "the parts", "answer": "ff03ffffff00e700"}
+    SILENT = {"t": 30.717, "what": "no answer", "to": "handed over"}
+    WHOLE = {"can0": {"packets": 410, "over_errors": 0, "sent": 8868}, "can1": {"packets": 8868, "over_errors": 0, "sent": 410}}
+    ONE_LOST = {"can0": {"packets": 502, "over_errors": 1, "sent": 8880}, "can1": {"packets": 8880, "over_errors": 0, "sent": 503}}
+
+    def setUp(self):
+        sys.path.insert(0, str(pathlib.Path(__file__).parent / "vm"))
+        self.addCleanup(sys.path.pop, 0)
+        import implement_trial
+        self.faults = implement_trial.faults
+
+    def test_nothing_was_refused(self):
+        self.assertEqual(self.faults([{"what": "speed"}], lambda: self.fail("nobody asks the cards then")), [])
+
+    def test_a_transfer_that_lost_a_frame(self):
+        self.assertEqual(self.faults([self.ABORT, self.SILENT], lambda: self.ONE_LOST), [])
+
+    def test_no_frame_was_lost(self):
+        self.assertEqual(self.faults([self.ABORT, self.SILENT], lambda: self.WHOLE), [self.ABORT, self.SILENT])
+
+    def test_another_refusal_is_a_fault_all_the_same(self):
+        other = [{**self.ABORT, "answer": "ff02ffffff00e700"}, {"what": "refused", "at": "the pages", "answer": "12"}, {"what": "not known to it", "answer": "0d"}, {"what": "no answer", "to": "0x12"}]
+        for one in other:
+            self.assertEqual(self.faults([self.ABORT, one], lambda: self.ONE_LOST), [self.ABORT, one])
+
+    def test_more_transfers_than_frames(self):
+        self.assertEqual(len(self.faults([self.ABORT, self.ABORT], lambda: self.ONE_LOST)), 2)
 
 
 if __name__ == "__main__":

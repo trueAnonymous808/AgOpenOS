@@ -12,7 +12,7 @@ import pathlib
 import time
 import urllib.request
 
-from implement_trial import HERE, Implement, begin, cards_lost, plug_in, soon, task_controller, unplug, watcher
+from implement_trial import HERE, Implement, begin, cards_lost, faults, plug_in, soon, task_controller, unplug, watcher
 
 HERE_IT_IS = "127.0.0.1\tISOBUS (can0)"
 AUTO, BOOM, OK, BUTTON, RATE = 5001, 5002, 5003, 6001, 9001
@@ -182,7 +182,7 @@ def trial(run, a, out, ports, name="screen", **how):
     time.sleep(3)
     check("screen: it is in front of the task controller's own page", len(sets()) > 1 and own(), told())
     check("screen: the task controller goes on working", seen.now.sections == 8 and not it.since(t, "lost"), (seen.now, it.log[-5:]))
-    check("screen: nothing that it asked for was refused", not [x for x in it.log if x["what"] in ("refused", "no answer")], [x for x in it.log if x["what"] in ("refused", "no answer")])
+    check("screen: nothing that it asked for was refused", not (odd := faults([x for x in it.log if x["what"] in ("refused", "no answer")], lambda: cards_lost(vm))), odd)
 
     # --- its keys
     soon(run, "automatic", 20, lambda: seen.now.automatic and any("Automatic" in w for w in shown()))
