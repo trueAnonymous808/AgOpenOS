@@ -150,14 +150,20 @@ def journal(*args):
     return r.stdout.decode("utf-8", "replace")
 
 
+# What the log is asked for, each by itself: a loss of power can damage a file of it, and journalctl leaves the whole file out as soon as one of
+# the things that it is asked for leads to the damaged place. Asked for all at once, the proper shutdown before that was gone, too, and so was every fault.
+ASKED = ((f"MESSAGE_ID={SHUTDOWN}",), (f"MESSAGE_ID={STOPPING}", "UNIT=aow-watch.service"), (f"MESSAGE_ID={STOPPING}", *(f"UNIT={u}" for u in KINDS)),
+         (f"MESSAGE_ID={FAILED}",), ("_TRANSPORT=kernel", *(f"PRIORITY={n}" for n in range(4))), tuple(f"_SYSTEMD_UNIT={u}" for u in OWN))
+
+
 def gather():
-    match = [f"MESSAGE_ID={FAILED}", "+", f"MESSAGE_ID={SHUTDOWN}", "+", "_TRANSPORT=kernel", *(f"PRIORITY={n}" for n in range(4)),
-             "+", f"MESSAGE_ID={STOPPING}", *(f"UNIT={u}" for u in ("aow-watch.service", *KINDS)),
-             "+", *(f"_SYSTEMD_UNIT={u}" for u in OWN)]
-    entries = []
-    for line in journal(f"--since=-{DAYS}d", "--output-fields=MESSAGE,MESSAGE_ID,UNIT,UNIT_RESULT,_SYSTEMD_UNIT,_TRANSPORT,_BOOT_ID", *match).splitlines():
-        try:
-            entries.append(json.loads(line))
-        except ValueError:
-            continue        # a line cut off by a power loss
-    return events(entries, json.loads(journal("--list-boots") or "[]"), time.time())
+    boots = json.loads(journal("--list-boots") or "[]")
+    place, entries = {b["boot_id"]: n for n, b in enumerate(boots)}, []
+    for match in ASKED:
+        for line in journal(f"--since=-{DAYS}d", "--output-fields=MESSAGE,MESSAGE_ID,UNIT,UNIT_RESULT,_SYSTEMD_UNIT,_TRANSPORT,_BOOT_ID", *match).splitlines():
+            try:
+                entries.append(json.loads(line))
+            except ValueError:
+                continue        # a line cut off by a power loss
+    entries.sort(key=lambda e: (place.get(e.get("_BOOT_ID"), -1), int(e.get("__MONOTONIC_TIMESTAMP", 0))))     # as they came: the clock may have been set in between
+    return events(entries, boots, time.time())

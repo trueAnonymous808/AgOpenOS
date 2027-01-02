@@ -945,6 +945,26 @@ class Report(unittest.TestCase):
         self.assertEqual(self.found(self.down("a", 990), clean), [])
         self.assertEqual(self.found(now=5000 + 15 * 86400), [])         # too long ago
 
+    def test_a_log_that_a_loss_of_power_damaged(self):
+        """journalctl leaves a whole file out as soon as one of the things that it is asked for leads to a damaged place in it: what else was asked for with it is gone too."""
+        log = [self.entry("b", 2100, MESSAGE_ID=report.FAILED, UNIT="agopenweb.service", UNIT_RESULT="watchdog", __MONOTONIC_TIMESTAMP="10"),
+               {**self.down("b", 2000), "__MONOTONIC_TIMESTAMP": "90"}, self.entry("a", 990, MESSAGE_ID=report.SHUTDOWN, __MONOTONIC_TIMESTAMP="50")]
+        asked = []
+
+        def journal(*args):
+            if "--list-boots" in args:
+                return json.dumps([{"boot_id": b, "last_entry": last * 1000000} for b, last in (("a", 1000), ("b", 2000), ("c", 5000))])
+            match = [a for a in args if not a.startswith("-")]
+            asked.append(match)
+            if any(a.startswith("PRIORITY=") for a in match):
+                return ""
+            return "\n".join(json.dumps(e) for e in log if all(any(e.get(k) == v for k, v in (m.split("=", 1) for m in match) if k == key) for key in {m.split("=", 1)[0] for m in match})) + "\n{cut o"
+        with mock.patch.object(report, "journal", journal), mock.patch.object(report.time, "time", lambda: 5000):
+            found = report.gather()
+        self.assertEqual([(e["what"], e["time"]) for e in found], [("program", 2100)])      # before the end of its start, though the clock was set back in between
+        self.assertTrue(any("_TRANSPORT=kernel" in m for m in asked) and any("_SYSTEMD_UNIT=aow-system.service" in m for m in asked), asked)
+        self.assertEqual([m for m in asked if "+" in m], [])
+
     def test_parts(self):
         ends = self.down("a", 990), self.down("b", 1990)
         found = self.found(
