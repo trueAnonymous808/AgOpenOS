@@ -3876,22 +3876,25 @@ def scenario_ask(a, out, ports):
         return [q["ask"] for t in r.get("topics", []) for q in t["all"]]
     check("ask: its licence comes with it", "Apache License" in vm.out_of("cat /usr/share/doc/agopenai/copyright 2>&1 | head -n 5"))
     check("ask: nothing of it runs before the first question", vm.api("state")["ask"] and runs() == "inactive", runs())
-    # It gets by with 80 MB: no more is there for it here. What it has used at most would say less, the files that it has read count in that, too.
-    vm.sh("systemctl set-property --runtime aow-ask.service MemoryMax=80M MemorySwapMax=0")
     began = time.time()
     first = titles("en")
     print(f"     the first answer after {time.time() - began:.1f} s", flush=True)
     check("ask: the first question starts it", len(first) > 100 and runs() == "active", len(first))
-    process = lambda: vm.out_of("systemctl show -P MainPID aow-ask.service; journalctl -b -k -o cat | grep -c 'Killed process' || true").split()      # noqa: E731
-    at_first = process()
     began = time.time()
     other = {lang: titles(lang) for lang in ("hu", "ur", "zh-Hans")}
     print(f"     three more languages in {time.time() - began:.1f} s", flush=True)
     check("ask: every question in other languages, too", all(len(t) == len(first) and t != first for t in other.values()), {k: len(t) for k, t in other.items()})
-    time.sleep(8)       # behind its answer it makes what only a question needs
-    used = vm.out_of("cd /sys/fs/cgroup/helper.slice/aow-ask.service; cat memory.max memory.peak; grep -E '^(anon|file) ' memory.stat; grep -E '^max ' memory.events").split()
-    print(f"     memory: {used}", flush=True)
-    check("ask: it needs little memory", used[0] == str(80 << 20) and process() == at_first and at_first[1:] == ["0"], (used, at_first, process()))      # killed, the next question would have started it anew, and nobody would have seen it
+    print(f"     one language right after the other: {int(vm.out_of('systemctl show -P MemoryPeak aow-ask.service')) >> 20} MB at most", flush=True)
+    # It gets by with 80 MB: no more is there for it from here on. One language after the other, as fast as somebody can choose them: behind each answer it makes what only a question needs.
+    # When it is killed, the next question starts it anew, and nobody sees it: so it has to be the same process all the time.
+    vm.sh("systemctl stop aow-ask.service; systemctl set-property --runtime aow-ask.service MemoryMax=80M MemorySwapMax=0")
+    processes = set()
+    for lang in ("en", "hu", "ur", "zh-Hans", "hu"):
+        titles(lang)
+        time.sleep(4)
+        processes.add(vm.out_of("systemctl show -P MainPID aow-ask.service").strip())
+    used = vm.out_of("cd /sys/fs/cgroup/helper.slice/aow-ask.service; cat memory.max memory.peak; journalctl -b -k -o cat | grep -c 'Killed process' || true").split()
+    check(f"ask: it needs little memory ({int(used[1]) >> 20} MB at most)", used[0] == str(80 << 20) and used[2] == "0" and len(processes) == 1 and "0" not in processes, (used, processes))
     r = vm.api("ask", {"do": "tape", "lang": "hu", "state": {"app": True}, "places": [[8, -8]] * 3, "tool": {"offset": 0.1, "overlap": 0, "turns": False}})
     check("ask: joints measured with a tape tell how the implement's offset has to be", (r["answer"].get("set") or {}).get("all", [[]])[0][2:4] == [0.1, 0.14], r)
     seen = vm.out_of("systemd-analyze security --no-pager aow-ask.service | tail -n 1")
