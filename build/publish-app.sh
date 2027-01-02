@@ -95,7 +95,7 @@ grep -q 'Together.SharedCoverage>()' "$wiring/BackendServices.cs" && grep -q 'To
 # program shows the button only where there is something to connect it to.
 screen=$tmp/app/Shared/AgOpenWeb.VirtualTerminal/VirtualTerminalService.cs
 sed -i 's|_settings.Settings.VtGatewayName, _gateways, |_settings.Settings.VtGatewayName, OwnCards.And(_gateways), |' "$screen"
-grep -q 'OwnCards.And(_gateways)' "$screen" && grep -q 'internal sealed record FoundGateway(' "$screen" && grep -q "const some = m.state !== 'off' || (m.gateways || \[\]).length > 0;" "$www/js/vt.js" &&
+grep -q 'OwnCards.And(_gateways)' "$screen" && grep -q 'internal sealed record FoundGateway(' "$screen" && grep -qE "\b(m|link)\.state !== 'off' \|\| \((m|link)\.gateways \|\| \[\]\)\.length > 0" "$www/js/vt.js" &&
 	grep -q 'Default = SwitchedFeature.VirtualTerminal;' "$tmp/app/Shared/AgOpenWeb.Models/FeatureSwitches.cs" ||
 	{ echo "AgOpenWeb shows the implement's own screen in another way: look at build/agopenweb-aow-screen.cs" >&2; exit 1; }
 cp "$here/agopenweb-aow-screen.cs" "$tmp/app/Shared/AgOpenWeb.VirtualTerminal/OwnCards.cs"
