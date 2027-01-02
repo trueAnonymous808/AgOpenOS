@@ -16,7 +16,7 @@ DynamicUser=true
 # Only what the map and the steering leave.
 Slice=helper.slice
 Nice=10
-# 40 MB as long as it only writes. Hearing takes up to 480 MB for some seconds, a voice up to 300, never both at once.
+# 60 MB as long as it only writes, and not more than 80 when the language is changed. Hearing takes up to 480 MB for some seconds, a voice up to 300, never both at once.
 MemoryMax=700M
 OOMScoreAdjust=500
 PrivateNetwork=true

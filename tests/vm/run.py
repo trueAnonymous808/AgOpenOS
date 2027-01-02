@@ -3876,15 +3876,20 @@ def scenario_ask(a, out, ports):
         return [q["ask"] for t in r.get("topics", []) for q in t["all"]]
     check("ask: its licence comes with it", "Apache License" in vm.out_of("cat /usr/share/doc/agopenai/copyright 2>&1 | head -n 5"))
     check("ask: nothing of it runs before the first question", vm.api("state")["ask"] and runs() == "inactive", runs())
+    # It gets by with 80 MB: no more is there for it here. What it has used at most would say less, the files that it has read count in that, too.
+    vm.sh("systemctl set-property --runtime aow-ask.service MemoryMax=80M MemorySwapMax=0")
     began = time.time()
     first = titles("en")
     print(f"     the first answer after {time.time() - began:.1f} s", flush=True)
     check("ask: the first question starts it", len(first) > 100 and runs() == "active", len(first))
+    began = time.time()
     other = {lang: titles(lang) for lang in ("hu", "ur", "zh-Hans")}
+    print(f"     three more languages in {time.time() - began:.1f} s", flush=True)
     check("ask: every question in other languages, too", all(len(t) == len(first) and t != first for t in other.values()), {k: len(t) for k, t in other.items()})
-    used = int(vm.out_of("systemctl show -P MemoryPeak aow-ask.service"))
-    print(f"     memory: {used >> 20} MB at most", flush=True)
-    check("ask: it needs little memory", used < 80 << 20, used)
+    time.sleep(8)       # behind its answer it makes what only a question needs
+    used = vm.out_of("cd /sys/fs/cgroup/helper.slice/aow-ask.service; cat memory.max memory.peak; grep -E '^(anon|file) ' memory.stat; grep -E '^(max|oom_kill) ' memory.events; systemctl show -P NRestarts aow-ask.service").split()
+    print(f"     memory: {used}", flush=True)
+    check("ask: it needs little memory", used[0] == str(80 << 20) and used[-3:] == ["oom_kill", "0", "0"] and runs() == "active", used)
     r = vm.api("ask", {"do": "tape", "lang": "hu", "state": {"app": True}, "places": [[8, -8]] * 3, "tool": {"offset": 0.1, "overlap": 0, "turns": False}})
     check("ask: joints measured with a tape tell how the implement's offset has to be", (r["answer"].get("set") or {}).get("all", [[]])[0][2:4] == [0.1, 0.14], r)
     seen = vm.out_of("systemd-analyze security --no-pager aow-ask.service | tail -n 1")
