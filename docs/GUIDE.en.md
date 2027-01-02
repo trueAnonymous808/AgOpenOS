@@ -107,6 +107,21 @@ needed once; from then on it connects at every start. The first time the pages c
 - **Not yet:** the implement's functions on the buttons of a joystick, and the implement's screen over the WiFi adapters of Proemion.
 - Tried with an imitation implement, also with the pages of real machines of ten makers. On a real one, try it standing still first.
 
+### A spreader's or sprayer's own terminal, on a serial cable
+
+A Rauch or Kuhn QUANTRON, a Bogballe CALIBRATOR, a Hardi HC 5500 and some more need no ISOBUS: the guidance program switches the sections through that
+terminal, and gives it the speed or the rate. It takes a USB to RS232 adapter and a cable with three wires.
+[How to connect each of them, and the first trial with an empty hopper](https://github.com/trueAnonymous808/AgOpenWeb/blob/develop/Docs/IMPLEMENT_TERMINAL.md).
+
+1. At a QUANTRON tick **TUVR** and **GPS km/h** (System/Test > data transfer).
+2. In the guidance program open **AgIO > COM ports**, switch **Implement terminal** on, and leave both boxes at **Automatic**. The dot turns green when it is found.
+3. Give the implement in the program as many sections as the terminal has, as wide as there.
+
+- A QUANTRON opens nothing before **Start** is pressed at it. From then on it opens and shuts by itself: keep people away.
+- **With the cable pulled or the tablet without power, its sections stay open.** Stop it at the terminal then.
+- A serial CAN adapter can stay plugged in beside it, once it is switched on under **Try the machine**.
+- Seen so far on a QUANTRON-E2 on a bench, without the spreader, with a small trial program; here with an imitated one only.
+
 ## Every day
 
 - **System > Before work** shows on one page whether GPS, the correction (NTRIP), the modules, the internet and the power

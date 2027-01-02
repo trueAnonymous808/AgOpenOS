@@ -107,6 +107,21 @@ Ezt csak egyszer kell, utána minden induláskor magától kapcsolódik. Az els�
 - **Még nem megy:** a munkagép funkcióit botkormány gombjaira tenni, és a Proemion WiFi-s átalakítóin át a munkagép képernyője.
 - Eddig utánzott munkagéppel próbáltuk, tíz gyártó valódi gépeinek lapjaival is. Valódi gépen először állva próbáld ki.
 
+### Szóró vagy permetező saját terminálja, soros kábelen
+
+A Rauch és a Kuhn QUANTRON, a Bogballe CALIBRATOR, a Hardi HC 5500 és még néhány terminál ISOBUS nélkül is megy: a vezetőprogram ezen a
+terminálon át kapcsolja a szakaszokat, és átadja neki a sebességet vagy a kijuttatott mennyiséget. USB–RS232 átalakító és háromeres kábel kell hozzá.
+[Melyiket hogyan kösd be, és az első próba üres tartállyal (angolul)](https://github.com/trueAnonymous808/AgOpenWeb/blob/develop/Docs/IMPLEMENT_TERMINAL.md).
+
+1. A QUANTRON-on pipáld be a **TUVR** és a **GPS km/h** sort (Rendszer/Teszt > Adatátvitel).
+2. A vezetőprogramban nyisd meg: **AgIO > COM portok**, kapcsold be a **Munkagép terminálja** sort, és hagyd mindkét mezőt **Automatikus** állásban. Ha megtalálta, a pont zöld lesz.
+3. A programban a munkagépnek ugyanannyi és ugyanolyan széles szakasza legyen, mint a terminálon.
+
+- A QUANTRON semmit nem nyit ki, amíg rajta meg nem nyomod a **Start** gombot. Utána magától nyit és zár: senki ne álljon a közelében.
+- **Ha kihúzod a kábelt, vagy a táblagép áram nélkül marad, a szakaszai nyitva maradnak.** Ilyenkor a terminálon állítsd le.
+- Soros CAN-átalakító is maradhat mellette bedugva, ha **A gép kipróbálása** oldalon be van kapcsolva.
+- Eddig egy QUANTRON-E2-n láttuk működni, asztalon, szóró nélkül, egy kis próbaprogrammal; itt csak utánzott terminállal próbáltuk.
+
 ## Mindennapi használat
 
 - **Rendszer → Munka előtt**: egy oldalon látszik, rendben van-e a GPS, a korrekció (NTRIP), a modulok, az internet és
