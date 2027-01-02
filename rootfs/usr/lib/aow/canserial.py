@@ -152,7 +152,6 @@ def only_ours(path):
     """The guidance program looks for an implement's terminal on every cable that it may open: it asks there in one protocol after the other, each at a
     speed of its own, and that would go out on the bus and set the adapter to a wrong speed. It may not open this one any more, and what it has begun
     ends within seconds. One that was set to this very port by hand never lets go of it: that is not waited for longer."""
-    mode = os.stat(path).st_mode & 0o777
     os.chmod(path, 0o600)
     try:
         until = time.monotonic() + 10
@@ -161,7 +160,7 @@ def only_ours(path):
         yield
     finally:
         with contextlib.suppress(OSError):      # pulled
-            os.chmod(path, mode)
+            os.chmod(path, 0o660)
 
 
 def main():

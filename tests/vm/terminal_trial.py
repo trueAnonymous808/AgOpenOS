@@ -176,7 +176,7 @@ def trial(run, a, out, ports):
     agio("com.rate", "250")
     check("terminal: the rate is set from the tablet", soon(run, "the new rate", 15, lambda: spreader.rate == 2500 and seen.now.terminal.rate == 250), (spreader.rate, seen.now.terminal))
 
-    # --- the field: passes of 14 m; the second lies half over the first
+    # --- the field: passes of 14 m; the second lies half over the first, and the edge of no section just on that of worked ground
     page.send("field.new|Spreader")
     time.sleep(3)
     page.send(f"boundary.fromMapPoints|-8,20;80,20;80,{20 + LONG};-8,{20 + LONG}")
@@ -184,7 +184,7 @@ def trial(run, a, out, ports):
     page.send("field.startJob|Spreader\tSpraying\ttrial\tSpraying Spreader")
     time.sleep(3)
     page.send("section.master")
-    began, apart = tractor.metres, (7, 14, 14, 14)
+    began, apart = tractor.metres, (6.6, 14, 14, 14)
     for i, width in enumerate((*apart, 0)):
         tractor.line(LONG + 40)
         if width:
@@ -198,7 +198,8 @@ def trial(run, a, out, ports):
         tractor.reach(starts[number - 1] + metres)
         return seen.clock()
     at(1, 70)
-    check("terminal: before Start at the terminal nothing opens, and nothing is painted", spreader.open == "0000" and "1" in spreader.wanted and seen.now.area < 1, (spreader.open, spreader.wanted, seen.now.area))
+    # For half a second after an order the program takes it for done: that much is painted once, and no more.
+    check("terminal: before Start at the terminal nothing opens, and next to nothing is painted", spreader.open == "0000" and "1" in spreader.wanted and seen.now.area < sum(WIDTHS) * 10 / 3.6, (spreader.open, spreader.wanted, seen.now.area))
     spreader.key(True)
     at(1, 90)
     check("terminal: after Start the sections are open, and the program knows it", spreader.open == "1111" and seen.now.terminal.open == "1111", (spreader.orders[-4:], seen.now.terminal))
@@ -235,7 +236,7 @@ def trial(run, a, out, ports):
     print("     after that:", spreader.open, [x for x in told if x], seen.since(back), flush=True)
 
     # --- the ground, but for the time without the cable
-    at(3, LONG + 38)
+    ended = at(3, LONG + 38)
     time.sleep(40)          # it is saved every 30 s
     left = -sum(WIDTHS) / 2
     places = []
@@ -244,13 +245,12 @@ def trial(run, a, out, ports):
         left += w
     piece = (-100, 0, 900, (LONG + 40) * 10)
     ground = painted(vm, "Spreader", *piece)
-    for name, since, until in (("the first two passes", 0, away - 30), ("after the cable", known - 10, seen.clock())):
+    for name, since, until in (("the first two passes", 0, away - 30), ("after the cable", known - 10, ended)):
         ticks = [x for x in seen.ticks if since <= x.t < until]
         went, truth = (sprayed(ticks, v, places, *piece) for v in ([(0.0, "1111")], spreader.changes))
         more, less = square(inner([g & w & ~t for g, w, t in zip(ground, went, truth)])), square(inner([t & w & ~g for g, w, t in zip(ground, went, truth)]))
         print(f"     {name}: spread {square(truth):.0f} m², painted and not spread {more:.1f}, spread and not painted {less:.1f}", flush=True)
-        if since == 0:
-            check("terminal: painted is what was spread", square(truth) > 3000 and more + less < 0.03 * square(truth), (square(truth), more, less))
+        check(f"terminal: {name}: painted is what was spread", square(truth) > (3000 if since == 0 else 500) and more + less < 0.03 * square(truth), (square(truth), more, less))
 
     # --- the program dies while it spreads: the terminal leaves its sections open until somebody tells it to shut
     at(4, 80)

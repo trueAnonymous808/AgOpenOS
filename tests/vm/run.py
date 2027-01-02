@@ -1157,6 +1157,30 @@ def signed(out, name, key, manifest_type, version, files):
     return f"{out}/{name}"
 
 
+# A loss of power while the log is written can leave a word in it that points to nowhere. This does that to "PRIORITY=3" in every closed file of the
+# log, and prints how many starts were shut down properly: asked for alone, and together with something that leads there.
+DAMAGE = r"""
+import glob, json, struct, subprocess
+subprocess.run(["journalctl", "--rotate"], check=True)
+hurt = 0
+for name in glob.glob("/var/log/journal/*/system@*"):
+    with open(name, "rb") as f:
+        d, at = bytearray(f.read()), 0
+    while (at := d.find(b"PRIORITY=3", at + 1)) > 0:
+        for head in (64, 72):       # of a word, without and with the two numbers of a compact file
+            o = at - head
+            if o > 0 and d[o] == 1 and struct.unpack_from("<Q", d, o + 8)[0] == head + 10 and struct.unpack_from("<Q", d, o + 56)[0] > 1:
+                struct.pack_into("<Q", d, o + 48, 0x1234567)
+                hurt += 1
+    with open(name, "wb") as f:
+        f.write(d)
+def starts(*more):
+    r = subprocess.run(["journalctl", "-q", "-o", "json", "MESSAGE_ID=98268866d1d54a499c4e98921d93bc40", *more], capture_output=True, text=True)
+    return len({json.loads(x)["_BOOT_ID"] for x in r.stdout.splitlines() if "98268866d1d54a499c4e98921d93bc40" in x})
+print(hurt, starts(), starts("+", "PRIORITY=3"))
+"""
+
+
 def scenario_update(a, out, ports):
     stick = prepare_stick(a.image, out)
     disk = install(out, stick, ports, False)
@@ -1329,6 +1353,10 @@ def scenario_update(a, out, ports):
     rows = vm.api("report")["rows"]
     # Two starts before this one: the first was shut down properly, from the second the power was taken.
     check("report: the start that lost its power is a fault, a proper shutdown is not", [r["count"] for r in rows if r["what"] == "cut"] == [1], rows)
+    vm.sh(f"echo {base64.b64encode(DAMAGE.encode()).decode()} | base64 -d >/run/damage.py")
+    hurt, alone, together = map(int, vm.out_of("python3 /run/damage.py", 60).split())
+    rows = vm.api("report")["rows"]
+    check("report: the same with a log that the loss of power has damaged", hurt and together < alone and [r["count"] for r in rows if r["what"] == "cut"] == [1], (hurt, alone, together, rows))
     vm.confirmed()
     fills(vm, 0.95)
     check("update: confirmed after a good start", "aow_trial" not in vm.out_of(env), vm.out_of(env))
