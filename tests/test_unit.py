@@ -2536,11 +2536,11 @@ class Helper(unittest.TestCase):
                 cut_short(at, 9)
                 self.assertEqual(at.env(), {"aow_slot": running, **env, "aow_starts": after})
         # What it writes to is busy for a moment: that is no reason to leave it at that.
-        real, busy = helper.mounted, [OSError("already mounted or mount point busy"), None]
         with self.slots("A", aow_starts="3") as at, mock.patch.object(helper, "monitor", return_value=False), contextlib.redirect_stderr(io.StringIO()), \
-                mock.patch.object(helper.os.path, "getmtime", side_effect=OSError("no page")), \
-                mock.patch.object(helper, "mounted", side_effect=lambda *a: (_ for _ in ()).throw(busy.pop(0)) if busy and busy[0] else real(*a)):
-            cut_short(at, 4)
+                mock.patch.object(helper.os.path, "getmtime", side_effect=OSError("no page")):
+            there = contextlib.nullcontext()
+            with mock.patch.object(helper, "mounted", side_effect=[OSError("already mounted or mount point busy"), there]):
+                cut_short(at, 4)
             self.assertEqual(at.env(), {"aow_slot": "A", "aow_starts": "1"})
         with self.slots("A", aow_starts="1") as at:     # an ordinary start: nothing is written for it
             with mock.patch.object(helper, "grubenv_write") as write:
