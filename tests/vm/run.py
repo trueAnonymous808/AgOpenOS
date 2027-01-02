@@ -3882,14 +3882,16 @@ def scenario_ask(a, out, ports):
     first = titles("en")
     print(f"     the first answer after {time.time() - began:.1f} s", flush=True)
     check("ask: the first question starts it", len(first) > 100 and runs() == "active", len(first))
+    process = lambda: vm.out_of("systemctl show -P MainPID aow-ask.service; journalctl -b -k -o cat | grep -c 'Killed process' || true").split()      # noqa: E731
+    at_first = process()
     began = time.time()
     other = {lang: titles(lang) for lang in ("hu", "ur", "zh-Hans")}
     print(f"     three more languages in {time.time() - began:.1f} s", flush=True)
     check("ask: every question in other languages, too", all(len(t) == len(first) and t != first for t in other.values()), {k: len(t) for k, t in other.items()})
     time.sleep(8)       # behind its answer it makes what only a question needs
-    used = vm.out_of("cd /sys/fs/cgroup/helper.slice/aow-ask.service; cat memory.max memory.peak; grep -E '^(anon|file) ' memory.stat; grep -E '^(max|oom_kill) ' memory.events; systemctl show -P NRestarts aow-ask.service").split()
+    used = vm.out_of("cd /sys/fs/cgroup/helper.slice/aow-ask.service; cat memory.max memory.peak; grep -E '^(anon|file) ' memory.stat; grep -E '^max ' memory.events").split()
     print(f"     memory: {used}", flush=True)
-    check("ask: it needs little memory", used[0] == str(80 << 20) and used[-3:] == ["oom_kill", "0", "0"] and runs() == "active", used)
+    check("ask: it needs little memory", used[0] == str(80 << 20) and process() == at_first and at_first[1:] == ["0"], (used, at_first, process()))      # killed, the next question would have started it anew, and nobody would have seen it
     r = vm.api("ask", {"do": "tape", "lang": "hu", "state": {"app": True}, "places": [[8, -8]] * 3, "tool": {"offset": 0.1, "overlap": 0, "turns": False}})
     check("ask: joints measured with a tape tell how the implement's offset has to be", (r["answer"].get("set") or {}).get("all", [[]])[0][2:4] == [0.1, 0.14], r)
     seen = vm.out_of("systemd-analyze security --no-pager aow-ask.service | tail -n 1")
