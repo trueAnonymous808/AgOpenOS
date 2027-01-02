@@ -45,7 +45,7 @@ class Words:
 
 Tick = collections.namedtuple("Tick", "t east north heading speed sections auto")       # of the tool; seconds of the guest's clock
 State = collections.namedtuple("State", "automatic sections clients reported area terminal")     # the ISOBUS button of the program
-Terminal = collections.namedtuple("Terminal", "name answers sections open rate")        # on a serial cable; rate in kg/ha, below 0 when it says none
+Terminal = collections.namedtuple("Terminal", "name answers sections open rate widths")     # on a serial cable; rate in kg/ha, below 0 when it says none; widths in m
 
 
 def tick(data):
@@ -90,7 +90,9 @@ def state(data):
     terminal = None
     if w.take("B")[0]:
         name, answers, sections, low, high, rate = w.take("sBBIIf")
-        terminal = Terminal(name, answers, sections, f"{low:032b}"[::-1][:sections], rate)
+        w.take("fBfffffffB")
+        widths = [round(x, 3) for x in w.take("f" * w.take("B")[0])]
+        terminal = Terminal(name, answers, sections, f"{low:032b}"[::-1][:sections], rate, widths)
     return State(*isobus, area, terminal)
 
 

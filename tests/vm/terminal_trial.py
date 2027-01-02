@@ -13,6 +13,7 @@ import time
 import urllib.request
 
 from implement_trial import begin, inner, painted, soon, sprayed, square, watcher
+from screen_trial import Finger
 
 WIDTHS = (3.8, 3.2, 3.2, 3.8)       # m, as that terminal said
 LONG = 200                          # m of a pass inside the boundary
@@ -98,6 +99,11 @@ def made(run):
             self.heard.set()
             if function == 0x00:
                 self.say(0, [data[0] if data else 0xFF, self.started, *bytes(6), *(self.rate if self.started else 0).to_bytes(4, "little"), 0, 0])
+            elif function == 0x01 and not data:
+                self.say(1, b"QuantronE2\0\0\x1f\x02\0\0\x02\x01")
+            elif function == 0x04 and len(data) == 2:       # the width of a section, in mm; of one it has not it says an inner one's
+                number = int.from_bytes(data, "little")
+                self.say(4, [*data, *round(1000 * WIDTHS[number - 1 if 1 <= number <= 4 else 1]).to_bytes(4, "little"), 1])
             elif function == 0x80 and len(data) == 10:
                 self.greeted = data[8]
             elif function == 0x81 and len(data) == 5:
@@ -170,8 +176,36 @@ def trial(run, a, out, ports):
     print(f"     found after {time.monotonic() - t:.1f} s: {seen.now.terminal}", flush=True)
     check("terminal: the QUANTRON is found by itself, with its 4 sections", there() and "TUVR" in seen.now.terminal.name, (seen.now.terminal, link(), vm.out_of("journalctl -b --no-pager -u agopenweb -o cat | grep Serial | tail -n 12")))
     spreader.junk = 0
-    page.send("config.set|tool.numSections:4", *(f"config.set|tool.sectionWidth:{i},{round(w * 100)}" for i, w in enumerate(WIDTHS)),
-              "config.set|tool.lookAheadOn:0.5", "config.set|tool.lookAheadOff:0.4", "profile.save")
+    soon(run, "the widths of its sections", 30, lambda: seen.now.terminal.widths)
+    check("terminal: it says how wide each of its sections is", seen.now.terminal.widths == list(WIDTHS), seen.now.terminal)
+
+    # --- the driver takes them over with one touch, on the implement's page of the sections
+    page.send("config.set|tool.numSections:2", "config.set|tool.sectionWidth:0,700", "config.set|tool.sectionWidth:1,700")
+    time.sleep(2)
+    vm.sh("systemctl stop aow-kiosk", 60)
+    page.close()
+    finger = Finger(vm)
+    vm.sh("systemctl start aow-kiosk")
+    soon(run, "the page", 90, lambda: finger.place("#ln-vehicle"), 3)
+    time.sleep(8)
+    finger.value("""(() => { lnOpen('toolcfg', 'ln-vehicle', () => populateToolCfg(true));
+        for (const tab of ['tc-tool', 'tcs-sections']) {
+            const e = document.querySelector(`#toolcfg .cfg-tab[data-tab="${tab}"]`);
+            e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+            e.dispatchEvent(new PointerEvent('pointercancel'));
+        } return 1; })()""")
+    soon(run, "the button", 15, lambda: finger.place("#tc-terminal button"))
+    sections = "JSON.stringify(config.tool.sectionWidths.slice(0, config.tool.numSections).map(Math.round))"
+    before = finger.value(sections)
+    vm.shot("sections")
+    check("terminal: the page of the sections offers them", before == "[700,700]" and finger.touch("#tc-terminal button"), (before, finger.wrong))
+    soon(run, "the implement to have them", 15, lambda: finger.value(sections) == "[380,320,320,380]")
+    vm.shot("taken")
+    check("terminal: one touch gives the implement the same sections", finger.value(sections) == "[380,320,320,380]", (finger.value(sections), finger.wrong))
+    check("terminal: then there is nothing left to take over", not finger.place("#tc-terminal button"), finger.value("document.querySelector('#tc-terminal').textContent"))
+    page = run.in_control(vm, watcher(run, seen))
+    soon(run, "the terminal on the other page", 20, there)
+    page.send("config.set|tool.lookAheadOn:0.5", "config.set|tool.lookAheadOff:0.4", "profile.save")
     check("terminal: the rate that is set there is shown", soon(run, "the rate", 15, lambda: seen.now.terminal.rate == 500), seen.now.terminal)
     agio("com.rate", "250")
     check("terminal: the rate is set from the tablet", soon(run, "the new rate", 15, lambda: spreader.rate == 2500 and seen.now.terminal.rate == 250), (spreader.rate, seen.now.terminal))
@@ -199,6 +233,7 @@ def trial(run, a, out, ports):
         return seen.clock()
     at(1, 70)
     # For half a second after an order the program takes it for done: that much is painted once, and no more.
+    print(f"     painted before Start: {seen.now.area:.1f} m²", flush=True)
     check("terminal: before Start at the terminal nothing opens, and next to nothing is painted", spreader.open == "0000" and "1" in spreader.wanted and seen.now.area < sum(WIDTHS) * 10 / 3.6, (spreader.open, spreader.wanted, seen.now.area))
     spreader.key(True)
     at(1, 90)
